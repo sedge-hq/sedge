@@ -28,7 +28,10 @@ lists them.
 ### Tab completion
 
 `sedge completions <shell>` prints a script that completes commands, the dashboard's tabs and the
-TUI's flags. Load it from your shell's startup file:
+TUI's flags. The install script sets it up for you: it writes the scripts to
+`~/.sedge/completions` (fish's to `~/.config/fish/completions`), offers to load them from your
+startup file, and sedge rewrites them after each update. Otherwise, load it from your shell's
+startup file:
 
 ```sh
 # zsh: in ~/.zshrc

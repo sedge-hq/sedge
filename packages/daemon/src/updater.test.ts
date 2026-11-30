@@ -1,0 +1,95 @@
+import { sedgePaths } from '@sedge-hq/core';
+import { mkdir, mkdtemp, realpath, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { detectInstallMethod, installedVersions, onRegistry } from './updater';
+
+describe('how sedge was installed', () => {
+    it('is the standalone install when the binary is in sedge’s bin, even through a link', async () => {
+        const real = await realpath(await mkdtemp(join(tmpdir(), 'sedge-install-')));
+        await mkdir(join(real, 'home', 'bin'), { recursive: true });
+        await writeFile(join(real, 'home', 'bin', 'sedge'), '');
+        // The home as configured goes through a link; the running binary has its real path.
+        await symlink(join(real, 'home'), join(real, 'linked'));
+        const paths = sedgePaths(join(real, 'linked'));
+        expect(detectInstallMethod(paths, join(real, 'home', 'bin', 'sedge'), true)).toBe(
+            'standalone',
+        );
+        expect(detectInstallMethod(paths, join(real, 'linked', 'bin', 'sedge'), true)).toBe(
+            'standalone',
+        );
+    });
+
+    it('is a package manager’s, a source checkout’s, or the binary elsewhere', async () => {
+        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-install-')));
+        const nm = [
+            '',
+            'usr',
+            'lib',
+            'node_modules',
+            '@sedge-hq',
+            'sedge-linux-x64',
+            'bin',
+            'sedge',
+        ].join('/');
+        expect(detectInstallMethod(paths, nm, true)).toBe('npm');
+        expect(
+            detectInstallMethod(paths, '/Users/me/.bun/install/global/node_modules/x/sedge', true),
+        ).toBe('bun');
+        expect(detectInstallMethod(paths, join(paths.bin, 'sedge'), false)).toBe('source');
+        expect(detectInstallMethod(paths, '/opt/sedge/sedge', true)).toBe('source');
+    });
+});
+
+/** A global node_modules with the launcher and, if given, this machine's binary package. */
+const globalInstall = async (launcher: string, binary?: string) => {
+    const root = join(await mkdtemp(join(tmpdir(), 'sedge-global-')), 'node_modules');
+    const write = async (name: string, version: string) => {
+        await mkdir(join(root, ...name.split('/')), { recursive: true });
+        await writeFile(
+            join(root, ...name.split('/'), 'package.json'),
+            JSON.stringify({ name, version }),
+        );
+    };
+    await write('@sedge-hq/sedge', launcher);
+    if (binary) await write('@sedge-hq/sedge-test-arm64', binary);
+    return root;
+};
+
+describe('an update through a package manager', () => {
+    it('checks that both the launcher and this machine’s binary landed', async () => {
+        expect(
+            installedVersions(
+                await globalInstall('0.17.0', '0.17.0'),
+                '@sedge-hq/sedge-test-arm64',
+            ),
+        ).toEqual({
+            launcher: '0.17.0',
+            binary: '0.17.0',
+        });
+        // npm skipped the binary: the launcher alone isn't an update.
+        expect(
+            installedVersions(await globalInstall('0.17.0'), '@sedge-hq/sedge-test-arm64'),
+        ).toEqual({
+            launcher: '0.17.0',
+            binary: undefined,
+        });
+    });
+
+    it('waits until npm shows the binary at the new version', async () => {
+        const server = Bun.serve({
+            port: 0,
+            fetch: (request) =>
+                new URL(request.url).pathname === '/@sedge-hq%2fsedge-test-arm64/0.17.0'
+                    ? Response.json({ version: '0.17.0' })
+                    : new Response('{}', { status: 404 }),
+        });
+        const registry = server.url.origin;
+        expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.0', registry)).toBe(true);
+        expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.1', registry)).toBe(false);
+        await server.stop(true);
+        // Nothing answering is a no too.
+        expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.0', registry)).toBe(false);
+    });
+});

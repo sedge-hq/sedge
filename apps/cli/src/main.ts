@@ -49,6 +49,16 @@ const args = process.argv.slice(2);
 const [first = ''] = args;
 const paths = sedgePaths();
 
+// After an update, bring the tab-completion scripts up to date (once; not while writing them).
+if (first !== 'completions' && first !== '--completions') {
+    const { refreshCompletions } = await import('./completions');
+    try {
+        refreshCompletions(paths);
+    } catch {
+        // Completion is a nicety: never in the way of the command.
+    }
+}
+
 if (first === '--version' || first === '-v') {
     console.log(`sedge ${VERSION}`);
 } else if (first === '--help' || first === '-h' || first === 'help') {

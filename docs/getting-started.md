@@ -18,6 +18,11 @@ npm i -g @sedge-hq/sedge
 Both give you one `sedge` command. It updates itself (see [Configuration](./configuration.md) to
 turn that off).
 
+The script also sets up tab completion: it writes completion scripts for zsh, bash and fish, and
+asks before adding sedge to your PATH and completion to `~/.zshrc` or `~/.bashrc`. Say no, or run it
+without a terminal, and it prints the lines to add instead. Installed with npm, see
+[Tab completion](./commands.md#tab-completion).
+
 ## First run
 
 ```sh

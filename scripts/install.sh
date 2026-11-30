@@ -44,15 +44,70 @@ chmod +x "$home/bin/.sedge.new"
 mv -f "$home/bin/.sedge.new" "$home/bin/sedge"
 
 echo "Installed $("$home/bin/sedge" --version) to $home/bin/sedge"
+
+# Tab completion: sedge writes its own scripts, so they match this version (it rewrites them after
+# an update). Fish loads its completions by itself; zsh and bash load them from their startup file.
+mkdir -p "$home/completions"
+"$home/bin/sedge" completions zsh >"$home/completions/sedge.zsh" 2>/dev/null || true
+"$home/bin/sedge" completions bash >"$home/completions/sedge.bash" 2>/dev/null || true
+if command -v fish >/dev/null 2>&1; then
+    mkdir -p "$HOME/.config/fish/completions"
+    "$home/bin/sedge" completions fish >"$HOME/.config/fish/completions/sedge.fish" 2>/dev/null || true
+fi
+
+# The lines your startup file needs, written with $HOME so they stay readable.
+case "$home" in
+    "$HOME"/*) shown="\$HOME${home#"$HOME"}" ;;
+    *) shown="$home" ;;
+esac
+case "${SHELL:-}" in
+    */zsh)
+        rc="$HOME/.zshrc"
+        # compdef exists once compinit has run (Oh My Zsh and most setups do that).
+        completion="if (( \$+functions[compdef] )) && [ -f \"$shown/completions/sedge.zsh\" ]; then source \"$shown/completions/sedge.zsh\"; fi"
+        ;;
+    */bash)
+        rc="$HOME/.bashrc"
+        completion="if [ -f \"$shown/completions/sedge.bash\" ]; then . \"$shown/completions/sedge.bash\"; fi"
+        ;;
+    *) rc="" ;;
+esac
+lines=""
+# Only what isn't there yet: running the installer again adds nothing twice.
 case ":$PATH:" in
-    *":$home/bin:"*) echo "Run: sedge" ;;
+    *":$home/bin:"*) ;;
     *)
-        case "${SHELL:-}" in
-            */zsh) rc="$HOME/.zshrc" ;;
-            */bash) rc="$HOME/.bashrc" ;;
-            *) rc="your shell's startup file" ;;
-        esac
-        echo "Add it to your PATH (in $rc):"
-        echo "  export PATH=\"$home/bin:\$PATH\""
+        if [ -z "$rc" ] || ! grep -qF "$shown/bin" "$rc" 2>/dev/null; then
+            lines="export PATH=\"$shown/bin:\$PATH\""
+        fi
         ;;
 esac
+if [ -n "$rc" ] && ! grep -q "completions/sedge" "$rc" 2>/dev/null; then
+    lines="${lines:+$lines
+}$completion"
+fi
+
+if [ -z "$lines" ]; then
+    echo "Run: sedge"
+elif [ -z "$rc" ]; then
+    echo "Add sedge to your PATH: $home/bin"
+else
+    # Piped into sh, the script's input is the download: ask on the terminal instead. Without one
+    # (a script, CI), say what to add and change nothing.
+    answer=n
+    if (exec </dev/tty) 2>/dev/null; then
+        printf "Add sedge to %s (PATH and tab completion)? [Y/n] " "$rc" >/dev/tty
+        read -r answer </dev/tty || answer=n
+        [ -z "$answer" ] && answer=y
+    fi
+    case "$answer" in
+        [yY]*)
+            printf '\n# sedge\n%s\n' "$lines" >>"$rc"
+            echo "Added to $rc. Open a new terminal, then run: sedge"
+            ;;
+        *)
+            echo "To finish, add this to $rc:"
+            echo "$lines" | sed 's/^/  /'
+            ;;
+    esac
+fi

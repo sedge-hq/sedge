@@ -1,6 +1,7 @@
 import {
     CLI_PACKAGE,
     compareVersions,
+    hostPlatformPackage,
     isCompiled,
     isDevBuild,
     registryPath,
@@ -8,26 +9,37 @@ import {
     type SedgePaths,
     VERSION,
 } from '@sedge-hq/core';
+import { canonical } from '@sedge-hq/agent';
 import { Context, Effect, Layer, Schema } from 'effect';
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { chmod, cp, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 
 const REGISTRY = process.env.SEDGE_REGISTRY ?? 'https://registry.npmjs.org';
 
 export type InstallMethod = 'npm' | 'bun' | 'pnpm' | 'standalone' | 'source';
 
-/** Where the running binary came from decides how it gets replaced. */
-export const detectInstallMethod = (paths: SedgePaths): InstallMethod => {
-    const exe = process.execPath;
-    if (!isCompiled()) return 'source';
+/**
+ * Where the running binary came from decides how it gets replaced. Paths are compared as they
+ * really are: a home reached through a link (macOS's /var is /private/var) is still the install.
+ */
+export const detectInstallMethod = (
+    paths: SedgePaths,
+    exe: string = process.execPath,
+    compiled: boolean = isCompiled(),
+): InstallMethod => {
+    if (!compiled) return 'source';
     if (exe.includes(`${sep}node_modules${sep}`)) {
         if (exe.includes(`${sep}.bun${sep}`)) return 'bun';
         if (exe.includes(`${sep}pnpm${sep}`)) return 'pnpm';
         return 'npm';
     }
-    return exe.startsWith(paths.bin) ? 'standalone' : 'source';
+    const bin = canonical(paths.bin);
+    const real = canonical(exe);
+    return real === bin || real.startsWith(`${bin}${sep}`) ? 'standalone' : 'source';
 };
 
 export class UpdateError extends Schema.TaggedError<UpdateError>()('UpdateError', {
@@ -49,6 +61,43 @@ const fetchJson = (url: string) =>
 
 const LatestManifest = Schema.Struct({ version: Schema.String });
 
+type Manager = 'npm' | 'bun' | 'pnpm';
+
+/**
+ * Whether installs can see `name@version` yet. npm accepts a publish minutes before it shows it,
+ * and an install in between gets the launcher without this machine's binary, without a word.
+ */
+export const onRegistry = async (name: string, version: string, registry = REGISTRY) => {
+    const response = await fetch(`${registry}/${registryPath(name)}/${version}?t=${Date.now()}`, {
+        headers: { 'cache-control': 'no-cache' },
+        signal: AbortSignal.timeout(15_000),
+    }).catch(() => undefined);
+    return response?.ok ?? false;
+};
+
+const versionAt = (file: string) => {
+    try {
+        return (JSON.parse(readFileSync(file, 'utf8')) as { version?: string }).version;
+    } catch {
+        return undefined;
+    }
+};
+
+/**
+ * What a global install holds: the launcher's version, and that of this machine's binary as the
+ * launcher would find it. Either is undefined when it isn't there.
+ */
+export const installedVersions = (root: string, platform = hostPlatformPackage()) => {
+    const launcher = join(root, ...CLI_PACKAGE.split('/'), 'package.json');
+    let binary: string | undefined;
+    try {
+        binary = versionAt(createRequire(launcher).resolve(`${platform}/package.json`));
+    } catch {
+        binary = undefined;
+    }
+    return { launcher: versionAt(launcher), binary };
+};
+
 const run = (cmd: Array<string>) =>
     Effect.tryPromise({
         try: async () => {
@@ -60,6 +109,82 @@ const run = (cmd: Array<string>) =>
             if (code !== 0) throw new Error(`${cmd.join(' ')} exited ${code}: ${stderr.trim()}`);
         },
         catch: (cause) => new UpdateError({ message: String(cause) }),
+    });
+
+/** What a command printed, or why it failed. */
+const capture = (cmd: Array<string>) =>
+    Effect.tryPromise({
+        try: async () => {
+            const proc = Bun.spawn(cmd, { stdout: 'pipe', stderr: 'pipe' });
+            const [code, out, err] = await Promise.all([
+                proc.exited,
+                new Response(proc.stdout).text(),
+                new Response(proc.stderr).text(),
+            ]);
+            if (code !== 0) throw new Error(`${cmd.join(' ')} exited ${code}: ${err.trim()}`);
+            return out.trim();
+        },
+        catch: (cause) => new UpdateError({ message: String(cause) }),
+    });
+
+/** Where a package manager keeps its global packages. */
+const globalRoot = (manager: Manager) =>
+    manager === 'bun'
+        ? Effect.succeed(
+              join(
+                  process.env.BUN_INSTALL ?? join(homedir(), '.bun'),
+                  'install',
+                  'global',
+                  'node_modules',
+              ),
+          )
+        : capture([manager, 'root', '-g']);
+
+const INSTALL: Record<Manager, (spec: string) => Array<string>> = {
+    // Fresh metadata: a cached copy from before the release can leave the binary out.
+    npm: (spec) => ['npm', 'install', '-g', spec, '--prefer-online'],
+    bun: (spec) => ['bun', 'add', '-g', spec],
+    pnpm: (spec) => ['pnpm', 'add', '-g', spec],
+};
+
+/**
+ * An update through npm, bun or pnpm, with the checks they don't make: the binary for this
+ * machine has to be on the registry first, Windows can't overwrite the running sedge.exe, and
+ * afterwards both the launcher and the binary have to be there, or it says how to fix it.
+ */
+const updateWith = (manager: Manager, version: string, paths: SedgePaths) =>
+    Effect.gen(function* () {
+        const platform = hostPlatformPackage();
+        const spec = `${CLI_PACKAGE}@${version}`;
+        if (!(yield* Effect.promise(() => onRegistry(platform, version)))) {
+            return yield* new UpdateError({
+                message: `${platform}@${version} isn't on npm yet; the next check tries again.`,
+            });
+        }
+        // Windows won't replace a program that's running, and the package manager would leave the
+        // binary out without saying so: the running one moves aside first.
+        const aside =
+            process.platform === 'win32'
+                ? join(paths.home, `sedge-replaced-${Date.now()}.exe`)
+                : undefined;
+        if (aside) {
+            yield* Effect.promise(() => rename(process.execPath, aside).catch(() => undefined));
+        }
+        const installed = yield* run(INSTALL[manager](spec)).pipe(
+            Effect.tapError(() =>
+                Effect.promise(async () => {
+                    if (aside && !existsSync(process.execPath))
+                        await rename(aside, process.execPath).catch(() => undefined);
+                }),
+            ),
+            Effect.andThen(globalRoot(manager)),
+            Effect.map((root) => installedVersions(root, platform)),
+        );
+        if (installed.launcher !== version || installed.binary !== version) {
+            return yield* new UpdateError({
+                message: `${manager} installed ${CLI_PACKAGE}@${installed.launcher ?? '(none)'} with ${platform}@${installed.binary ?? '(none)'}, not ${version}. Stop sedge and run: ${INSTALL[manager](spec).join(' ')}`,
+            });
+        }
     });
 
 const GITHUB_API = process.env.SEDGE_GITHUB_API ?? 'https://api.github.com';
@@ -152,6 +277,22 @@ export class Updater extends Context.Service<
     static readonly layer = (paths: SedgePaths) =>
         Layer.sync(Updater, () => {
             const installMethod = detectInstallMethod(paths);
+            // A Windows update moved the old sedge.exe aside; once it has exited, it can go.
+            if (process.platform === 'win32') {
+                void readdir(paths.home)
+                    .then((names) =>
+                        Promise.all(
+                            names
+                                .filter((name) => /^sedge-replaced-\d+\.exe$/.test(name))
+                                .map((name) =>
+                                    rm(join(paths.home, name), { force: true }).catch(
+                                        () => undefined,
+                                    ),
+                                ),
+                        ),
+                    )
+                    .catch(() => undefined);
+            }
             const canUpdate = !isDevBuild && installMethod !== 'source';
 
             // A standalone install follows GitHub releases; a package-manager install, npm.
@@ -174,11 +315,9 @@ export class Updater extends Context.Service<
             const apply = Effect.fn('Updater.apply')(function* (version: string) {
                 switch (installMethod) {
                     case 'npm':
-                        return yield* run(['npm', 'install', '-g', `${CLI_PACKAGE}@${version}`]);
                     case 'bun':
-                        return yield* run(['bun', 'add', '-g', `${CLI_PACKAGE}@${version}`]);
                     case 'pnpm':
-                        return yield* run(['pnpm', 'add', '-g', `${CLI_PACKAGE}@${version}`]);
+                        return yield* updateWith(installMethod, version, paths);
                     case 'standalone':
                         return yield* replaceStandalone(version);
                     case 'source':
