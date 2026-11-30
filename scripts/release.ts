@@ -33,27 +33,12 @@ const changelogFor = async (version: string) => {
 };
 
 const out = join(root, 'dist/npm');
-const REGISTRY = 'https://registry.npmjs.org';
 // Provenance needs the OIDC token GitHub Actions provides; skip it for a manual local publish.
 const provenance = process.env.GITHUB_ACTIONS ? ['--provenance'] : [];
 const onNpm = (name: string, version: string) =>
     Bun.spawnSync(['npm', 'view', `${name}@${version}`, 'version'], { stderr: 'ignore' })
         .stdout.toString()
         .trim() === version;
-
-/** Waits until installs can see `name@version`, asking the registry past its caches. */
-const visible = async (name: string, version: string) => {
-    const url = `${REGISTRY}/${name.replace('/', '%2f')}/${version}`;
-    for (let waited = 0; waited < 30 * 60; waited += 10) {
-        const response = await fetch(`${url}?t=${Date.now()}`, {
-            headers: { 'cache-control': 'no-cache' },
-        }).catch(() => undefined);
-        if (response?.ok) return;
-        if (waited % 60 === 0) console.log(`Waiting for ${name}@${version} to show on npm…`);
-        await Bun.sleep(10_000);
-    }
-    throw new Error(`${name}@${version} still isn't on npm after 30 minutes`);
-};
 
 // A tag means this version went out already, even if npm doesn't show it yet (a staged publish
 // waiting for approval): publishing again would fail, and so would tagging.
@@ -77,10 +62,9 @@ if (onNpm(CLI_PACKAGE, version) || (process.env.GITHUB_ACTIONS && tagged(`v${ver
         }
         await run(['npm', 'publish', '--access', 'public', ...provenance], dir);
     };
+    // Binaries first, the launcher last. npm can take minutes to show a new version to installs;
+    // one in that gap gets the launcher without its binary, and the launcher says to reinstall.
     for (const name of platforms) await publish(join(out, name));
-    // npm accepts a publish minutes before installs can see it, and an install that can't find
-    // this machine's binary skips it without a word. So the launcher waits for all of them.
-    for (const name of platforms) await visible(await nameOf(join(out, name)), version);
     await publish(join(out, 'sedge'));
 
     if (process.env.GITHUB_ACTIONS) {

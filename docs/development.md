@@ -98,3 +98,10 @@ Pushing to `main` deploys it: Cloudflare Workers Builds builds `apps/site` from 
 Every user-facing change has a changeset (`bun run changeset`). Merging to `main` opens or updates
 a release PR; merging that publishes to npm, tags the version and creates a GitHub release whose
 notes link each change's commit and PR.
+
+Publishing uses npm's trusted publishing, with no token: each `@sedge-hq` package trusts
+`.github/workflows/release.yml` in this repository. A new package needs that too before the release
+can publish it, and npm only sets it up for a package that exists: publish its first version by
+hand, then run
+`npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
+A release that stops partway can be run again: what's already on npm is skipped.

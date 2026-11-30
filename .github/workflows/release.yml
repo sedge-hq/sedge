@@ -24,7 +24,8 @@ jobs:
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version-file: package.json
-            # npm 11.5+ for trusted publishing; setup-node writes the registry auth config.
+            # npm 11.5+ for trusted publishing: each @sedge-hq package trusts this workflow on
+            # npmjs.com (`npm trust github`), so publishing needs no token.
             - uses: actions/setup-node@v5
               with:
                   node-version: 24
@@ -42,5 +43,3 @@ jobs:
                   commit: 'chore: release'
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  # Only needed until trusted publishing is configured for each package on npmjs.com.
-                  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
