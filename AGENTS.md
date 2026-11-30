@@ -55,7 +55,7 @@
 - Write Effect code the Effect 4 way: `Context.Service` classes with static `layer`s, `Effect.fn`
   for service methods, `Schema` for anything crossing a boundary.
 - The logo is `LOGO` in `packages/core/src/logo.ts`; after changing it run `bun scripts/logo.ts`
-  to regenerate `docs/logo.svg`. The README's diagram (`docs/architecture-dark.svg` and `-light.svg`) is
+  to regenerate `docs/logo.png` (the README's logo) and `docs/logo.svg`. The README's diagram (`docs/architecture-dark.svg` and `-light.svg`) is
   drawn by `scripts/architecture.ts` in the logo's colours; edit the script, not the SVGs. The
   docs' screenshots come from `bun scripts/screenshots.ts`; rerun it after changing what the TUI
   or `sedge dash` show.

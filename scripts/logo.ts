@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 
 /*
- * Writes docs/logo.svg (and docs/logo.png, a square avatar for the GitHub org and npm) from the same quadrant-block glyphs the TUI header draws, so the README
+ * Writes docs/logo.png (the README's logo, and the avatar for the GitHub org and npm) and docs/logo.svg from the same quadrant-block glyphs the TUI header draws, so the README
  * logo and the terminal one stay identical. Run after changing either: `bun scripts/logo.ts`.
  */
 import { LOGO } from '../packages/core/src/logo';

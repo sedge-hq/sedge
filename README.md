@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.svg" width="72" alt="sedge logo"></p>
+<p align="center"><img src="docs/logo.png" width="96" alt="sedge logo"></p>
 
 <h1 align="center">sedge</h1>
 
