@@ -66,7 +66,11 @@ const connect = (paths: SedgePaths) =>
  */
 export const DaemonLive = (
     paths: SedgePaths,
-    options: { readonly autostart: boolean } = { autostart: true },
+    options: {
+        readonly autostart: boolean;
+        /** `false` only looks: a daemon from another version is left as it is. */
+        readonly replace?: boolean;
+    } = { autostart: true },
 ) =>
     Layer.effect(
         Daemon,
@@ -86,7 +90,10 @@ export const DaemonLive = (
             let client = yield* connect(paths);
             let info = yield* client.Hello();
 
-            if ((info.version !== VERSION && !isDevBuild) || info.protocol !== PROTOCOL) {
+            if (
+                options.replace !== false &&
+                ((info.version !== VERSION && !isDevBuild) || info.protocol !== PROTOCOL)
+            ) {
                 yield* client.Shutdown({ restart: false });
                 yield* spawnDetachedDaemon(paths, { SEDGE_REPLACES_PID: String(info.pid) });
                 yield* waitUntil(paths, false);

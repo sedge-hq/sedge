@@ -14,4 +14,8 @@ a field. In `sedge`, say "tell me when the basil's soil sensor on home/basil/soi
 once an hour": that's `when: payload.moisture < 30` and `throttle: 1h`, so a chatty sensor doesn't
 wake it for every reading.
 
+It can publish too: the agent's `act` tool has a **`publish`** action on the same broker, with
+the same login ("water the basil" can switch the pump), behind your permissions: it asks first
+unless you allow it.
+
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT

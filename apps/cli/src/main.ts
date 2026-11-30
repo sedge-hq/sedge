@@ -8,6 +8,7 @@ import { sedgePaths, VERSION } from '@sedge-hq/core';
  *   sedge [pi flags] [message]   the TUI (pi's interactive mode, Sedge's extension)
  *   sedge -p "…"                 print mode
  *   sedge start|stop|update      the daemon
+ *   sedge doctor                 checks the setup
  *   sedge install|uninstall      packages of channels and signals
  *   sedge pi …                   pi's own commands
  */
@@ -20,6 +21,7 @@ Usage
   sedge start [--service]       run the daemon; --service also starts it at login
   sedge stop                    stop the daemon and remove the login service
   sedge update [--check]        update sedge
+  sedge doctor                  check the setup: config, daemon, channels, signals, models
   sedge install <package>       add channels and signals, e.g. sedge install telegram
   sedge uninstall <package>     remove a package you installed
   sedge uninstall               remove sedge from this machine (--keep-data keeps ~/.sedge)
@@ -45,7 +47,7 @@ if (first === '--version' || first === '-v') {
 } else if (first === 'dash') {
     const { runDash } = await import('./dash');
     runDash(paths, args.slice(1));
-} else if (['start', 'stop', 'update', 'install', 'uninstall'].includes(first)) {
+} else if (['start', 'stop', 'update', 'install', 'uninstall', 'doctor'].includes(first)) {
     const { runSedgeCommand } = await import('./commands');
     runSedgeCommand();
 } else if (first === 'pi') {

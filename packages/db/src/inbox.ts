@@ -58,6 +58,8 @@ export class Inbox extends Context.Service<
         /** Pending events by thread. */
         readonly pendingByThread: Effect.Effect<Readonly<Record<string, number>>>;
         readonly get: (id: string) => Effect.Effect<InboxItem | undefined>;
+        /** The event a source delivered with this id of its own. */
+        readonly find: (source: string, externalId: string) => Effect.Effect<InboxItem | undefined>;
         readonly finish: (ids: ReadonlyArray<string>, outcome: Outcome) => Effect.Effect<void>;
         readonly pendingCount: Effect.Effect<number>;
         /** Events left `running` by a crash go back to the front of the queue. */
@@ -128,6 +130,16 @@ export class Inbox extends Context.Service<
                     .select()
                     .from(inbox)
                     .where(eq(inbox.id, id))
+                    .pipe(
+                        Effect.map((rows) => rows[0]),
+                        Effect.orDie,
+                    );
+
+            const find = (source: string, externalId: string) =>
+                db
+                    .select()
+                    .from(inbox)
+                    .where(and(eq(inbox.source, source), eq(inbox.externalId, externalId)))
                     .pipe(
                         Effect.map((rows) => rows[0]),
                         Effect.orDie,
@@ -221,6 +233,7 @@ export class Inbox extends Context.Service<
                 list,
                 pendingByThread,
                 get,
+                find,
                 finish,
                 pendingCount,
                 recoverInterrupted,

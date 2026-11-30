@@ -10,7 +10,8 @@ Or by hand: `sedge install telegram`. Settings: `token` (secret), and `api` for 
 of your own.
 
 It shows "typing…" while sedge works, renders its Markdown, turns choices into buttons (approve
-or deny a risky command from your phone) and sends files. See
+or deny a risky command from your phone) and sends files. Photos, documents and voice notes you
+send are saved for the agent, which can look at a photo (a receipt, a screenshot). See
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md).
 
 MIT

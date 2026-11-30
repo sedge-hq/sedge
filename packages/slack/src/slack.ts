@@ -1,4 +1,4 @@
-import { defineChannel, field, type Reply, secret } from '@sedge-hq/kit';
+import { defineChannel, field, type ReceivedFile, type Reply, secret } from '@sedge-hq/kit';
 import { DEFAULT_API, makeSlack } from './api';
 import { toMrkdwn } from './mrkdwn';
 
@@ -41,6 +41,11 @@ interface Envelope {
             readonly ts?: string;
             readonly bot_id?: string;
             readonly subtype?: string;
+            readonly files?: ReadonlyArray<{
+                readonly name?: string;
+                readonly mimetype?: string;
+                readonly url_private_download?: string;
+            }>;
         };
         readonly type?: string;
         readonly user?: { readonly id?: string };
@@ -59,7 +64,7 @@ interface Envelope {
  *
  * Make an app at api.slack.com/apps: turn on Socket Mode (that gives the app-level token, with
  * `connections:write`), subscribe to the `message.im` bot event, turn on Interactivity, and add
- * the bot scopes `chat:write`, `im:history` and `files:write`. Install it, and give sedge both
+ * the bot scopes `chat:write`, `im:history`, `files:write` and `files:read` (for files you send it). Install it, and give sedge both
  * tokens.
  *
  * It only talks to people paired through an invite: they send the bot `pair <code>`, with a code
@@ -74,6 +79,25 @@ export default defineChannel({
         ),
         botToken: secret('The bot token (xoxb-…), from OAuth & Permissions.'),
         api: field.optional(field.text('The Slack API address. Default: slack.com/api.')),
+    },
+    actions: {
+        post: {
+            description:
+                'Post a message in a Slack channel the bot is in (not a DM with the user: send_message does that). Needs the chat:write scope.',
+            input: {
+                channel: field.text('The channel: its ID (C0123…) or #name.'),
+                text: field.text('The message, in Markdown.'),
+            },
+            run: async ({ channel, text }, { botToken, api }, kit) => {
+                const slack = makeSlack(api ?? DEFAULT_API, kit.signal);
+                await slack.call('chat.postMessage', botToken, {
+                    channel,
+                    unfurl_links: false,
+                    ...blocks({ text }),
+                });
+                return `Posted in ${channel}.`;
+            },
+        },
     },
     connect: async ({ appToken, botToken, api }, kit) => {
         const slack = makeSlack(api ?? DEFAULT_API, kit.signal);
@@ -111,10 +135,11 @@ export default defineChannel({
             const event = envelope.payload?.event;
             if (envelope.type === 'events_api' && event?.type === 'message') {
                 // Direct messages from people only: not the bot's own, not edits, not channels.
+                // A message with files is one too (subtype file_share).
                 if (
                     event.channel_type !== 'im' ||
                     event.bot_id ||
-                    event.subtype ||
+                    (event.subtype && event.subtype !== 'file_share') ||
                     !event.user ||
                     !event.channel
                 )
@@ -136,12 +161,46 @@ export default defineChannel({
                 if (!paired.has(event.user)) return;
                 home = event.channel;
                 await kit.memo.set('home', home);
-                if (!event.text) return;
+                // Files they shared: fetched with the bot token (it needs files:read) and saved.
+                const files: Array<ReceivedFile> = [];
+                const missed: Array<string> = [];
+                for (const file of event.files ?? []) {
+                    const name = file.name ?? 'file';
+                    try {
+                        if (!file.url_private_download) throw new Error('no download link');
+                        const response = await fetch(file.url_private_download, {
+                            headers: { authorization: `Bearer ${botToken}` },
+                            signal: AbortSignal.any([kit.signal, AbortSignal.timeout(120_000)]),
+                        });
+                        // Without files:read, Slack answers with its login page instead.
+                        if (
+                            !response.ok ||
+                            response.headers.get('content-type')?.startsWith('text/html')
+                        )
+                            throw new Error('the app needs the files:read scope');
+                        files.push({
+                            path: await kit.save(
+                                name,
+                                new Uint8Array(await response.arrayBuffer()),
+                            ),
+                            name,
+                            ...(file.mimetype ? { type: file.mimetype } : {}),
+                        });
+                    } catch (error) {
+                        missed.push(
+                            `${name} (${error instanceof Error ? error.message : String(error)})`,
+                        );
+                    }
+                }
+                if (missed.length > 0)
+                    await post(event.channel, { text: `I couldn't get ${missed.join(', ')}.` });
+                if (!event.text && files.length === 0) return;
                 return kit.receive({
                     type: 'message',
                     from: event.channel,
-                    text: event.text,
+                    text: event.text ?? '',
                     key: event.ts ?? '',
+                    ...(files.length > 0 ? { files } : {}),
                 });
             }
             const payload = envelope.payload;

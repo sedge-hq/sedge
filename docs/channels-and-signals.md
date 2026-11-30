@@ -43,7 +43,12 @@ To pair another account, or after a link expired, ask for a new invite (`invite`
 - **Formatting**: messages are Markdown, rendered as far as the channel can.
 - **Choices**: a message can carry buttons. Your pick comes back to sedge as an event. Approvals
   use this: Approve / Deny.
-- **Files**: sedge can attach files from your machine.
+- **Files out**: sedge can attach files from your machine.
+- **Files in**: photos, documents and voice notes you send are saved in the workspace, under
+  `received/<date>/`, and the agent is told where. It looks at a photo with its `read` tool, so a
+  model that sees images can read a receipt or a screenshot; other files it opens like any file.
+  Voice notes are kept as audio files; sedge doesn't transcribe them itself. Telegram's bots can
+  fetch files up to 20 MB, and sedge keeps up to 50 MB.
 
 Answers go to the channel and chat you last wrote from.
 
@@ -155,6 +160,70 @@ reading. Named values keep them, and any signal's `when` condition reads them as
 They're kept in sedge's store, so they survive restarts. The TUI's `state` tool lists them, with
 who set each one and when. Names are letters, digits, `-` and `_`.
 
+### Reactions
+
+When what should happen is always the same, a signal can do it by itself, with no model, no cost
+and no delay: set a named value, send you a fixed message, or run a command you wrote.
+
+```json
+"door": {
+    "kind": "mqtt",
+    "settings": { "url": "mqtt://hub.local", "topics": ["home/door"] },
+    "when": "payload = open",
+    "reaction": { "set": { "door": "open" }, "send": "The front door opened." }
+},
+"backup": {
+    "kind": "command",
+    "settings": { "command": "tail -n0 -f /var/log/backup.log" },
+    "match": "FAILED",
+    "reaction": { "run": "./notify-desk-lamp.sh red", "wake": true }
+}
+```
+
+- **`set`** sets [named values](#named-values), **`send`** messages you as written, and **`run`**
+  runs a shell command as written, in the workspace (in the [sandbox](./sandbox.md) when it's on).
+- A reaction is fixed when you set it up, so nothing in an event can change it. The event reaches
+  a command only as data, in the environment: `SEDGE_SIGNAL`, `SEDGE_EVENT` (its text) and
+  `SEDGE_EVENT_DETAILS` (its details as JSON).
+- It wakes nobody unless you add **`wake: true`**; then the agent wakes as usual, and is told what
+  the reaction already did.
+- The filters and `throttle` run first, as for any event. `sedge dash` and
+  [`signal_events`](#why-didnt-it-wake) show what each reaction did.
+
+### Signals that end themselves
+
+Some watches are for one thing, or for a while:
+
+- **`once: true`**: the signal turns itself off after the first event that gets through ("tell me
+  when the kettle is back").
+- **`until`**: it turns itself off at a time ("watch the deploy for the next hour"). Give a delay
+  (`1h`, `3d`) or a date; the config keeps the date.
+
+Turned off means `enabled: false` in the config, with its settings kept: ask to turn it back on
+(`update_signal` with `enabled`) and it starts again. The daemon's agent can do the same for its
+own schedules: `set_timer` takes an `until` that ends a `cron` schedule.
+
+### A signal's own conversation
+
+A busy signal can crowd its agent's conversation with events. With **`thread: "own"`**, its
+events are handled in a conversation of their own (`main#signal:<name>`, or
+`agent:<name>#signal:<name>` for another agent's), with the same memory and tools. When something
+there matters beyond the signal, that conversation passes it to its agent's main one with `tell`.
+Messages it sends you come from the agent as usual.
+
+### Why didn't it wake?
+
+sedge keeps what became of each signal's last 25 events: which filter stopped one, whether it was
+throttled, remembered or handled by its reaction, and, for those that woke the agent, how that went
+(triage's call, the run's answer). Ask "why didn't sedge tell me about the deploy?" and the TUI's
+agent reads it with `signal_events`. To check a setup before anything happens, it tries an event
+with `test_signal`, which walks it through the filters, the throttle and what would come next
+without doing any of it.
+
+For the setup as a whole, `sedge doctor` checks the config, the daemon, each channel and signal,
+that configured models are ones you're logged in to, and that the sandbox can run. It only looks;
+it changes nothing.
+
 ### Permissions for what signals bring
 
 A signal's events are outside content: someone else wrote them. A run they wake (and what it
@@ -228,12 +297,31 @@ or 2 while sedge was stopped arrive when it's back (brokers don't keep QoS 0 mes
 every subscribe, isn't reported. Sensors publish often, so a `when` and a `throttle` are usually
 worth setting: "tell me when the basil's soil is dry, at most once an hour".
 
+It can publish too: its `publish` [action](#actions) sends a message on the same broker, so "water
+the basil" can switch the pump.
+
 ## Slack
 
 Slack connects with Socket Mode, so nothing has to be reachable from the internet. It needs a
 Slack app of your own with two tokens; the
 [`@sedge-hq/slack` README](https://github.com/sedge-hq/sedge/blob/main/packages/slack) walks
-through making one in a few minutes. Then say "set up slack".
+through making one in a few minutes. Then say "set up slack". Files you send the bot need the
+`files:read` scope, and its `post` [action](#actions) posts in channels the bot is in.
+
+## Actions
+
+A package can do things as well as watch: publish to an MQTT topic, post in a Slack channel. The
+daemon's agent sees the actions of what's connected and running, and calls one with `act` ("turn
+the pump on" becomes `act` with the `mqtt` connection's `publish`). An action changes something
+outside, so it follows `permissions.mcp`: an unwatched run asks you first unless you allow it,
+and a run woken by outside content always asks unless you loosen `permissions.signals`.
+
+| Kind    | Action    | What it does                                                         |
+| ------- | --------- | -------------------------------------------------------------------- |
+| `mqtt`  | `publish` | Publish a payload to a topic on the signal's broker, with its login. |
+| `slack` | `post`    | Post in a Slack channel the bot is in (`chat:write`).                |
+
+Packages declare actions with [`@sedge-hq/kit`](./kit.md#actions).
 
 ## Community packages
 

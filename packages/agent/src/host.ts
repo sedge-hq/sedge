@@ -19,6 +19,8 @@ export interface TimerSpec {
     readonly at?: string | undefined;
     /** Five-field cron, in the machine's time zone (a recurring schedule). */
     readonly cron?: string | undefined;
+    /** For a schedule: when it stops, as a delay from now (`2h`, `7d`) or an ISO date-time. */
+    readonly until?: string | undefined;
     readonly name?: string | undefined;
 }
 
@@ -60,6 +62,13 @@ export interface AgentHost {
     readonly setTimer: (run: RunContext, spec: TimerSpec) => Promise<string>;
     readonly listTimers: (run: RunContext) => Promise<string>;
     readonly cancelTimer: (run: RunContext, id: string) => Promise<boolean>;
+    /** Does one of a connection's actions (publish on MQTT, post to Slack); what happened. */
+    readonly act: (
+        run: RunContext,
+        connection: string,
+        action: string,
+        input: Record<string, unknown>,
+    ) => Promise<string>;
     readonly checkTool: (
         run: RunContext,
         toolName: string,

@@ -42,11 +42,22 @@ export const secret = (description: string) =>
 type Fields = Schema.Struct.Fields;
 export type Settings<F extends Fields> = Schema.Struct<F>['Type'];
 
+/** A file that came in, saved on this machine (see `save`): the agent can read it. */
+export interface ReceivedFile {
+    readonly path: string;
+    /** Its name, as the sender gave it. */
+    readonly name: string;
+    /** Its MIME type, when known: image/jpeg, audio/ogg, application/pdf. */
+    readonly type?: string;
+}
+
 /** Something that happened. `text` is what the agent reads; `key` drops repeats. */
 export interface Happening {
     readonly text: string;
     readonly key?: string;
     readonly details?: unknown;
+    /** Files that came with it (a camera's snapshot), saved with `save`. */
+    readonly files?: ReadonlyArray<ReceivedFile>;
 }
 
 /** A message from the user on a channel. `from` is who wrote, `key` drops repeats. */
@@ -55,6 +66,8 @@ export interface Message {
     readonly from: string;
     readonly text: string;
     readonly key?: string;
+    /** Photos, documents, voice notes they sent, saved with `save`. */
+    readonly files?: ReadonlyArray<ReceivedFile>;
 }
 
 /** The user picked one of the choices a reply offered (approve/deny, for example). */
@@ -86,6 +99,8 @@ export interface Kit {
     readonly memo: Memo;
     /** One line on how it is doing, shown wherever connections are listed. */
     readonly status: (line: string) => Effect.Effect<void>;
+    /** Keeps a file that came in where sedge keeps them, and gives its path for `files`. */
+    readonly save: (name: string, data: Uint8Array) => Effect.Effect<string>;
 }
 
 export interface ChannelKit extends Kit {
@@ -118,15 +133,30 @@ interface Common<F extends Fields> {
     readonly settings: F;
 }
 
-export interface SignalSpec<F extends Fields> extends Common<F> {
+/** A kind's actions by name; each one's input is typed from its fields. */
+export type Actions<F extends Fields, I extends Record<string, Fields>> = {
+    readonly [K in keyof I]: ActionSpec<I[K], Settings<F>>;
+};
+
+export interface SignalSpec<
+    F extends Fields,
+    I extends Record<string, Fields> = {},
+> extends Common<F> {
     readonly watch: (settings: Settings<F>, kit: Kit) => Stream.Stream<Happening, unknown>;
+    /** What it can do when the agent asks. */
+    readonly actions?: Actions<F, I>;
 }
 
-export interface ChannelSpec<F extends Fields> extends Common<F> {
+export interface ChannelSpec<
+    F extends Fields,
+    I extends Record<string, Fields> = {},
+> extends Common<F> {
     readonly connect: (
         settings: Settings<F>,
         kit: ChannelKit,
     ) => Effect.Effect<Connection, unknown, Scope.Scope>;
+    /** What it can do when the agent asks, besides talking with the user. */
+    readonly actions?: Actions<F, I>;
 }
 
 // ── What sedge sees ────────────────────────────────────────────────────────────────────────────
@@ -146,10 +176,35 @@ export interface Host {
     readonly happened: (happening: Happening) => Promise<void>;
     readonly received: (event: Message | Picked) => Promise<void>;
     readonly claim: (code: string, account: string) => Promise<boolean>;
+    /** Keeps a file that came in; its path. (Older daemons don't have it: see `saveFile`.) */
+    readonly save?: (name: string, data: Uint8Array) => Promise<string>;
+}
+
+/**
+ * Keeps a file that came in: where the daemon keeps them, or, with a daemon from before it could,
+ * in a temporary folder.
+ */
+export const saveFile = async (host: Host, name: string, data: Uint8Array): Promise<string> => {
+    if (host.save) return host.save(name, data);
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join, basename } = await import('node:path');
+    const path = join(await mkdtemp(join(tmpdir(), 'sedge-received-')), basename(name) || 'file');
+    await writeFile(path, data);
+    return path;
+};
+
+/** Something a kind can do when the agent asks, and the inputs it takes. */
+export interface ActionInfo {
+    readonly name: string;
+    readonly description: string;
+    readonly fields: ReadonlyArray<Field>;
 }
 
 export interface Running {
     readonly stop: () => Promise<void>;
+    /** Does one of the kind's actions: what happened, in a line for the agent. */
+    readonly act?: (action: string, input: Record<string, unknown>) => Promise<string>;
     readonly deliver?: (reply: Reply, to?: string) => Promise<void>;
     readonly invite?: (code: string) => Promise<string>;
     readonly working?: (to?: string) => Promise<void>;
@@ -161,6 +216,8 @@ export interface Plugin {
     readonly name: string;
     readonly summary: string;
     readonly fields: ReadonlyArray<Field>;
+    /** What it can do when the agent asks (publish a message, post to a channel). */
+    readonly actions?: ReadonlyArray<ActionInfo>;
     /** Checks settings (secrets may be left out); an error message, or undefined when fine. */
     readonly check: (settings: Record<string, unknown>) => string | undefined;
     readonly start: (settings: Record<string, unknown>, host: Host) => Running;
@@ -190,6 +247,55 @@ export const checker = (settings: Fields, fields: ReadonlyArray<Field>) => {
     };
 };
 
+/**
+ * An action, as a kind declares it: what it does (the agent reads this), the inputs it takes
+ * (`field.*`, like settings), and `run`, which does it and says what happened.
+ */
+export interface ActionSpec<I extends Fields, A> {
+    readonly description: string;
+    readonly input: I;
+    readonly run: (input: Settings<I>, settings: A) => Effect.Effect<string | void, unknown>;
+}
+
+/** The actions' descriptions, for sedge to show the agent. */
+export const actionInfos = (
+    actions?: Readonly<Record<string, { description: string; input: Fields }>>,
+) =>
+    actions
+        ? Object.entries(actions).map(([name, action]) => ({
+              name,
+              description: action.description,
+              fields: fieldsOf(action.input),
+          }))
+        : undefined;
+
+/**
+ * `act` for a running kind: checks the input against the action's fields, then runs it. A
+ * mistake comes back as a message the agent can fix its call by.
+ */
+export const actor =
+    <A>(actions: Readonly<Record<string, ActionSpec<Fields, A>>> | undefined, settings: A) =>
+    async (name: string, input: Record<string, unknown>): Promise<string> => {
+        const action = actions?.[name];
+        if (!action) {
+            throw new Error(
+                `There is no action "${name}"; there are: ${Object.keys(actions ?? {}).join(', ') || 'none'}.`,
+            );
+        }
+        const decoded = Schema.decodeUnknownExit(struct(action.input))(input);
+        if (Exit.isFailure(decoded)) {
+            throw new Error(`The input doesn't fit: ${Cause.pretty(decoded.cause).split('\n')[0]}`);
+        }
+        const exit = await Effect.runPromiseExit(
+            action.run(decoded.value as Settings<Fields>, settings),
+        );
+        if (Exit.isFailure(exit)) {
+            const reason = Cause.squash(exit.cause);
+            throw reason instanceof Error ? reason : new Error(String(reason));
+        }
+        return exit.value || 'Done.';
+    };
+
 export const kitFor = (host: Host): Kit => ({
     memo: {
         get: (key) =>
@@ -197,6 +303,7 @@ export const kitFor = (host: Host): Kit => ({
         set: (key, value) => Effect.promise(() => host.memoSet(key, value)),
     },
     status: (line) => Effect.sync(() => host.status(line)),
+    save: (name, data) => Effect.promise(() => saveFile(host, name, data)),
 });
 
 /**
@@ -224,15 +331,21 @@ export const resilient = <E>(host: Host, effect: Effect.Effect<void, E>) =>
         }
     });
 
-export const defineSignal = <F extends Fields>(spec: SignalSpec<F>): Plugin => {
+export const defineSignal = <F extends Fields, I extends Record<string, Fields> = {}>(
+    spec: SignalSpec<F, I>,
+): Plugin => {
     const fields = fieldsOf(spec.settings);
     const decode = Schema.decodeUnknownSync(struct(spec.settings));
+    const actions = spec.actions as
+        | Readonly<Record<string, ActionSpec<Fields, Settings<F>>>>
+        | undefined;
     return {
         sedge: 1,
         kind: 'signal',
         name: spec.name,
         summary: spec.summary,
         fields,
+        ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
             const settings = decode(raw) as Settings<F>;
@@ -244,20 +357,29 @@ export const defineSignal = <F extends Fields>(spec: SignalSpec<F>): Plugin => {
                     ),
                 ),
             );
-            return { stop: () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined) };
+            return {
+                stop: () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined),
+                ...(actions ? { act: actor(actions, settings) } : {}),
+            };
         },
     };
 };
 
-export const defineChannel = <F extends Fields>(spec: ChannelSpec<F>): Plugin => {
+export const defineChannel = <F extends Fields, I extends Record<string, Fields> = {}>(
+    spec: ChannelSpec<F, I>,
+): Plugin => {
     const fields = fieldsOf(spec.settings);
     const decode = Schema.decodeUnknownSync(struct(spec.settings));
+    const actions = spec.actions as
+        | Readonly<Record<string, ActionSpec<Fields, Settings<F>>>>
+        | undefined;
     return {
         sedge: 1,
         kind: 'channel',
         name: spec.name,
         summary: spec.summary,
         fields,
+        ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
             const settings = decode(raw) as Settings<F>;
@@ -289,6 +411,7 @@ export const defineChannel = <F extends Fields>(spec: ChannelSpec<F>): Plugin =>
             );
             return {
                 stop: () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined),
+                ...(actions ? { act: actor(actions, settings) } : {}),
                 deliver: async (reply, to) => Effect.runPromise((await ready()).deliver(reply, to)),
                 invite: async (code) => (await ready()).invite(code),
                 working: async (to) => {

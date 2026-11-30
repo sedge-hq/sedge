@@ -54,6 +54,11 @@ details, like `temperature > 30`), `throttle` (how long to stay quiet after an e
 `batch` (how long to hold its events and hand them over together, like `5m`) and `triage: true`
 (a cheap model decides which events need the agent); see
 [Filtering, throttling and triage](./channels-and-signals.md#filtering-throttling-and-triage).
+It can also have `reaction` (what it does by itself, with no model: `send`, `set`, `run`, `wake`;
+see [Reactions](./channels-and-signals.md#reactions)), `once: true` or `until` (a date-time) to
+turn itself off ([Signals that end themselves](./channels-and-signals.md#signals-that-end-themselves)),
+and `thread: "own"` for a conversation of its own
+([A signal's own conversation](./channels-and-signals.md#a-signals-own-conversation)).
 
 ## Limits
 

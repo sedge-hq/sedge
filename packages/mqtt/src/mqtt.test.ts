@@ -126,3 +126,36 @@ describe('mqtt', () => {
         expect(decode(new Uint8Array([0xff, 0xfe, 0x00, 0x01]))).toBe('(4 bytes of binary)');
     });
 });
+
+describe('the publish action', () => {
+    it("publishes what the agent asks, with the signal's own login", async () => {
+        const b = await broker();
+        closers.push(b.close);
+        const device = await mqtt.connectAsync(b.url, { username: 'home', password: 'basil' });
+        closers.push(() => device.endAsync());
+        const got: Array<[string, string]> = [];
+        device.on('message', (topic, payload) => got.push([topic, payload.toString()]));
+        await device.subscribeAsync('garden/#', { qos: 1 });
+        const running = signal.start(
+            { url: b.url, topics: ['garden/sensors/#'], username: 'home', password: 'basil' },
+            fakeHost().host,
+        );
+        closers.push(() => running.stop());
+        expect(await running.act!('publish', { topic: 'garden/pump/set', payload: 'on' })).toBe(
+            'Published to garden/pump/set.',
+        );
+        await until('the message', () => got.length > 0);
+        expect(got).toEqual([['garden/pump/set', 'on']]);
+    });
+
+    it("fails with the broker's reason when the login is wrong", async () => {
+        const b = await broker();
+        closers.push(b.close);
+        const running = signal.start(
+            { url: b.url, topics: ['x'], username: 'home', password: 'wrong' },
+            fakeHost().host,
+        );
+        closers.push(() => running.stop());
+        await expect(running.act!('publish', { topic: 'x', payload: '1' })).rejects.toThrow();
+    });
+});

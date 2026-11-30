@@ -11,12 +11,20 @@ export interface User {
     readonly id: number;
     readonly username?: string;
 }
+/** A file a message carries: a photo (its largest size), a document, a voice note, audio, video. */
+export interface Attachment {
+    readonly file_id: string;
+    readonly name: string;
+    readonly type?: string;
+    readonly size?: number;
+}
 export interface Message {
     readonly message_id: number;
     readonly chat: Chat;
     readonly from?: User;
     readonly text?: string;
     readonly caption?: string;
+    readonly attachments?: ReadonlyArray<Attachment>;
 }
 export interface CallbackQuery {
     readonly id: string;
@@ -68,6 +76,36 @@ const user = (value: unknown): User | undefined => {
     const username = str(v?.username);
     return username === undefined ? { id } : { id, username };
 };
+/** One of Telegram's file objects, named for saving: its own name, else one made from its kind. */
+const attachment = (
+    value: unknown,
+    fallback: string,
+    defaultType?: string,
+): Attachment | undefined => {
+    const v = record(value);
+    const fileId = str(v?.file_id);
+    if (fileId === undefined) return undefined;
+    const type = str(v?.mime_type) ?? defaultType;
+    const size = num(v?.file_size);
+    return {
+        file_id: fileId,
+        name: str(v?.file_name) ?? fallback,
+        ...(type ? { type } : {}),
+        ...(size !== undefined ? { size } : {}),
+    };
+};
+const attachments = (v: Json | undefined, id: number): Array<Attachment> => {
+    // A photo comes in several sizes, smallest first: the largest is the one worth reading.
+    const sizes = Array.isArray(v?.photo) ? v.photo : [];
+    return [
+        attachment(sizes[sizes.length - 1], `photo-${id}.jpg`, 'image/jpeg'),
+        attachment(v?.document, `document-${id}`),
+        attachment(v?.voice, `voice-${id}.ogg`, 'audio/ogg'),
+        attachment(v?.audio, `audio-${id}.mp3`),
+        attachment(v?.video, `video-${id}.mp4`, 'video/mp4'),
+        attachment(v?.video_note, `video-note-${id}.mp4`, 'video/mp4'),
+    ].filter((a): a is Attachment => a !== undefined);
+};
 const message = (value: unknown): Message | undefined => {
     const v = record(value);
     const id = num(v?.message_id);
@@ -76,12 +114,14 @@ const message = (value: unknown): Message | undefined => {
     const from = user(v?.from);
     const text = str(v?.text);
     const caption = str(v?.caption);
+    const files = attachments(v, id);
     return {
         message_id: id,
         chat: c,
         ...(from ? { from } : {}),
         ...(text !== undefined ? { text } : {}),
         ...(caption !== undefined ? { caption } : {}),
+        ...(files.length > 0 ? { attachments: files } : {}),
     };
 };
 const callbackQuery = (value: unknown): CallbackQuery | undefined => {
@@ -203,6 +243,23 @@ export const makeBot = (token: string, api = 'https://api.telegram.org', signal?
         },
         sendChatAction: async (chatId: number, action: 'typing') => {
             await call('sendChatAction', { chat_id: chatId, action });
+        },
+        /**
+         * Downloads a file someone sent. Bots can fetch up to 20 MB; Telegram refuses larger ones,
+         * and that comes back as an error.
+         */
+        download: async (fileId: string): Promise<Uint8Array> => {
+            const file = record(await call('getFile', { file_id: fileId }));
+            const path = str(file?.file_path);
+            if (!path) throw new TelegramError('getFile', 'no file path (over 20 MB?)');
+            const response = await fetch(`${api}/file/bot${token}/${path}`, {
+                signal: AbortSignal.any([
+                    AbortSignal.timeout(120_000),
+                    ...(signal ? [signal] : []),
+                ]),
+            });
+            if (!response.ok) throw new TelegramError('download', `HTTP ${response.status}`);
+            return new Uint8Array(await response.arrayBuffer());
         },
         /** Uploads a local file: as a photo when it is an image, otherwise as a document. */
         sendFile: async (chatId: number, path: string, caption?: string) => {

@@ -5,7 +5,7 @@ import { Connections } from './connections';
 import { ensureMemory } from './memory';
 import { WorkerWake } from './runtime';
 import { Settings } from './settings';
-import { agentOf, MAIN, memoryOf, threadOf } from './threads';
+import { agentOf, MAIN, memoryOf, signalOf, threadOf } from './threads';
 
 export { agentOf, MAIN, memoryOf, threadOf } from './threads';
 
@@ -174,7 +174,8 @@ export class Agents extends Context.Service<
                     const names = (yield* all).map((agent) => agent.name).join(', ');
                     return `There is no agent "${to}". The agents are: ${names}.`;
                 }
-                if (target.name === from) return 'That is you.';
+                // A signal's own conversation may pass news to its agent's main one.
+                if (target.name === from && !signalOf(fromThread)) return 'That is you.';
                 yield* inbox.enqueue({
                     source: `agent:${from}`,
                     thread: threadOf(target.name),

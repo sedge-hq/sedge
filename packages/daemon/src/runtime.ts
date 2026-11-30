@@ -543,6 +543,8 @@ export class Runtime extends Context.Service<
                             continue;
                         }
                         next = Cron.next(cron.success, new Date(now)).getTime();
+                        // A schedule with an end is done once its next run would fall after it.
+                        if (timer.until != null && next > timer.until) next = undefined;
                     }
                     // The firing's due time makes the event id: a crash before markFired fires
                     // the timer again, and the inbox drops the duplicate.

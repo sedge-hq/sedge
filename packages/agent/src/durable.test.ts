@@ -28,6 +28,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
     const started: Array<{ from: string; task: string; key: string }> = [];
     const blocked: Array<string> = [];
     const checked: Array<string> = [];
+    const acted: Array<{ connection: string; action: string; input: Record<string, unknown> }> = [];
     const more = await extras(dir);
     const host: AgentHost = {
         systemPrompt: async () => 'You are sedge.',
@@ -44,6 +45,10 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
             return `Subagent ${started.length} started.`;
         },
         getState: async () => 'No named values.',
+        act: async (_run, connection, action, input) => {
+            acted.push({ connection, action, input });
+            return `Did ${connection}.${action}.`;
+        },
         setState: async () => 'set',
         setTimer: async () => 'set',
         listTimers: async () => 'none',
@@ -94,7 +99,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
                 );
             }),
         );
-    return { dir, faux, sent, told, started, blocked, checked, open, run, runIn };
+    return { dir, faux, sent, told, started, blocked, checked, acted, open, run, runIn };
 };
 
 describe('the durable agent', () => {
@@ -109,6 +114,36 @@ describe('the durable agent', () => {
         const second = open();
         expect(await run(second, [{ id: 'event-1', text: 'hi' }])).toBe('hello there');
         await second.dispose();
+    }, 30_000);
+
+    it('does a connection’s action through act, after the permission check', async () => {
+        const { faux, acted, checked, open, run } = await setup();
+        faux.setResponses([
+            fauxAssistantMessage(
+                [
+                    fauxToolCall('act', {
+                        connection: 'garden',
+                        action: 'publish',
+                        input: { topic: 'garden/pump/set', payload: 'on' },
+                    }),
+                ],
+                { stopReason: 'toolUse' },
+            ),
+            fauxAssistantMessage('The pump is on.'),
+        ]);
+        const runtime = open();
+        expect(await run(runtime, [{ id: 'event-act', text: 'turn the pump on' }])).toBe(
+            'The pump is on.',
+        );
+        await runtime.dispose();
+        expect(checked).toContain('act');
+        expect(acted).toEqual([
+            {
+                connection: 'garden',
+                action: 'publish',
+                input: { topic: 'garden/pump/set', payload: 'on' },
+            },
+        ]);
     }, 30_000);
 
     it('keeps a blocked tool call from running, and delivers choices to the user', async () => {

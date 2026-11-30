@@ -15,6 +15,7 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 | `sedge update`              | Update now. `--check` only says whether there's a new version.                             |
 | `sedge install <package>`   | Install channels and signals: an official name (`telegram`, …), an npm name, or a folder.  |
 | `sedge uninstall <package>` | Remove a package you installed. Disconnect what uses it first.                             |
+| `sedge doctor`              | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.   |
 | `sedge uninstall`           | Remove sedge; asks first (`--yes` doesn't). `--keep-data` keeps your data, not the binary. |
 | `sedge pi <command>`        | pi's own commands: `install`, `remove`, `list`, `config`, `mcp`, …                         |
 | `sedge --version`, `--help` |                                                                                            |
@@ -61,6 +62,8 @@ Ask in your own words; these are what it uses.
 | `state`         | The named values (`mode = away`), who set them and when.                     |
 | `models`        | The models the daemon, each agent and each channel or signal use.            |
 | `set_model`     | Set one of those, with a thinking level if you like (you confirm).           |
+| `signal_events` | What became of a signal's last events: why it woke, or didn't.               |
+| `test_signal`   | Try an event against a signal, step by step, without doing anything.         |
 
 ## Tools the daemon's agent has
 
@@ -70,7 +73,8 @@ Ask in your own words; these are what it uses.
 | `tell`                          | Message another agent; its answer comes back as an event.            |
 | `subagent`                      | Start a helper on one task; its answer comes back as an event.       |
 | `get_state`, `set_state`        | Read and set [named values](./channels-and-signals.md#named-values). |
-| `set_timer`                     | A follow-up (`in`, `at`) or a schedule (`cron`).                     |
+| `set_timer`                     | A follow-up (`in`, `at`) or a schedule (`cron`, ending at `until`).  |
+| `act`                           | Do a connection's [action](./channels-and-signals.md#actions).       |
 | `list_timers`, `cancel_timer`   | See and cancel this conversation's timers.                           |
 | `recall`                        | Search all past conversations.                                       |
 | `tool_search`                   | Find tools of MCP servers.                                           |
@@ -78,4 +82,5 @@ Ask in your own words; these are what it uses.
 | `ls`, `find`, `grep`            | Look around without the shell.                                       |
 
 On Windows the shell tool is `powershell` instead of `bash`. A [subagent](./agents.md#subagents)
-has all of these except `send_message`, `tell`, `subagent`, `set_state` and the timer tools.
+has all of these except `send_message`, `tell`, `subagent`, `set_state` and the timer tools. `act`
+lists only the actions of channels and signals that are running.

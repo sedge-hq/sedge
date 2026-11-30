@@ -6,6 +6,25 @@ import type { SedgePaths } from './paths';
 const Policy = Schema.Literals(['allow', 'ask', 'deny']);
 export type Policy = typeof Policy.Type;
 
+/**
+ * What a signal does by itself when an event gets through, with no model: fixed, so nothing in the
+ * event can change it.
+ */
+const Reaction = Schema.Struct({
+    /** A message to the user, as written. */
+    send: Schema.optional(Schema.String),
+    /** Named values to set, as written (`{ "door": "open" }`). */
+    set: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+    /**
+     * A shell command, as written, run in the workspace (in the sandbox when it's on). The event
+     * reaches it only as data, in the environment: `SEDGE_EVENT` and `SEDGE_EVENT_DETAILS`.
+     */
+    run: Schema.optional(Schema.String),
+    /** Also wake the agent. Without it, a signal with a reaction wakes nobody. */
+    wake: Schema.optional(Schema.Boolean),
+});
+export type Reaction = typeof Reaction.Type;
+
 const Connection = Schema.Struct({
     kind: Schema.String,
     settings: Schema.Record(Schema.String, Schema.Unknown),
@@ -43,6 +62,17 @@ const Connection = Schema.Struct({
     model: Schema.optional(Schema.String),
     /** For a signal: hold events this long (`30s`, `5m`) after the first, then hand them over together. */
     batch: Schema.optional(Schema.String),
+    /** For a signal: turn itself off after the first event that gets through. */
+    once: Schema.optional(Schema.Boolean),
+    /** For a signal: turn itself off at this time (ISO 8601). */
+    until: Schema.optional(Schema.String),
+    /**
+     * For a signal: `own` handles its events in a conversation of their own, apart from its agent's,
+     * so a busy signal doesn't crowd it. The agent's memory is shared.
+     */
+    thread: Schema.optional(Schema.Literals(['own'])),
+    /** For a signal: what it does by itself, without the model, when an event gets through. */
+    reaction: Schema.optional(Reaction),
 });
 export type ConnectionEntry = typeof Connection.Type;
 

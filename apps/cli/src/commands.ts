@@ -410,10 +410,18 @@ const update = Command.make(
     }),
 ).pipe(Command.withDescription('Update sedge to the latest release'));
 
+const doctorCommand = Command.make('doctor', {}, () =>
+    Effect.promise(() => import('./doctor')).pipe(Effect.flatMap((m) => m.doctor)),
+).pipe(
+    Command.withDescription(
+        'Check that sedge is set up right: the config, the daemon, channels and signals, models, the sandbox',
+    ),
+);
+
 /** `sedge start|stop|update`, parsed and run by Effect's CLI. */
 export const runSedgeCommand = () =>
     sedge.pipe(
-        Command.withSubcommands([start, stop, update, install, uninstall]),
+        Command.withSubcommands([start, stop, update, install, uninstall, doctorCommand]),
         Command.run({ version: VERSION }),
         Effect.provide(BunServices.layer),
         BunRuntime.runMain,

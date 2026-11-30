@@ -33,6 +33,39 @@ export const happening = (topic: string, payload: Uint8Array): Happening => ({
     details: { topic, payload: decode(payload) },
 });
 
+/** Publishes one message on its own short connection, and closes it. */
+export const publish = (
+    {
+        url,
+        username,
+        password,
+    }: { url: string; username?: string | undefined; password?: string | undefined },
+    message: { topic: string; payload: string; retain?: boolean | undefined },
+) =>
+    new Promise<string>((resolve, reject) => {
+        const client = mqtt.connect(url, {
+            clientId: `sedge-act-${randomBytes(6).toString('hex')}`,
+            reconnectPeriod: 0,
+            connectTimeout: 30_000,
+            ...(username ? { username } : {}),
+            ...(password ? { password } : {}),
+        });
+        const done = (error?: Error) => {
+            client.end(true);
+            if (error) reject(error);
+            else resolve(`Published to ${message.topic}.`);
+        };
+        client.on('error', done);
+        client.on('connect', () =>
+            client.publish(
+                message.topic,
+                message.payload,
+                { qos: 1, retain: message.retain ?? false },
+                (error) => done(error ?? undefined),
+            ),
+        );
+    });
+
 /** A sensor, a home hub, a device: anything that publishes to an MQTT broker. */
 export default defineSignal({
     name: 'mqtt',
@@ -46,6 +79,20 @@ export default defineSignal({
         ),
         username: field.optional(field.text('The username, if the broker asks for one.')),
         password: field.optional(secret('The password, if the broker asks for one.')),
+    },
+    actions: {
+        publish: {
+            description:
+                'Publish a message to a topic on this broker: switch a device, set a value. The payload is sent as written (JSON is text too).',
+            input: {
+                topic: field.text('The topic, like home/garden/pump/set.'),
+                payload: field.text('What to send, like on, 21 or {"state": "on"}.'),
+                retain: field.optional(
+                    field.flag("Keep it as the topic's last value for later subscribers."),
+                ),
+            },
+            run: (input, settings) => publish(settings, input),
+        },
     },
     watch: ({ url, topics, username, password }, kit) => {
         const items: Array<Happening> = [];

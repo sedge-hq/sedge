@@ -20,14 +20,30 @@ export const subagentOf = (thread: string) => {
         : { parent: thread.slice(0, at), id: thread.slice(at + SUBAGENT.length) };
 };
 
+const SIGNAL = '#signal:';
+
+/** A signal's own conversation (`"thread": "own"`): its agent's thread with the signal's name after it. */
+export const signalThread = (agent: string, signal: string) =>
+    `${threadOf(agent)}${SIGNAL}${signal}`;
+
+/** The signal whose own conversation this is, or `undefined` for any other thread. */
+export const signalOf = (thread: string) => {
+    const base = subagentOf(thread)?.parent ?? thread;
+    const at = base.indexOf(SIGNAL);
+    return at < 0 ? undefined : base.slice(at + SIGNAL.length);
+};
+
 /**
- * The agent a thread belongs to; a subagent belongs to the agent that started it. Terminal tasks
- * (`cli:…`) and dreaming are sedge's own, so `main`.
+ * The agent a thread belongs to; a subagent belongs to the agent that started it, and a signal's
+ * own conversation to the signal's agent. Terminal tasks (`cli:…`) and dreaming are sedge's own,
+ * so `main`.
  */
 export const agentOf = (thread: string): string => {
     const sub = subagentOf(thread);
     if (sub) return agentOf(sub.parent);
-    return thread.startsWith('agent:') ? thread.slice(6) : MAIN;
+    const at = thread.indexOf(SIGNAL);
+    const base = at < 0 ? thread : thread.slice(0, at);
+    return base.startsWith('agent:') ? base.slice(6) : MAIN;
 };
 
 /** Each agent's memory folder: `main`'s is the memory folder itself, the others' are inside it. */

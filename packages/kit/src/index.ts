@@ -1,5 +1,18 @@
 import { Effect, Fiber, Redacted, Schedule, Schema, Stream } from 'effect';
-import { checker, type Field, fieldsOf, type Host, type Plugin, resilient, struct } from './effect';
+import {
+    type ActionSpec,
+    actionInfos,
+    actor,
+    checker,
+    type Field,
+    fieldsOf,
+    type Host,
+    type Plugin,
+    type ReceivedFile,
+    resilient,
+    saveFile,
+    struct,
+} from './effect';
 
 /**
  * @sedge-hq/kit: write what connects sedge to the world, in plain TypeScript.
@@ -32,7 +45,7 @@ import { checker, type Field, fieldsOf, type Host, type Plugin, resilient, struc
  */
 
 export { field, secret } from './effect';
-export type { Field, Plugin } from './effect';
+export type { Field, Plugin, ReceivedFile } from './effect';
 export { isPlugin } from './effect';
 
 // ── What flows through ─────────────────────────────────────────────────────────────────────────
@@ -42,14 +55,19 @@ export interface Happening {
     readonly text: string;
     readonly key?: string;
     readonly details?: unknown;
+    /** Files that came with it (a camera's snapshot), kept with `kit.save`. */
+    readonly files?: ReadonlyArray<ReceivedFile>;
 }
 
 /** A message from the user on a channel. `from` is who wrote (their chat), `key` drops repeats. */
 export interface Message {
     readonly type: 'message';
     readonly from: string;
+    /** What they wrote; empty when they only sent files. */
     readonly text: string;
     readonly key?: string;
+    /** Photos, documents, voice notes they sent, kept with `kit.save`. */
+    readonly files?: ReadonlyArray<ReceivedFile>;
 }
 
 /** The user picked one of the choices a reply offered (approve/deny, for example). */
@@ -87,6 +105,11 @@ export interface Kit {
     readonly signal: AbortSignal;
     /** Waits, or stops waiting when the connection stops. `'5 seconds'`, `'1 minute'`, or ms. */
     readonly sleep: (duration: Duration) => Promise<void>;
+    /**
+     * Keeps a file that came in (a photo the user sent) where sedge keeps them, and gives its path,
+     * for a message's or happening's `files`.
+     */
+    readonly save: (name: string, data: Uint8Array) => Promise<string>;
 }
 
 export interface ChannelKit extends Kit {
@@ -146,6 +169,7 @@ const kitFor = (host: Host, signal: AbortSignal): Kit => ({
     fetchJson,
     signal,
     sleep: sleep(signal),
+    save: (name, data) => saveFile(host, name, data),
 });
 
 // ── Settings as your code sees them ────────────────────────────────────────────────────────────
@@ -171,17 +195,72 @@ const decoder = <F extends Fields>(settings: F) => {
 
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
 
+// ── Actions ────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Something your kind does when the agent asks: publish a message, post to a channel. The agent
+ * reads `description` and fills in `input` (`field.*`, like settings); `run` does it with your
+ * settings and says what happened, in a line. Calls go through the user's permissions, like any
+ * tool that changes something: unwatched runs ask first unless they allow it.
+ */
+export interface Action<I extends Fields, F extends Fields> {
+    readonly description: string;
+    readonly input: I;
+    readonly run: (
+        input: Settings<I>,
+        settings: Settings<F>,
+        kit: Kit,
+    ) => Promise<string | void> | string | void;
+}
+
+/** A kind's actions by name; each one's input is typed from its fields. */
+export type Actions<F extends Fields, I extends Record<string, Fields>> = {
+    readonly [K in keyof I]: Action<I[K], F>;
+};
+
+/** The plain actions as the kit runs them. */
+const runnable = <F extends Fields>(
+    actions: Readonly<Record<string, Action<Fields, F>>>,
+    kit: Kit,
+): Record<string, ActionSpec<Fields, Settings<F>>> =>
+    Object.fromEntries(
+        Object.entries(actions).map(([name, action]) => [
+            name,
+            {
+                description: action.description,
+                input: action.input,
+                run: (input, settings) =>
+                    Effect.tryPromise({
+                        try: async () =>
+                            action.run(
+                                Object.fromEntries(
+                                    Object.entries(input).map(([key, value]) => [
+                                        key,
+                                        Redacted.isRedacted(value) ? Redacted.value(value) : value,
+                                    ]),
+                                ) as Settings<Fields>,
+                                settings,
+                                kit,
+                            ),
+                        catch: toError,
+                    }),
+            },
+        ]),
+    );
+
 // ── Signals ────────────────────────────────────────────────────────────────────────────────────
 
-interface Common<F extends Fields> {
+interface Common<F extends Fields, I extends Record<string, Fields>> {
     /** The kind's name, lowercase: `telegram`, `github-ci`. */
     readonly name: string;
     /** One line: what it's for. The agent chooses kinds by it. */
     readonly summary: string;
     readonly settings: F;
+    /** What it can do when the agent asks (see `Action`). */
+    readonly actions?: Actions<F, I>;
 }
 
-export type SignalSpec<F extends Fields> = Common<F> &
+export type SignalSpec<F extends Fields, I extends Record<string, Fields> = {}> = Common<F, I> &
     (
         | {
               /** How often to check: a duration, or one worked out from the settings. */
@@ -198,15 +277,19 @@ export type SignalSpec<F extends Fields> = Common<F> &
           }
     );
 
-export const defineSignal = <F extends Fields>(spec: SignalSpec<F>): Plugin => {
+export const defineSignal = <F extends Fields, I extends Record<string, Fields> = {}>(
+    spec: SignalSpec<F, I>,
+): Plugin => {
     const fields: ReadonlyArray<Field> = fieldsOf(spec.settings);
     const decode = decoder(spec.settings);
+    const actions = spec.actions as Readonly<Record<string, Action<Fields, F>>> | undefined;
     return {
         sedge: 1,
         kind: 'signal',
         name: spec.name,
         summary: spec.summary,
         fields,
+        ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
             const settings = decode(raw);
@@ -241,6 +324,7 @@ export const defineSignal = <F extends Fields>(spec: SignalSpec<F>): Plugin => {
                     controller.abort();
                     await Effect.runPromise(Fiber.interrupt(fiber));
                 },
+                ...(actions ? { act: actor(runnable(actions, kit), settings) } : {}),
             };
         },
     };
@@ -265,20 +349,27 @@ export interface Connection {
     readonly close?: () => Promise<void>;
 }
 
-export interface ChannelSpec<F extends Fields> extends Common<F> {
+export interface ChannelSpec<
+    F extends Fields,
+    I extends Record<string, Fields> = {},
+> extends Common<F, I> {
     /** Log in, restore what `memo` kept, and return the connection. */
     readonly connect: (settings: Settings<F>, kit: ChannelKit) => Promise<Connection>;
 }
 
-export const defineChannel = <F extends Fields>(spec: ChannelSpec<F>): Plugin => {
+export const defineChannel = <F extends Fields, I extends Record<string, Fields> = {}>(
+    spec: ChannelSpec<F, I>,
+): Plugin => {
     const fields: ReadonlyArray<Field> = fieldsOf(spec.settings);
     const decode = decoder(spec.settings);
+    const actions = spec.actions as Readonly<Record<string, Action<Fields, F>>> | undefined;
     return {
         sedge: 1,
         kind: 'channel',
         name: spec.name,
         summary: spec.summary,
         fields,
+        ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
             const settings = decode(raw);
@@ -293,6 +384,7 @@ export const defineChannel = <F extends Fields>(spec: ChannelSpec<F>): Plugin =>
                                   from: event.from,
                                   text: event.text,
                                   ...(event.key ? { key: event.key } : {}),
+                                  ...(event.files?.length ? { files: event.files } : {}),
                               }
                             : {
                                   _tag: 'Picked',
@@ -350,6 +442,7 @@ export const defineChannel = <F extends Fields>(spec: ChannelSpec<F>): Plugin =>
                     controller.abort();
                     await Effect.runPromise(Fiber.interrupt(fiber));
                 },
+                ...(actions ? { act: actor(runnable(actions, kit), settings) } : {}),
                 deliver: async (reply, to) => (await ready()).deliver(reply, to),
                 invite: async (code) => (await ready()).invite(code),
                 working: async (to) => {

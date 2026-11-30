@@ -14,6 +14,7 @@ export {
     type AgentEntry,
     type ConnectionEntry,
     loadConfig,
+    type Reaction,
     saveConfig,
     SedgeConfig,
     type Policy,
@@ -24,8 +25,10 @@ export {
     type EventOptions,
     eventText,
     parseDuration,
+    parseMoment,
     passes,
     type SignalEvent,
+    stoppedBy,
 } from './events';
 export { meets, parseCondition } from './conditions';
 export { THINKING_LEVELS, splitModel, type ThinkingLevel } from './model';

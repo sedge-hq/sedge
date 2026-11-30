@@ -7,7 +7,7 @@ import {
     type ToolExecutionApi,
     type ToolExecutionResult,
 } from '@earendil-works/pi-durable';
-import { arr, int, obj, opt, str } from '@earendil-works/pi-schema';
+import { arr, int, map, obj, opt, str, unknown } from '@earendil-works/pi-schema';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import type { AgentHost, RunContext } from './host';
@@ -52,6 +52,30 @@ export const sedgeExtension = (host: AgentHost, runFor: (conversationId: number)
             }),
         ],
         tools: [
+            defineTool({
+                name: 'act',
+                description:
+                    "Do one of the actions your channels and signals offer (they're listed in the system prompt): publish to an MQTT topic, post in a Slack channel, and the like. `input` holds the action's fields. Like other tools that change things, it may need the user's approval.",
+                parameters: obj({
+                    connection: str(),
+                    action: str(),
+                    input: opt(map(unknown())),
+                }),
+                execute: async (args, api) => {
+                    try {
+                        return text(
+                            await host.act(
+                                runFor(api.conversationId),
+                                args.connection,
+                                args.action,
+                                (args.input ?? {}) as Record<string, unknown>,
+                            ),
+                        );
+                    } catch (error) {
+                        return text(error instanceof Error ? error.message : String(error), true);
+                    }
+                },
+            }),
             defineTool({
                 name: 'get_state',
                 description:
@@ -148,12 +172,13 @@ export const actionsExtension = (host: AgentHost, runFor: (conversationId: numbe
             defineTool({
                 name: 'set_timer',
                 description:
-                    'Wake yourself later in this conversation. Give `in` (like 30m, 2h, 1d) or `at` (ISO date-time) for a one-off follow-up, or `cron` (five fields, local time) for a recurring schedule. `prompt` is what you will be told when it fires, so write it for your future self.',
+                    'Wake yourself later in this conversation. Give `in` (like 30m, 2h, 1d) or `at` (ISO date-time) for a one-off follow-up, or `cron` (five fields, local time) for a recurring schedule; `until` (a delay like 2h or 7d, or an ISO date-time) ends a schedule ("every 10 minutes for the next hour"). `prompt` is what you will be told when it fires, so write it for your future self.',
                 parameters: obj({
                     prompt: str(),
                     in: opt(str()),
                     at: opt(str()),
                     cron: opt(str()),
+                    until: opt(str()),
                     name: opt(str()),
                 }),
                 execute: async (args, api) =>

@@ -399,6 +399,30 @@ const HandlersLive = SedgeRpcs.toLayer(
             Connect: (input) => connections.connect(input),
             Disconnect: ({ name }) => connections.disconnect(name),
             UpdateSignal: ({ name, ...changes }) => connections.update(name, changes),
+            SignalEvents: ({ name }) =>
+                connections.recent(name).pipe(
+                    Effect.flatMap((verdicts) =>
+                        Effect.forEach(verdicts, ({ externalId, ...verdict }) =>
+                            externalId === undefined
+                                ? Effect.succeed(verdict)
+                                : inbox.find(name, externalId).pipe(
+                                      Effect.map((item) => ({
+                                          ...verdict,
+                                          result:
+                                              item === undefined
+                                                  ? null
+                                                  : item.status === 'done'
+                                                    ? (item.result ?? null)
+                                                    : item.status === 'failed'
+                                                      ? `failed: ${item.error ?? ''}`
+                                                      : item.status,
+                                      })),
+                                  ),
+                        ),
+                    ),
+                ),
+            TestSignal: ({ name, text, details }) =>
+                connections.test(name, details === undefined ? { text } : { text, details }),
             Invite: ({ name }) => connections.invite(name),
             AddKind: ({ name, code }) => connections.addKind(name, code),
             ReloadKinds: () => connections.reloadKinds,

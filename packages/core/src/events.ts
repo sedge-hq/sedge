@@ -23,6 +23,17 @@ export const parseDuration = (text: string): number | undefined => {
     return match ? Number(match[1]) * UNIT_MS[match[2]!.toLowerCase()]! : undefined;
 };
 
+/**
+ * A moment given as a delay from `now` (`2h`, `7d`) or an ISO date-time, in milliseconds;
+ * `undefined` when it's neither.
+ */
+export const parseMoment = (text: string, now: number = Date.now()): number | undefined => {
+    const delay = parseDuration(text);
+    if (delay !== undefined) return now + delay;
+    const at = Date.parse(text);
+    return Number.isNaN(at) ? undefined : at;
+};
+
 /** What a signal's events go through before they reach the agent. */
 export interface EventOptions {
     /** Only events whose text matches this regular expression (any case). */
@@ -78,16 +89,23 @@ export const eventText = (event: SignalEvent) =>
         ? event.text
         : `${event.text}\n${JSON.stringify(event.details, null, 2)}`;
 
+/** The filter that stops an event (`match`, `ignore` or `when`), or `undefined` when it gets through. */
+export const stoppedBy = (
+    options: EventOptions,
+    event: SignalEvent,
+    state: Readonly<Record<string, unknown>> = {},
+): 'match' | 'ignore' | 'when' | undefined => {
+    const text = eventText(event);
+    if (options.match !== undefined && !regex(options.match).test(text)) return 'match';
+    if (options.ignore !== undefined && regex(options.ignore).test(text)) return 'ignore';
+    if (options.when !== undefined && !meets(parseCondition(options.when), event, state))
+        return 'when';
+    return undefined;
+};
+
 /** Whether an event gets through `match`, `ignore` and `when`. */
 export const passes = (
     options: EventOptions,
     event: SignalEvent,
     state: Readonly<Record<string, unknown>> = {},
-): boolean => {
-    const text = eventText(event);
-    return (
-        (options.match === undefined || regex(options.match).test(text)) &&
-        (options.ignore === undefined || !regex(options.ignore).test(text)) &&
-        (options.when === undefined || meets(parseCondition(options.when), event, state))
-    );
-};
+): boolean => stoppedBy(options, event, state) === undefined;

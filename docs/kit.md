@@ -120,9 +120,47 @@ A channel must:
     - `to` is the `from` of the message being answered, or undefined for the user's usual chat.
 - **Give events a `key`** (the platform's message id), so a message redelivered after a crash is
   answered once.
+- **Hand over files the user sends.** Download each, keep it with `kit.save(name, bytes)`, which
+  returns its path, and pass `files: [{ path, name, type }]` with the message (`text` may be empty
+  then). A signal's happenings can carry `files` the same way: a camera's snapshot.
 
 [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram/src/telegram.ts)
 is the reference channel, written this way.
+
+## Actions
+
+A kind can also do things when the agent asks: publish to a topic, post in a channel. Declare
+them in `actions`, each with a description the agent reads, its `input` fields (like settings), and
+`run`, which gets the input, your settings and the kit, and says what happened:
+
+```ts
+export default defineSignal({
+    name: 'lamp',
+    summary: 'my desk lamp',
+    settings: { token: secret('The lamp API token') },
+    every: '1 minute',
+    check: async () => [],
+    actions: {
+        color: {
+            description: 'Set the lamp to a color.',
+            input: { color: field.oneOf(['red', 'green', 'off'], 'The color') },
+            run: async ({ color }, { token }, kit) => {
+                await kit.fetchJson('https://lamp.local/api', {
+                    method: 'POST',
+                    headers: { authorization: `Bearer ${token}` },
+                    body: JSON.stringify({ color }),
+                });
+                return `The lamp is ${color}.`;
+            },
+        },
+    },
+});
+```
+
+The agent calls one with its `act` tool. The input is checked against the fields first, and a
+mistake goes back to the agent to fix. A call goes through the user's permissions like any tool
+that changes something: unwatched runs ask first unless they allow it. Actions show in `channels`
+and `signals`, and only those of running connections reach the agent.
 
 ## The kit
 
@@ -138,6 +176,7 @@ is the reference channel, written this way.
 | `kit.sleep(duration)`                               | Waits (`'5 seconds'`, `'1 minute'`, or ms); ends early on stop.            |
 | `kit.receive(event)`                                | Channels: hand sedge a message or a pick.                                  |
 | `kit.claim(code, account)`                          | Channels: pair the account that sent this invite code.                     |
+| `kit.save(name, bytes)`                             | Keep a file that came in where sedge keeps them; its path, for `files`.    |
 
 Setting descriptions are what the agent and the user see when connecting, so write them for a
 person.

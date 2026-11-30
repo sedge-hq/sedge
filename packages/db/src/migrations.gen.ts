@@ -58,5 +58,14 @@ export const migrations: Array<MigrationMeta> = [
         "folderMillis": 1795157012000,
         "hash": "85410e9e4895181078b73c6e31263a2e19267e6aa314afe20f16c2debf120c35",
         "name": "20261120064332_approvals-untrusted"
+    },
+    {
+        "sql": [
+            "ALTER TABLE `timers` ADD `until` integer;"
+        ],
+        "bps": true,
+        "folderMillis": 1796057280000,
+        "hash": "58df119ec723072e333d6b89e8c8009eb9aa6469e20803d89fa2cae5d90f1b93",
+        "name": "20261130164800_timer-until"
     }
 ];

@@ -11,11 +11,14 @@ It uses Socket Mode, so nothing has to be reachable from the internet. Make an a
 2. **Event Subscriptions**: subscribe to the bot event `message.im`.
 3. **Interactivity & Shortcuts**: turn it on (needed for buttons).
 4. **App Home**: allow users to send messages from the Messages tab.
-5. **OAuth & Permissions**: add the bot scopes `chat:write`, `im:history` and `files:write`;
+5. **OAuth & Permissions**: add the bot scopes `chat:write`, `im:history`, `files:write` and `files:read` (for files you send it);
    install the app, and copy the bot token (`xoxb-…`).
 
 Then in `sedge`, say "set up slack": it asks for both tokens in hidden fields, keeps them in your
 keychain, and shows you a code. Send the bot `pair <code>` in a DM: that pairs your account, and
 nobody else gets answers.
+
+Files you send the bot (with `files:read`) are saved for the agent. It can also post in channels
+the bot is in: the agent's `act` tool has a **`post`** action, behind your permissions.
 
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT

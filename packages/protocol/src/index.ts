@@ -77,7 +77,34 @@ export class KindInfo extends Schema.Class<KindInfo>('sedge/protocol/KindInfo')(
     fields: Schema.Array(FieldInfo),
     /** The npm package it comes from, or `yours` for a module you registered. */
     origin: Schema.String,
+    /** What it can do when the agent asks (`act`). */
+    actions: Schema.optional(
+        Schema.Array(
+            Schema.Struct({
+                name: Schema.String,
+                description: Schema.String,
+                fields: Schema.Array(FieldInfo),
+            }),
+        ),
+    ),
 }) {}
+
+/** What a signal does by itself, with no model, when an event gets through (see the config's `reaction`). */
+export const Reaction = Schema.Struct({
+    send: Schema.optional(Schema.String),
+    set: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+    run: Schema.optional(Schema.String),
+    wake: Schema.optional(Schema.Boolean),
+});
+
+/** What became of one of a signal's recent events. */
+export const SignalVerdict = Schema.Struct({
+    at: Schema.Number,
+    text: Schema.String,
+    outcome: Schema.String,
+    /** When it reached the agent: how that went (triage's call, the run's answer). */
+    result: Schema.optional(Schema.NullOr(Schema.String)),
+});
 
 /** A connected channel or signal and how it is doing. */
 export class ConnectionInfo extends Schema.Class<ConnectionInfo>('sedge/protocol/ConnectionInfo')({
@@ -100,6 +127,15 @@ export class ConnectionInfo extends Schema.Class<ConnectionInfo>('sedge/protocol
     wakeOn: Schema.optional(Schema.Array(Schema.String)),
     /** A signal that keeps its latest value as this named value instead of waking the agent. */
     remember: Schema.optional(Schema.NullOr(Schema.String)),
+    /** Turns itself off after the first event that gets through. */
+    once: Schema.optional(Schema.Boolean),
+    /** Turns itself off at this time (ISO 8601). */
+    until: Schema.optional(Schema.NullOr(Schema.String)),
+    /** `own`: its events are handled in a conversation of their own. */
+    thread: Schema.optional(Schema.NullOr(Schema.Literals(['own']))),
+    /** What it does by itself, with no model. */
+    reaction: Schema.optional(Schema.NullOr(Reaction)),
+    enabled: Schema.optional(Schema.Boolean),
 }) {}
 
 /** An agent: `main` (sedge itself) or one you made, and how it is doing. */
@@ -326,6 +362,10 @@ export class SedgeRpcs extends RpcGroup.make(
             labels: Schema.optional(Schema.Array(Schema.String)),
             wakeOn: Schema.optional(Schema.Array(Schema.String)),
             remember: Schema.optional(Schema.String),
+            once: Schema.optional(Schema.Boolean),
+            until: Schema.optional(Schema.String),
+            thread: Schema.optional(Schema.Literals(['own'])),
+            reaction: Schema.optional(Reaction),
         },
         success: Schema.Struct({ invite: Schema.NullOr(Schema.String) }),
         error: ConnectionError,
@@ -347,7 +387,28 @@ export class SedgeRpcs extends RpcGroup.make(
             labels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
             wakeOn: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
             remember: Schema.optional(Schema.NullOr(Schema.String)),
+            once: Schema.optional(Schema.NullOr(Schema.Boolean)),
+            until: Schema.optional(Schema.NullOr(Schema.String)),
+            thread: Schema.optional(Schema.NullOr(Schema.Literals(['own']))),
+            reaction: Schema.optional(Schema.NullOr(Reaction)),
+            enabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
         },
+        error: ConnectionError,
+    }),
+    /** What became of a signal's last events, newest first: why it woke, or didn't. */
+    Rpc.make('SignalEvents', {
+        payload: { name: Schema.String },
+        success: Schema.Array(SignalVerdict),
+        error: ConnectionError,
+    }),
+    /** What a signal would do with an event, step by step, without doing it. */
+    Rpc.make('TestSignal', {
+        payload: {
+            name: Schema.String,
+            text: Schema.String,
+            details: Schema.optional(Schema.Unknown),
+        },
+        success: Schema.Array(Schema.String),
         error: ConnectionError,
     }),
     Rpc.make('Disconnect', { payload: { name: Schema.String }, error: ConnectionError }),

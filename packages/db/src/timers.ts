@@ -13,6 +13,8 @@ export interface NewTimer {
     readonly nextRunAt: number;
     /** Set by a run woken by outside content. */
     readonly untrusted?: boolean | undefined;
+    /** A schedule's end: it fires no more after this time. */
+    readonly until?: number | undefined;
 }
 
 export class Timers extends Context.Service<

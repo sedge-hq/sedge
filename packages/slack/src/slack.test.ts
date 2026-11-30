@@ -134,3 +134,141 @@ it('pairs through a code, takes DMs and picks, and replies with buttons, over So
     await running.stop();
     void server.stop(true);
 });
+
+it("posts in a channel when the agent acts, with the bot token, and passes on Slack's refusal", async () => {
+    const posted: Array<{ auth: string | null; body: Record<string, unknown> }> = [];
+    const server = Bun.serve({
+        port: 0,
+        fetch: async (request) => {
+            const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+            if (new URL(request.url).pathname.endsWith('/chat.postMessage')) {
+                if (body.channel === '#secret')
+                    return Response.json({ ok: false, error: 'not_in_channel' });
+                posted.push({ auth: request.headers.get('authorization'), body });
+            }
+            return Response.json({ ok: true, user_id: 'U', team_id: 'T', bot_id: 'B' });
+        },
+    });
+    const running = slack.start(
+        { appToken: 'xapp', botToken: 'xoxb-1', api: `${server.url.origin}/api` },
+        {
+            status: () => {},
+            memoGet: async () => undefined,
+            memoSet: async () => {},
+            happened: async () => {},
+            received: async () => {},
+            claim: async () => false,
+        },
+    );
+    expect(await running.act!('post', { channel: '#deploys', text: 'Deployed **v2**.' })).toBe(
+        'Posted in #deploys.',
+    );
+    expect(posted[0]?.auth).toBe('Bearer xoxb-1');
+    expect(posted[0]?.body.channel).toBe('#deploys');
+    await expect(running.act!('post', { channel: '#secret', text: 'hi' })).rejects.toThrow(
+        /not_in_channel/,
+    );
+    await running.stop();
+    await server.stop(true);
+});
+
+it('saves files a paired user shares in the DM, fetched with the bot token', async () => {
+    const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const posted: Array<Record<string, unknown>> = [];
+    let socket: ServerWebSocket<unknown> | undefined;
+    const server = Bun.serve({
+        port: 0,
+        fetch: async (request, srv) => {
+            const path = new URL(request.url).pathname;
+            if (path === '/ws')
+                return srv.upgrade(request) ? undefined : new Response('no', { status: 400 });
+            if (path === '/files/receipt.pdf')
+                return request.headers.get('authorization') === 'Bearer xoxb'
+                    ? new Response(PDF, { headers: { 'content-type': 'application/pdf' } })
+                    : new Response('<html>login</html>', {
+                          headers: { 'content-type': 'text/html' },
+                      });
+            if (path === '/files/private.png')
+                return new Response('<html>login</html>', {
+                    headers: { 'content-type': 'text/html' },
+                });
+            const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+            const ok = (more: Record<string, unknown> = {}) => Response.json({ ok: true, ...more });
+            if (path.endsWith('/auth.test'))
+                return ok({ user_id: 'UBOT', team_id: 'T1', bot_id: 'B1', team: 'Acme' });
+            if (path.endsWith('/apps.connections.open'))
+                return ok({ url: `ws://localhost:${srv.port}/ws` });
+            if (path.endsWith('/chat.postMessage')) posted.push(body);
+            return ok();
+        },
+        websocket: {
+            open: (ws) => {
+                socket = ws;
+                ws.send(JSON.stringify({ type: 'hello' }));
+            },
+            message: () => {},
+        },
+    });
+    const received: Array<unknown> = [];
+    const saved = new Map<string, Uint8Array>();
+    const running = slack.start(
+        { appToken: 'xapp', botToken: 'xoxb', api: `${server.url.origin}/api` },
+        {
+            status: () => {},
+            memoGet: async (key) => (key === 'paired' ? '["U1"]' : undefined),
+            memoSet: async () => {},
+            happened: async () => {},
+            received: async (event) => void received.push(event),
+            claim: async () => false,
+            save: async (name, data) => {
+                saved.set(name, data);
+                return `/saved/${name}`;
+            },
+        },
+    );
+    await until(() => socket !== undefined);
+    socket!.send(
+        JSON.stringify({
+            envelope_id: 'f1',
+            type: 'events_api',
+            payload: {
+                event: {
+                    type: 'message',
+                    subtype: 'file_share',
+                    channel_type: 'im',
+                    channel: 'D1',
+                    user: 'U1',
+                    text: 'file this one',
+                    ts: 'f1',
+                    files: [
+                        {
+                            name: 'receipt.pdf',
+                            mimetype: 'application/pdf',
+                            url_private_download: `${server.url.origin}/files/receipt.pdf`,
+                        },
+                        {
+                            name: 'private.png',
+                            mimetype: 'image/png',
+                            url_private_download: `${server.url.origin}/files/private.png`,
+                        },
+                    ],
+                },
+            },
+        }),
+    );
+    await until(() => received.length === 1);
+    await running.stop();
+    await server.stop(true);
+    expect(received[0]).toEqual({
+        _tag: 'Message',
+        from: 'D1',
+        text: 'file this one',
+        key: 'f1',
+        files: [{ path: '/saved/receipt.pdf', name: 'receipt.pdf', type: 'application/pdf' }],
+    });
+    expect(saved.get('receipt.pdf')).toEqual(PDF);
+    // The one it couldn't fetch is named, with why.
+    expect(posted[0]?.text).toBe(
+        "I couldn't get private.png (the app needs the files:read scope).",
+    );
+});

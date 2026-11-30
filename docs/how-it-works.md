@@ -52,7 +52,7 @@ Conversations are called threads:
 ## Timers
 
 The agent sets its own: a follow-up (`in 2h`, `at 2026-12-01T09:00`) or a schedule (cron, in your
-time zone). When one comes due it becomes an event. If the agent says it will check back, it has
+time zone), which can end at a time (`until`: "every 10 minutes for the next hour"). When one comes due it becomes an event. If the agent says it will check back, it has
 set a timer.
 
 ## Memory

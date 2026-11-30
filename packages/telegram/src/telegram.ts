@@ -1,4 +1,4 @@
-import { defineChannel, field, secret } from '@sedge-hq/kit';
+import { defineChannel, field, type ReceivedFile, secret } from '@sedge-hq/kit';
 import { makeBot, splitMessage, TelegramError, type Update } from './bot';
 import { toTelegramHtml } from './format';
 
@@ -56,13 +56,40 @@ export default defineChannel({
                 }
                 if (!paired.has(message.from.id)) return;
                 home = message.chat.id;
-                const text = message.text ?? message.caption;
-                if (!text) return bot.sendMessage(message.chat.id, 'I can only read text for now.');
+                const text = message.text ?? message.caption ?? '';
+                // Photos, documents, voice notes: saved where the agent can read them.
+                const files: Array<ReceivedFile> = [];
+                const missed: Array<string> = [];
+                for (const file of message.attachments ?? []) {
+                    try {
+                        const data = await bot.download(file.file_id);
+                        files.push({
+                            path: await kit.save(file.name, data),
+                            name: file.name,
+                            ...(file.type ? { type: file.type } : {}),
+                        });
+                    } catch (error) {
+                        missed.push(
+                            `${file.name} (${error instanceof Error ? error.message : String(error)})`,
+                        );
+                    }
+                }
+                if (missed.length > 0) {
+                    await bot.sendMessage(message.chat.id, `I couldn't get ${missed.join(', ')}.`);
+                }
+                if (!text && files.length === 0) {
+                    if (missed.length > 0) return;
+                    return bot.sendMessage(
+                        message.chat.id,
+                        'I can read text, photos, files and voice notes; not this kind of message yet.',
+                    );
+                }
                 return kit.receive({
                     type: 'message',
                     from: String(message.chat.id),
                     text,
                     key: String(update.update_id),
+                    ...(files.length > 0 ? { files } : {}),
                 });
             }
             const query = update.callback_query;

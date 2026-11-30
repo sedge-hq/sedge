@@ -130,3 +130,51 @@ describe('defineChannel', () => {
         expect(delivered).toEqual(['hi']);
     });
 });
+
+describe('actions', () => {
+    const kind = () =>
+        defineSignal({
+            name: 'lamp',
+            summary: 'a lamp',
+            settings: { token: secret('a token') },
+            every: '1 hour',
+            check: () => [],
+            actions: {
+                switch: {
+                    description: 'Switch the lamp.',
+                    input: {
+                        state: field.oneOf(['on', 'off'], 'on or off'),
+                        level: field.optional(field.number('0 to 100')),
+                    },
+                    run: ({ state, level }, { token }) =>
+                        `${state}${level === undefined ? '' : ` at ${level}`} with ${token}`,
+                },
+            },
+        });
+
+    it('are described for the agent, and run with the settings', async () => {
+        const plugin = kind();
+        expect(plugin.actions).toEqual([
+            {
+                name: 'switch',
+                description: 'Switch the lamp.',
+                fields: [
+                    { name: 'state', description: 'on or off', secret: false, optional: false },
+                    { name: 'level', description: '0 to 100', secret: false, optional: true },
+                ],
+            },
+        ]);
+        const running = plugin.start({ token: 't0k' }, fakeHost().host);
+        expect(await running.act!('switch', { state: 'on', level: 40 })).toBe('on at 40 with t0k');
+        await running.stop();
+    });
+
+    it('refuse input that doesn’t fit, and actions that don’t exist, with a reason', async () => {
+        const running = kind().start({ token: 't0k' }, fakeHost().host);
+        await expect(running.act!('switch', { state: 'dim' })).rejects.toThrow(/doesn't fit/);
+        await expect(running.act!('explode', {})).rejects.toThrow(
+            /no action "explode"; there are: switch/,
+        );
+        await running.stop();
+    });
+});

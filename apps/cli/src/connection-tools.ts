@@ -29,7 +29,32 @@ const describeKind = (kind: KindInfo) =>
             (field) =>
                 `    ${field.name}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
         ),
+        ...(kind.actions ?? []).map(
+            (action) =>
+                `    can ${action.name}, when the daemon's agent asks (act): ${action.description}`,
+        ),
     ].join('\n');
+
+interface Reaction {
+    readonly send?: string | undefined;
+    readonly set?: Readonly<Record<string, unknown>> | undefined;
+    readonly run?: string | undefined;
+    readonly wake?: boolean | undefined;
+}
+
+const describeReaction = (reaction: Reaction) =>
+    [
+        ...(reaction.set
+            ? [
+                  `sets ${Object.entries(reaction.set)
+                      .map(([k, v]) => `${k} = ${JSON.stringify(v)}`)
+                      .join(', ')}`,
+              ]
+            : []),
+        ...(reaction.send ? [`sends "${reaction.send}"`] : []),
+        ...(reaction.run ? [`runs \`${reaction.run}\``] : []),
+        reaction.wake ? 'and wakes the agent' : 'and wakes nobody',
+    ].join(', ');
 
 const describeConnection = (connection: ConnectionInfo) =>
     [
@@ -47,6 +72,14 @@ const describeConnection = (connection: ConnectionInfo) =>
               ]
             : []),
         ...(connection.remember ? [`    remembers its value as state.${connection.remember}`] : []),
+        ...(connection.reaction ? [`    by itself: ${describeReaction(connection.reaction)}`] : []),
+        ...(connection.thread === 'own' ? ['    handled in a conversation of its own'] : []),
+        ...(connection.once
+            ? ['    turns itself off after the first event that gets through']
+            : []),
+        ...(connection.until
+            ? [`    turns itself off at ${new Date(connection.until).toLocaleString()}`]
+            : []),
     ].join('\n');
 
 const EVENT_OPTIONS = {
@@ -104,6 +137,51 @@ const EVENT_OPTIONS = {
                 'With labels: wake the agent only for events labelled one of these, like ["person", "vehicle"]; the rest are skipped without asking the model.',
         }),
     ),
+    once: Type.Optional(
+        Type.Boolean({
+            description:
+                'For a signal the user wants once ("tell me when the kettle is back"): it turns itself off after the first event that gets through.',
+        }),
+    ),
+    until: Type.Optional(
+        Type.String({
+            description:
+                'For a signal the user wants for a while ("watch the deploy for an hour"): it turns itself off then, given as a delay from now (1h, 3d) or an ISO date-time.',
+        }),
+    ),
+    thread: Type.Optional(
+        Type.Literal('own', {
+            description:
+                "For a busy signal: handle its events in a conversation of their own, so they don't crowd its agent's conversation (memory is shared; that conversation can pass news on with tell).",
+        }),
+    ),
+    reaction: Type.Optional(
+        Type.Object(
+            {
+                send: Type.Optional(
+                    Type.String({ description: 'A message to the user, as written.' }),
+                ),
+                set: Type.Optional(
+                    Type.Record(Type.String(), Type.Unknown(), {
+                        description: 'Named values to set, as written, like { "door": "open" }.',
+                    }),
+                ),
+                run: Type.Optional(
+                    Type.String({
+                        description:
+                            'A shell command, as written, run in the workspace (in the sandbox when it is on). The event reaches it only in the environment: SEDGE_EVENT and SEDGE_EVENT_DETAILS.',
+                    }),
+                ),
+                wake: Type.Optional(
+                    Type.Boolean({ description: 'Also wake the agent. Without it, nobody wakes.' }),
+                ),
+            },
+            {
+                description:
+                    'For a signal whose reaction is always the same ("when the door opens, set door = open"; "when the backup fails, message me"): done by itself, with no model and no cost, the same every time. Nothing in the event can change it. Prefer it over waking the agent when the user\'s words fix the reaction.',
+            },
+        ),
+    ),
 };
 
 const describeOptions = (options: {
@@ -116,7 +194,15 @@ const describeOptions = (options: {
     labels?: ReadonlyArray<string>;
     wakeOn?: ReadonlyArray<string>;
     remember?: string;
+    once?: boolean;
+    until?: string;
+    thread?: 'own';
+    reaction?: Reaction;
 }) => [
+    ...(options.reaction ? [`· by itself: ${describeReaction(options.reaction)}`] : []),
+    ...(options.thread === 'own' ? ['· handled in a conversation of its own'] : []),
+    ...(options.once ? ['· turns itself off after the first event that gets through'] : []),
+    ...(options.until ? [`· turns itself off: ${options.until}`] : []),
     ...(options.match ? [`· only events matching: ${options.match}`] : []),
     ...(options.ignore ? [`· ignoring events matching: ${options.ignore}`] : []),
     ...(options.when ? [`· only when: ${options.when}`] : []),
@@ -306,6 +392,10 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
                         ...(params.labels?.length ? { labels: params.labels } : {}),
                         ...(params.wakeOn?.length ? { wakeOn: params.wakeOn } : {}),
                         ...(params.remember ? { remember: params.remember } : {}),
+                        ...(params.once ? { once: true } : {}),
+                        ...(params.until ? { until: params.until } : {}),
+                        ...(params.thread ? { thread: params.thread } : {}),
+                        ...(params.reaction ? { reaction: params.reaction } : {}),
                     })
                     .pipe(Effect.result),
             );
@@ -341,41 +431,107 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'update_signal',
         label: 'Update signal',
         description:
-            'Change what a connected signal does when it fires: its `instruction`, the `match`, `ignore` and `when` filters, the `throttle` and `batch` windows, `triage`, its `labels` and `wakeOn`, or `remember`. Leave out what stays; pass an empty string, an empty list or `triage: false` to clear one. The user confirms first.',
+            'Change what a connected signal does when it fires: its `instruction`, the `match`, `ignore` and `when` filters, the `throttle` and `batch` windows, `triage`, its `labels` and `wakeOn`, `remember`, `reaction`, `thread`, `once` and `until`; or turn it off and on with `enabled` (on again after `once` or `until` ended it). Leave out what stays; pass an empty string, an empty list or false to clear one. The user confirms first.',
         parameters: Type.Object({
             name: Type.String(),
             instruction: Type.Optional(Type.String()),
             ...EVENT_OPTIONS,
+            enabled: Type.Optional(
+                Type.Boolean({ description: 'Turn the signal off (false) or back on (true).' }),
+            ),
         }),
         execute: async (_id, params, _signal, _update, ctx) => {
             const { name, ...changes } = params;
             const shown = Object.entries(changes).map(([key, value]) =>
-                value ? `· ${key}: ${String(value)}` : `· ${key}: (cleared)`,
+                key === 'reaction' && value
+                    ? `· by itself: ${describeReaction(value as Reaction)}`
+                    : key === 'enabled'
+                      ? `· ${value ? 'turn it on' : 'turn it off'}`
+                      : value === '' ||
+                          value === false ||
+                          (Array.isArray(value) && value.length === 0)
+                        ? `· ${key}: (cleared)`
+                        : `· ${key}: ${Array.isArray(value) ? value.join(', ') : JSON.stringify(value)}`,
             );
             if (shown.length === 0) return text('Nothing to change.');
             const ok = await ctx.ui.confirm(`Change the signal "${name}"?`, shown.join('\n'));
             if (!ok) return text('The user declined; nothing changed.');
+            // Empty means cleared: null, except `enabled`, where false means off.
+            const payload: Record<string, unknown> = {};
+            for (const [key, value] of Object.entries(changes)) {
+                if (value === undefined) continue;
+                if (key === 'enabled') payload[key] = value;
+                else if (
+                    value === '' ||
+                    value === false ||
+                    (Array.isArray(value) && value.length === 0)
+                )
+                    payload[key] = null;
+                else payload[key] = value;
+            }
             const updated = await withDaemon(({ client }) =>
                 client
-                    .UpdateSignal({
-                        name,
-                        ...(Object.fromEntries(
-                            Object.entries(changes).map(([key, value]) => [key, value || null]),
-                        ) as Record<string, string | null>),
-                        ...(changes.triage === undefined ? {} : { triage: changes.triage }),
-                        ...(changes.labels === undefined
-                            ? {}
-                            : { labels: changes.labels.length ? changes.labels : null }),
-                        ...(changes.wakeOn === undefined
-                            ? {}
-                            : { wakeOn: changes.wakeOn.length ? changes.wakeOn : null }),
-                    })
+                    .UpdateSignal({ name, ...payload } as Parameters<typeof client.UpdateSignal>[0])
                     .pipe(Effect.result),
             );
             return text(
                 updated._tag === 'Failure'
                     ? `Not changed: ${message(updated.failure)}`
                     : `Changed ${name}; it applies to the next event.`,
+            );
+        },
+    });
+
+    pi.registerTool({
+        name: 'signal_events',
+        label: 'Signal events',
+        description:
+            "What became of a signal's last events, newest first: which filter stopped each, whether it was throttled, remembered or handled by its `reaction`, and for those that woke the agent, how that went (triage's call, the run's answer). Use it when the user asks why sedge did or didn't react to something.",
+        parameters: Type.Object({ name: Type.String() }),
+        execute: async (_id, params) => {
+            const events = await withDaemon(({ client }) =>
+                client.SignalEvents({ name: params.name }).pipe(Effect.result),
+            );
+            if (events._tag === 'Failure') return text(`Can't tell: ${message(events.failure)}`);
+            if (events.success.length === 0)
+                return text(
+                    `${params.name} hasn't reported anything since sedge started keeping track.`,
+                );
+            return text(
+                events.success
+                    .map(
+                        (e) =>
+                            `- ${new Date(e.at).toLocaleString()}: ${e.outcome}${e.result ? `\n  result: ${e.result.slice(0, 300)}` : ''}\n  event: ${e.text.replaceAll('\n', ' ').slice(0, 200)}`,
+                    )
+                    .join('\n'),
+            );
+        },
+    });
+
+    pi.registerTool({
+        name: 'test_signal',
+        label: 'Test signal',
+        description:
+            "Try an event against a signal without doing anything: shows, step by step, which filter would stop it, whether the throttle would, and what would happen next (remember, reaction, triage, which agent wakes). For checking a signal's setup, or why a real event didn't get through. `text` is the event's text; `details` its structured data, as the signal reports it (what `when` reads).",
+        parameters: Type.Object({
+            name: Type.String(),
+            text: Type.String(),
+            details: Type.Optional(Type.Unknown()),
+        }),
+        execute: async (_id, params) => {
+            const steps = await withDaemon(({ client }) =>
+                client
+                    .TestSignal({
+                        name: params.name,
+                        text: params.text,
+                        ...(params.details === undefined ? {} : { details: params.details }),
+                    })
+                    .pipe(Effect.result),
+            );
+            return text(
+                steps._tag === 'Failure'
+                    ? `Can't test: ${message(steps.failure)}`
+                    : steps.success.map((step) => `· ${step}`).join('\n'),
             );
         },
     });

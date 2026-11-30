@@ -66,6 +66,8 @@ export const timers = sqliteTable(
             .default('active'),
         nextRunAt: integer('next_run_at', { mode: 'number' }).notNull(),
         lastRunAt: integer('last_run_at', { mode: 'number' }),
+        /** A schedule's end: it fires no more after this time, and is then done. */
+        until: integer('until', { mode: 'number' }),
         createdAt,
     },
     (table) => [index('timers_due_idx').on(table.status, table.nextRunAt)],
