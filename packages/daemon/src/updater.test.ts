@@ -1,7 +1,7 @@
 import { sedgePaths } from '@sedge-hq/core';
 import { mkdir, mkdtemp, realpath, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { detectInstallMethod, installedVersions, onRegistry } from './updater';
 
@@ -23,22 +23,24 @@ describe('how sedge was installed', () => {
 
     it('is a package manager’s, a source checkout’s, or the binary elsewhere', async () => {
         const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-install-')));
-        const nm = [
-            '',
-            'usr',
-            'lib',
-            'node_modules',
-            '@sedge-hq',
-            'sedge-linux-x64',
-            'bin',
-            'sedge',
-        ].join('/');
-        expect(detectInstallMethod(paths, nm, true)).toBe('npm');
+        // Paths as this platform writes them (backslashes on Windows).
+        const at = (...parts: Array<string>) => join(sep, ...parts);
         expect(
-            detectInstallMethod(paths, '/Users/me/.bun/install/global/node_modules/x/sedge', true),
+            detectInstallMethod(
+                paths,
+                at('usr', 'lib', 'node_modules', '@sedge-hq', 'sedge-linux-x64', 'bin', 'sedge'),
+                true,
+            ),
+        ).toBe('npm');
+        expect(
+            detectInstallMethod(
+                paths,
+                at('Users', 'me', '.bun', 'install', 'global', 'node_modules', 'x', 'sedge'),
+                true,
+            ),
         ).toBe('bun');
         expect(detectInstallMethod(paths, join(paths.bin, 'sedge'), false)).toBe('source');
-        expect(detectInstallMethod(paths, '/opt/sedge/sedge', true)).toBe('source');
+        expect(detectInstallMethod(paths, at('opt', 'sedge', 'sedge'), true)).toBe('source');
     });
 });
 
