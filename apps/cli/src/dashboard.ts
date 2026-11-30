@@ -15,8 +15,8 @@ import type { Daemon } from './client';
 
 type WithDaemon = <A, E>(use: (daemon: Daemon['Service']) => Effect.Effect<A, E>) => Promise<A>;
 
-export const TABS = ['agents', 'inbox', 'runs', 'outbox', 'timers', 'memory', 'logs'] as const;
-export type Tab = (typeof TABS)[number];
+import { TABS, type Tab } from './tabs';
+export { TABS, type Tab };
 
 /** Colours: the chat's theme inside pi, sedge's own palette in `sedge dash`. */
 export interface Paint {

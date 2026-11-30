@@ -9,12 +9,17 @@ import { sedgePaths, VERSION } from '@sedge-hq/core';
  *   sedge -p "…"                 print mode
  *   sedge start|stop|update      the daemon
  *   sedge doctor                 checks the setup
+ *   sedge completions <shell>    a tab-completion script
  *   sedge install|uninstall      packages of channels and signals
  *   sedge pi …                   pi's own commands
  */
+/** Bold in a terminal; plain when piped or with NO_COLOR. No colour library for one weight. */
+const bold = (text: string) =>
+    process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[1m${text}\x1b[22m` : text;
+
 const HELP = `sedge ${VERSION}: an always-on agent that lives on your machine
 
-Usage
+${bold('Usage')}
   sedge [options] [message]     open the TUI (starts the daemon if it isn't running)
   sedge -p "<prompt>"           print one reply and exit
   sedge dash [tab] [agent]      the dashboard: agents, inbox, runs, outbox, timers, memory, logs
@@ -26,9 +31,13 @@ Usage
   sedge uninstall <package>     remove a package you installed
   sedge uninstall               remove sedge from this machine (--keep-data keeps ~/.sedge)
   sedge pi <command>            pi's commands: install, remove, list, config, mcp, update --extensions
+  sedge completions <shell>     print tab completion for bash, zsh, fish or powershell
 
-In the TUI, ask for what you want ("set up telegram", "tell me when my CI fails"): sedge
-sets it up, and asks you for secrets in a hidden field.
+Each command has its own help: sedge <command> --help.
+
+${bold('In the TUI')}
+Ask for what you want ("set up telegram", "tell me when my CI fails"): sedge sets it up, and
+asks you for secrets in a hidden field.
 
 The TUI and -p also take --model, --continue, --resume, --thinking and the rest of the agent's
 options; see them with: sedge pi --help`;
@@ -44,10 +53,15 @@ if (first === '--version' || first === '-v') {
     console.log(`sedge ${VERSION}`);
 } else if (first === '--help' || first === '-h' || first === 'help') {
     console.log(HELP);
-} else if (first === 'dash') {
+} else if (first === 'completions' || first === '--completions') {
+    // The parser writes completion scripts; `sedge completions zsh` is its `--completions zsh`.
+    process.argv = [...process.argv.slice(0, 2), '--completions', ...args.slice(1)];
+    const { runSedgeCommand } = await import('./commands');
+    runSedgeCommand();
+} else if (first === 'dash' && !args.includes('--help') && !args.includes('-h')) {
     const { runDash } = await import('./dash');
     runDash(paths, args.slice(1));
-} else if (['start', 'stop', 'update', 'install', 'uninstall', 'doctor'].includes(first)) {
+} else if (['start', 'stop', 'update', 'install', 'uninstall', 'doctor', 'dash'].includes(first)) {
     const { runSedgeCommand } = await import('./commands');
     runSedgeCommand();
 } else if (first === 'pi') {

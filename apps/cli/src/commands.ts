@@ -18,6 +18,7 @@ import { Daemon, DaemonLive, isListening, waitUntil } from './client';
 import { loadPi } from './load-pi';
 import { packageSpec } from './connection-tools';
 import { isSedgeHome } from './sedge-home';
+import { TABS } from './tabs';
 
 const paths = sedgePaths();
 
@@ -34,8 +35,87 @@ const withDaemon = <A, E, R>(
 const refuse = (message: string) =>
     Console.error(message).pipe(Effect.andThen(Effect.sync(() => void (process.exitCode = 1))));
 
-const sedge = Command.make('sedge').pipe(
-    Command.withDescription('An always-on, event-driven agent that lives on your machine.'),
+/**
+ * `sedge` itself opens the TUI (main.ts runs it without this parser). Its flags are here so
+ * completions offer them; `sedge pi --help` lists the rest of the agent's options.
+ */
+const sedge = Command.make(
+    'sedge',
+    {
+        print: Flag.String('print').pipe(
+            Flag.withAlias('p'),
+            Flag.withDescription('Print one reply to this prompt and exit'),
+            Flag.optional,
+        ),
+        model: Flag.String('model').pipe(
+            Flag.withDescription('The model for this session, as provider/model'),
+            Flag.optional,
+        ),
+        thinking: Flag.Literals('thinking', [
+            'off',
+            'minimal',
+            'low',
+            'medium',
+            'high',
+            'xhigh',
+            'max',
+        ]).pipe(Flag.withDescription('How hard the model thinks'), Flag.optional),
+        continue: Flag.Boolean('continue').pipe(
+            Flag.withAlias('c'),
+            Flag.withDescription('Continue the last session'),
+            Flag.withDefault(false),
+        ),
+        resume: Flag.Boolean('resume').pipe(
+            Flag.withAlias('r'),
+            Flag.withDescription('Pick a session to resume'),
+            Flag.withDefault(false),
+        ),
+    },
+    () => Console.log('Run `sedge` to open the TUI; `sedge --help` lists the commands.'),
+).pipe(Command.withDescription('An always-on, event-driven agent that lives on your machine.'));
+
+/** `sedge dash`: main.ts opens it straight away; this gives it help and completions. */
+const dash = Command.make(
+    'dash',
+    {
+        tab: Argument.Literals('tab', TABS).pipe(
+            Argument.withDescription('The tab to open on'),
+            Argument.optional,
+        ),
+        agent: Argument.String('agent').pipe(
+            Argument.withDescription("Show only this agent's share"),
+            Argument.optional,
+        ),
+    },
+    ({ tab, agent }) =>
+        Effect.promise(async () => {
+            const { runDash } = await import('./dash');
+            runDash(paths, [...Option.toArray(tab), ...Option.toArray(agent)]);
+        }),
+).pipe(
+    Command.withDescription(
+        'The dashboard, full screen: agents, inbox, runs, outbox, timers, memory, logs. ← → switch tabs, a picks an agent, q closes',
+    ),
+);
+
+/** `sedge pi …` is pi's own CLI (main.ts hands it over); this names it for help and completions. */
+const pi = Command.make(
+    'pi',
+    {
+        command: Argument.Literals('command', [
+            'install',
+            'remove',
+            'list',
+            'config',
+            'mcp',
+            'update',
+        ]).pipe(Argument.withDescription("pi's command"), Argument.optional),
+    },
+    () => Console.log("pi's commands run as `sedge pi <command>`; `sedge pi --help` lists them."),
+).pipe(
+    Command.withDescription(
+        "pi's own commands: install, remove, list, config, mcp, update --extensions",
+    ),
 );
 
 /** `sedge start`: make sure the daemon is running. `--foreground` is the daemon itself. */
@@ -421,7 +501,7 @@ const doctorCommand = Command.make('doctor', {}, () =>
 /** `sedge start|stop|update`, parsed and run by Effect's CLI. */
 export const runSedgeCommand = () =>
     sedge.pipe(
-        Command.withSubcommands([start, stop, update, install, uninstall, doctorCommand]),
+        Command.withSubcommands([start, stop, update, doctorCommand, install, uninstall, dash, pi]),
         Command.run({ version: VERSION }),
         Effect.provide(BunServices.layer),
         BunRuntime.runMain,

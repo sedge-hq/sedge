@@ -18,10 +18,26 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 | `sedge doctor`              | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.   |
 | `sedge uninstall`           | Remove sedge; asks first (`--yes` doesn't). `--keep-data` keeps your data, not the binary. |
 | `sedge pi <command>`        | pi's own commands: `install`, `remove`, `list`, `config`, `mcp`, …                         |
+| `sedge completions <shell>` | Print tab completion for `bash`, `zsh`, `fish` or `powershell`.                            |
 | `sedge --version`, `--help` |                                                                                            |
 
-The TUI and `-p` also take the agent's options (`--model`, `--continue`, `--resume`,
-`--thinking`, …); `sedge pi --help` lists them.
+Every command takes `--help` (`sedge dash --help`, `sedge install --help`). The TUI and `-p` also
+take the agent's options (`--model`, `--continue`, `--resume`, `--thinking`, …); `sedge pi --help`
+lists them.
+
+### Tab completion
+
+`sedge completions <shell>` prints a script that completes commands, the dashboard's tabs and the
+TUI's flags. Load it from your shell's startup file:
+
+```sh
+# zsh: in ~/.zshrc
+source <(sedge completions zsh)
+# bash: in ~/.bashrc
+source <(sedge completions bash)
+# fish
+sedge completions fish > ~/.config/fish/completions/sedge.fish
+```
 
 ## In the TUI
 
