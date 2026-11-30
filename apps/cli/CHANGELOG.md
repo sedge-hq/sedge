@@ -1,5 +1,14 @@
 # sedge
 
+## 0.16.1
+
+### Patch Changes
+
+- [`20e9957`](https://github.com/sedge-hq/sedge/commit/20e995797963eeca8f867ed2d8b92f0d06a73276) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Every command has its own `--help`, `sedge dash --help` included (it used to open the dashboard),
+  and `sedge completions <shell>` prints tab completion for bash, zsh, fish or powershell: commands,
+  the dashboard's tabs and the TUI's flags. The installer now replaces the binary as a new file, so
+  macOS no longer kills `sedge` after an update over an older install.
+
 ## 0.16.0
 
 ### Minor Changes
