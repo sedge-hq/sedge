@@ -1,5 +1,17 @@
 # @sedge-hq/telegram
 
+## 0.3.0
+
+### Minor Changes
+
+- [`c274579`](https://github.com/sedge-hq/sedge/commit/c2745791e05a41344f26bfa319c8035f907eaaad) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Photos, documents, voice notes, audio and video you send are saved for the agent, with the caption
+  as the message; the agent can look at photos.
+
+### Patch Changes
+
+- Updated dependencies [[`c274579`](https://github.com/sedge-hq/sedge/commit/c2745791e05a41344f26bfa319c8035f907eaaad), [`cc74df4`](https://github.com/sedge-hq/sedge/commit/cc74df4cba14c54693edc9194a6abb89275bf2d9)]:
+  - @sedge-hq/kit@0.4.0
+
 ## 0.2.3
 
 ### Patch Changes
