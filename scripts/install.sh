@@ -77,12 +77,15 @@ lines=""
 case ":$PATH:" in
     *":$home/bin:"*) ;;
     *)
-        if [ -z "$rc" ] || ! grep -qF "$shown/bin" "$rc" 2>/dev/null; then
+        # Written as $HOME/…, as the full path, or as ~/…: any of them is already there.
+        if [ -z "$rc" ] || ! { grep -qF "$shown/bin" "$rc" || grep -qF "$home/bin" "$rc" ||
+            grep -qF "~${home#"$HOME"}/bin" "$rc"; } 2>/dev/null; then
             lines="export PATH=\"$shown/bin:\$PATH\""
         fi
         ;;
 esac
-if [ -n "$rc" ] && ! grep -q "completions/sedge" "$rc" 2>/dev/null; then
+# Completion set up already: this installer's line, or one loading `sedge completions` directly.
+if [ -n "$rc" ] && ! grep -qE "completions/sedge|sedge (--)?completions" "$rc" 2>/dev/null; then
     lines="${lines:+$lines
 }$completion"
 fi
