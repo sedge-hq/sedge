@@ -127,11 +127,12 @@ for (const dir of [
     const publish = Bun.spawnSync(cmd, { cwd: root, stdout: 'inherit', stderr: 'pipe' });
     const stderr = publish.stderr.toString();
     process.stderr.write(stderr);
-    // A version npm still holds for approval (staged publishing) doesn't show in `npm view`,
-    // but it is published: npm refuses it again, and that is not a failure.
+    // A version npm already has, but doesn't show yet (it takes minutes after a publish, or it's
+    // staged for approval): npm refuses it again, in one wording or another, and that is not a
+    // failure.
     if (
         publish.exitCode !== 0 &&
-        !stderr.includes('cannot publish over the previously published')
+        !/cannot publish over (the )?previously (published|staged)/i.test(stderr)
     ) {
         throw new Error(`Publishing ${pkg.name}@${pkg.version} failed`);
     }
