@@ -1,5 +1,22 @@
 # sedge
 
+## 0.16.3
+
+### Patch Changes
+
+- [`b93c7b6`](https://github.com/sedge-hq/sedge/commit/b93c7b60a3d5637bb97a86a32e1be5c1652def86) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `sedge update` updates an install whose home is reached through a link (on macOS, anything under
+  `/var` or `/tmp`), instead of saying it's up to date because it took the install for a source
+  checkout.
+
+- [`b93c7b6`](https://github.com/sedge-hq/sedge/commit/b93c7b60a3d5637bb97a86a32e1be5c1652def86) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Updating through npm, bun or pnpm is safer: sedge waits until npm shows this machine's binary at
+  the new version, moves the running `sedge.exe` aside on Windows (which won't replace a running
+  program), asks npm for fresh metadata, and checks afterwards that both the launcher and the binary
+  are installed, or says how to fix it, instead of reporting an update that left the binary out.
+  
+  The install script sets up tab completion: it writes the scripts for zsh, bash and fish, and asks
+  before adding sedge to your PATH and completion to your shell's startup file (once; running it
+  again adds nothing twice). sedge rewrites the scripts after each update, so new commands complete.
+
 ## 0.16.2
 
 ### Patch Changes
