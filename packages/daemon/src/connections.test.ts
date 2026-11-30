@@ -110,7 +110,11 @@ describe('a signal', () => {
         await t.connect('kettle', { once: true, match: 'back' });
         await t.fire('kettle', 'kettle still away');
         await t.fire('kettle', 'kettle is back');
-        await t.until(async () => probe('kettle') === undefined);
+        // Off in the config too: that's written just after it stops.
+        await t.until(
+            async () => (await loadConfig(t.paths)).connections?.kettle?.enabled === false,
+        );
+        expect(probe('kettle')).toBeUndefined();
         const config = await loadConfig(t.paths);
         expect(config.connections?.kettle?.enabled).toBe(false);
         expect((await t.inbox()).map((item) => item.source)).toEqual(['kettle']);
@@ -134,9 +138,11 @@ describe('a signal', () => {
         await t.use((c) => c.update('deploy', { until: new Date(Date.now() + 300).toISOString() }));
         await new Promise((done) => setTimeout(done, 400));
         await t.fire('deploy', 'still deploying');
-        await t.until(async () => probe('deploy') === undefined);
+        await t.until(
+            async () => (await loadConfig(t.paths)).connections?.deploy?.enabled === false,
+        );
+        expect(probe('deploy')).toBeUndefined();
         expect(await t.inbox()).toEqual([]);
-        expect((await loadConfig(t.paths)).connections?.deploy?.enabled).toBe(false);
         await t.runtime.dispose();
     });
 
