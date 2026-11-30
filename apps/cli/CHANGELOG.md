@@ -1,5 +1,13 @@
 # sedge
 
+## 0.16.2
+
+### Patch Changes
+
+- [`b891ad3`](https://github.com/sedge-hq/sedge/commit/b891ad3134e0ca1eae837f79a375b5ec9346da0c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - After an update, `sedge` shows what's new in sedge, not pi's changelog, and `/changelog` shows
+  sedge's. sedge keeps track of what you've seen in its own home, so it no longer trades the setting
+  with pi and makes either one show the other's whole changelog.
+
 ## 0.16.1
 
 ### Patch Changes
