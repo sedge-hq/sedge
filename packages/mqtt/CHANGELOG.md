@@ -1,5 +1,18 @@
 # @sedge-hq/mqtt
 
+## 0.3.0
+
+### Minor Changes
+
+- [`c274579`](https://github.com/sedge-hq/sedge/commit/c2745791e05a41344f26bfa319c8035f907eaaad) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - A `publish` action: the agent can send a message to a topic on the signal's broker, with its
+  login, behind your permissions.
+
+### Patch Changes
+
+- [`cc74df4`](https://github.com/sedge-hq/sedge/commit/cc74df4cba14c54693edc9194a6abb89275bf2d9) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Updated dependencies: pi 1.7.0 (and pi-durable with it), Effect 4.1.7, and mqtt 5.17.0.
+- Updated dependencies [[`c274579`](https://github.com/sedge-hq/sedge/commit/c2745791e05a41344f26bfa319c8035f907eaaad), [`cc74df4`](https://github.com/sedge-hq/sedge/commit/cc74df4cba14c54693edc9194a6abb89275bf2d9)]:
+  - @sedge-hq/kit@0.4.0
+
 ## 0.2.1
 
 ### Patch Changes

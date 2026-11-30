@@ -1,5 +1,17 @@
 # @sedge-hq/slack
 
+## 0.2.0
+
+### Minor Changes
+
+- [`c274579`](https://github.com/sedge-hq/sedge/commit/c2745791e05a41344f26bfa319c8035f907eaaad) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Files you send the bot in a DM are saved for the agent (add the `files:read` scope), and a `post`
+  action lets the agent post in channels the bot is in, behind your permissions.
+
+### Patch Changes
+
+- Updated dependencies [[`c274579`](https://github.com/sedge-hq/sedge/commit/c2745791e05a41344f26bfa319c8035f907eaaad), [`cc74df4`](https://github.com/sedge-hq/sedge/commit/cc74df4cba14c54693edc9194a6abb89275bf2d9)]:
+  - @sedge-hq/kit@0.4.0
+
 ## 0.1.2
 
 ### Patch Changes
