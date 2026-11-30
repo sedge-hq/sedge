@@ -11,11 +11,11 @@ const POINTS = [
     },
     {
         title: 'It reaches you.',
-        text: 'Write to it on Telegram or Slack. It answers there, and asks before anything risky with Approve and Deny buttons.',
+        text: 'Write to it on Telegram or Slack, with photos and files too. It answers there, and asks before anything risky with Approve and Deny buttons.',
     },
     {
         title: 'It stays quiet.',
-        text: 'Conditions, throttles and a cheap triage model drop the events that need nothing, so you hear about what matters.',
+        text: 'Conditions, throttles and a cheap triage model drop the events that need nothing, so you hear about what matters. What never changes, it does by itself with no model.',
     },
     {
         title: 'It stays within bounds.',
