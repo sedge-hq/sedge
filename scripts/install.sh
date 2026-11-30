@@ -34,8 +34,14 @@ echo "Downloading ${asset}..."
 curl -fsSL "$url" -o "$tmp/$asset"
 tar -xzf "$tmp/$asset" -C "$tmp"
 mkdir -p "$home/bin"
+# The binary goes in as a new file, renamed over the old one: written over in place, macOS keeps
+# the old binary's code signature for the file and kills the new one when it starts. A daemon
+# still running the old one keeps it until it restarts.
+mv "$tmp/bin/sedge" "$tmp/sedge"
 cp -R "$tmp/bin/." "$home/bin/"
-chmod +x "$home/bin/sedge"
+cp "$tmp/sedge" "$home/bin/.sedge.new"
+chmod +x "$home/bin/.sedge.new"
+mv -f "$home/bin/.sedge.new" "$home/bin/sedge"
 
 echo "Installed $("$home/bin/sedge" --version) to $home/bin/sedge"
 case ":$PATH:" in
