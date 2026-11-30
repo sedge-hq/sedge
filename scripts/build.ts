@@ -93,7 +93,8 @@ for (const { os, cpu } of targets) {
     });
     await cp(join(pi, 'docs'), join(bin, 'docs'), { recursive: true });
     await cp(join(pi, 'README.md'), join(bin, 'README.md'));
-    await cp(join(pi, 'CHANGELOG.md'), join(bin, 'CHANGELOG.md'));
+    // "What's new" and /changelog read this: sedge's changes, not pi's.
+    await cp(join(cli, 'CHANGELOG.md'), join(bin, 'CHANGELOG.md'));
     await cp(
         resolvePackageFile('@silvia-odwyer/photon-node/photon_rs_bg.wasm'),
         join(bin, 'photon_rs_bg.wasm'),

@@ -20,12 +20,20 @@ const brandSourceRun = async () => {
         join(dir, 'package.json'),
         `${JSON.stringify({ name: 'sedge', version: VERSION, piConfig: { name: 'sedge', configDir: '.pi' } })}\n`,
     );
-    for (const entry of ['dist', 'docs', 'examples', 'README.md', 'CHANGELOG.md']) {
+    // pi's files, except the changelog: "What's new" is sedge's, as in the release binary.
+    const targets: Record<string, string> = {
+        dist: join(pi, 'dist'),
+        docs: join(pi, 'docs'),
+        examples: join(pi, 'examples'),
+        'README.md': join(pi, 'README.md'),
+        'CHANGELOG.md': join(import.meta.dirname, '..', 'CHANGELOG.md'),
+    };
+    for (const [entry, target] of Object.entries(targets)) {
         const link = join(dir, entry);
         const current = await readlink(link).catch(() => undefined);
-        if (current === join(pi, entry)) continue;
+        if (current === target) continue;
         if (current !== undefined) await Bun.$`rm -f ${link}`.quiet();
-        await symlink(join(pi, entry), link);
+        await symlink(target, link);
     }
     process.env.PI_PACKAGE_DIR = dir;
 };

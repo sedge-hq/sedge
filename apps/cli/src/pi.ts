@@ -3,6 +3,8 @@ import { spawnDetachedDaemon } from '@sedge-hq/daemon';
 import { Effect } from 'effect';
 import { isListening } from './client';
 import { sedgeExtension, sedgeHeader } from './extension';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadPi } from './load-pi';
 
 /**
@@ -23,6 +25,25 @@ export const runSedgeTui = async (paths: SedgePaths, args: Array<string>) => {
     // the startup details), and the hook below puts Sedge's in place at the same moment pi's would
     // have appeared. Only this process sees either change; pi's settings file is untouched.
     SettingsManager.prototype.getQuietStartup = () => true;
+    // "What's new" is sedge's changelog (shipped beside the binary), by sedge's versions. pi keeps
+    // the last version it showed in its settings, which pi itself shares and numbers its own way;
+    // sedge keeps its own in its home, so neither shows the other's whole changelog.
+    const seen = join(paths.home, 'changelog-seen');
+    SettingsManager.prototype.getLastChangelogVersion = () => {
+        try {
+            return readFileSync(seen, 'utf8').trim() || undefined;
+        } catch {
+            return undefined;
+        }
+    };
+    SettingsManager.prototype.setLastChangelogVersion = (version: string) => {
+        try {
+            mkdirSync(paths.home, { recursive: true });
+            writeFileSync(seen, version);
+        } catch {
+            // Not worth failing the TUI over: it shows the changelog again next time.
+        }
+    };
     installEarlyHeader(InteractiveMode.prototype);
     await main(args, { extensionFactories: [sedgeExtension(paths)] });
     // pi returns once its session ends, but MCP connections, HTTP agents and the daemon client
