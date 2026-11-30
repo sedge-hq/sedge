@@ -1,0 +1,54 @@
+apps/site/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 15-17,23,27-28,30,33
+packages/telegram/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 40,42,44
+.changeset/update-dependencies.md
+  s_fe732417ee9cdb::t_35e43018370f94 1-7
+packages/agent/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 14-19,22,26,28,31
+package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 31-32,34,36-38,41
+packages/protocol/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 14,18,20
+packages/local/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 39,41
+packages/slack/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 37,39
+packages/mqtt/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 35,39,42
+packages/config/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 14
+packages/core/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 14,17,19,21
+packages/kit/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 37,41,43
+packages/web/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 39,41
+apps/cli/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 26-28,34-36,38
+packages/github/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 38,40
+packages/db/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 17,19,22,24,27
+  s_fe732417ee9cdb::t_2fe49dbef42fb8 18,25
+packages/daemon/package.json
+  s_fe732417ee9cdb::t_f8c794a909b388 14,20,23,25,27
+bun.lock
+  s_fe732417ee9cdb::t_e5d278d061d3a0 8-9,11,13-15,18,28-30,36-38,40,47-49,55,59-60,62,65,72-77,80,84,86,89,96,104,107,109,111,118,124,127,129,131,138-140,143,145-146,148,159,161,168,172,174,185,187,195,199,202,209,213,215,226,228,238,240,242,253,255,276,308,310,312,314,316,318,324,328,330,332,334,336,338,340,350,352,354,356,358,360,362,366,368,370,372,374,376,378,380,382,384,386,388,390,392,466,564,566,568,570,572,574,576,578,580,582,584,586,588,590,592,594,596,598,600,602,604,606,608,610,612,614,616,618,620,622,624,626,628,630,632,634,636,638,640,642,644,646,648,650,828,848,854,912,914,990,1066,1068,1074,1150,1152,1154,1412,1426,1450,1452,1454,1456,1476,1574,1620,1626,1662,1684,1686,1710-1711,1720-1723,1726,1730-1731,1734-1735,1768,1780-1782,1789-1792
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc74df4cba14c54693edc9194a6abb89275bf2d9",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
