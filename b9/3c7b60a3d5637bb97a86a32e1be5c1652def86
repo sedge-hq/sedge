@@ -1,0 +1,38 @@
+apps/cli/src/main.ts
+  s_fe732417ee9cdb::t_a72bcf9bc56394 52-61
+scripts/install.sh
+  s_fe732417ee9cdb::t_741f3240c59d40 47-66,68-70,72-75,78,85-113
+  s_fe732417ee9cdb::t_6bd21bc32cacc9 67,71,76,80-82
+packages/daemon/src/updater.ts
+  s_fe732417ee9cdb::t_b30ae1b9df412e 4,15,17-18,64-100,114-189,280-295,320
+  s_fe732417ee9cdb::t_a4c035bd946d22 12,25-34,40-42
+.changeset/updates-and-completions.md
+  s_fe732417ee9cdb::t_548cca4646b43b 1-12
+docs/commands.md
+  s_fe732417ee9cdb::t_548cca4646b43b 31-34
+apps/cli/src/completions.ts
+  s_fe732417ee9cdb::t_a72bcf9bc56394 1-38
+docs/getting-started.md
+  s_fe732417ee9cdb::t_548cca4646b43b 21-25
+packages/daemon/src/updater.test.ts
+  s_fe732417ee9cdb::t_527f24a0b1d2ab 6,42-93
+  s_fe732417ee9cdb::t_a4c035bd946d22 1-5,7-41,94-95
+.changeset/update-through-links.md
+  s_fe732417ee9cdb::t_2d549c44e2b753 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b93c7b60a3d5637bb97a86a32e1be5c1652def86",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
