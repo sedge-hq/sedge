@@ -199,6 +199,9 @@ export default defineSignal({
 });
 ```
 
+Actions work the same way, with `run(input, settings)` returning an `Effect` of what happened,
+and `kit.save(name, bytes)` is an `Effect` of the file's path.
+
 ## Publish your own
 
 A package is an npm package whose `package.json` lists its kinds and carries the `sedge-kit`
