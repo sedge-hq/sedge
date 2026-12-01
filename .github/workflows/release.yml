@@ -129,3 +129,49 @@ jobs:
               run: |
                   version=$(bun -e "console.log(require('../cli/package.json').version)")
                   gh release upload "v$version" out/sedge-desktop-* --clobber
+
+    # The desktop app's update manifest (latest.json, signed with the updater key), from the
+    # archives every desktop job attached: the app's updater reads it from the latest release.
+    # Without the key (secrets.NSH_UPDATER_KEY, `nsh keygen`'s .secret, base64) there is none, and
+    # the app doesn't offer updates.
+    desktop-updates:
+        needs: [release, desktop]
+        if: always() && needs.release.outputs.published == 'true'
+        continue-on-error: true
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        env:
+            NSH_UPDATER_KEY: ${{ secrets.NSH_UPDATER_KEY }}
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - name: Install Native Shell
+              if: env.NSH_UPDATER_KEY != ''
+              uses: ./.github/actions/install-nsh
+            - name: Write and attach latest.json
+              if: env.NSH_UPDATER_KEY != ''
+              working-directory: apps/desktop
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  version=$(bun -e "console.log(require('../cli/package.json').version)")
+                  bun scripts/configure.ts release --version "$version"
+                  mkdir -p assets archives manifest
+                  gh release download "v$version" --dir assets \
+                      --pattern 'sedge-desktop-*.app.zip' --pattern 'sedge-desktop-*.tar.gz' \
+                      --pattern 'sedge-desktop-*-windows-*.zip'
+                  # NSH's updater looks a platform up as <os>-<arch> with Rust's arch names
+                  # (aarch64, x86_64): the universal macOS app serves both.
+                  name="sedge-desktop-$version"
+                  cp "assets/$name-macos-universal.app.zip" "archives/$name-macos-aarch64.zip"
+                  cp "assets/$name-macos-universal.app.zip" "archives/$name-macos-x86_64.zip"
+                  cp "assets/$name-linux-x64.tar.gz" "archives/$name-linux-x86_64.tar.gz"
+                  cp "assets/$name-windows-x64.zip" "archives/$name-windows-x86_64.zip"
+                  printf '%s' "$NSH_UPDATER_KEY" | base64 --decode > "$RUNNER_TEMP/updater.secret"
+                  nsh update-manifest --entry . --key "$RUNNER_TEMP/updater.secret" \
+                      --base-url "https://github.com/sedge-hq/sedge/releases/download/v$version" \
+                      -o manifest archives/*
+                  rm "$RUNNER_TEMP/updater.secret"
+                  gh release upload "v$version" archives/* manifest/* --clobber

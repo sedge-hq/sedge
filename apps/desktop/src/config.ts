@@ -51,7 +51,8 @@ export const config = {
               SEDGE_CODING_AGENT_DIR: agentDir,
               PI_CODING_AGENT_DIR: agentDir,
           }
-        : ({} as Record<string, string>),
+        : // The bundled sedge, which the app updates with itself (packages/daemon: install method).
+          ({ SEDGE_INSTALLED_BY: 'desktop' } as Record<string, string>),
 };
 
 /** A folder for chats started in `cwd`, as pi names its own (so the app and the terminal share them). */

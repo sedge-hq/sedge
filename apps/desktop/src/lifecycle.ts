@@ -9,6 +9,7 @@ import { config } from './config';
 import { prefs, setPref } from './prefs';
 import { run, sedgeRun } from './run';
 import { daemon, status } from './store';
+import { appVersion } from './updates';
 
 const LABEL = 'dev.sedge.daemon';
 const DEV_PLIST = `${config.sedgeHome}/home/Library/LaunchAgents/${LABEL}.plist`;
@@ -61,6 +62,29 @@ async function classify() {
     const pid = status()?.info.pid;
     if (pid && pid === prefs().daemonPid) origin.set('app');
     else origin.set((await serviceLoaded()) ? 'launchd' : 'command');
+    await restartIfOlder();
+}
+
+/** "0.18.0" > "0.17.2". */
+const newer = (a: string, b: string) => {
+    const [x, y] = [a, b].map((v) => v.split(/[.-]/).map((n) => Number(n) || 0));
+    for (let i = 0; i < 3; i++)
+        if ((x![i] ?? 0) !== (y![i] ?? 0)) return (x![i] ?? 0) > (y![i] ?? 0);
+    return false;
+};
+
+/**
+ * After the app updated, the sedge it started (or its login service, which runs the bundled one)
+ * is still the old version: it restarts into the new binary, once its current run is done. A
+ * sedge you started from the terminal is yours, and stays.
+ */
+async function restartIfOlder() {
+    const running = status()?.info.version;
+    const mine = appVersion();
+    if (!running || !mine || config.dev) return;
+    if (origin() !== 'app' && origin() !== 'launchd') return;
+    if (!newer(mine, running)) return;
+    await daemon.call('Shutdown', { restart: true }).catch(() => undefined);
 }
 
 export const originWords = () =>
