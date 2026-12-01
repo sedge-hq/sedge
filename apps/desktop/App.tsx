@@ -480,6 +480,8 @@ type DemoCmd = {
 if (config.dev) setInterval(() => void devCommand(), 1000);
 
 async function devCommand() {
+    // Never in a release: the file could answer held calls and post as you.
+    if (!config.dev) return;
     const file = `${config.appData}/demo-cmd.json`;
     let raw: string;
     try {

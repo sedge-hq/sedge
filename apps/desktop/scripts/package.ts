@@ -42,6 +42,10 @@ const sh = async (cmd: Array<string>, cwd = here) => {
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await sh(['bun', 'scripts/configure.ts', 'release', '--version', version]);
+// A release never carries the dev build's command file, throwaway paths or DEV badge.
+const { BUILD } = (await import(join(here, 'src', 'build.gen.ts'))) as { BUILD: { dev: boolean } };
+if (BUILD.dev)
+    throw new Error('src/build.gen.ts is a dev build; a release must be configured with dev off.');
 const nsh = process.env.NSH ?? 'nsh';
 const build = join(out, 'build');
 await sh([

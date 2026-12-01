@@ -4,7 +4,7 @@
 import { Text, View } from 'nsh';
 import { clock, relative } from './chats';
 import { Icon } from './glyphs';
-import { approvalError, decide, deciding, threadLabel, type Approval } from './store';
+import { answerable, approvalError, decide, deciding, threadLabel, type Approval } from './store';
 import { C, R, S, T, z } from './theme';
 import { Button } from './ui';
 
@@ -69,12 +69,12 @@ export function ApprovalCard(props: { approval: () => Approval; showAgent?: bool
                 <Button
                     label={busy() ? 'Answering…' : 'Approve'}
                     tone="primary"
-                    disabled={!!deciding()}
+                    disabled={!answerable()}
                     onPress={() => void decide(a().id, true)}
                 />
                 <Button
                     label="Deny"
-                    disabled={!!deciding()}
+                    disabled={!answerable()}
                     onPress={() => void decide(a().id, false)}
                 />
             </View>
