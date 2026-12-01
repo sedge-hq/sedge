@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTON_WASM } from '../packages/agent/src/images';
+import { IDENTIFIER, notarize, sign, signing } from './macos-sign';
 import { CLI_PACKAGE, platformPackage, REPOSITORY } from '../packages/core/src/packages';
 
 /*
@@ -52,6 +53,9 @@ const sh = async (cmd: Array<string>, cwd = root) => {
 
 const resolvePackageFile = (spec: string) => Bun.resolveSync(spec, join(pi, 'package.json'));
 
+// Checked before anything is built: a release that must be signed fails at once, not halfway.
+const signer = targets.some((t) => t.os === 'darwin') ? signing() : undefined;
+
 await rm(out, { recursive: true, force: true });
 
 for (const { os, cpu } of targets) {
@@ -79,6 +83,16 @@ for (const { os, cpu } of targets) {
         ],
         cli,
     );
+    if (os === 'darwin') {
+        if (signer) {
+            await sign(join(bin, 'sedge'), signer.identity);
+            console.log(`  signed as ${IDENTIFIER}`);
+            if (signer.notary) await notarize(join(bin, 'sedge'), signer.notary);
+            else console.warn('  not notarized: no App Store Connect API key');
+        } else {
+            console.warn('  not signed: set APPLE_SIGNING_IDENTITY to sign with a Developer ID');
+        }
+    }
 
     // The files pi's own binary ships beside the executable.
     const dist = join(pi, 'dist');

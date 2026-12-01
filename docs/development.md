@@ -108,3 +108,27 @@ can publish it, and npm only sets it up for a package that exists: publish its f
 hand, then run
 `npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
 A release that stops partway can be run again: what's already on npm is skipped.
+
+### Signing the macOS binaries
+
+The release runs on macOS so it can sign the macOS binaries with a Developer ID and have Apple
+notarize them (`scripts/macos-sign.ts`, with the entitlements Bun needs in
+`scripts/entitlements.plist`). A signed sedge keeps its identity (`sh.sedge.cli` and the team)
+from one version to the next, so the keychain's "Always Allow" and firewalls such as Little Snitch
+don't ask again after every update, as they do for an unsigned binary.
+
+Signing turns on once these repository secrets exist, and from then on a release that can't be
+signed and notarized fails instead of shipping unsigned:
+
+| Secret                       | What it is                                                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `APPLE_CERTIFICATE`          | The Developer ID Application certificate and its private key, exported as a `.p12` and base64-encoded.                   |
+| `APPLE_CERTIFICATE_PASSWORD` | The password the `.p12` was exported with.                                                                               |
+| `APPLE_SIGNING_IDENTITY`     | The certificate's name as `security find-identity -v -p codesigning` prints it: `Developer ID Application: Name (TEAM)`. |
+| `APPLE_API_KEY`              | An App Store Connect API key (the `.p8` file's text), for the notary service.                                            |
+| `APPLE_API_KEY_ID`           | That key's ID.                                                                                                           |
+| `APPLE_API_ISSUER`           | The issuer ID shown above the keys in App Store Connect.                                                                 |
+
+To try it locally, set `APPLE_SIGNING_IDENTITY` (and `APPLE_API_KEY_PATH`, `APPLE_API_KEY_ID`,
+`APPLE_API_ISSUER` to notarize) and run `bun scripts/build.ts`; `APPLE_SIGNING_IDENTITY=-` signs
+ad hoc with the same options, to check the binary runs under the hardened runtime.
