@@ -3,6 +3,7 @@
     "id": "sh.sedge.desktop",
     "version": "0.0.0",
     "build": 1,
+    "singleInstance": true,
     "icon": {
         "macos": "assets/icon-colour.png",
         "windows": "assets/icon-windows.png",
@@ -13,15 +14,22 @@
             "path": "ext/sedge-native"
         }
     },
-    "application": { "quitMode": "explicit" },
+    "application": {
+        "quitMode": "explicit"
+    },
     "capabilities": {
-        "network": { "hosts": ["127.0.0.1", "registry.npmjs.org"] },
+        "network": {
+            "hosts": ["127.0.0.1", "registry.npmjs.org"]
+        },
         "fs": {
             "read": ["${dataDir}", "${homeDir}/.sedge", "${homeDir}/.pi/agent/sessions"],
             "write": ["${dataDir}", "${homeDir}/.sedge/memory"]
         },
         "application": true,
-        "windows": { "kinds": ["normal"], "max": 2 },
+        "windows": {
+            "kinds": ["normal"],
+            "max": 2
+        },
         "clipboard": true,
         "picker": true,
         "notifications": true

@@ -43,6 +43,7 @@ import {
 } from './src/screens/chat';
 import { fromText } from './src/attachments';
 import { startNotices } from './src/notices';
+import { logFile, step } from './src/log';
 import { checkForUpdates, installUpdateForTest, startUpdates } from './src/updates';
 import { prefs, setPref } from './src/prefs';
 import { Connections, logFor, logPaused, testRequest } from './src/screens/connections';
@@ -88,22 +89,31 @@ import {
 } from './src/store';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
-startAll();
-startUpdates();
+// Every start-up step is logged (src/log.ts), and one that throws on a platform costs only itself:
+// the window still opens.
+console.log(
+    `Sedge ${config.dev ? 'dev' : 'release'} build starting on ${config.os}; log: ${logFile() ?? 'the terminal'}`,
+);
+step('daemon client', () => startAll());
+step('updates', () => startUpdates());
 // A pressed notification opens what it's about.
-startNotices((target) => {
-    if (target.to === 'approval') {
-        activityTab.set('Approvals');
-        showWindow('activity');
-    } else if (target.to === 'conversation') {
-        selected.set(target.thread);
-        showWindow('conversations');
-    } else showWindow('connections');
-});
+step('notifications', () =>
+    startNotices((target) => {
+        if (target.to === 'approval') {
+            activityTab.set('Approvals');
+            showWindow('activity');
+        } else if (target.to === 'conversation') {
+            selected.set(target.thread);
+            showWindow('conversations');
+        } else showWindow('connections');
+    }),
+);
 // Use the sedge that's running, or start the one inside the app; the welcome on first run.
-void ensureDaemon().finally(() => pi.start());
+void ensureDaemon()
+    .catch((e) => console.error(`starting sedge: ${String(e)}`))
+    .finally(() => pi.start());
 void prefsLoaded.then(() => !prefs().onboarded && onboardingOpen.set(true));
-followAppIcon();
+step('app icon', () => followAppIcon());
 
 const windowOpen = signal(true);
 
@@ -121,37 +131,39 @@ const SCREENS: Array<[Screen, string]> = [
 ];
 
 // The menu bar: status, the approvals waiting (answerable from the menu), open, quit.
-Application.setQuitMode('explicit');
+step('quit mode', () => Application.setQuitMode('explicit'));
 effect(() => {
     const pending = approvals();
-    Tray.set({
-        icon: trayIcon(),
-        tooltip: 'Sedge',
-        title: pending.length ? [{ text: ` ${pending.length}` }] : [],
-        menu: [
-            {
-                label: `Sedge: ${daemon.status() === 'connected' ? (status()?.running.length ? 'working' : 'idle') : daemon.status()}`,
-                disabled: true,
-            },
-            { type: 'separator' },
-            ...(pending.length
-                ? pending.map((held) => ({
-                      label: `${threadLabel(held.thread)}: ${held.summary.replace(/\s+/g, ' ').slice(0, 50)}${held.untrusted ? ' (outside content)' : ''}`,
-                      submenu: [
-                          { label: 'Approve', onSelect: () => void decide(held.id, true) },
-                          { label: 'Deny', onSelect: () => void decide(held.id, false) },
-                      ],
-                  }))
-                : [{ label: 'No approvals waiting', disabled: true }]),
-            { type: 'separator' },
-            { label: 'Open Sedge', shortcut: 'mod+o', onSelect: () => showWindow() },
-            { label: 'Check for Updates…', onSelect: () => void checkForUpdates(false) },
-            { label: 'New Chat', onSelect: () => newChat() },
-            { type: 'separator' },
-            { role: 'quit' },
-        ],
-        onClick: () => showWindow(),
-    });
+    step('tray', () =>
+        Tray.set({
+            icon: trayIcon(),
+            tooltip: 'Sedge',
+            title: pending.length ? [{ text: ` ${pending.length}` }] : [],
+            menu: [
+                {
+                    label: `Sedge: ${daemon.status() === 'connected' ? (status()?.running.length ? 'working' : 'idle') : daemon.status()}`,
+                    disabled: true,
+                },
+                { type: 'separator' },
+                ...(pending.length
+                    ? pending.map((held) => ({
+                          label: `${threadLabel(held.thread)}: ${held.summary.replace(/\s+/g, ' ').slice(0, 50)}${held.untrusted ? ' (outside content)' : ''}`,
+                          submenu: [
+                              { label: 'Approve', onSelect: () => void decide(held.id, true) },
+                              { label: 'Deny', onSelect: () => void decide(held.id, false) },
+                          ],
+                      }))
+                    : [{ label: 'No approvals waiting', disabled: true }]),
+                { type: 'separator' },
+                { label: 'Open Sedge', shortcut: 'mod+o', onSelect: () => showWindow() },
+                { label: 'Check for Updates…', onSelect: () => void checkForUpdates(false) },
+                { label: 'New Chat', onSelect: () => newChat() },
+                { type: 'separator' },
+                { role: 'quit' },
+            ],
+            onClick: () => showWindow(),
+        }),
+    );
 });
 
 function showWindow(to?: Screen, focus = true) {
@@ -161,13 +173,17 @@ function showWindow(to?: Screen, focus = true) {
     if (focus) Window.get('main')?.focus();
 }
 
-Application.on('reopen', () => showWindow());
+step('reopen', () => Application.on('reopen', () => showWindow()));
+// A second launch (Windows, Linux; nsh.json singleInstance) shows this one's window.
+step('second launch', () => Application.on('secondInstance', () => showWindow()));
 // "Keep running after you quit" off: quitting the app stops sedge too (its own run finishes first).
-Application.on('quit', async () => {
-    if (prefs().quitStopsSedge)
-        await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
-});
-applyAppearance();
+step('quit', () =>
+    Application.on('quit', async () => {
+        if (prefs().quitStopsSedge)
+            await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
+    }),
+);
+step('appearance', () => applyAppearance());
 
 // The application menu (macOS's menu bar) with the usual shortcuts. On Windows and Linux NSH's
 // window model v2 doesn't show an application menu yet, so the same shortcuts go to `keymap`.
@@ -197,98 +213,104 @@ effect(() => {
         onSelect: () => showWindow(id),
     }));
     const chat = currentChat();
-    Menu.setApplicationMenu([
-        {
-            label: 'Sedge',
-            submenu: [
-                { role: 'about' },
-                { type: 'separator' },
-                { label: 'Settings…', shortcut: 'mod+,', onSelect: openSettings },
-                { type: 'separator' },
-                { role: 'hide' },
-                { role: 'hideOthers' },
-                { role: 'showAll' },
-                { type: 'separator' },
-                { role: 'quit' },
-            ],
-        },
-        {
-            label: 'File',
-            submenu: [
-                { label: 'New Chat', shortcut: 'mod+n', onSelect: newChat },
-                {
-                    label: 'New Chat in Project',
-                    shortcut: 'mod+shift+n',
-                    disabled: !project(),
-                    onSelect: newProjectChat,
-                },
-                {
-                    label: 'Open Folder as Project…',
-                    shortcut: 'mod+o',
-                    onSelect: () => void openFolder(),
-                },
-                {
-                    label: 'Search…',
-                    shortcut: 'mod+k',
-                    onSelect: () => (showWindow(), switcherOpen.set(true)),
-                },
-                { type: 'separator' },
-                ...(chat ? [{ label: 'Chat', submenu: chatMenu(chat) }] : []),
-                { label: 'Archived Chats…', onSelect: () => archivedOpen.set(true) },
-                { type: 'separator' },
-                {
-                    label: 'Close Window',
-                    shortcut: 'mod+w',
-                    onSelect: () => Window.get('main')?.close(),
-                },
-            ],
-        },
-        {
-            label: 'Edit',
-            submenu: [
-                { role: 'undo' },
-                { role: 'redo' },
-                { type: 'separator' },
-                { role: 'cut' },
-                { role: 'copy' },
-                { role: 'paste' },
-                { role: 'selectAll' },
-            ],
-        },
-        {
-            label: 'View',
-            submenu: [
-                ...go,
-                { type: 'separator' },
-                {
-                    label: sidebarOpen() ? 'Hide Sidebar' : 'Show Sidebar',
-                    shortcut: 'mod+\\',
-                    onSelect: () => sidebarOpen.set(!sidebarOpen()),
-                },
-                { type: 'separator' },
-                { label: 'Zoom In', shortcut: 'mod+=', onSelect: () => stepZoom(1) },
-                { label: 'Zoom Out', shortcut: 'mod+minus', onSelect: () => stepZoom(-1) },
-                { label: 'Actual Size', shortcut: 'mod+0', onSelect: () => setZoom(1) },
-                { type: 'separator' },
-                {
-                    label: 'Previous Conversation',
-                    shortcut: 'mod+[',
-                    onSelect: () => moveThread(-1),
-                },
-                { label: 'Next Conversation', shortcut: 'mod+]', onSelect: () => moveThread(1) },
-                { type: 'separator' },
-                {
-                    label: 'Stop',
-                    shortcut: 'escape',
-                    when: 'notEditing',
-                    disabled: !pi.busy(),
-                    onSelect: () => pi.abort(),
-                },
-                { role: 'toggleFullScreen' },
-            ],
-        },
-        { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
-    ]);
+    step('menus', () =>
+        Menu.setApplicationMenu([
+            {
+                label: 'Sedge',
+                submenu: [
+                    { role: 'about' },
+                    { type: 'separator' },
+                    { label: 'Settings…', shortcut: 'mod+,', onSelect: openSettings },
+                    { type: 'separator' },
+                    { role: 'hide' },
+                    { role: 'hideOthers' },
+                    { role: 'showAll' },
+                    { type: 'separator' },
+                    { role: 'quit' },
+                ],
+            },
+            {
+                label: 'File',
+                submenu: [
+                    { label: 'New Chat', shortcut: 'mod+n', onSelect: newChat },
+                    {
+                        label: 'New Chat in Project',
+                        shortcut: 'mod+shift+n',
+                        disabled: !project(),
+                        onSelect: newProjectChat,
+                    },
+                    {
+                        label: 'Open Folder as Project…',
+                        shortcut: 'mod+o',
+                        onSelect: () => void openFolder(),
+                    },
+                    {
+                        label: 'Search…',
+                        shortcut: 'mod+k',
+                        onSelect: () => (showWindow(), switcherOpen.set(true)),
+                    },
+                    { type: 'separator' },
+                    ...(chat ? [{ label: 'Chat', submenu: chatMenu(chat) }] : []),
+                    { label: 'Archived Chats…', onSelect: () => archivedOpen.set(true) },
+                    { type: 'separator' },
+                    {
+                        label: 'Close Window',
+                        shortcut: 'mod+w',
+                        onSelect: () => Window.get('main')?.close(),
+                    },
+                ],
+            },
+            {
+                label: 'Edit',
+                submenu: [
+                    { role: 'undo' },
+                    { role: 'redo' },
+                    { type: 'separator' },
+                    { role: 'cut' },
+                    { role: 'copy' },
+                    { role: 'paste' },
+                    { role: 'selectAll' },
+                ],
+            },
+            {
+                label: 'View',
+                submenu: [
+                    ...go,
+                    { type: 'separator' },
+                    {
+                        label: sidebarOpen() ? 'Hide Sidebar' : 'Show Sidebar',
+                        shortcut: 'mod+\\',
+                        onSelect: () => sidebarOpen.set(!sidebarOpen()),
+                    },
+                    { type: 'separator' },
+                    { label: 'Zoom In', shortcut: 'mod+=', onSelect: () => stepZoom(1) },
+                    { label: 'Zoom Out', shortcut: 'mod+minus', onSelect: () => stepZoom(-1) },
+                    { label: 'Actual Size', shortcut: 'mod+0', onSelect: () => setZoom(1) },
+                    { type: 'separator' },
+                    {
+                        label: 'Previous Conversation',
+                        shortcut: 'mod+[',
+                        onSelect: () => moveThread(-1),
+                    },
+                    {
+                        label: 'Next Conversation',
+                        shortcut: 'mod+]',
+                        onSelect: () => moveThread(1),
+                    },
+                    { type: 'separator' },
+                    {
+                        label: 'Stop',
+                        shortcut: 'escape',
+                        when: 'notEditing',
+                        disabled: !pi.busy(),
+                        onSelect: () => pi.abort(),
+                    },
+                    { role: 'toggleFullScreen' },
+                ],
+            },
+            { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
+        ]),
+    );
 });
 keymap.bind({ escape: () => pi.busy() && pi.abort() }, { when: 'always' });
 if (!isMac) {
@@ -754,10 +776,17 @@ mount(() => (
         title="Sedge"
         defaultSize={{ width: z(1280), height: z(820) }}
         minSize={{ width: z(720), height: z(480) }}
-        // No separate title bar: the content runs to the top, the traffic lights sit in the
-        // sidebar's top bar, and the sidebar shows the system's sidebar material through it.
-        titleBar={{ style: 'hidden', height: BAR, controlsOffset: { x: 18, y: 18 } }}
-        backdrop="sidebar"
+        // macOS: no separate title bar (the content runs to the top, the traffic lights sit in the
+        // sidebar's top bar) and the system's sidebar material behind it. Elsewhere the system's
+        // title bar and no backdrop: a backdrop makes NSH compose the window with DirectComposition
+        // on Windows, and where that fails (Windows Server, a remote session without a GPU) the
+        // window is created but never shows.
+        titleBar={
+            config.os === 'macos'
+                ? { style: 'hidden', height: BAR, controlsOffset: { x: 18, y: 18 } }
+                : undefined
+        }
+        backdrop={config.os === 'macos' ? 'sidebar' : undefined}
         restoreBounds
         open={windowOpen()}
         onFocusChange={({ focused }) => focused && windowFocused()}

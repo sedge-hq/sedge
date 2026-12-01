@@ -48,6 +48,11 @@ Name: "{userdesktop}\Sedge"; Filename: "{app}\Sedge.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\Sedge.exe"; Description: "Open Sedge"; Flags: nowait postinstall skipifsilent
 
+[UninstallRun]
+; What NSH registered for the app (its notifications' AppUserModelID and the class a pressed one
+; starts): removed, so Settings stops listing it and an old notification doesn't start a removed app.
+Filename: "{app}\Sedge.exe"; Parameters: "--nsh-unregister"; RunOnceId: "NshUnregister"; Flags: waituntilterminated
+
 [Code]
 // Uninstalling: the app goes, your sedge (~\.sedge: settings, memory, conversations) stays. If
 // the sedge inside the app is running, it can be stopped first, or left running until you sign

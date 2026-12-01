@@ -48,6 +48,10 @@ administrator prompt, in `%LOCALAPPDATA%\Programs\Sedge`, adds it to the Start m
 desktop, if you tick it), and lists it in Apps & features to uninstall. The installer isn't code
 signed yet, so SmartScreen warns about an unrecognized app the first time: More info › Run anyway.
 
+It needs Windows 10 1809 or later (Windows Server 2019 or later), 64-bit. It draws with Direct3D 11
+and Direct2D, on the graphics card or, without one (a virtual machine, a remote session), in
+software. If the window doesn't open, the app's log says why: `%APPDATA%\sh.sedge.desktop\logs\app.log`.
+
 `sedge-desktop-<version>-windows-x64.zip` is the portable version: unpack it anywhere and run
 `Sedge.exe`.
 
