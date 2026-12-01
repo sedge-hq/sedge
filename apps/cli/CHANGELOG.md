@@ -1,5 +1,71 @@
 # sedge
 
+## 0.17.3
+
+### Patch Changes
+
+- [`d53f10b`](https://github.com/sedge-hq/sedge/commit/d53f10bc4ac394fb8c6ccda4e30f11eda1b95d17) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Apps can list the tool calls waiting for your answer and approve or deny them, as a channel's
+  buttons do. While an app is watching for them, a call that needs your approval is held for the app
+  to answer even when no channel is connected, instead of being refused.
+
+- [#34](https://github.com/sedge-hq/sedge/pull/34) [`49461c9`](https://github.com/sedge-hq/sedge/commit/49461c9958968e7cea29db9bf7276af96876a04d) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - An experimental desktop app, attached to each GitHub release for macOS (.dmg), Linux (.tar.gz, no
+  AppImage yet) and Windows (.zip): a window on the same sedge as the command line, with chats,
+  projects, sedge's own conversations, held tool calls to approve or deny, activity, memory,
+  connectors, model sign-in and settings.
+  `sedge read-pdf` (used by the app) prints a PDF's text and scanned pages as JSON.
+
+- [#35](https://github.com/sedge-hq/sedge/pull/35) [`a8f0044`](https://github.com/sedge-hq/sedge/commit/a8f0044358881dcf0d34dbff56146668b3967606) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The sedge inside the desktop app knows it came with the app: `sedge update` and the daemon leave
+  its updates to the app instead of treating it as a source checkout.
+
+- [`b043cd3`](https://github.com/sedge-hq/sedge/commit/b043cd342f4388912fbd5bd499daeb6e23c673ea) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Sign in to GitHub and Slack, and to any OAuth 2 service of your own, the way you sign in to Google
+  and Microsoft.
+  
+  - `@sedge-hq/oauth` has `github` and `slack` providers. GitHub's tokens don't expire and come
+    without a refresh token, so sedge keeps the token itself in the keychain. Slack's account is
+    **you, not a bot**: Slack gives apps that sign in on a computer user tokens only. Providers can
+    now name the sign-in parameter for scopes and their separator, where the token sits in the
+    answer, a fixed loopback port, and an address to ask who signed in when there's no ID token.
+  - The `github` and `github-ci` signals take a GitHub `account` instead of a pasted `token`.
+  - The `slack` channel takes an `account` instead of the bot token: sedge then reads and posts as
+    you, in your DM with yourself. Socket Mode still needs the app-level token.
+  - The web signals take an `account` with any provider, your own included, and send its token as
+    `Authorization: Bearer`.
+  - `sign_in` takes `custom`: any OAuth 2 service's endpoints and scopes, with your own client ID.
+  - The kit's `account(description, providers, { any, instead })` takes any provider's account, or
+    stands in for a pasted token (exactly one of the two); `account.refused()` tells sedge the
+    provider answered 401, and the account asks to be signed in to again when it can't be renewed.
+  
+  Existing connections with tokens keep working as they are.
+
+- [`8cb9cdc`](https://github.com/sedge-hq/sedge/commit/8cb9cdcd3d3751a8220b9b9d23ba7547e365ba2e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The macOS binaries are signed with a Developer ID and notarized by Apple (once the release has its
+  certificate), so the keychain and firewalls such as Little Snitch know sedge across updates
+  instead of asking again after each one.
+
+- [`1dc73df`](https://github.com/sedge-hq/sedge/commit/1dc73dfa78881198b86d7dfb7dddfb17d2981b37) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Apps can sign you in to model providers the way pi's `/login` does: every provider pi knows, by
+  account or subscription (Claude Pro/Max, ChatGPT, Copilot and the rest) or API key, with the
+  pages, codes and questions each asks shown by the app. The logins are the TUI's own, so both see
+  the same ones; apps can also sign you out.
+
+- [`3195caf`](https://github.com/sedge-hq/sedge/commit/3195cafb1422d7f47e395b91140e5738ff6b61c7) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Notifications: sedge tells you when an agent messages you, a tool call waits for your answer,
+  background work or a timer finishes, a goal is met or blocked, or something goes wrong (a channel
+  or signal ends or keeps failing, an account needs signing in again, the budget runs out). The TUI
+  shows them in the chat and answers held tool calls with `/sedge approve <id>` and
+  `/sedge deny <id>`; while no desktop app is open, the daemon pops them up as OS notifications
+  (macOS, Linux with `notify-send`, Windows), and the TUI sends a terminal notification for what
+  nothing else pops up. A message a channel already delivered doesn't pop up again. `notifications`
+  in config.json turns each kind, OS pop-ups and terminal notifications on or off, and an agent's own
+  `notifications` mutes or changes them for its notices alone. Apps hear them
+  through the new `WatchNotices` request, which replays the recent ones on reconnect.
+
+- [`48bb75d`](https://github.com/sedge-hq/sedge/commit/48bb75d5b948b73a60a5eb7e99bdc3f7ef4dfb1e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Agents can have settings of their own, each falling back to sedge's when unset: `permissions` (key
+  by key over sedge's), `limits` (their own runs per hour and subagents, and a daily budget of their
+  own that pauses only their automated work), `thinking`, `triageModel`, `tools` and `mcp` (which
+  tools and MCP servers they may use; one they may not isn't offered to the model and is refused by
+  name), and a `workspace` their events, timers and posted messages work in, writable in the
+  sandbox. `create_agent` and apps (`SaveAgent`, `Agents`) set and show them, and they apply without
+  a restart. `permissions` and `triageModel` are now read again when config.json changes too, so
+  they no longer need a restart either.
+
 ## 0.17.2
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/mail",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "Email for sedge: write to it by email, and wake it when mail arrives.",
     "keywords": [
         "email",
