@@ -450,8 +450,8 @@ function QuestionView(props: { q: () => { id: string; question: Question } }) {
 }
 
 /** The sign-in sheet: the steps the daemon streams, as they come. */
+/** The Models page's sign-in: the panel over a scrim (onboarding shows the same panel in place). */
 export function SignInSheet() {
-    const f = () => flow()!;
     return (
         <View
             style={{
@@ -465,65 +465,81 @@ export function SignInSheet() {
                 backgroundColor: 'rgba(0,0,0,0.3)',
             }}
         >
-            <View
-                style={{
-                    width: z(480),
-                    borderRadius: z(14),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    padding: S.xl,
-                    gap: S.md,
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-                }}
-            >
-                <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
-                    {f().done
-                        ? `Signed in to ${f().provider.name}`
-                        : `${f().provider.name}: ${methodLabel(f().method).replace(/…$/, '')}`}
-                </Text>
-                <If when={!f().done && !f().error}>
-                    <Each of={f().notices}>{(n) => <NoticeView n={n} />}</Each>
-                    <Each of={f().questions} key={(q: { id: string; question: Question }) => q.id}>
-                        {(q) => <QuestionView q={q} />}
-                    </Each>
-                    <If when={f().notices.length === 0 && f().questions.length === 0}>
-                        <Muted>Starting…</Muted>
-                    </If>
+            <SignInPanel width={z(480)} />
+        </View>
+    );
+}
+
+/**
+ * A running sign-in (`flow`): the page to open, the device code, the questions, then done or the
+ * error, with Cancel, Try again or Done. `onDone` runs after Done (onboarding goes on to choosing
+ * a model); Cancel and Close only close it.
+ */
+export function SignInPanel(props: { width: number | '100%'; onDone?: () => void }) {
+    const f = () => flow()!;
+    return (
+        <View
+            style={{
+                width: props.width,
+                borderRadius: z(14),
+                borderWidth: 1,
+                borderColor: C().border,
+                backgroundColor: C().raised,
+                padding: S.xl,
+                gap: S.md,
+                boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
+            }}
+        >
+            <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                {f().done
+                    ? `Signed in to ${f().provider.name}`
+                    : `${f().provider.name}: ${methodLabel(f().method).replace(/…$/, '')}`}
+            </Text>
+            <If when={!f().done && !f().error}>
+                <Each of={f().notices}>{(n) => <NoticeView n={n} />}</Each>
+                <Each of={f().questions} key={(q: { id: string; question: Question }) => q.id}>
+                    {(q) => <QuestionView q={q} />}
+                </Each>
+                <If when={f().notices.length === 0 && f().questions.length === 0}>
+                    <Muted>Starting…</Muted>
                 </If>
-                <If when={f().done}>
-                    <Text
-                        style={{ fontSize: T.ui, color: C().fg2 }}
-                    >{`Its models are ready for sedge and your chats.`}</Text>
-                </If>
-                <If when={f().error}>
-                    <View
-                        style={{
-                            padding: S.sm + 2,
-                            borderRadius: R.sm,
-                            borderWidth: 1,
-                            borderColor: 'rgba(229,83,75,0.5)',
-                            backgroundColor: 'rgba(229,83,75,0.08)',
-                        }}
-                    >
-                        <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
-                            {f().error ?? ''}
-                        </Text>
-                    </View>
-                </If>
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
-                    <If when={f().error}>
-                        <Button
-                            label="Try again"
-                            onPress={() => startSignIn(f().provider, f().method)}
-                        />
-                    </If>
-                    <Button
-                        label={f().done ? 'Done' : f().error ? 'Close' : 'Cancel'}
-                        tone={f().done ? 'primary' : 'plain'}
-                        onPress={closeSignIn}
-                    />
+            </If>
+            <If when={f().done}>
+                <Text
+                    style={{ fontSize: T.ui, color: C().fg2 }}
+                >{`Its models are ready for sedge and your chats.`}</Text>
+            </If>
+            <If when={f().error}>
+                <View
+                    style={{
+                        padding: S.sm + 2,
+                        borderRadius: R.sm,
+                        borderWidth: 1,
+                        borderColor: 'rgba(229,83,75,0.5)',
+                        backgroundColor: 'rgba(229,83,75,0.08)',
+                    }}
+                >
+                    <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                        {f().error ?? ''}
+                    </Text>
                 </View>
+            </If>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
+                <If when={f().error}>
+                    <Button
+                        label="Try again"
+                        onPress={() => startSignIn(f().provider, f().method)}
+                    />
+                </If>
+                <Button
+                    label={f().done ? 'Done' : f().error ? 'Close' : 'Cancel'}
+                    tone={f().done ? 'primary' : 'plain'}
+                    onPress={() => {
+                        const done = f().done;
+                        closeSignIn();
+                        if (done) props.onDone?.();
+                    }}
+                />
             </View>
         </View>
     );

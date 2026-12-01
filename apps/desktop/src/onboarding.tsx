@@ -2,17 +2,19 @@
 // which sedge when one is already running), signing in to a model provider and choosing sedge's
 // model, and which channel to reach it on (only the kinds actually installed; skippable).
 // Shown until finished; Settings can show it again.
-import { signal, Text, View } from 'nsh';
+import { Scroll, signal, Text, View } from 'nsh';
 import { Icon } from './glyphs';
 import { loginSupported, origin, setStartAtLogin } from './lifecycle';
 import { pickModel } from './pickers';
 import { prefs, setPref, words } from './prefs';
 import { sedgeRun } from './run';
 import {
+    flow,
     loadProviders,
     ProviderRow,
     providers,
     signedIn,
+    SignInPanel,
     type ModelProvider,
 } from './screens/models';
 import { connectorsTab } from './screens/connectors';
@@ -224,8 +226,54 @@ function Running() {
     );
 }
 
+/** sedge's model, chosen from the signed-in providers' models. */
+const chooseModel = () =>
+    pickModel(
+        (models()?.available ?? []).map((m) => m.id),
+        models()?.daemon?.split(':')[0] ?? null,
+        (id) =>
+            id &&
+            void daemon
+                .call('SetModel', { agent: null, connection: null, model: id })
+                .then(refreshSettings),
+    );
+/** Every provider, not just the featured ones (in place: nothing on this step leaves it). */
+const allProviders = signal(false);
+export const modelChosen = () => !!models()?.daemon;
+
+/**
+ * A sign-in runs here, in the step, not over the app: the page to open, the code or the
+ * questions, then on to choosing sedge's model.
+ */
 function SignIn() {
+    return (
+        <If when={flow()} else={<Providers />}>
+            <View style={{ width: '100%', alignItems: 'center' }}>
+                <SignInPanel
+                    width="100%"
+                    onDone={() =>
+                        void refreshSettings().then(() => {
+                            if (!modelChosen() && models()?.available.length) chooseModel();
+                        })
+                    }
+                />
+            </View>
+        </If>
+    );
+}
+
+function Providers() {
     const anySignedIn = () => providers().some(signedIn);
+    const shown = () =>
+        allProviders()
+            ? [...providers()].sort(
+                  (a, b) =>
+                      Number(FEATURED.includes(b.id)) - Number(FEATURED.includes(a.id)) ||
+                      a.name.localeCompare(b.name),
+              )
+            : providers()
+                  .filter((p) => FEATURED.includes(p.id))
+                  .sort((a, b) => FEATURED.indexOf(a.id) - FEATURED.indexOf(b.id));
     return (
         <View style={{ gap: S.md, width: '100%' }}>
             <Title
@@ -239,23 +287,19 @@ function SignIn() {
                         : 'sedge needs one to think with. Use your account, or paste an API key.'
                 }
             />
-            <View
+            <Scroll
                 style={{
+                    maxHeight: z(300),
                     borderWidth: 1,
                     borderColor: C().border,
                     borderRadius: R.md,
                     backgroundColor: C().raised,
                 }}
             >
-                <Each
-                    of={providers()
-                        .filter((p) => FEATURED.includes(p.id))
-                        .sort((a, b) => FEATURED.indexOf(a.id) - FEATURED.indexOf(b.id))}
-                    key={(p: ModelProvider) => p.id}
-                >
+                <Each of={shown()} key={(p: ModelProvider) => p.id}>
                     {(p, i) => <ProviderRow p={p} first={() => i() === 0} />}
                 </Each>
-            </View>
+            </Scroll>
             <View
                 style={{
                     flexDirection: 'row',
@@ -286,23 +330,15 @@ function SignIn() {
                 <Button
                     label="Choose…"
                     disabled={!models()?.available.length}
-                    onPress={() =>
-                        pickModel(
-                            (models()?.available ?? []).map((m) => m.id),
-                            models()?.daemon?.split(':')[0] ?? null,
-                            (id) =>
-                                id &&
-                                void daemon
-                                    .call('SetModel', { agent: null, connection: null, model: id })
-                                    .then(refreshSettings),
-                        )
-                    }
+                    onPress={chooseModel}
                 />
             </View>
-            <Button
-                label={`All ${providers().length} providers…`}
-                onPress={() => (onboardingOpen.set(false), screen.set('models'))}
-            />
+            <If when={!allProviders()}>
+                <Button
+                    label={`All ${providers().length} providers…`}
+                    onPress={() => allProviders.set(true)}
+                />
+            </If>
         </View>
     );
 }
@@ -423,7 +459,27 @@ export function Onboarding() {
                     <If when={last()}>
                         <Button label="Skip for now" onPress={finish} />
                     </If>
-                    <If when={!last()}>
+                    {/* The model step: on once a model is chosen, or skipped explicitly. */}
+                    <If when={onboardingStep() === 1 && !flow()}>
+                        <If when={!modelChosen()}>
+                            <Button
+                                label="Skip for now"
+                                onPress={() => onboardingStep.set(onboardingStep() + 1)}
+                            />
+                        </If>
+                        <Button
+                            label="Continue"
+                            tone="primary"
+                            disabled={!modelChosen()}
+                            tooltip={
+                                modelChosen()
+                                    ? undefined
+                                    : 'Choose sedge’s model first, or skip for now'
+                            }
+                            onPress={() => onboardingStep.set(onboardingStep() + 1)}
+                        />
+                    </If>
+                    <If when={!last() && onboardingStep() !== 1}>
                         <Button
                             label="Continue"
                             tone="primary"

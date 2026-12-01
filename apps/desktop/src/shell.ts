@@ -1,5 +1,6 @@
 // Window-wide UI state the screens share: which screen shows, and whether the sidebar is open.
 import { signal } from 'nsh';
+import { config } from './config';
 
 export type Screen =
     | 'conversations'
@@ -16,5 +17,8 @@ export type Screen =
     | 'overview';
 export const screen = signal<Screen>('chat');
 export const sidebarOpen = signal(true);
-/** Height of the top bar the traffic lights sit in (the hidden title bar's area). */
-export const BAR = 52;
+/**
+ * Height of a screen's top bar: on macOS the hidden title bar's area, which the traffic lights sit
+ * in; under a system title bar just a header.
+ */
+export const BAR = config.hiddenTitleBar ? 52 : 44;

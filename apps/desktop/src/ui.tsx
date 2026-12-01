@@ -7,6 +7,7 @@ import { Icon, type IconName } from './glyphs';
 import { BAR, sidebarOpen } from './shell';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from './theme';
 import { key, words } from './prefs';
+import { config } from './config';
 
 export { SEDGE } from './theme';
 
@@ -16,6 +17,8 @@ export function Button(props: {
     tone?: 'primary' | 'danger' | 'plain';
     disabled?: boolean;
     icon?: IconName;
+    /** Shown on hover: for a disabled button, why it can't run. */
+    tooltip?: string;
 }) {
     const hover = signal(false);
     const primary = props.tone === 'primary';
@@ -23,6 +26,7 @@ export function Button(props: {
     return (
         <View
             role="button"
+            tooltip={props.tooltip ? tip(props.tooltip) : undefined}
             onPress={() => !props.disabled && props.onPress()}
             onMouseEnter={() => hover.set(true)}
             onMouseLeave={() => hover.set(false)}
@@ -111,8 +115,9 @@ export function Dot(props: { on: boolean; label: string; small?: boolean; warn?:
 }
 
 /**
- * A screen's top bar: the window's drag region, the height of the hidden title bar. With the
- * sidebar closed it makes room for the traffic lights and offers the sidebar toggle.
+ * A screen's top bar. macOS: the window's drag region, the height of the hidden title bar; with
+ * the sidebar closed it makes room for the traffic lights and offers the sidebar toggle. Under a
+ * system title bar (Windows, Linux): a plain header that always starts with the sidebar toggle.
  */
 export function Header(props: {
     title: string;
@@ -120,9 +125,10 @@ export function Header(props: {
     summary?: string;
     children?: any;
 }) {
+    const toggle = () => !config.hiddenTitleBar || !sidebarOpen();
     return (
         <View
-            desktop={{ windowDrag: true }}
+            desktop={config.hiddenTitleBar ? { windowDrag: true } : undefined}
             style={{
                 height: BAR,
                 flexDirection: 'row',
@@ -130,17 +136,30 @@ export function Header(props: {
                 gap: S.sm,
                 paddingRight: S.lg,
                 overflow: 'hidden',
-                paddingLeft: sidebarOpen() ? S.xl : titleBar().left + S.sm,
+                paddingLeft: !config.hiddenTitleBar
+                    ? S.sm
+                    : sidebarOpen()
+                      ? S.xl
+                      : titleBar().left + S.sm,
                 borderBottomWidth: 1,
                 borderColor: C().border,
             }}
         >
-            <If when={!sidebarOpen()}>
-                <IconButton
-                    name="sidebar"
-                    label="Show the sidebar"
-                    onPress={() => sidebarOpen.set(true)}
-                />
+            <If when={toggle()}>
+                <View
+                    tooltip={tip(
+                        `${sidebarOpen() ? 'Hide' : 'Show'} the sidebar (${key('mod+\\')})`,
+                    )}
+                >
+                    <IconButton
+                        name="sidebar"
+                        label={sidebarOpen() ? 'Hide the sidebar' : 'Show the sidebar'}
+                        onPress={() => sidebarOpen.set(!sidebarOpen())}
+                    />
+                </View>
+            </If>
+            <If when={!config.hiddenTitleBar}>
+                <DevBadge />
             </If>
             {/* Title and subtitle stay inside their pane: one line each, truncated; a summary under them. */}
             <View style={{ flexShrink: 1, minWidth: 0, gap: z(1), overflow: 'hidden' }}>
@@ -610,3 +629,36 @@ export function tip(text: string) {
 
 export const time = (at: number) =>
     new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** DEV: a dev build runs its own sedge; the badge says so. */
+export function DevBadge() {
+    return (
+        <>
+            <If when={config.dev}>
+                <View
+                    tooltip={tip('Development build: it runs its own sedge, not yours')}
+                    style={{
+                        marginLeft: z(6),
+                        paddingHorizontal: z(4),
+                        height: z(14),
+                        borderRadius: z(3),
+                        justifyContent: 'center',
+                        borderWidth: 1,
+                        borderColor: C().border,
+                    }}
+                >
+                    <Text
+                        style={{
+                            fontSize: z(9),
+                            fontWeight: '600',
+                            letterSpacing: 0.4,
+                            color: C().fg3,
+                        }}
+                    >
+                        DEV
+                    </Text>
+                </View>
+            </If>
+        </>
+    );
+}

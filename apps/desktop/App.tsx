@@ -802,8 +802,8 @@ function App() {
             <If when={toast()}>
                 <Toast />
             </If>
-            <ModelPicker />
-            <If when={flow()}>
+            {/* Onboarding shows a sign-in in its own step instead. */}
+            <If when={flow() && !onboardingOpen()}>
                 <SignInSheet />
             </If>
             <If when={accountSheet()}>
@@ -812,6 +812,8 @@ function App() {
             <If when={onboardingOpen()}>
                 <Onboarding />
             </If>
+            {/* Over everything, onboarding included: its model choice opens here. */}
+            <ModelPicker />
         </View>
     );
 }
@@ -828,11 +830,11 @@ mount(() => (
         // on Windows, and where that fails (Windows Server, a remote session without a GPU) the
         // window is created but never shows.
         titleBar={
-            config.os === 'macos'
+            config.hiddenTitleBar
                 ? { style: 'hidden', height: BAR, controlsOffset: { x: 18, y: 18 } }
                 : undefined
         }
-        backdrop={config.os === 'macos' ? 'sidebar' : undefined}
+        backdrop={config.hiddenTitleBar ? 'sidebar' : undefined}
         restoreBounds
         open={windowOpen()}
         onFocusChange={({ focused }) => focused && windowFocused()}

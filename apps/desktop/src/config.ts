@@ -55,6 +55,12 @@ const paths = appPaths({
 export const config = {
     ...paths,
     dev: BUILD.dev,
+    /**
+     * macOS: the content runs to the top under a hidden title bar, with the traffic lights in the
+     * sidebar's top bar. Windows and Linux (and a dev build made with `--plain-chrome`): the
+     * system's title bar, and nothing to make room for.
+     */
+    hiddenTitleBar: os === 'macos' && !(BUILD.dev && BUILD.plainChrome),
     socket: Paths.socket(sedgeHome),
     /** How to run sedge: the program and the arguments before a subcommand. */
     sedge,

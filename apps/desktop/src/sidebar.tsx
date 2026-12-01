@@ -38,7 +38,7 @@ import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
 import { agents, approvals, daemon, ownerOf, pi, threadLabel, threads } from './store';
 import { C, R, S, SEDGE, T, z } from './theme';
-import { IconButton, tip } from './ui';
+import { DevBadge, IconButton, tip } from './ui';
 
 export const switcherOpen = signal(false);
 /** The chats list, for the dev command file to scroll. */
@@ -908,53 +908,37 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
             }}
             onFileDrop={(e) => dropFolders(e.uris)}
         >
-            {/* Fixed top. The traffic lights sit in this bar; it drags the window. */}
-            <View
-                desktop={{ windowDrag: true }}
-                style={{
-                    height: BAR,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingLeft: titleBar().left + S.xs,
-                    paddingRight: S.sm,
-                    flexShrink: 0,
-                }}
+            {/* macOS: the fixed top bar the traffic lights sit in; it drags the window. Under a
+                system title bar (Windows, Linux) there's none: the title bar already shows the
+                app's icon and name, the sidebar starts with New chat, and the sidebar toggle is in
+                each screen's header. */}
+            <If
+                when={config.hiddenTitleBar}
+                else={<View style={{ height: S.sm, flexShrink: 0 }} />}
             >
-                <Image src={logo} style={{ width: z(14), height: z(14), opacity: 0.9 }} />
-                <If when={config.dev}>
-                    <View
-                        tooltip={tip('Development build: it runs its own sedge, not yours')}
-                        style={{
-                            marginLeft: z(6),
-                            paddingHorizontal: z(4),
-                            height: z(14),
-                            borderRadius: z(3),
-                            justifyContent: 'center',
-                            borderWidth: 1,
-                            borderColor: C().border,
-                        }}
-                    >
-                        <Text
-                            style={{
-                                fontSize: z(9),
-                                fontWeight: '600',
-                                letterSpacing: 0.4,
-                                color: C().fg3,
-                            }}
-                        >
-                            DEV
-                        </Text>
+                <View
+                    desktop={{ windowDrag: true }}
+                    style={{
+                        height: BAR,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingLeft: titleBar().left + S.xs,
+                        paddingRight: S.sm,
+                        flexShrink: 0,
+                    }}
+                >
+                    <Image src={logo} style={{ width: z(14), height: z(14), opacity: 0.9 }} />
+                    <DevBadge />
+                    <View style={{ flex: 1 }} />
+                    <View tooltip={tip(`Hide the sidebar (${key('mod+\\')})`)}>
+                        <IconButton
+                            name="sidebar"
+                            label="Hide the sidebar"
+                            onPress={() => sidebarOpen.set(false)}
+                        />
                     </View>
-                </If>
-                <View style={{ flex: 1 }} />
-                <View tooltip={tip(`Hide the sidebar (${key('mod+\\')})`)}>
-                    <IconButton
-                        name="sidebar"
-                        label="Hide the sidebar"
-                        onPress={() => sidebarOpen.set(false)}
-                    />
                 </View>
-            </View>
+            </If>
             <View style={{ paddingHorizontal: z(6), gap: z(1), flexShrink: 0 }}>
                 <NavItem
                     icon="newChat"
