@@ -1,0 +1,60 @@
+packages/db/drizzle/20261201100638_inbox-images/migration.sql
+  s_fe732417ee9cdb::t_87f1f1eee24c52 1
+packages/daemon/src/runtime.test.ts
+  s_fe732417ee9cdb::t_b9dec5c1021abe 6,19,131-140,168-200
+  s_fe732417ee9cdb::t_46cfcb11bcbdd4 201
+packages/agent/src/durable.ts
+  s_fe732417ee9cdb::t_81b2720ac4d666 61-62,353-366
+packages/agent/src/durable.test.ts
+  s_fe732417ee9cdb::t_e92e81f6600e4a 12,127-152,157-159
+  s_fe732417ee9cdb::t_a4a206b2531be2 85
+  s_fe732417ee9cdb::t_8209fb0ebe8644 153-156
+  s_fe732417ee9cdb::t_5b9d3deb1094d7 160-161
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_5df6071a6d6af3 302-309,568-569,572-576
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_07d6505ee3e914 29,525
+  s_fe732417ee9cdb::t_caaa358484f109 506,513,515-521,527
+packages/db/src/migrations.gen.ts
+  s_fe732417ee9cdb::t_87f1f1eee24c52 70-78
+packages/db/src/schema/index.ts
+  s_fe732417ee9cdb::t_87f1f1eee24c52 40-43
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_a1215319e15ddf 33,617
+  s_fe732417ee9cdb::t_459fd623052600 29
+packages/daemon/src/received.ts
+  s_fe732417ee9cdb::t_07d6505ee3e914 111-116
+  s_fe732417ee9cdb::t_0f24058e87d20e 1-39,47-76
+  s_fe732417ee9cdb::t_244bd245d2f6f7 40-46,100-101
+  s_fe732417ee9cdb::t_8209fb0ebe8644 84-88
+  s_fe732417ee9cdb::t_caaa358484f109 77-83,89-99,102-110
+packages/db/src/inbox.ts
+  s_fe732417ee9cdb::t_87f1f1eee24c52 17-18
+packages/db/drizzle/20261201100638_inbox-images/snapshot.json
+  s_fe732417ee9cdb::t_87f1f1eee24c52 1-708
+packages/daemon/src/runtime.ts
+  s_fe732417ee9cdb::t_5de616e37cfb76 1,29
+  s_fe732417ee9cdb::t_97adcd46680fe0 95-109,289-291,311
+  s_fe732417ee9cdb::t_1c83215b5eb1a8 94
+.changeset/post-images.md
+  s_fe732417ee9cdb::t_8209fb0ebe8644 1-7
+packages/daemon/src/received.test.ts
+  s_fe732417ee9cdb::t_8a4b804d3a8216 1-28,30,32-57
+  s_fe732417ee9cdb::t_244bd245d2f6f7 29,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c71e55a0a689ca472751006a347e23dc7e23cedf",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
