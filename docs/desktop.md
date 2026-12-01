@@ -29,21 +29,27 @@ expected for those, and right-click › Open lets you run one anyway.
 
 ### Linux
 
-Unpack `sedge-desktop-<version>-linux-x64.tar.gz` wherever you keep apps, and run the program in
-the folder it makes:
+Unpack `sedge-desktop-<version>-linux-x64.tar.gz` and run the `install.sh` inside: it puts the app
+in `~/.local/opt/sedge-desktop` and adds Sedge to your desktop's app list
+(`~/.local/share/applications`), for you alone, with no `sudo`.
 
 ```sh
-mkdir -p ~/.local/opt && tar -xzf sedge-desktop-*-linux-x64.tar.gz -C ~/.local/opt
-ls ~/.local/opt   # the app's folder: run the Sedge program in it
+tar -xzf sedge-desktop-*-linux-x64.tar.gz
+./*/install.sh
 ```
 
-It needs GTK 4. The folder has a `.desktop` file for your launcher. There's no AppImage yet.
+It needs GTK 4. You can also run the program in the unpacked folder as it is. There's no AppImage
+yet.
 
 ### Windows
 
-Unpack `sedge-desktop-<version>-windows-x64.zip` and run `Sedge.exe`. The app isn't signed on
-Windows yet, so SmartScreen warns about an unrecognized app the first time: More info › Run
-anyway.
+Run `sedge-desktop-<version>-windows-x64-setup.exe`. It installs Sedge for you alone, with no
+administrator prompt, in `%LOCALAPPDATA%\Programs\Sedge`, adds it to the Start menu (and the
+desktop, if you tick it), and lists it in Apps & features to uninstall. The installer isn't code
+signed yet, so SmartScreen warns about an unrecognized app the first time: More info › Run anyway.
+
+`sedge-desktop-<version>-windows-x64.zip` is the portable version: unpack it anywhere and run
+`Sedge.exe`.
 
 ## One sedge
 
@@ -137,9 +143,16 @@ terminal is left as it is.
 
 ## Uninstall
 
-Quit the app (menu bar › Quit), then delete it: Sedge in Applications on macOS, the folder you
-unpacked on Linux and Windows. Your sedge stays: its data in `~/.sedge`, and the daemon if it's
-running or starts at login (`sedge stop`; turn off start at login in Settings first, or remove
-sedge itself with `sedge uninstall`). The app keeps its own settings (window, drafts, projects) in
+Quit the app (menu bar › Quit) first.
+
+- **macOS**: drag Sedge from Applications to the Trash.
+- **Windows**: Settings › Apps › Installed apps › Sedge › Uninstall (or delete the portable
+  folder). The uninstaller offers to stop sedge first.
+- **Linux**: `~/.local/opt/sedge-desktop/install.sh --uninstall` (or delete the folder you
+  unpacked).
+
+Your sedge stays: its data in `~/.sedge`, and the daemon if it's running or starts at login
+(`sedge stop`; turn off start at login in Settings first, or remove sedge itself with
+`sedge uninstall`). The app keeps its own settings (window, drafts, projects) in
 `~/Library/Application Support/Sedge` on macOS, `%APPDATA%\Sedge` on Windows and
 `~/.local/share/sedge-desktop` on Linux; delete that folder too to remove everything.
