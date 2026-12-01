@@ -2,7 +2,46 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bundleModule, kitPackage, packageSpec } from './connection-tools';
+import { bundleModule, kitPackage, packageSpec, runWithProgress } from './connection-tools';
+
+describe('install progress', () => {
+    const script = (body: string) => [process.execPath, '-e', body];
+
+    it('shows what the install is doing while it runs, then its output', async () => {
+        const seen: string[] = [];
+        const run = await runWithProgress(
+            script(
+                "console.log('resolving @sedge-hq/local'); await Bun.sleep(400); console.log('installed @sedge-hq/local 0.3.1');",
+            ),
+            'Installing @sedge-hq/local…',
+            (partial) => seen.push(partial.content[0]!.text),
+        );
+        expect(run.code).toBe(0);
+        expect(seen[0]).toMatch(/^Installing @sedge-hq\/local… \(0s\)/);
+        expect(seen.some((s) => s.includes('resolving @sedge-hq/local'))).toBe(true);
+        expect(run.out).toContain('installed @sedge-hq/local 0.3.1');
+    });
+
+    it('gives up on a command that hangs instead of waiting for ever', async () => {
+        const run = await runWithProgress(
+            script('await Bun.sleep(60_000)'),
+            'Installing x…',
+            undefined,
+            300,
+        );
+        expect(run.timedOut).toBe(true);
+    });
+
+    it('never waits on a prompt: the command gets no input', async () => {
+        const run = await runWithProgress(
+            script('const t = await Bun.stdin.text(); console.log(JSON.stringify(t));'),
+            'x',
+            undefined,
+            5000,
+        );
+        expect(run.out.trim()).toBe('""');
+    });
+});
 
 describe('create_signal', () => {
     it('recognises a file that belongs to a package of channels and signals, so the package is installed instead', async () => {

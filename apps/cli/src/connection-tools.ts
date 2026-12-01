@@ -16,6 +16,61 @@ const text = (value: string) => ({
     details: undefined,
 });
 
+type Update = ((partial: ReturnType<typeof text>) => void) | undefined;
+
+/**
+ * Runs a sedge subcommand for a tool (install, uninstall) and streams what it's doing through the
+ * tool's updates, so the TUI and the app show it live under the confirmed call: the headline, then
+ * the last few lines of its output, trimmed. Never waits on a prompt (no stdin) and gives up after
+ * `timeoutMs` with a message instead of hanging.
+ */
+export async function runWithProgress(
+    args: ReadonlyArray<string>,
+    headline: string,
+    onUpdate: Update,
+    timeoutMs = 300_000,
+): Promise<{ code: number | null; out: string; err: string; timedOut: boolean }> {
+    const started = Date.now();
+    const lines: string[] = [];
+    let last = 0;
+    const show = (force = false) => {
+        if (!onUpdate || (!force && Date.now() - last < 250)) return;
+        last = Date.now();
+        const seconds = Math.round((Date.now() - started) / 1000);
+        onUpdate(text([`${headline} (${seconds}s)`, ...lines.slice(-6)].join('\n')));
+    };
+    show(true);
+    const proc = Bun.spawn([...args], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        proc.kill();
+    }, timeoutMs);
+    const ticker = setInterval(() => show(true), 1000);
+    const read = async (stream: ReadableStream<Uint8Array>) => {
+        let all = '';
+        let partial = '';
+        const decoder = new TextDecoder();
+        for await (const chunk of stream) {
+            const piece = decoder.decode(chunk, { stream: true });
+            all += piece;
+            partial += piece;
+            const split = partial.split(/\r?\n|\r/);
+            partial = split.pop() ?? '';
+            for (const line of split) {
+                const trimmed = line.trim().slice(0, 160);
+                if (trimmed) lines.push(trimmed);
+            }
+            show();
+        }
+        return all;
+    };
+    const [code, out, err] = await Promise.all([proc.exited, read(proc.stdout), read(proc.stderr)]);
+    clearTimeout(timer);
+    clearInterval(ticker);
+    return { code, out, err, timedOut };
+}
+
 /** The official packages of channels and signals, each `@sedge-hq/<name>`. */
 export const OFFICIAL = new Set([
     'telegram',
@@ -619,12 +674,13 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         description:
             'Stop a channel or signal and forget it, with its secrets. The user confirms first.',
         parameters: Type.Object({ name: Type.String() }),
-        execute: async (_id, params, _signal, _update, ctx) => {
+        execute: async (_id, params, _signal, onUpdate, ctx) => {
             const ok = await ctx.ui.confirm(
                 `Disconnect "${params.name}"?`,
                 'It stops, and its settings and secrets are deleted.',
             );
             if (!ok) return text('The user declined.');
+            onUpdate?.(text(`Disconnecting ${params.name}…`));
             const removed = await withDaemon(({ client }) =>
                 client.Disconnect({ name: params.name }).pipe(Effect.result),
             );
@@ -644,7 +700,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         parameters: Type.Object({
             name: Type.String({ description: 'e.g. "telegram", an npm name, or a folder path.' }),
         }),
-        execute: async (_id, params, _signal, _update, ctx) => {
+        execute: async (_id, params, _signal, onUpdate, ctx) => {
             const spec = packageSpec(params.name);
             const official = spec.startsWith('@sedge-hq/');
             const local = spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('~');
@@ -657,17 +713,20 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
                       : `A community package: sedge didn't write or review it, and its code runs inside the sedge daemon with your rights. Look at it first: https://www.npmjs.com/package/${spec.replace(/@[^@/]*$/, '')}`,
             );
             if (!ok) return text('The user declined; nothing was installed.');
-            const proc = Bun.spawn(selfCommand('install', spec), {
-                stdout: 'pipe',
-                stderr: 'pipe',
-            });
-            const [code, out, err] = await Promise.all([
-                proc.exited,
-                new Response(proc.stdout).text(),
-                new Response(proc.stderr).text(),
-            ]);
-            if (code !== 0) return text(`Installing ${spec} failed:\n${(err || out).trim()}`);
-            return text(`${out.trim()}\nNow connect one with the connect tool.`);
+            const run = await runWithProgress(
+                selfCommand('install', spec),
+                `Installing ${spec}…`,
+                onUpdate,
+            );
+            if (run.timedOut)
+                return text(
+                    `Installing ${spec} gave up after 5 minutes (the network, or the registry, didn't answer). Try again.`,
+                );
+            if (run.code !== 0)
+                return text(
+                    `Installing ${spec} failed:\n${(run.err || run.out).trim() || `it exited with ${run.code}`}`,
+                );
+            return text(`${run.out.trim()}\nNow connect one with the connect tool.`);
         },
     });
 
@@ -679,23 +738,23 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         parameters: Type.Object({
             name: Type.String({ description: 'e.g. "telegram" or an npm name.' }),
         }),
-        execute: async (_id, params, _signal, _update, ctx) => {
+        execute: async (_id, params, _signal, onUpdate, ctx) => {
             const ok = await ctx.ui.confirm(
                 `Uninstall ${packageSpec(params.name)}?`,
                 'Its channels and signals can no longer be connected until you install it again.',
             );
             if (!ok) return text('The user declined; nothing was uninstalled.');
-            const proc = Bun.spawn(selfCommand('uninstall', params.name), {
-                stdout: 'pipe',
-                stderr: 'pipe',
-            });
-            const [code, out, err] = await Promise.all([
-                proc.exited,
-                new Response(proc.stdout).text(),
-                new Response(proc.stderr).text(),
-            ]);
-            if (code !== 0) return text(`Uninstalling failed:\n${(err || out).trim()}`);
-            return text(out.trim());
+            const run = await runWithProgress(
+                selfCommand('uninstall', params.name),
+                `Uninstalling ${packageSpec(params.name)}…`,
+                onUpdate,
+            );
+            if (run.timedOut) return text('Uninstalling gave up after 5 minutes. Try again.');
+            if (run.code !== 0)
+                return text(
+                    `Uninstalling failed:\n${(run.err || run.out).trim() || `it exited with ${run.code}`}`,
+                );
+            return text(run.out.trim());
         },
     });
 
