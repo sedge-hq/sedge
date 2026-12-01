@@ -5,7 +5,8 @@ import type {
     Theme,
 } from '@earendil-works/pi-coding-agent';
 import { Text, truncateToWidth } from '@earendil-works/pi-tui';
-import { LOGO, type SedgePaths, VERSION } from '@sedge-hq/core';
+import { loadConfig, LOGO, type SedgePaths, VERSION } from '@sedge-hq/core';
+import type { Notice } from '@sedge-hq/protocol';
 import { Effect, Fiber, ManagedRuntime, Schedule, Stream } from 'effect';
 import { Daemon, DaemonLive, waitUntil } from './client';
 import { sedgeGuide } from './guide';
@@ -15,6 +16,7 @@ import { registerGoal } from './goal';
 import { registerConnectionTools } from './connection-tools';
 import { registerManualTool } from './manual-tool';
 import { openDashboard, type Tab, TABS } from './dashboard';
+import { terminalNotification, wantsTerminal } from './terminal-notify';
 import { registerTheme } from './theme';
 
 /** A tuft of sedge, three rows tall, beside the name and the keys worth knowing. */
@@ -51,13 +53,26 @@ interface CompletionDetails {
     readonly text: string;
 }
 
+/** A notice that isn't finished work, as the chat shows it (the agent here doesn't read it). */
+type NoticeEntry = Pick<
+    Notice,
+    'kind' | 'title' | 'body' | 'text' | 'approvalId' | 'delivered' | 'untrusted' | 'verdict'
+>;
+
 const COLLAPSED_LINES = 6;
+
+const errorText = (error: unknown) =>
+    error && typeof error === 'object' && 'message' in error
+        ? String(error.message)
+        : String(error);
 
 const HELP = `/sedge                         the dashboard: agents, inbox, runs, outbox, timers, memory, logs
 /sedge <tab> [agent]           open it on a tab, or on one agent's share
 /sedge status                  the daemon's version and what it's doing
 /sedge bg <task>               hand a task to the daemon; a note appears when it's done
 /sedge tell <agent> <task>     the same, for one agent
+/sedge approve <id>            let a held tool call through (its id is in the notice)
+/sedge deny <id>               refuse it; the agent finds another way
 /sedge stop                    stop the daemon after its current run`;
 
 /**
@@ -75,6 +90,9 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
         const runtime = ManagedRuntime.make(DaemonLive(paths, { autostart: false }));
         const ready = Effect.runPromise(waitUntil(paths, true));
         let watcher: Fiber.Fiber<unknown, unknown> | undefined;
+        // Notices from when this TUI opened on; a reconnect asks for those after the last one.
+        let since = Date.now();
+        const shown = new Set<string>();
 
         const withDaemon = async <A, E>(
             use: (daemon: Daemon['Service']) => Effect.Effect<A, E>,
@@ -132,26 +150,13 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
                 Effect.gen(function* () {
                     yield* Effect.promise(() => ready);
                     const { client } = yield* Daemon;
-                    yield* client.Watch().pipe(
-                        // Conversations elsewhere (Telegram) are not news here; finished
-                        // terminal tasks and timers are.
-                        Stream.filter((done) => done.source === 'cli' || done.source === 'timer'),
-                        Stream.runForEach((done) =>
+                    yield* client.WatchNotices({ surface: 'tui', since }).pipe(
+                        Stream.runForEach((notice) =>
                             Effect.promise(async () => {
-                                const label = done.source === 'timer' ? 'Timer' : 'Background task';
-                                pi.sendMessage<CompletionDetails>({
-                                    customType: 'sedge',
-                                    display: true,
-                                    // The content is what the agent reads on its next turn.
-                                    content: `${label} ${done.ok ? 'finished' : 'failed'}: ${done.prompt}\n\n${done.text}`,
-                                    details: {
-                                        source: done.source,
-                                        prompt: done.prompt,
-                                        ok: done.ok,
-                                        text: done.text,
-                                    },
-                                });
-                                await showStatus(ctx);
+                                since = Math.max(since, notice.createdAt);
+                                if (shown.has(notice.id)) return;
+                                shown.add(notice.id);
+                                await showNotice(notice, ctx);
                             }),
                         ),
                     );
@@ -162,6 +167,47 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
                 ),
             );
         });
+
+        /**
+         * A notice in the chat: finished work as a message the agent reads on its next turn (it
+         * may want to act on it), the rest as notes for you. When nothing else pops it up (no OS
+         * notification, no desktop app), it also goes to the terminal as a notification.
+         */
+        const showNotice = async (notice: Notice, ctx: ExtensionContext) => {
+            if (notice.kind === 'finished') {
+                const done = {
+                    source: notice.source ?? 'cli',
+                    prompt: notice.prompt ?? notice.body,
+                    ok: notice.ok ?? true,
+                    text: notice.text ?? notice.body,
+                };
+                const label = done.source === 'timer' ? 'Timer' : 'Background task';
+                pi.sendMessage<CompletionDetails>({
+                    customType: 'sedge',
+                    display: true,
+                    // The content is what the agent reads on its next turn.
+                    content: `${label} ${done.ok ? 'finished' : 'failed'}: ${done.prompt}\n\n${done.text}`,
+                    details: done,
+                });
+                await showStatus(ctx);
+            } else {
+                pi.appendEntry<NoticeEntry>('sedge-notice', {
+                    kind: notice.kind,
+                    title: notice.title,
+                    body: notice.body,
+                    ...(notice.text === undefined ? {} : { text: notice.text }),
+                    ...(notice.approvalId === undefined ? {} : { approvalId: notice.approvalId }),
+                    ...(notice.delivered === undefined ? {} : { delivered: notice.delivered }),
+                    ...(notice.untrusted === undefined ? {} : { untrusted: notice.untrusted }),
+                    ...(notice.verdict === undefined ? {} : { verdict: notice.verdict }),
+                });
+            }
+            if (notice.alert && notice.popup === 'none' && process.stdout.isTTY) {
+                const settings = await loadConfig(paths).catch(() => undefined);
+                if (wantsTerminal(notice, settings?.notifications))
+                    process.stdout.write(terminalNotification(notice));
+            }
+        };
 
         // Background results read as part of the conversation, not as pi's boxed custom message.
         pi.registerMessageRenderer<CompletionDetails>(
@@ -187,6 +233,49 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
             },
         );
 
+        // Everything else the daemon tells you, as notes in the chat that the agent doesn't read.
+        pi.registerEntryRenderer<NoticeEntry>('sedge-notice', (entry, { expanded }, theme) => {
+            const notice = entry.data;
+            if (!notice) return undefined;
+            const mark =
+                notice.kind === 'problem' ||
+                notice.verdict === 'blocked' ||
+                (notice.kind === 'message' && notice.delivered === false)
+                    ? theme.fg('error', '!')
+                    : notice.kind === 'approval'
+                      ? theme.fg('warning', '?')
+                      : theme.fg('success', '•');
+            const lines = (notice.text ?? notice.body).trim().split('\n');
+            const visible = expanded ? lines : lines.slice(0, COLLAPSED_LINES);
+            return new Text(
+                [
+                    `${mark} ${theme.fg('muted', `sedge · ${notice.title}`)}`,
+                    ...visible.map((line) => `  ${line}`),
+                    ...(visible.length < lines.length
+                        ? [theme.fg('dim', `  … ${lines.length - visible.length} more lines`)]
+                        : []),
+                    ...(notice.kind === 'approval' && notice.approvalId
+                        ? [
+                              ...(notice.untrusted
+                                  ? [
+                                        theme.fg(
+                                            'warning',
+                                            '  Asked by a run woken by outside content: read it with care.',
+                                        ),
+                                    ]
+                                  : []),
+                              theme.fg(
+                                  'dim',
+                                  `  /sedge approve ${notice.approvalId}  ·  /sedge deny ${notice.approvalId}`,
+                              ),
+                          ]
+                        : []),
+                ].join('\n'),
+                1,
+                0,
+            );
+        });
+
         pi.on('session_shutdown', async () => {
             for (const fiber of [watcher]) {
                 if (fiber) await Effect.runPromise(Fiber.interrupt(fiber));
@@ -196,9 +285,9 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
 
         pi.registerCommand('sedge', {
             description:
-                'The daemon: its agents, inbox, runs, outbox, timers, memory and logs; bg, tell, stop',
+                'The daemon: its agents, inbox, runs, outbox, timers, memory and logs; bg, tell, approve, deny, stop',
             getArgumentCompletions: (prefix) =>
-                [...TABS, 'status', 'bg', 'tell', 'stop']
+                [...TABS, 'status', 'bg', 'tell', 'approve', 'deny', 'stop']
                     .filter((value) => value.startsWith(prefix))
                     .map((value) => ({ value, label: value })),
             handler: async (args, ctx) => {
@@ -241,6 +330,23 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
                     );
                     return ctx.ui.notify(
                         agent ? `Handed to ${agent}.` : 'Handed to the daemon.',
+                        'info',
+                    );
+                }
+                if (sub === 'approve' || sub === 'deny') {
+                    const id = rest[0]?.replace(/^#/, '');
+                    if (!id) return ctx.ui.notify(`Usage: /sedge ${sub} <id>`, 'warning');
+                    try {
+                        await withDaemon(({ client }) =>
+                            client.Decide({ id, approve: sub === 'approve' }),
+                        );
+                    } catch (error) {
+                        return ctx.ui.notify(errorText(error), 'error');
+                    }
+                    return ctx.ui.notify(
+                        sub === 'approve'
+                            ? `Approved #${id}: the agent makes that call now.`
+                            : `Denied #${id}: the agent finds another way.`,
                         'info',
                     );
                 }
