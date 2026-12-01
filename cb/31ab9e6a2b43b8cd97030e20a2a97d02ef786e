@@ -1,0 +1,27 @@
+apps/desktop/scripts/package.ts
+  s_fe732417ee9cdb::t_2928a7ac5d2f9a 112
+  s_fe732417ee9cdb::t_2451336e8ee0d8 62-111,113-130,154-155,158,172-175,180,182-188
+apps/desktop/scripts/dmg-background.ts
+  s_fe732417ee9cdb::t_91a18708e396c3 90-91,93
+  s_fe732417ee9cdb::t_be651b25fd0490 1-2,4-16,19-51,53,55-57,60-79,81-89,92,94-140
+  s_fe732417ee9cdb::t_3a3f8d46c8d2a1 58-59
+  s_fe732417ee9cdb::t_0b4ae61dae26c5 3,17-18,52,54,80
+apps/desktop/scripts/dmgbuild-requirements.txt
+  s_fe732417ee9cdb::t_bd9a4efb60d8db 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb31ab9e6a2b43b8cd97030e20a2a97d02ef786e",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
