@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Connections } from './connections';
 import { WorkerWake } from './runtime';
+import { ApprovalWatch } from './approval-answers';
 import { Settings } from './settings';
 import { State } from './state';
 
@@ -111,6 +112,7 @@ describe('accounts', () => {
                     Layer.mergeAll(
                         StoresLive(':memory:'),
                         WorkerWake.layer,
+                        ApprovalWatch.layer,
                         Settings.layer(paths, {}),
                     ),
                 ),

@@ -15,6 +15,7 @@ import { Context, Cron, Effect, Result } from 'effect';
 import { createHash } from 'node:crypto';
 import { sandboxedCommand } from '@sedge-hq/agent';
 import { existsSync } from 'node:fs';
+import { ApprovalWatch } from './approval-answers';
 import { BACKGROUND, type Job, launch } from './background';
 import { DEFAULT_ROUNDS, goalKey } from './goals';
 import { MEMORY_INDEX, readMemoryIndex } from './memory';
@@ -166,6 +167,7 @@ export const makeHost = Effect.gen(function* () {
     const outbox = yield* Outbox;
     const timers = yield* Timers;
     const approvals = yield* Approvals;
+    const approvalWatch = yield* ApprovalWatch;
     const wakeDispatcher = yield* DispatcherWake;
     const connections = yield* Connections;
     const agents = yield* Agents;
@@ -227,10 +229,12 @@ export const makeHost = Effect.gen(function* () {
                     : `${toolName} is not allowed in background runs.`,
             };
         }
-        if (!(await run(connections.canReach(current.thread)))) {
+        // Asked on a channel, or in an app that's watching (the desktop app): somewhere it's seen.
+        const onChannel = await run(connections.canReach(current.thread));
+        if (!onChannel && !(await run(approvalWatch.watching))) {
             return {
                 allow: false,
-                reason: `${toolName} needs the user's approval, and this conversation has no channel to ask on.`,
+                reason: `${toolName} needs the user's approval, and there's nowhere to ask: no channel is connected and no app is open.`,
             };
         }
 
@@ -247,7 +251,9 @@ export const makeHost = Effect.gen(function* () {
                 untrusted,
             }),
         );
-        if (created) {
+        if (created) await run(approvalWatch.changed);
+        // The app shows it from the approvals list; a channel gets the message with the buttons.
+        if (created && onChannel) {
             await run(
                 outbox.enqueue({
                     thread: current.thread,

@@ -28,7 +28,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { makeAccounts } from './accounts';
-import { answerApproval } from './approval-answers';
+import { answerApproval, ApprovalWatch } from './approval-answers';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
 import { saveReceived } from './received';
@@ -314,6 +314,7 @@ export class Connections extends Context.Service<
             const approvals = yield* Approvals;
             const outbox = yield* Outbox;
             const worker = yield* WorkerWake;
+            const approvalWatch = yield* ApprovalWatch;
             const settingsConfig = (yield* Settings).config;
             const sandbox = sedgeSandbox(paths, settingsConfig, workspace);
             const services = yield* Effect.context<never>();
@@ -572,6 +573,7 @@ export class Connections extends Context.Service<
                         Effect.provideService(Approvals, approvals),
                         Effect.provideService(Inbox, inbox),
                         Effect.provideService(WorkerWake, worker),
+                        Effect.provideService(ApprovalWatch, approvalWatch),
                     ),
                 );
             };

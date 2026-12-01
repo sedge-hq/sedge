@@ -29,7 +29,7 @@ import { Runtime, WorkerWake } from './runtime';
 import { Agents } from './agents';
 import { Connections } from './connections';
 import { keepPosted } from './received';
-import { answerApproval } from './approval-answers';
+import { answerApproval, ApprovalWatch } from './approval-answers';
 import { LiveConfig } from './live-config';
 import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
@@ -59,6 +59,23 @@ const HandlersLive = SedgeRpcs.toLayer(
         const runtime = yield* Runtime;
         const inbox = yield* Inbox;
         const approvals = yield* Approvals;
+        const approvalWatch = yield* ApprovalWatch;
+        const pendingApprovals = approvals.pending.pipe(
+            Effect.map((rows) =>
+                rows.map(
+                    (row) =>
+                        new ApprovalEntry({
+                            id: row.id,
+                            agent: agentOf(row.thread),
+                            thread: row.thread,
+                            tool: row.toolName,
+                            summary: row.summary,
+                            untrusted: row.untrusted,
+                            createdAt: row.createdAt,
+                        }),
+                ),
+            ),
+        );
         const timers = yield* Timers;
         const agent = yield* Agent;
         const live = yield* LiveConfig;
@@ -227,23 +244,9 @@ const HandlersLive = SedgeRpcs.toLayer(
                 onMemory(() => memory.write(agent, path, content)),
             RenameMemory: ({ agent, from, to }) => onMemory(() => memory.rename(agent, from, to)),
             DeleteMemory: ({ agent, path }) => onMemory(() => memory.remove(agent, path)),
-            Approvals: () =>
-                approvals.pending.pipe(
-                    Effect.map((rows) =>
-                        rows.map(
-                            (row) =>
-                                new ApprovalEntry({
-                                    id: row.id,
-                                    agent: agentOf(row.thread),
-                                    thread: row.thread,
-                                    tool: row.toolName,
-                                    summary: row.summary,
-                                    untrusted: row.untrusted,
-                                    createdAt: row.createdAt,
-                                }),
-                        ),
-                    ),
-                ),
+            Approvals: () => pendingApprovals,
+            WatchApprovals: () =>
+                approvalWatch.watch.pipe(Stream.mapEffect(() => pendingApprovals)),
             Decide: ({ id, approve }) =>
                 answerApproval(id, approve, workspace).pipe(
                     Effect.flatMap((decided) =>

@@ -482,6 +482,12 @@ export class SedgeRpcs extends RpcGroup.make(
     /** Tool calls waiting for your answer, oldest first. */
     Rpc.make('Approvals', { success: Schema.Array(ApprovalEntry) }),
     /**
+     * The tool calls waiting for your answer, at once and again whenever one is held or answered,
+     * for as long as the stream is open. While an app has it open, the daemon holds risky calls
+     * for the app to answer even when no channel is connected.
+     */
+    Rpc.make('WatchApprovals', { success: Schema.Array(ApprovalEntry), stream: true }),
+    /**
      * Answers a held tool call, as a channel's Approve and Deny buttons do: approved, the agent
      * makes exactly that call again and it goes through once; denied, it finds another way.
      * Fails when the request was already answered or doesn't exist.

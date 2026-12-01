@@ -1,6 +1,49 @@
 import { Approvals, Inbox } from '@sedge-hq/db';
-import { Effect } from 'effect';
+import { Context, Effect, Layer, PubSub, Ref, Stream } from 'effect';
 import { WorkerWake } from './runtime';
+
+/**
+ * Apps watching for held tool calls. While one is (a `WatchApprovals` stream is open), a risky
+ * call is held for its answer even when no channel is connected: the app is where the user sees
+ * and answers it. Every request held or answered is announced, so the app's list stays current.
+ */
+export class ApprovalWatch extends Context.Service<
+    ApprovalWatch,
+    {
+        /** Whether an app is watching right now. */
+        readonly watching: Effect.Effect<boolean>;
+        /** Says that the pending requests changed: one was held, or answered. */
+        readonly changed: Effect.Effect<void>;
+        /** Once at the start and once per change, for as long as it's open; it counts as watching. */
+        readonly watch: Stream.Stream<void>;
+    }
+>()('sedge/daemon/ApprovalWatch') {
+    static readonly layer = Layer.effect(
+        ApprovalWatch,
+        Effect.gen(function* () {
+            const open = yield* Ref.make(0);
+            const changes = yield* PubSub.sliding<void>(1);
+            return ApprovalWatch.of({
+                watching: Ref.get(open).pipe(Effect.map((count) => count > 0)),
+                changed: PubSub.publish(changes, undefined).pipe(Effect.asVoid),
+                // Subscribed before the first list goes out, so a change in between isn't missed.
+                watch: Stream.unwrap(
+                    Effect.gen(function* () {
+                        const subscription = yield* PubSub.subscribe(changes);
+                        yield* Effect.acquireRelease(
+                            Ref.update(open, (count) => count + 1),
+                            () => Ref.update(open, (count) => count - 1),
+                        );
+                        return Stream.concat(
+                            Stream.make(undefined),
+                            Stream.fromSubscription(subscription),
+                        );
+                    }),
+                ),
+            });
+        }),
+    );
+}
 
 /**
  * Answers a pending approval and wakes the conversation that asked, the same way whether the
@@ -16,6 +59,7 @@ export const answerApproval = Effect.fn('answerApproval')(function* (
 ) {
     const decided = yield* (yield* Approvals).decide(id, approved);
     if (!decided) return undefined;
+    yield* (yield* ApprovalWatch).changed;
     const created = yield* (yield* Inbox).enqueue({
         source: 'approval',
         externalId: `${decided.id}:${decided.status}`,

@@ -25,8 +25,10 @@ sedge runs with your rights on your machine. These are the limits it keeps.
 `ask` holds the call and sends you the whole of it with **Approve** / **Deny** buttons on your
 channel: the command in full, a write's content, an edit's changes, and whether the run was woken by
 outside content. Past what fits in one message it's cut, and says so: deny what you can't see. Approving lets that exact call (same tool, same input) through once; the agent makes it
-again. Denying tells the agent to find another way. With no channel connected, an `ask` call is
-refused. Set any of the three to `allow`, `ask` or `deny` in the [config](./configuration.md).
+again. Denying tells the agent to find another way. An app that watches for held calls (the
+desktop app does) lists them too, with the same buttons, and while it's open a call is held for it even when no channel is
+connected; with neither a channel nor the app, an `ask` call is refused. Set any of the three to
+`allow`, `ask` or `deny` in the [config](./configuration.md).
 
 ### Runs woken by outside content
 

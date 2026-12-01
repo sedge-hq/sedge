@@ -10,6 +10,7 @@ import { Agents } from './agents';
 import { openTelemetry } from './telemetry';
 import { Connections } from './connections';
 import { DispatcherLive } from './dispatcher';
+import { ApprovalWatch } from './approval-answers';
 import { makeHost } from './host';
 import { Limits } from './limits';
 import { LiveConfig } from './live-config';
@@ -105,6 +106,7 @@ export const runDaemon = (
             telemetry,
             StoresLive(paths.database),
             WorkerWake.layer,
+            ApprovalWatch.layer,
             Settings.layer(paths, config),
         );
         const delivery = Agents.layer.pipe(
