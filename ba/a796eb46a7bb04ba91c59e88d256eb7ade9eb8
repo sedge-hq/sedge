@@ -1,0 +1,32 @@
+apps/site/components/desktop-download.tsx
+  s_fe732417ee9cdb::t_05237b82c2038f 10,55-62,74-85
+apps/site/worker.ts
+  s_fe732417ee9cdb::t_ed1c0d146f837f 45-47
+  s_fe732417ee9cdb::t_2953f2d6305bbe 2,8-9,35-44,48-51,53
+apps/site/tsconfig.worker.json
+  s_fe732417ee9cdb::t_2953f2d6305bbe 4
+apps/site/download.ts
+  s_fe732417ee9cdb::t_ed1c0d146f837f 75-77,92
+  s_fe732417ee9cdb::t_8be54978900ca8 1-74,78-91,93-156
+apps/site/download.test.ts
+  s_fe732417ee9cdb::t_ed1c0d146f837f 7-26,40-45,84-91,131-137
+  s_fe732417ee9cdb::t_67ede3e9332609 1-6,27-39,46-83,92-130,138-152
+apps/site/package.json
+  s_fe732417ee9cdb::t_64910415dd085c 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "baa796eb46a7bb04ba91c59e88d256eb7ade9eb8",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
