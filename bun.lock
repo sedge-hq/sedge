@@ -40,6 +40,10 @@
         "vitest": "5.1.2",
       },
     },
+    "apps/desktop": {
+      "name": "@sedge-hq/desktop",
+      "version": "0.0.0",
+    },
     "apps/site": {
       "name": "@sedge-hq/site",
       "version": "0.0.0",
@@ -775,6 +779,8 @@
     "@sedge-hq/daemon": ["@sedge-hq/daemon@workspace:packages/daemon"],
 
     "@sedge-hq/db": ["@sedge-hq/db@workspace:packages/db"],
+
+    "@sedge-hq/desktop": ["@sedge-hq/desktop@workspace:apps/desktop"],
 
     "@sedge-hq/github": ["@sedge-hq/github@workspace:packages/github"],
 

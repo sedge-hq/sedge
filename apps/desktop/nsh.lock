@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "sedge-native",
+      "version": "0.1.0",
+      "path": "ext/sedge-native",
+      "module": "sedge-native"
+    }
+  ]
+}

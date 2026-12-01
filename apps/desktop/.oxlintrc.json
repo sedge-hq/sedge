@@ -1,0 +1,7 @@
+{
+    "$schema": "../../node_modules/oxlint/configuration_schema.json",
+    "extends": ["../../packages/config/oxlint.json"],
+    "rules": {
+        "no-unused-expressions": "off"
+    }
+}

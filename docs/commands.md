@@ -22,6 +22,7 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 | `sedge pi <command>`         | pi's own commands: `install`, `remove`, `list`, `config`, `mcp`, …                         |
 | `sedge completions <shell>`  | Print tab completion for `bash`, `zsh`, `fish` or `powershell`.                            |
 | `sedge manual [query]`       | Look something up in these docs, which sedge carries. `man sedge` for the man page.        |
+| `sedge read-pdf <file>`      | Print a PDF's text by page as JSON, and the pages that are only pictures as PNGs.          |
 | `sedge --version`, `--help`  |                                                                                            |
 
 Every command takes `--help` (`sedge dash --help`, `sedge install --help`). The TUI and `-p` also

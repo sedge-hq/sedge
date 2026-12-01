@@ -1,0 +1,21 @@
+name: Install Native Shell
+description: The nsh CLI the desktop app builds with, by its official installer, plus what each system needs to compile the app's native module.
+runs:
+    using: composite
+    steps:
+        - name: Linux build dependencies
+          if: runner.os == 'Linux'
+          shell: bash
+          run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libgtk-3-dev pkg-config
+        - name: nsh (macOS, Linux)
+          if: runner.os != 'Windows'
+          shell: bash
+          run: |
+              curl -fsSL https://nsh.dev/install.sh | NSH_INSTALL_DIR="$HOME/.nsh" sh
+              echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+        - name: nsh (Windows)
+          if: runner.os == 'Windows'
+          shell: pwsh
+          run: |
+              irm https://nsh.dev/install.ps1 | iex
+              "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append

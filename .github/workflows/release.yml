@@ -19,6 +19,8 @@ jobs:
         runs-on: macos-latest
         # Room for Apple's notary service, which can take a while.
         timeout-minutes: 90
+        outputs:
+            published: ${{ steps.changesets.outputs.published }}
         env:
             # Signing is on once the Developer ID secrets exist (docs/development.md says which).
             SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
@@ -48,6 +50,7 @@ jobs:
             # is merged there are none left, so it runs `bun run release`, which publishes the new
             # version (and does nothing when that version is already on npm).
             - uses: changesets/action@v1
+              id: changesets
               with:
                   version: bun run version
                   publish: bun run release
@@ -61,3 +64,81 @@ jobs:
                   # Once signing is set up, a release that can't be signed and notarized fails
                   # rather than shipping unsigned.
                   SEDGE_REQUIRE_SIGNING: ${{ env.SIGNED == 'true' && '1' || '0' }}
+            # The desktop app ships these same sedge binaries (signed, on macOS) inside it.
+            - name: Keep the sedge binaries for the desktop app
+              if: steps.changesets.outputs.published == 'true'
+              uses: actions/upload-artifact@v4
+              with:
+                  name: sedge-binaries
+                  path: dist/npm/sedge-*/bin
+                  retention-days: 3
+
+    # The desktop app (experimental), built after sedge is on npm and attached to the same GitHub
+    # release. It runs as a job of its own: a failure here never blocks or undoes the publish.
+    desktop:
+        needs: release
+        if: needs.release.outputs.published == 'true'
+        continue-on-error: true
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: macos-14
+                      args: --arch universal --sedge ../../bins/sedge-darwin-arm64/bin --sedge-x64 ../../bins/sedge-darwin-x64/bin
+                    - os: ubuntu-latest
+                      args: --sedge ../../bins/sedge-linux-x64/bin
+                    - os: windows-latest
+                      args: --sedge ../../bins/sedge-windows-x64/bin
+        runs-on: ${{ matrix.os }}
+        defaults:
+            run:
+                shell: bash
+        env:
+            SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - run: bun install --frozen-lockfile
+            - uses: actions/download-artifact@v4
+              with:
+                  name: sedge-binaries
+                  path: bins
+            - name: Install Native Shell
+              uses: ./.github/actions/install-nsh
+            - name: Load the Developer ID certificate
+              if: runner.os == 'macOS' && env.SIGNED == 'true'
+              env:
+                  APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+                  APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+                  APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+              run: |
+                  keychain="$RUNNER_TEMP/signing.keychain-db"
+                  password="$(openssl rand -hex 24)"
+                  security create-keychain -p "$password" "$keychain"
+                  security set-keychain-settings -lut 21600 "$keychain"
+                  security unlock-keychain -p "$password" "$keychain"
+                  printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+                  security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" \
+                      -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+                  rm "$RUNNER_TEMP/developer-id.p12"
+                  security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+                  security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+                  printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/notary-key.p8"
+                  echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary-key.p8" >> "$GITHUB_ENV"
+            - name: Build the desktop app
+              working-directory: apps/desktop
+              env:
+                  APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+                  APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+                  APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+              run: bun scripts/package.ts ${{ matrix.args }} --out out
+            - name: Attach it to the release
+              working-directory: apps/desktop
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  version=$(bun -e "console.log(require('../cli/package.json').version)")
+                  gh release upload "v$version" out/sedge-desktop-* --clobber

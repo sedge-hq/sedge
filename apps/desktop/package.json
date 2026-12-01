@@ -1,0 +1,13 @@
+{
+    "name": "@sedge-hq/desktop",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Sedge's desktop app (experimental): a Native Shell app on the sedge daemon.",
+    "type": "module",
+    "scripts": {
+        "configure": "bun scripts/configure.ts",
+        "check": "nsh check .",
+        "dev": "bun scripts/configure.ts dev && nsh run .",
+        "package": "bun scripts/package.ts"
+    }
+}

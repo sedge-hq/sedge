@@ -56,7 +56,12 @@ const paths = sedgePaths();
 
 // After an update, bring the tab-completion scripts and the man page up to date (once; not while
 // writing them).
-if (first !== 'completions' && first !== '--completions' && first !== 'manual') {
+if (
+    first !== 'completions' &&
+    first !== '--completions' &&
+    first !== 'manual' &&
+    first !== 'read-pdf'
+) {
     const { refreshCompletions } = await import('./completions');
     try {
         refreshCompletions(paths);
@@ -74,6 +79,9 @@ if (first === '--version' || first === '-v') {
     process.argv = [...process.argv.slice(0, 2), '--completions', ...args.slice(1)];
     const { runSedgeCommand } = await import('./commands');
     runSedgeCommand();
+} else if (first === 'read-pdf') {
+    const { runReadPdf } = await import('./read-pdf');
+    await runReadPdf(args.slice(1));
 } else if (first === 'manual') {
     const { runManual } = await import('./manual-command');
     runManual(args.slice(1));
