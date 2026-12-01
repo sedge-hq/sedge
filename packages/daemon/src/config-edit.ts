@@ -18,9 +18,7 @@ export const EDITABLE = [
 /** Settings the daemon reads when it starts: a change to one applies after a restart. */
 export const ON_RESTART: ReadonlyArray<string> = [
     'workspace',
-    'permissions',
     'sandbox',
-    'triageModel',
     'piExtensions',
     'dreaming',
 ];

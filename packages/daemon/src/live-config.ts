@@ -1,11 +1,28 @@
-import { loadConfig, type SedgeConfig } from '@sedge-hq/core';
+import { loadConfig, type SedgeConfig, type SedgePaths } from '@sedge-hq/core';
 import { Context, Effect, Layer } from 'effect';
 import { stat } from 'node:fs/promises';
 import { Settings } from './settings';
 
 /**
+ * config.json as it is now, read again only when the file changed: `config` until there's a file.
+ * A config that doesn't read keeps the last one that did.
+ */
+export const configReader = (paths: SedgePaths, config: SedgeConfig) => {
+    let cached = { mtime: Number.NaN, config };
+    return async (): Promise<SedgeConfig> => {
+        const mtime = (await stat(paths.config).catch(() => undefined))?.mtimeMs;
+        if (mtime !== undefined && mtime !== cached.mtime) {
+            const loaded = await loadConfig(paths).catch(() => undefined);
+            cached = { mtime, config: loaded ?? cached.config };
+        }
+        return cached.config;
+    };
+};
+
+/**
  * config.json as it is now: read again whenever the file changes, for what applies without a
- * restart (models, limits, agents). A config that doesn't read keeps the last one that did.
+ * restart (models, limits, agents, permissions). A config that doesn't read keeps the last one
+ * that did.
  */
 export class LiveConfig extends Context.Service<
     LiveConfig,
@@ -15,15 +32,7 @@ export class LiveConfig extends Context.Service<
         LiveConfig,
         Effect.gen(function* () {
             const { paths, config } = yield* Settings;
-            let cached = { mtime: Number.NaN, config };
-            const current = Effect.promise(async () => {
-                const mtime = (await stat(paths.config).catch(() => undefined))?.mtimeMs;
-                if (mtime !== undefined && mtime !== cached.mtime) {
-                    const loaded = await loadConfig(paths).catch(() => undefined);
-                    cached = { mtime, config: loaded ?? cached.config };
-                }
-                return cached.config;
-            });
+            const current = Effect.promise(configReader(paths, config));
             return LiveConfig.of({ current });
         }),
     );

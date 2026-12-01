@@ -26,7 +26,8 @@ import {
 import { Context, Deferred, Effect, Layer, PubSub, Queue, Ref, Result, Stream } from 'effect';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { Runtime, WorkerWake } from './runtime';
-import { Agents } from './agents';
+import { type AgentView, Agents } from './agents';
+import { workspaceFor } from './agent-settings';
 import { Connections } from './connections';
 import { keepPosted } from './received';
 import { answerApproval, ApprovalWatch } from './approval-answers';
@@ -93,6 +94,55 @@ const HandlersLive = SedgeRpcs.toLayer(
         const memory = memoryFiles(paths, async () =>
             Object.keys((await loadConfig(paths)).agents ?? {}),
         );
+        /** Where a conversation's runs that don't come from a terminal work: its agent's workspace. */
+        const workspaceOf = (thread: string) =>
+            live.current.pipe(
+                Effect.map((config) => workspaceFor(config, agentOf(thread), paths, workspace)),
+            );
+        /**
+         * The first of `models` that isn't one you're logged in to (a typo would only show up as a
+         * warning at the next run), or `undefined`. Nothing is refused while no models are listed.
+         */
+        const unknownModel = (models: ReadonlyArray<string | null | undefined>) =>
+            Effect.gen(function* () {
+                const named = models.filter((m): m is string => typeof m === 'string');
+                if (named.length === 0) return undefined;
+                const available = yield* agent.models.pipe(
+                    Effect.catch(() =>
+                        Effect.succeed([] as ReadonlyArray<{ id: string; name: string }>),
+                    ),
+                );
+                return named.find(
+                    (model) =>
+                        available.length > 0 &&
+                        !available.some((m) => m.id === splitModel(model).id),
+                );
+            });
+        const agentInfo = (
+            view: AgentView,
+            state: { readonly running: boolean; readonly pending: number },
+        ) =>
+            Effect.gen(function* () {
+                const own = view.settings;
+                return new AgentInfo({
+                    name: view.name,
+                    purpose: view.purpose,
+                    connections: [...view.connections],
+                    memory: view.memory,
+                    ...state,
+                    model: own.model ?? null,
+                    thinking: own.thinking ?? null,
+                    triageModel: own.triageModel ?? null,
+                    workspace: own.workspace ?? null,
+                    permissions: own.permissions ?? null,
+                    limits: own.limits ?? null,
+                    tools: own.tools ?? null,
+                    mcp: own.mcp ?? null,
+                    notifications: own.notifications ?? null,
+                    folder: view.workspace,
+                    today: yield* limits.todayFor(view.name),
+                });
+            });
         const onMemory = <A>(work: () => Promise<A>) =>
             Effect.tryPromise({
                 try: work,
@@ -211,33 +261,31 @@ const HandlersLive = SedgeRpcs.toLayer(
                 Effect.gen(function* () {
                     const running = new Set(yield* runtime.running);
                     const pending = yield* inbox.pendingByThread;
-                    return (yield* agents.list).map(
-                        (agent) =>
-                            new AgentInfo({
-                                name: agent.name,
-                                purpose: agent.purpose,
-                                connections: [...agent.connections],
-                                memory: agent.memory,
-                                running: running.has(threadOf(agent.name)),
-                                pending: pending[threadOf(agent.name)] ?? 0,
-                            }),
+                    return yield* Effect.forEach(yield* agents.list, (agent) =>
+                        agentInfo(agent, {
+                            running: running.has(threadOf(agent.name)),
+                            pending: pending[threadOf(agent.name)] ?? 0,
+                        }),
                     );
                 }),
-            SaveAgent: ({ name, purpose, connections: owned }) =>
-                agents.save({ name, purpose, connections: owned ?? undefined }).pipe(
-                    Effect.map(
-                        (agent) =>
-                            new AgentInfo({
-                                name: agent.name,
-                                purpose: agent.purpose,
-                                connections: [...agent.connections],
-                                memory: agent.memory,
-                                running: false,
-                                pending: 0,
-                            }),
-                    ),
-                    Effect.mapError((error) => new AgentError({ message: error.message })),
-                ),
+            SaveAgent: ({ name, purpose, connections: owned, ...settings }) =>
+                Effect.gen(function* () {
+                    const unknown = yield* unknownModel([settings.model, settings.triageModel]);
+                    if (unknown)
+                        return yield* new AgentError({
+                            message: `"${splitModel(unknown).id}" isn't a model you're logged in to.`,
+                        });
+                    const saved = yield* agents
+                        .save({ name, purpose, connections: owned ?? undefined, settings })
+                        .pipe(
+                            Effect.mapError((error) => new AgentError({ message: error.message })),
+                        );
+                    const pending = yield* inbox.pendingByThread;
+                    return yield* agentInfo(saved, {
+                        running: (yield* runtime.running).includes(threadOf(name)),
+                        pending: pending[threadOf(name)] ?? 0,
+                    });
+                }),
             RemoveAgent: ({ name }) =>
                 agents
                     .remove(name)
@@ -252,7 +300,9 @@ const HandlersLive = SedgeRpcs.toLayer(
             WatchApprovals: () =>
                 approvalWatch.watch.pipe(Stream.mapEffect(() => pendingApprovals)),
             Decide: ({ id, approve }) =>
-                answerApproval(id, approve, workspace).pipe(
+                answerApproval(id, approve, (thread) =>
+                    Effect.runPromise(workspaceOf(thread)),
+                ).pipe(
                     Effect.flatMap((decided) =>
                         decided
                             ? Effect.void
@@ -502,25 +552,15 @@ const HandlersLive = SedgeRpcs.toLayer(
             UpdateConfig: ({ changes }) =>
                 Effect.gen(function* () {
                     // A typo in a model would only show up at the next run: refuse it here.
-                    const named = MODEL_KEYS.flatMap((key) =>
-                        typeof changes[key] === 'string' ? [changes[key] as string] : [],
+                    const unknown = yield* unknownModel(
+                        MODEL_KEYS.map((key) =>
+                            typeof changes[key] === 'string' ? (changes[key] as string) : undefined,
+                        ),
                     );
-                    if (named.length > 0) {
-                        const available = yield* agent.models.pipe(
-                            Effect.catch(() =>
-                                Effect.succeed([] as ReadonlyArray<{ id: string; name: string }>),
-                            ),
-                        );
-                        const unknown = named.find(
-                            (model) =>
-                                available.length > 0 &&
-                                !available.some((m) => m.id === splitModel(model).id),
-                        );
-                        if (unknown)
-                            return yield* new AgentError({
-                                message: `"${splitModel(unknown).id}" isn't a model you're logged in to.`,
-                            });
-                    }
+                    if (unknown)
+                        return yield* new AgentError({
+                            message: `"${splitModel(unknown).id}" isn't a model you're logged in to.`,
+                        });
                     return yield* Effect.tryPromise({
                         try: async () => {
                             const applied = applyChanges(await loadConfig(paths), changes);
@@ -552,8 +592,10 @@ const HandlersLive = SedgeRpcs.toLayer(
                         });
                     if (text.trim() === '' && files.length === 0)
                         return yield* new AgentError({ message: 'Nothing to send.' });
+                    // Its agent's workspace: where the run works, and where what came with it is kept.
+                    const folder = yield* workspaceOf(thread);
                     const kept = yield* Effect.tryPromise({
-                        try: () => keepPosted(workspace, files),
+                        try: () => keepPosted(folder, files),
                         catch: (error) =>
                             new AgentError({
                                 message: error instanceof Error ? error.message : String(error),
@@ -563,7 +605,7 @@ const HandlersLive = SedgeRpcs.toLayer(
                         source: 'app',
                         thread,
                         prompt: `${text}${kept.text}`.trim(),
-                        cwd: workspace,
+                        cwd: folder,
                         ...(kept.images.length ? { images: kept.images } : {}),
                     });
                     if (!item) return yield* new AgentError({ message: 'Not queued.' });

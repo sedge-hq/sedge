@@ -1,10 +1,42 @@
 import { Schema } from 'effect';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { THINKING_LEVELS } from './model';
 import type { SedgePaths } from './paths';
 
 const Policy = Schema.Literals(['allow', 'ask', 'deny']);
 export type Policy = typeof Policy.Type;
+
+/**
+ * What runs nobody is watching may do without asking: the daemon's (`permissions`), or one
+ * agent's over it (`agents.<name>.permissions`, key by key).
+ */
+const Permissions = Schema.Struct({
+    bash: Schema.optional(Policy),
+    write: Schema.optional(Policy),
+    mcp: Schema.optional(Policy),
+    /**
+     * For runs woken by outside content: a signal's events, or what a run woken by one
+     * passed on. The stricter of these and the ones above applies. Each defaults to `ask`.
+     */
+    signals: Schema.optional(
+        Schema.Struct({
+            bash: Schema.optional(Policy),
+            write: Schema.optional(Policy),
+            mcp: Schema.optional(Policy),
+        }),
+    ),
+});
+export type Permissions = typeof Permissions.Type;
+
+/** Names to allow, or to deny: tools by name, MCP servers by the name in mcp.json. */
+const AllowDeny = Schema.Struct({
+    /** Only these. */
+    allow: Schema.optional(Schema.Array(Schema.String)),
+    /** Never these. */
+    deny: Schema.optional(Schema.Array(Schema.String)),
+});
+export type AllowDeny = typeof AllowDeny.Type;
 
 /**
  * What a signal does by itself when an event gets through, with no model: fixed, so nothing in the
@@ -110,13 +142,44 @@ export type NotificationSettings = typeof Notifications.Type;
 /** An agent's own: the global settings it overrides, key by key (no `terminal`). */
 const AgentNotifications = Schema.Struct(NotifyFields);
 
-const AgentEntry = Schema.Struct({
+export const AgentEntry = Schema.Struct({
     /** What the agent is for, in the user's words; it reads this at the start of every run. */
     purpose: Schema.String,
     /** Its model, as `provider/model`; sedge's `model` (or pi's default) when unset. */
     model: Schema.optional(Schema.String),
     /** What its notices pop up, over the global `notifications` key by key. */
     notifications: Schema.optional(AgentNotifications),
+    /** How hard its runs think; a level written on the run's model wins, pi's default otherwise. */
+    thinking: Schema.optional(Schema.Literals(THINKING_LEVELS)),
+    /** The model that triages its signals and judges its goals; sedge's `triageModel` when unset. */
+    triageModel: Schema.optional(Schema.String),
+    /**
+     * Where its runs that don't come from a terminal work (its events, timers, posted messages):
+     * absolute or starting with `~`, made when missing. sedge's `workspace` when unset.
+     */
+    workspace: Schema.optional(Schema.String),
+    /** Its permissions, key by key over sedge's `permissions`. */
+    permissions: Schema.optional(Permissions),
+    /**
+     * Its own limits. `runsPerHour` and `subagents` replace sedge's for it; `dailyTokens` and
+     * `dailyCost` are its own budget, on top of sedge's, which still caps the total.
+     */
+    limits: Schema.optional(
+        Schema.Struct({
+            runsPerHour: Schema.optional(Schema.Number),
+            subagents: Schema.optional(Schema.Number),
+            dailyTokens: Schema.optional(Schema.Number),
+            dailyCost: Schema.optional(Schema.Number),
+        }),
+    ),
+    /**
+     * The tools it may use, by name: `allow` only these, `deny` never these. sedge's core tools
+     * (`send_message`, `tell`, `tool_search`) are always there. MCP tools go by `mcp`, though
+     * `deny` can still name one.
+     */
+    tools: Schema.optional(AllowDeny),
+    /** The MCP servers whose tools it may use, by their names in mcp.json. */
+    mcp: Schema.optional(AllowDeny),
 });
 export type AgentEntry = typeof AgentEntry.Type;
 
@@ -239,24 +302,7 @@ export const SedgeConfig = Schema.Struct({
      * What runs nobody is watching (Telegram, timers) may do without asking. `ask` defers the call:
      * the user gets an approve/deny message and the agent retries after an approval.
      */
-    permissions: Schema.optional(
-        Schema.Struct({
-            bash: Schema.optional(Policy),
-            write: Schema.optional(Policy),
-            mcp: Schema.optional(Policy),
-            /**
-             * For runs woken by outside content: a signal's events, or what a run woken by one
-             * passed on. The stricter of these and the ones above applies. Each defaults to `ask`.
-             */
-            signals: Schema.optional(
-                Schema.Struct({
-                    bash: Schema.optional(Policy),
-                    write: Schema.optional(Policy),
-                    mcp: Schema.optional(Policy),
-                }),
-            ),
-        }),
-    ),
+    permissions: Schema.optional(Permissions),
 });
 export type SedgeConfig = typeof SedgeConfig.Type;
 

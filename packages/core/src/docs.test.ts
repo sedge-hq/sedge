@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SedgeConfig } from './config';
+import { AgentEntry, SedgeConfig } from './config';
 
 const root = join(import.meta.dirname, '../../..');
 const page = () => readFile(join(root, 'docs/configuration.md'), 'utf8');
@@ -31,6 +31,12 @@ describe('docs/configuration.md', () => {
         for (const key of Object.keys(SedgeConfig.fields)) expect(text, key).toContain(`\`${key}`);
         for (const key of ['bash', 'write', 'mcp'])
             expect(text, key).toContain(`\`permissions.${key}\``);
+    });
+
+    it('documents every setting an agent can have of its own', async () => {
+        const text = await page();
+        for (const key of Object.keys(AgentEntry.fields))
+            expect(text, key).toContain(`\`agents.<name>.${key}`);
     });
 
     it('documents every environment variable sedge reads', async () => {

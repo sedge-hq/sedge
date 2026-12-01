@@ -3,18 +3,22 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-work
 import { createMcpToolName } from '@earendil-works/pi-mcp';
 import { Effect, ManagedRuntime } from 'effect';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AgentHost, Outgoing } from './host';
 import type { PiExtensions } from './pi-extensions';
-import { Agent, type Item } from './index';
+import { Agent, type AgentConfig, type Item, type RunInput } from './index';
+import { sandboxPolicy } from './sandbox';
 
 interface Extras {
     readonly skills?: (cwd: string) => string | undefined;
     readonly mcp?: { readonly file: string; readonly version: string };
     readonly piExtensions?: PiExtensions | undefined;
+    /** The sandbox and what it lets each thread write to besides, as the daemon gives them. */
+    readonly sandbox?: AgentConfig['sandbox'];
+    readonly writable?: AgentConfig['writable'];
 }
 
 const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})) => {
@@ -30,7 +34,8 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
     const checked: Array<string> = [];
     const acted: Array<{ connection: string; action: string; input: Record<string, unknown> }> = [];
     const looked: Array<{ search?: ReadonlyArray<string> | undefined }> = [];
-    const more = await extras(dir);
+    const timersSet: Array<string> = [];
+    const { sandbox, writable, ...more } = await extras(dir);
     const host: AgentHost = {
         systemPrompt: async () => 'You are sedge.',
         send: async (_run, message) => {
@@ -58,7 +63,10 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
             return `Did ${connection}.${action}.`;
         },
         setState: async () => 'set',
-        setTimer: async () => 'set',
+        setTimer: async (run) => {
+            timersSet.push(run.thread);
+            return 'set';
+        },
         listTimers: async () => 'none',
         cancelTimer: async () => false,
         checkTool: async (_run, name) => {
@@ -67,6 +75,11 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
             blocked.push(name);
             return { allow: false, reason: 'This call needs the user’s approval.' };
         },
+        // As the daemon's settings would: the agent "quiet" may not set timers.
+        allowsTool: async (run, name) =>
+            run.thread.startsWith('agent:quiet') && name === 'set_timer'
+                ? { allow: false, reason: 'set_timer is denied to the agent "quiet".' }
+                : { allow: true },
     };
     const open = () =>
         ManagedRuntime.make(
@@ -75,6 +88,8 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
                 workspace: dir,
                 loadPi: () => Promise.reject(new Error('pi is not used here')),
                 host,
+                ...(sandbox ? { sandbox } : {}),
+                ...(writable ? { writable } : {}),
                 models: async () => ({
                     models,
                     choose: async () => ({ provider: model.provider, modelId: model.id }),
@@ -97,17 +112,32 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
         thread: string,
         items: Array<{ id: string; text: string }>,
         subagent = false,
+        more: Partial<RunInput> = {},
     ) =>
         runtime.runPromise(
             Effect.gen(function* () {
                 const agent = yield* Agent;
                 return yield* agent.run(
-                    { thread, sources: ['telegram'], cwd: dir, items, subagent },
+                    { thread, sources: ['telegram'], cwd: dir, items, subagent, ...more },
                     () => Effect.void,
                 );
             }),
         );
-    return { dir, faux, sent, told, started, blocked, checked, acted, looked, open, run, runIn };
+    return {
+        dir,
+        faux,
+        sent,
+        told,
+        started,
+        blocked,
+        checked,
+        acted,
+        looked,
+        timersSet,
+        open,
+        run,
+        runIn,
+    };
 };
 
 describe('the durable agent', () => {
@@ -625,5 +655,111 @@ describe('the durable agent', () => {
         expect(results[0]).toContain('Hello, Ada!');
         expect(existsSync(join(dir, 'secret.txt'))).toBe(false);
         expect(await readFile(join(dir, 'ok.txt'), 'utf8')).toBe('y');
+    }, 30_000);
+});
+
+describe('an agent’s own settings, in its runs', () => {
+    it('thinks at the level the run asks for, and at the default otherwise', async () => {
+        const { faux, open, runIn } = await setup();
+        const levels: Array<unknown> = [];
+        faux.setResponses([
+            (_context, options) => {
+                levels.push(options?.reasoning);
+                return fauxAssistantMessage('thought hard');
+            },
+            (_context, options) => {
+                levels.push(options?.reasoning);
+                return fauxAssistantMessage('thought as usual');
+            },
+        ]);
+        const runtime = open();
+        await runIn(runtime, 'agent:deep', [{ id: 'event-t1', text: 'think' }], false, {
+            thinkingLevel: 'high',
+        });
+        await runIn(runtime, 'main', [{ id: 'event-t2', text: 'think' }]);
+        await runtime.dispose();
+        expect(levels[0]).toBe('high');
+        expect(levels[1]).not.toBe('high');
+    }, 30_000);
+
+    it('leaves the tools its agent may not use out of what the model is offered', async () => {
+        const { faux, open, runIn } = await setup();
+        const offered: Array<string> = [];
+        const look = (text: string) => (context: unknown) => {
+            offered.push(JSON.stringify(context));
+            return fauxAssistantMessage(text);
+        };
+        faux.setResponses([look('no shell here'), look('shell here'), look('shell back')]);
+        const runtime = open();
+        const hideTool = (name: string) => name === 'bash';
+        await runIn(runtime, 'agent:ci', [{ id: 'event-h1', text: 'hi' }], false, { hideTool });
+        await runIn(runtime, 'main', [{ id: 'event-h2', text: 'hi' }]);
+        // Its setting gone, the tool is offered again.
+        await runIn(runtime, 'agent:ci', [{ id: 'event-h3', text: 'hi' }]);
+        await runtime.dispose();
+        expect(offered[0]).not.toContain('"name":"bash","description"');
+        expect(offered[0]).toContain('"name":"read","description"');
+        expect(offered[1]).toContain('"name":"bash","description"');
+        expect(offered[2]).toContain('"name":"bash","description"');
+    }, 30_000);
+
+    it('refuses one of sedge’s own tools its agent may not use, and only there', async () => {
+        const { faux, open, runIn, timersSet } = await setup();
+        let refusal = '';
+        const setTimer = () =>
+            fauxAssistantMessage([fauxToolCall('set_timer', { prompt: 'check', in: '1h' })], {
+                stopReason: 'toolUse',
+            });
+        faux.setResponses([
+            setTimer(),
+            (context) => {
+                refusal = JSON.stringify(context.messages.at(-1));
+                return fauxAssistantMessage('could not');
+            },
+            setTimer(),
+            fauxAssistantMessage('set'),
+        ]);
+        const runtime = open();
+        await runIn(runtime, 'agent:quiet', [{ id: 'event-q1', text: 'remind me' }]);
+        await runIn(runtime, 'main', [{ id: 'event-q2', text: 'remind me' }]);
+        await runtime.dispose();
+        expect(refusal).toContain('set_timer is denied to the agent');
+        expect(timersSet).toEqual(['main']);
+    }, 30_000);
+
+    it('lets the sandbox write to its agent’s own workspace, and nobody else’s runs', async () => {
+        // Outside the temp folder, which the sandbox always lets runs write to.
+        const outside = join(
+            import.meta.dirname,
+            '../node_modules',
+            `.sedge-test-workspace-${process.pid}-${Date.now()}`,
+        );
+        await mkdir(outside, { recursive: true });
+        try {
+            const { faux, open, runIn } = await setup(async () => ({
+                sandbox: sandboxPolicy({ enabled: true }, { writable: [], hidden: [] }),
+                writable: (thread: string) => (thread.startsWith('agent:ci') ? [outside] : []),
+            }));
+            const results: Array<string> = [];
+            const write = (file: string) =>
+                fauxAssistantMessage(
+                    [fauxToolCall('write', { path: join(outside, file), content: file })],
+                    { stopReason: 'toolUse' },
+                );
+            const after = (text: string) => (context: { messages: ReadonlyArray<unknown> }) => {
+                results.push(JSON.stringify(context.messages.at(-1)));
+                return fauxAssistantMessage(text);
+            };
+            faux.setResponses([write('ci.txt'), after('wrote'), write('main.txt'), after('no')]);
+            const runtime = open();
+            await runIn(runtime, 'agent:ci', [{ id: 'event-w1', text: 'write' }]);
+            await runIn(runtime, 'main', [{ id: 'event-w2', text: 'write' }]);
+            await runtime.dispose();
+            expect(await readFile(join(outside, 'ci.txt'), 'utf8')).toBe('ci.txt');
+            expect(existsSync(join(outside, 'main.txt'))).toBe(false);
+            expect(results[1]).toContain("the sandbox doesn't let tools write");
+        } finally {
+            await rm(outside, { recursive: true, force: true });
+        }
     }, 30_000);
 });

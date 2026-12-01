@@ -62,6 +62,13 @@ export interface DurableOptions {
     readonly offLimits?: ((path: string) => boolean) | undefined;
     /** This installation's id, which some sign-ins send (OpenAI's): the one pi's own settings keep. */
     readonly deviceId?: (() => string) | undefined;
+    /**
+     * More folders the sandbox lets a conversation's runs write to, by its thread (its agent's own
+     * workspace), besides the run's folder and what the sandbox always allows.
+     */
+    readonly writable?:
+        | ((thread: string) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>)
+        | undefined;
 }
 
 export interface Item {
@@ -124,6 +131,13 @@ export interface RunRequest extends RunContext {
     readonly model?: string | undefined;
     /** A subagent's run: its conversation starts without sedge's actions (messages, timers…). */
     readonly subagent?: boolean | undefined;
+    /** How hard the run thinks, unless its model setting names a level; pi's default otherwise. */
+    readonly thinkingLevel?: ModelThinkingLevel | undefined;
+    /**
+     * Tools the run's agent may not use: left out of what the model is offered, so it doesn't keep
+     * trying them. (The host's check refuses them all the same.)
+     */
+    readonly hideTool?: ((toolName: string) => boolean) | undefined;
 }
 
 const MAIN = 'main';
@@ -198,13 +212,14 @@ export const openDurable = async (options: DurableOptions) => {
         {
             models: options.models,
             registry,
-            env: ({ cwd }) => {
+            env: async ({ cwd, conversationId }) => {
                 if (!options.sandbox) {
                     return new NodeExecutionEnv({ cwd: cwd ?? options.workspace });
                 }
                 // The sandbox takes credentials out of a command's environment as it starts it.
                 const local = new NodeExecutionEnv({ cwd: cwd ?? options.workspace });
-                return sandboxedEnv(local, options.sandbox.forRun(local.cwd));
+                const also = (await options.writable?.(threadOf(conversationId as number))) ?? [];
+                return sandboxedEnv(local, options.sandbox.forRun(local.cwd, also));
             },
             settings: { followUpMode: 'all', steeringMode: 'all', afterFailedRun: 'withdraw' },
             onReport: (report) =>
@@ -291,20 +306,39 @@ export const openDurable = async (options: DurableOptions) => {
             : undefined;
     };
 
-    const prepare = async (conversation: Conversation, cwd: string, wanted?: string) => {
+    // The tools each conversation was last told to leave out, as written; '' for none.
+    const hidden = new Map<number, string>();
+
+    const prepare = async (conversation: Conversation, input: RunRequest) => {
+        const { cwd } = input;
         const fallback = await options.model(cwd);
-        const chosen = named(wanted);
-        // A level set with the model wins; otherwise the default's.
-        const level = chosen?.thinking ?? fallback?.thinkingLevel;
+        const chosen = named(input.model);
+        // A level set with the model wins; then the run's (its agent's); otherwise the default's.
+        const level = chosen?.thinking ?? input.thinkingLevel ?? fallback?.thinkingLevel;
         const choice = chosen
             ? {
                   provider: chosen.provider,
                   modelId: chosen.modelId,
                   ...(level ? { thinkingLevel: level } : {}),
               }
-            : fallback;
+            : fallback && { ...fallback, ...(level ? { thinkingLevel: level } : {}) };
         if (!choice) throw new Error('No model is set up. Run `sedge` and log in with /login.');
         const agent = await conversation.agent(ctx);
+        // What the run's agent may not use is left out of the tools the model is offered.
+        const hide = input.hideTool;
+        const removed = hide
+            ? [
+                  ...new Map(
+                      registry
+                          .snapshot()
+                          .tools()
+                          .filter(({ tool }) => hide(tool.name))
+                          .map(({ tool }) => [tool.name, tool]),
+                  ).values(),
+              ]
+            : [];
+        const id = conversation.id as number;
+        const written = removed.map((tool) => tool.name).join('\n');
         const change = {
             ...(agent.model?.provider !== choice.provider || agent.model?.modelId !== choice.modelId
                 ? { model: { provider: choice.provider, modelId: choice.modelId } }
@@ -313,8 +347,12 @@ export const openDurable = async (options: DurableOptions) => {
                 ? { thinkingLevel: choice.thinkingLevel }
                 : {}),
             ...(agent.cwd !== cwd ? { cwd } : {}),
+            ...(hidden.get(id) !== written
+                ? { tools: removed.length > 0 ? { remove: removed } : null }
+                : {}),
         };
         if (Object.keys(change).length > 0) await conversation.configure(change, ctx);
+        hidden.set(id, written);
     };
 
     const active = new Map<string, Conversation>();
@@ -339,7 +377,7 @@ export const openDurable = async (options: DurableOptions) => {
         // The first run after a start waits a little for MCP servers, so their tools are there.
         await Promise.race([mcp, new Promise((done) => setTimeout(done, 10_000).unref())]);
         const conversation = await conversationFor(input.thread, input.subagent ?? false);
-        await prepare(conversation, input.cwd, input.model);
+        await prepare(conversation, input);
         runs.set(input.thread, {
             thread: input.thread,
             sources: input.sources,

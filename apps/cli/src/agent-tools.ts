@@ -21,6 +21,114 @@ const agentParam = Type.Optional(
     Type.String({ description: 'One agent’s name; leave it out for all.' }),
 );
 
+const policy = Type.Union([Type.Literal('allow'), Type.Literal('ask'), Type.Literal('deny')]);
+const names = (description: string) => Type.Optional(Type.Array(Type.String(), { description }));
+const allowDeny = (what: string) =>
+    Type.Object({
+        allow: names(`Only these ${what}.`),
+        deny: names(`Never these ${what}.`),
+    });
+
+/**
+ * An agent's own settings, as create_agent takes them: each overrides sedge's for that agent, and
+ * `null` clears one (sedge's applies again). Left out, it stays as it is.
+ */
+const agentSettings = {
+    model: Type.Optional(
+        Type.Union([Type.String(), Type.Null()], {
+            description:
+                'Its model, as provider/model (one the user is logged in to, as set_model lists them), optionally with :level for thinking.',
+        }),
+    ),
+    thinking: Type.Optional(
+        Type.Union(
+            [
+                ...(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const).map(
+                    (level) => Type.Literal(level),
+                ),
+                Type.Null(),
+            ],
+            { description: 'How hard its runs think. A level written on its model wins.' },
+        ),
+    ),
+    triageModel: Type.Optional(
+        Type.Union([Type.String(), Type.Null()], {
+            description: 'The cheap model that triages its signals and judges its goals.',
+        }),
+    ),
+    workspace: Type.Optional(
+        Type.Union([Type.String(), Type.Null()], {
+            description:
+                'The folder its runs that don’t come from a terminal work in (its events, timers, posted messages): absolute or starting with ~; made if missing. Its runs may write there as they may in sedge’s workspace.',
+        }),
+    ),
+    permissions: Type.Optional(
+        Type.Union(
+            [
+                Type.Object({
+                    bash: Type.Optional(policy),
+                    write: Type.Optional(policy),
+                    mcp: Type.Optional(policy),
+                    signals: Type.Optional(
+                        Type.Object({
+                            bash: Type.Optional(policy),
+                            write: Type.Optional(policy),
+                            mcp: Type.Optional(policy),
+                        }),
+                    ),
+                }),
+                Type.Null(),
+            ],
+            {
+                description:
+                    'What its unwatched runs may do without asking, key by key over sedge’s permissions: bash, write, mcp, and signals (for runs woken by outside content; the stricter applies). allow, ask or deny.',
+            },
+        ),
+    ),
+    limits: Type.Optional(
+        Type.Union(
+            [
+                Type.Object({
+                    runsPerHour: Type.Optional(Type.Number()),
+                    subagents: Type.Optional(Type.Number()),
+                    dailyTokens: Type.Optional(Type.Number()),
+                    dailyCost: Type.Optional(Type.Number({ description: 'In USD.' })),
+                }),
+                Type.Null(),
+            ],
+            {
+                description:
+                    'Its own limits: runsPerHour and subagents replace sedge’s for it; dailyTokens and dailyCost are its own budget, and when it runs out only its automated work pauses. sedge’s daily limits still cap the total.',
+            },
+        ),
+    ),
+    tools: Type.Optional(
+        Type.Union([allowDeny('tools, by name (bash, write, edit, set_timer…)'), Type.Null()], {
+            description:
+                'The tools it may use. send_message, tell and tool_search always stay. MCP tools go by mcp, though deny can name one.',
+        }),
+    ),
+    mcp: Type.Optional(
+        Type.Union([allowDeny('MCP servers, by their names in mcp.json'), Type.Null()], {
+            description: 'The MCP servers whose tools it may use.',
+        }),
+    ),
+};
+
+type Settings = {
+    [K in keyof typeof agentSettings]?: unknown;
+};
+
+/** The settings a create_agent call changes, in a line each, for the user to confirm. */
+const describeSettings = (settings: Settings) =>
+    Object.entries(settings)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) =>
+            value === null
+                ? `${key}: back to sedge's`
+                : `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
+        );
+
 /**
  * Agents in the TUI: the agent here creates and changes them when you ask ("make an agent that
  * watches my CI and only tells me when main breaks"), hands them tasks, and reads their inbox,
@@ -31,7 +139,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'agents',
         label: 'Agents',
         description:
-            "List sedge's agents: main (sedge itself) and the ones the user made. For each: what it is for, which channels and signals it handles, whether it's working, what's queued, and its memory folder.",
+            "List sedge's agents: main (sedge itself) and the ones the user made. For each: what it is for, which channels and signals it handles, whether it's working, what's queued, its memory folder, the folder it works in, and the settings it has of its own (model, thinking, permissions, limits, tools, MCP servers).",
         promptSnippet: 'See the daemon’s agents and how each is doing',
         parameters: Type.Object({}),
         execute: async () => {
@@ -40,7 +148,18 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
                 agents
                     .map(
                         (a) =>
-                            `- ${a.name}${a.running ? ' (working)' : ''}${a.pending ? `, ${a.pending} queued` : ''}: ${a.purpose}\n  handles: ${a.connections.join(', ') || 'nothing'} · memory: ${a.memory}`,
+                            `- ${a.name}${a.running ? ' (working)' : ''}${a.pending ? `, ${a.pending} queued` : ''}: ${a.purpose}\n  handles: ${a.connections.join(', ') || 'nothing'} · memory: ${a.memory}${a.folder ? ` · works in: ${a.folder}` : ''}${(() => {
+                                const own = describeSettings({
+                                    model: a.model ?? undefined,
+                                    thinking: a.thinking ?? undefined,
+                                    triageModel: a.triageModel ?? undefined,
+                                    permissions: a.permissions ?? undefined,
+                                    limits: a.limits ?? undefined,
+                                    tools: a.tools ?? undefined,
+                                    mcp: a.mcp ?? undefined,
+                                });
+                                return own.length ? `\n  own settings: ${own.join('; ')}` : '';
+                            })()}`,
                     )
                     .join('\n'),
             );
@@ -51,7 +170,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'create_agent',
         label: 'Create agent',
         description:
-            'Create an agent, or change one: a name and its purpose in the user’s words (what it watches or does, when to bother the user, what to hand to other agents). `connections` gives it channels or signals to handle; what they bring goes to it from then on. It gets its own conversation and memory, and talks to the other agents with tell. The user confirms first.',
+            'Create an agent, or change one: a name and its purpose in the user’s words (what it watches or does, when to bother the user, what to hand to other agents). `connections` gives it channels or signals to handle; what they bring goes to it from then on. It gets its own conversation and memory, and talks to the other agents with tell. Its own settings (model, thinking, triageModel, workspace, permissions, limits, tools, mcp) override sedge’s for it; leave out the ones the user didn’t ask about (they stay as they are), and use null to clear one. The user confirms first.',
         promptSnippet: 'Make an agent with a purpose of its own, or change one',
         parameters: Type.Object({
             name: Type.String({ description: 'Lowercase, e.g. "ci" or "inbox".' }),
@@ -61,11 +180,14 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
                     description: 'Names of connected channels or signals it should handle.',
                 }),
             ),
+            ...agentSettings,
         }),
         execute: async (_id, params, _signal, _update, ctx) => {
             const existing = (await withDaemon(({ client }) => client.Agents())).find(
                 (a) => a.name === params.name,
             );
+            const { name, purpose, connections, ...settings } = params;
+            const changes = describeSettings(settings);
             const ok = await ctx.ui.confirm(
                 `${existing ? 'Change' : 'Create'} the agent "${params.name}"?`,
                 [
@@ -73,16 +195,20 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
                     ...(params.connections?.length
                         ? [`It handles: ${params.connections.join(', ')}.`]
                         : []),
-                    'It runs in the background with the same permissions as sedge.',
+                    ...changes,
+                    settings.permissions === undefined && !existing?.permissions
+                        ? 'It runs in the background with the same permissions as sedge.'
+                        : 'Its permissions are its own, over sedge’s.',
                 ].join('\n'),
             );
             if (!ok) return text('The user declined; nothing changed.');
             const saved = await withDaemon(({ client }) =>
                 client
                     .SaveAgent({
-                        name: params.name,
-                        purpose: params.purpose,
-                        connections: params.connections ?? null,
+                        name,
+                        purpose,
+                        connections: connections ?? null,
+                        ...settings,
                     })
                     .pipe(Effect.result),
             );

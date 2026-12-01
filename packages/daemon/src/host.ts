@@ -8,7 +8,7 @@ import {
     type ToolDecision,
 } from '@sedge-hq/agent';
 import { join, sep } from 'node:path';
-import { ABOUT, parseDuration, parseMoment, type Policy, type SedgeConfig } from '@sedge-hq/core';
+import { ABOUT, parseDuration, parseMoment, type Permissions, type Policy } from '@sedge-hq/core';
 import { answerManual, manualParts } from '@sedge-hq/core/manual';
 import { Approvals, Inbox, Kv, Outbox, Timers } from '@sedge-hq/db';
 import { Context, Cron, Effect, Result } from 'effect';
@@ -24,7 +24,8 @@ import { makePools } from './pools';
 import { Settings } from './settings';
 import { Agents } from './agents';
 import { choiceValue, Connections } from './connections';
-import { Limits } from './limits';
+import { LiveConfig } from './live-config';
+import { limitsFor, ownWorkspace, permissionsFor, toolRefusal } from './agent-settings';
 import { privateGuard } from './private';
 import { sedgeSandbox } from './sandbox';
 import { type NamedValue, State, STATE_NAME } from './state';
@@ -49,7 +50,7 @@ const stricter = (a: Policy, b: Policy) => (STRICTNESS[a] >= STRICTNESS[b] ? a :
  * `permissions.signals`, which asks for everything by default.
  */
 export const toolPolicy = (
-    permissions: SedgeConfig['permissions'],
+    permissions: Permissions | undefined,
     toolName: string,
     untrusted: boolean,
 ): Policy => {
@@ -175,9 +176,9 @@ export const makeHost = Effect.gen(function* () {
     const agents = yield* Agents;
     const inbox = yield* Inbox;
     const worker = yield* WorkerWake;
-    const limits = yield* Limits;
     const state = yield* State;
     const kv = yield* Kv;
+    const live = yield* LiveConfig;
     const pools = makePools({ inbox, kv, wake: worker.wake });
     const services = yield* Effect.context<never>();
     const run = <A>(effect: Effect.Effect<A>) => Effect.runPromiseWith(services)(effect);
@@ -186,26 +187,35 @@ export const makeHost = Effect.gen(function* () {
 
     const { isPrivate, touchesPrivate } = privateGuard(paths, settings.workspace);
 
-    const ownFolders = [canonical(settings.workspace)];
-    const writesInside = (cwd: string, input: Record<string, unknown>) => {
+    /** An agent's own workspace (made when missing), or `undefined` when it uses sedge's. */
+    const ownFolderOf = async (thread: string) =>
+        ownWorkspace(await run(live.current), agentOf(thread), paths, settings.workspace);
+
+    const writesInside = (cwd: string, input: Record<string, unknown>, own: string | undefined) => {
         if (typeof input.path !== 'string') return false;
         const target = canonical(resolveFrom(cwd, input.path));
         // A project's pi folder (.pi/skills, .pi/extensions) changes what later runs load: never
         // written freely by a run woken by outside content.
         if (target.split(sep).includes('.pi')) return false;
-        return [canonical(cwd), ...ownFolders].some(
-            (folder) => target === folder || target.startsWith(`${folder}${sep}`),
-        );
+        return [cwd, settings.workspace, ...(own ? [own] : [])]
+            .map(canonical)
+            .some((folder) => target === folder || target.startsWith(`${folder}${sep}`));
     };
 
-    const policyFor = (toolName: string, untrusted: boolean) =>
-        toolPolicy(config.permissions, toolName, untrusted);
+    /** An agent's settings (`agents.<name>.tools` and `.mcp`) take a tool away from its runs. */
+    const allowsTool = async (current: RunContext, toolName: string): Promise<ToolDecision> => {
+        const refused = toolRefusal(await run(live.current), agentOf(current.thread), toolName);
+        return refused ? { allow: false, reason: refused } : { allow: true };
+    };
 
     const checkTool = async (
         current: RunContext,
         toolName: string,
         input: Record<string, unknown>,
     ): Promise<ToolDecision> => {
+        // A tool the run's agent may not use, attended or not: its settings say so.
+        const allowed = await allowsTool(current, toolName);
+        if (!allowed.allow) return allowed;
         // sedge's own files (config, secrets, socket, database, conversations): no run, attended
         // or not, gets to read or change them.
         if (touchesPrivate(current.cwd, input)) {
@@ -216,19 +226,26 @@ export const makeHost = Effect.gen(function* () {
         }
         if (!isUnattended(current)) return { allow: true };
 
-        // A write inside the run's own folder or the workspace follows the usual rules even in a run
+        // A write inside the run's own folder or a workspace follows the usual rules even in a run
         // woken by outside content: that's where its work goes. Elsewhere, the stricter ones.
+        const agent = agentOf(current.thread);
         const untrusted =
             (current.untrusted ?? false) &&
-            !(WRITES.has(toolName) && writesInside(current.cwd, input));
-        const policy = policyFor(toolName, untrusted);
+            !(
+                WRITES.has(toolName) &&
+                writesInside(current.cwd, input, await ownFolderOf(current.thread))
+            );
+        // Its agent's permissions, key by key over sedge's, as config.json says now.
+        const permissions = permissionsFor(await run(live.current), agent);
+        const policy = toolPolicy(permissions, toolName, untrusted);
         if (policy === 'allow') return { allow: true };
         if (policy === 'deny') {
+            const setting = agent === MAIN ? 'permissions' : `agents.${agent}.permissions`;
             return {
                 allow: false,
                 reason: untrusted
-                    ? `${toolName} is not allowed in runs woken by outside content (permissions.signals).`
-                    : `${toolName} is not allowed in background runs.`,
+                    ? `${toolName} is not allowed in runs woken by outside content (permissions.signals${agent === MAIN ? '' : `, or ${setting}.signals`}).`
+                    : `${toolName} is not allowed in background runs${agent === MAIN ? '' : ` of the agent "${agent}"`} (${setting}).`,
             };
         }
         // Asked on a channel, or in an app that's watching (the desktop app): somewhere it's seen.
@@ -409,13 +426,16 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
             }
             const id = createHash('sha256').update(key).digest('hex').slice(0, 8);
             const thread = subagentThread(current.thread, id);
-            const most = (await run(limits.current)).subagents;
+            const { subagents: most, subagentsSetting } = limitsFor(
+                await run(live.current),
+                agentOf(current.thread),
+            );
             if (most !== undefined) {
                 const working = (await run(inbox.activeThreads)).filter(
                     (other) => other !== thread && subagentOf(other)?.parent === current.thread,
                 );
                 if (working.length >= most) {
-                    return `Not started: ${working.length} of your subagents are still working, and the limit is ${most} at once (limits.subagents). Wait for their answers, or do this part yourself.`;
+                    return `Not started: ${working.length} of your subagents are still working, and the limit is ${most} at once (${subagentsSetting}). Wait for their answers, or do this part yourself.`;
                 }
             }
             await run(
@@ -436,8 +456,15 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
             if (current.thread.startsWith('cli:'))
                 return 'Not started: subagents report back later, and nobody hears a terminal task after it ends. Do this part yourself.';
             if (tasks.length === 0) return 'Give at least one task.';
+            const { subagents: most, subagentsSetting } = limitsFor(
+                await run(live.current),
+                agentOf(current.thread),
+            );
+            if (most !== undefined && most < 1)
+                return `Not started: the limit is ${most} subagents at once (${subagentsSetting}). Do this yourself.`;
             return run(
                 pools.start({
+                    most,
                     parent: current.thread,
                     cwd: current.cwd,
                     untrusted: current.untrusted ?? false,
@@ -475,9 +502,10 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
             if (ms === undefined) return `Can't read the timeout "${timeout}"; use 30m, 2h.`;
             let argv: ReadonlyArray<string> = ['/bin/sh', '-c', input.command];
             if (sandbox) {
+                const own = await ownFolderOf(current.thread);
                 const wrapped = sandboxedCommand(
                     input.command,
-                    sandbox.forRun(current.cwd),
+                    sandbox.forRun(current.cwd, own ? [own] : []),
                     current.cwd,
                 );
                 if ('error' in wrapped) return `Not started: ${wrapped.error}.`;
@@ -547,7 +575,8 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
                     name: spec.name,
                     cron: spec.cron,
                     prompt: spec.prompt,
-                    cwd: current.cwd,
+                    // A timer's run doesn't come from a terminal: its agent's workspace, if it has one.
+                    cwd: (await ownFolderOf(current.thread)) ?? current.cwd,
                     nextRunAt: resolved.nextRunAt,
                     untrusted: current.untrusted ?? false,
                     until: resolved.until,
@@ -579,6 +608,7 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
                     .pipe(Effect.catch((error) => Effect.succeed(`Not done: ${error.message}`))),
             ),
         checkTool,
+        allowsTool,
     };
     return host;
 });

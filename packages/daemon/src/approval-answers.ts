@@ -55,7 +55,8 @@ export class ApprovalWatch extends Context.Service<
 export const answerApproval = Effect.fn('answerApproval')(function* (
     id: string,
     approved: boolean,
-    workspace: string,
+    /** Where the conversation's runs work: one folder, or its agent's, by thread. */
+    workspace: string | ((thread: string) => string | Promise<string>),
 ) {
     const decided = yield* (yield* Approvals).decide(id, approved);
     if (!decided) return undefined;
@@ -64,7 +65,10 @@ export const answerApproval = Effect.fn('answerApproval')(function* (
         source: 'approval',
         externalId: `${decided.id}:${decided.status}`,
         thread: decided.thread,
-        cwd: workspace,
+        cwd:
+            typeof workspace === 'string'
+                ? workspace
+                : yield* Effect.promise(async () => workspace(decided.thread)),
         prompt: approved
             ? `The user approved request #${decided.id} (${decided.summary}). Make exactly that call again now.`
             : `The user denied request #${decided.id} (${decided.summary}). Do not make that call; find another way or tell them what you need.`,

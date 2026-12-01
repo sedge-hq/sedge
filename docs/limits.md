@@ -50,6 +50,20 @@ Limits are a ceiling, for a runaway loop or a signal gone wild. Each is off unti
 
 `limits` is read again whenever config.json changes: a new limit applies without a restart.
 
+### An agent's own limits
+
+An agent can have limits of its own, in `agents.<name>.limits`:
+
+```json
+"agents": { "ci": { "purpose": "…", "limits": { "runsPerHour": 10, "dailyCost": 1 } } }
+```
+
+Its `runsPerHour` and `subagents` replace sedge's for it. Its `dailyTokens` and `dailyCost` are a
+budget of its own, counted from what it and its subagents use (its triage too); sedge's daily
+limits still cap the total. When its budget runs out, only its automated work waits, and sedge
+tells you once that day that the agent has paused its automated work; the other agents carry on.
+Apps (like the desktop app) can show what each agent used today.
+
 ### When one is reached
 
 - Events from signals, timers and other agents **wait in the inbox**. Nothing is dropped: they go

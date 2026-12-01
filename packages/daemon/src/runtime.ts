@@ -29,6 +29,7 @@ import { Notices, shorten } from './notices';
 import { makePools } from './pools';
 import { loadImages } from './received';
 import { agentOf, subagentOf } from './threads';
+import { agentEntry, limitsFor, toolRefusal } from './agent-settings';
 
 /** `/model`, alone or with a name: a channel's command for sedge, not a message for the agent. */
 const MODEL_COMMAND = /^\/model(?:@\w+)?(?:\s+|$)/i;
@@ -189,6 +190,11 @@ export class Runtime extends Context.Service<
                     const last = batch[batch.length - 1]!;
                     const sub = subagentOf(first.thread);
                     const itemIds = batch.map((item) => item.id);
+                    // The agent the run belongs to, and its own settings as config.json says now.
+                    const current = yield* live.current;
+                    const owner = agentOf(first.thread);
+                    const own = agentEntry(current, owner);
+                    const triageModel = own?.triageModel ?? current.triageModel;
                     // Any event from outside (a signal's, or one a run woken by one passed on) makes
                     // the run untrusted: its risky tools follow permissions.signals.
                     const untrusted = batch.some((item) => item.untrusted);
@@ -215,11 +221,13 @@ export class Runtime extends Context.Service<
                                     text: item.prompt,
                                     ...(shapes[i] ? { labels: shapes[i].labels } : {}),
                                 })),
-                                config.triageModel,
+                                triageModel,
                             )
                             .pipe(
                                 Effect.tap((verdict) =>
-                                    verdict.spent ? limits.spend(verdict.spent) : Effect.void,
+                                    verdict.spent
+                                        ? limits.spend(verdict.spent, owner)
+                                        : Effect.void,
                                 ),
                                 Effect.map((verdict): Triage | undefined => verdict),
                                 Effect.catch((error: AgentRunError) =>
@@ -302,13 +310,25 @@ export class Runtime extends Context.Service<
                                               subagent: sub !== undefined,
                                               untrusted,
                                               model: modelFor(
-                                                  yield* live.current,
-                                                  agentOf(first.thread),
+                                                  current,
+                                                  owner,
                                                   batch.map((item) => item.source),
                                               ),
+                                              ...(own?.thinking
+                                                  ? { thinkingLevel: own.thinking }
+                                                  : {}),
+                                              ...(own?.tools || own?.mcp
+                                                  ? {
+                                                        hideTool: (name: string) =>
+                                                            toolRefusal(current, owner, name) !==
+                                                            undefined,
+                                                    }
+                                                  : {}),
                                               onSpent: (spent) => {
                                                   used = spent;
-                                                  Effect.runForkWith(services)(limits.spend(spent));
+                                                  Effect.runForkWith(services)(
+                                                      limits.spend(spent, owner),
+                                                  );
                                               },
                                               items,
                                           },
@@ -359,9 +379,9 @@ export class Runtime extends Context.Service<
                                 agent,
                                 goal.goal,
                                 outcome.text,
-                                (yield* live.current).triageModel,
+                                triageModel,
                             );
-                            if (judged.spent) yield* limits.spend(judged.spent);
+                            if (judged.spent) yield* limits.spend(judged.spent, owner);
                             if (judged.verdict !== 'continue')
                                 yield* notices.emit({
                                     kind: 'goal',
@@ -563,8 +583,14 @@ export class Runtime extends Context.Service<
                 // Limits, as of this pass: events from you always go; automated ones wait while
                 // today's budget is used up, or their agent has had its runs for the hour.
                 const now = Date.now();
-                const set = yield* limits.current;
+                const current = yield* live.current;
                 const budget = yield* limits.overBudget;
+                // Agents with a budget of their own that's used up: only their work waits.
+                const spentAgents = new Map<string, string>();
+                for (const name of Object.keys(current.agents ?? {})) {
+                    const why = yield* limits.agentOverBudget(name);
+                    if (why) spentAgents.set(name, why);
+                }
                 const channels = new Set(
                     (yield* connections.list)
                         .filter((connection) => connection.type === 'channel')
@@ -575,7 +601,13 @@ export class Runtime extends Context.Service<
                     const agent = agentOf(thread);
                     runsThisHour.set(agent, (runsThisHour.get(agent) ?? 0) + 1);
                 };
-                if (set.runsPerHour !== undefined) {
+                const perHour = (agent: string) => limitsFor(current, agent);
+                const anyPerHour =
+                    current.limits?.runsPerHour !== undefined ||
+                    Object.values(current.agents ?? {}).some(
+                        (entry) => entry.limits?.runsPerHour !== undefined,
+                    );
+                if (anyPerHour) {
                     for (const run of yield* telemetry.runs({ limit: 1000 })) {
                         if (run.startedAt >= now - 3_600_000) count(run.thread);
                     }
@@ -592,13 +624,22 @@ export class Runtime extends Context.Service<
                         return false;
                     }
                     const agent = agentOf(item.thread);
+                    const spent = spentAgents.get(agent);
+                    if (spent) {
+                        held.set(
+                            `budget:agent:${agent}:${dayOf(now)}`,
+                            `"${agent}" has paused its automated work: ${spent} (\`agents.${agent}.limits\`). Its events from signals, timers and agents wait until tomorrow, or until you raise its limits in config.json. The other agents carry on, and your messages still get answers.`,
+                        );
+                        return false;
+                    }
+                    const { runsPerHour, runsPerHourSetting } = perHour(agent);
                     if (
-                        set.runsPerHour !== undefined &&
-                        (runsThisHour.get(agent) ?? 0) >= set.runsPerHour
+                        runsPerHour !== undefined &&
+                        (runsThisHour.get(agent) ?? 0) >= runsPerHour
                     ) {
                         held.set(
                             `runs:${agent}:${dayOf(now)}:${new Date(now).getHours()}`,
-                            `"${agent}" has had its ${set.runsPerHour} runs for this hour (\`limits.runsPerHour\`). Its events wait, and go on as the hour's runs age out. Your messages still get answers.`,
+                            `"${agent}" has had its ${runsPerHour} runs for this hour (\`${runsPerHourSetting}\`). Its events wait, and go on as the hour's runs age out. Your messages still get answers.`,
                         );
                         return false;
                     }

@@ -35,9 +35,10 @@ describe('changing settings from an app', () => {
 
     it('says which changes wait for a restart, and only when they changed', () => {
         expect(
-            applyChanges(config, { permissions: { bash: 'deny' }, model: 'openai/gpt-6' }),
-        ).toMatchObject({ restart: ['permissions'] });
-        expect(applyChanges(config, { permissions: { bash: 'ask' } })).toMatchObject({
+            applyChanges(config, { sandbox: { enabled: true }, model: 'openai/gpt-6' }),
+        ).toMatchObject({ restart: ['sandbox'] });
+        // Permissions are read again at each tool call, so they apply at once.
+        expect(applyChanges(config, { permissions: { bash: 'deny' } })).toMatchObject({
             restart: [],
         });
     });

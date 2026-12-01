@@ -36,8 +36,10 @@ import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { makeAccounts } from './accounts';
+import { workspaceFor } from './agent-settings';
 import { answerApproval, ApprovalWatch } from './approval-answers';
 import { Notices } from './notices';
+import { configReader } from './live-config';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
 import { saveReceived } from './received';
@@ -326,6 +328,10 @@ export class Connections extends Context.Service<
             const approvalWatch = yield* ApprovalWatch;
             const settingsConfig = (yield* Settings).config;
             const sandbox = sedgeSandbox(paths, settingsConfig, workspace);
+            // What an event brings is worked on in its agent's workspace, as config.json says now.
+            const readConfig = configReader(paths, settingsConfig);
+            const workspaceOf = async (thread: string) =>
+                workspaceFor(await readConfig(), agentOf(thread), paths, workspace);
             const services = yield* Effect.context<never>();
             const run = <A>(effect: Effect.Effect<A>) => Effect.runPromiseWith(services)(effect);
             // A status line that says it ended or keeps failing is a problem notice.
@@ -440,8 +446,9 @@ export class Connections extends Context.Service<
                 // What a channel or signal brings goes to the agent it belongs to.
                 const owner = live.get(event.source)?.entry.agent ?? MAIN;
                 const { thread, ...rest } = event;
+                const to = thread ?? threadOf(owner);
                 const created = await run(
-                    inbox.enqueue({ thread: thread ?? threadOf(owner), cwd: workspace, ...rest }),
+                    inbox.enqueue({ thread: to, cwd: await workspaceOf(to), ...rest }),
                 );
                 if (created) await run(worker.wake);
                 return created;
@@ -501,8 +508,12 @@ export class Connections extends Context.Service<
                 setTimeout(() => void end(name, why), 0);
             };
 
-            /** A reaction's command: as written, in the workspace, the event only in its environment. */
+            /**
+             * A reaction's command: as written, in its agent's workspace, the event only in its
+             * environment.
+             */
             const runCommand = async (name: string, command: string, happening: Happening) => {
+                const folder = await workspaceOf(threadOf(live.get(name)?.entry.agent ?? MAIN));
                 const env = {
                     ...process.env,
                     SEDGE_SIGNAL: name,
@@ -512,7 +523,7 @@ export class Connections extends Context.Service<
                 };
                 let argv: ReadonlyArray<string>;
                 if (sandbox) {
-                    const wrapped = sandboxedCommand(command, sandbox.forRun(workspace), workspace);
+                    const wrapped = sandboxedCommand(command, sandbox.forRun(folder), folder);
                     if ('error' in wrapped) return `not run: ${wrapped.error}`;
                     argv = wrapped.argv;
                 } else {
@@ -523,7 +534,7 @@ export class Connections extends Context.Service<
                 }
                 try {
                     const proc = Bun.spawn([...argv], {
-                        cwd: workspace,
+                        cwd: folder,
                         env,
                         stdout: 'pipe',
                         stderr: 'pipe',
@@ -595,7 +606,7 @@ export class Connections extends Context.Service<
                     });
                 }
                 await run(
-                    answerApproval(match[2]!, match[1] === 'approve', workspace).pipe(
+                    answerApproval(match[2]!, match[1] === 'approve', workspaceOf).pipe(
                         Effect.provideService(Approvals, approvals),
                         Effect.provideService(Inbox, inbox),
                         Effect.provideService(WorkerWake, worker),

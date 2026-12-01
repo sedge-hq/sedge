@@ -145,3 +145,54 @@ Agents live in `~/.sedge/config.json` (see [Configuration](./configuration.md)):
 [Models](./configuration.md#models). So is `notifications`, for what the agent's notices pop up
 (`"notifications": { "kinds": { "finished": false } }`); see
 [Notifications](./notifications.md#per-agent).
+
+## Per-agent settings
+
+An agent can also have settings of its own, so a CI watcher can run on a cheap model with no
+shell while a research agent thinks hard in a folder of its own. Each one left out falls back to
+sedge's, and `main` always has sedge's:
+
+```json
+{
+    "agents": {
+        "ci": {
+            "purpose": "Watch the CI signal. Tell me only when main breaks, with the failing job.",
+            "model": "anthropic/claude-haiku-5-5",
+            "thinking": "low",
+            "triageModel": "openai/gpt-5-mini",
+            "workspace": "~/work/ci",
+            "permissions": { "bash": "deny", "signals": { "mcp": "deny" } },
+            "limits": { "runsPerHour": 10, "dailyCost": 1, "subagents": 2 },
+            "tools": { "deny": ["run_in_background", "set_goal"] },
+            "mcp": { "allow": ["github"] }
+        }
+    }
+}
+```
+
+- **`thinking`**: how hard its runs think (`off` to `max`). A level written on the run's model
+  (`"model": "…:high"`, or a channel's) wins.
+- **`triageModel`**: the cheap model that triages its signals and judges its goals.
+- **`workspace`**: the folder its runs work in when they don't come from a terminal (its events,
+  timers, messages posted from an app). Absolute or starting with `~`, made when missing. With the
+  [sandbox](./sandbox.md) on, its runs may write there as they may in sedge's workspace; it can't be
+  among sedge's own files.
+- **`permissions`**: the same keys as [`permissions`](./security.md#the-permission-policy), key by
+  key over sedge's, for its runs and its subagents'. Here `ci` may never run a command unwatched,
+  and its signal-woken runs may not use MCP tools; everything else is as sedge's.
+- **`limits`**: `runsPerHour` and `subagents` replace sedge's for it. `dailyTokens` and `dailyCost`
+  are its own budget, on top of sedge's, which still caps the total. When its budget runs out,
+  only its automated work waits (the other agents carry on), and sedge tells you once.
+- **`tools`**: `allow` (only these) or `deny` (never these), by tool name. A tool it may not use
+  isn't offered to its model, and is refused with the setting named if it's called anyway.
+  `send_message`, `tell` and `tool_search` always stay: an unwatched run reaches you only with
+  `send_message`, agents answer each other with `tell`, and `tool_search` is how deferred tools
+  (MCP ones) are loaded, each through the same check. `allow` is for sedge's and pi's own tools;
+  MCP tools go by `mcp`, though `deny` can name one.
+- **`mcp`**: `allow` or `deny` MCP servers by their names in `mcp.json`; their tools are named
+  `mcp__<server>__<tool>`.
+
+They apply from the next run, without a restart. Ask the TUI to set them ("let ci use only the
+github MCP server"): `create_agent` takes them, and the desktop app shows and edits them through
+the same request (`SaveAgent`). A model must be one you're logged in to. The full list is in
+[Agents' own settings](./configuration.md#agents-own-settings).

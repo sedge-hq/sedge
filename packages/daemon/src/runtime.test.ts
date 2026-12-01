@@ -3,10 +3,12 @@ import { AgentRunError } from '@sedge-hq/protocol';
 import { sedgePaths } from '@sedge-hq/core';
 import { Inbox, type InboxItem, Kv, Outbox, StoresLive } from '@sedge-hq/db';
 import { Effect, Layer, ManagedRuntime, Stream } from 'effect';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { Agents } from './agents';
 import { Connections } from './connections';
 import { Limits } from './limits';
 import { LiveConfig } from './live-config';
@@ -29,6 +31,8 @@ const setup = async (
         decide: (
             events: ReadonlyArray<string>,
             labels: ReadonlyArray<ReadonlyArray<string> | undefined>,
+            /** The model asked to triage, as `provider/model`. */
+            model?: string,
         ) => Promise<Triage>;
         /** Each source's labels and wakeOn, as a signal's config would set them. */
         labels?: Record<string, { labels: ReadonlyArray<string>; wakeOn?: ReadonlyArray<string> }>;
@@ -50,12 +54,13 @@ const setup = async (
         Layer.succeed(Agent)(
             Agent.of({
                 run: (input) => Effect.promise(() => answer(input)),
-                triage: (events) =>
+                triage: (events, model) =>
                     Effect.tryPromise({
                         try: () =>
                             triage!.decide(
                                 events.map((e) => (typeof e === 'string' ? e : e.text)),
                                 events.map((e) => (typeof e === 'string' ? undefined : e.labels)),
+                                model,
                             ),
                         catch: (cause) => new AgentRunError({ message: String(cause) }),
                     }),
@@ -722,5 +727,112 @@ describe.skipIf(process.platform === 'win32')('a background command', () => {
         expect(told[0]).toContain('The background command "tests" (feedbeef) finished');
         expect(told[0]).toContain('all 12 tests pass');
         expect(left).toEqual([]);
+    }, 20_000);
+});
+
+describe('an agent’s own settings', () => {
+    it('pauses only that agent’s automated work once its own budget is spent, and says so once', async () => {
+        const ran: Array<string> = [];
+        const { runtime, enqueue, settled, configure, pending, told } = await setup(
+            async (input) => {
+                ran.push(input.items.map((item) => item.text.split('] ')[1]).join(' | '));
+                input.onSpent?.({ tokens: 1000, cost: 2 });
+                return 'ok';
+            },
+        );
+        await configure({ agents: { ci: { purpose: 'CI', limits: { dailyCost: 3 } } } });
+        await enqueue('agent:ci', 'build one', 'ci');
+        await settled(1);
+        await enqueue('agent:ci', 'build two', 'ci');
+        await settled(2);
+        await Bun.sleep(100);
+        // ci has spent $4 of its $3; main has no budget of its own, and sedge's isn't set.
+        await enqueue('agent:ci', 'build three', 'ci');
+        await enqueue('agent:ci', 'build four', 'ci');
+        await enqueue('main', 'timer for main', 'timer');
+        await enqueue('agent:ci', 'what broke?', 'telegram');
+        await settled(4).catch(() => undefined);
+        await Bun.sleep(300);
+        const waiting = (await pending()).map((item) => item.prompt).sort();
+        const notices = await told();
+        await runtime.dispose();
+
+        expect(ran.slice(0, 2)).toEqual(['build one', 'build two']);
+        expect(ran.slice(2).sort()).toEqual(['timer for main', 'what broke?']);
+        expect(waiting).toEqual(['build four', 'build three']);
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toContain('"ci" has paused its automated work');
+        expect(notices[0]).toContain("today's budget of $3.00 is used up ($4.00 so far)");
+    }, 30_000);
+
+    it('runs an agent with its own thinking level, triage model and tools, and main with sedge’s', async () => {
+        const seen: Array<RunInput> = [];
+        const triaged: Array<string | undefined> = [];
+        const { runtime, enqueue, settled, configure } = await setup(
+            async (input) => {
+                seen.push(input);
+                return 'ok';
+            },
+            {
+                sources: new Set(['cam']),
+                decide: async (_events, _labels, model) => {
+                    triaged.push(model);
+                    return { wake: true, reason: 'someone is there' };
+                },
+            },
+        );
+        await configure({
+            triageModel: 'openai/gpt-6-luna',
+            agents: {
+                ci: {
+                    purpose: 'CI',
+                    thinking: 'high',
+                    triageModel: 'anthropic/claude-haiku-5-5',
+                    tools: { deny: ['bash'] },
+                },
+            },
+        });
+        await enqueue('agent:ci', 'motion at the door', 'cam', true);
+        await settled(1);
+        await enqueue('main', 'motion at the door', 'cam', true);
+        await settled(2);
+        await runtime.dispose();
+
+        expect(seen.map((input) => [input.thread, input.thinkingLevel])).toEqual([
+            ['agent:ci', 'high'],
+            ['main', undefined],
+        ]);
+        expect(triaged).toEqual(['anthropic/claude-haiku-5-5', 'openai/gpt-6-luna']);
+        expect(seen[0]!.hideTool?.('bash')).toBe(true);
+        expect(seen[0]!.hideTool?.('send_message')).toBe(false);
+        expect(seen[1]!.hideTool).toBeUndefined();
+    }, 20_000);
+
+    it('works in the agent’s own workspace, made when missing, and main in sedge’s', async () => {
+        const cwds: Array<[string, string]> = [];
+        const { runtime, settled, configure, workspace } = await setup(async (input) => {
+            cwds.push([input.thread, input.cwd]);
+            return 'ok';
+        });
+        const own = join(await mkdtemp(join(tmpdir(), 'sedge-agent-ws-')), 'ci', 'work');
+        await configure({ agents: { ci: { purpose: 'CI', workspace: own } } });
+        const tell = (from: string, to: string) =>
+            runtime.runPromise(
+                Effect.gen(function* () {
+                    yield* Runtime;
+                    return yield* (yield* Agents).tell(from, to, 'look at the last build');
+                }).pipe(Effect.provide(Agents.layer)),
+            );
+        await tell('main', 'ci');
+        await settled(1);
+        await tell('agent:ci', 'main');
+        await settled(2);
+        await runtime.dispose();
+
+        expect(cwds).toEqual([
+            ['agent:ci', own],
+            ['main', workspace],
+        ]);
+        expect(existsSync(own)).toBe(true);
     }, 20_000);
 });

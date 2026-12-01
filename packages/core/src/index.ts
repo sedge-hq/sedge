@@ -13,7 +13,9 @@ export {
 export {
     type AccountEntry,
     type AgentEntry,
+    type AllowDeny,
     type ConnectionEntry,
+    type Permissions,
     loadConfig,
     type NotificationSettings,
     type Reaction,

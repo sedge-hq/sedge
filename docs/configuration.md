@@ -5,10 +5,10 @@ description: config.json, the files in ~/.sedge, and environment variables.
 
 Most things are set up by asking sedge in the TUI. The rest is `~/.sedge/config.json`.
 
-`agents`, `limits`, `notifications` and the [models](#models) are read again whenever they're used, so a change
-applies at once. The rest (`workspace`, `connections`, `permissions`, `sandbox`, `triageModel`,
-`piExtensions`, `dreaming`) is read when the daemon starts: after editing those, restart it with
-`sedge stop && sedge start`.
+`agents` (with each agent's own settings), `limits`, `notifications`, `permissions` and the
+[models](#models) (`triageModel` too) are read again whenever they're used, so a change applies at
+once. The rest (`workspace`, `connections`, `sandbox`, `piExtensions`, `dreaming`) is read when the
+daemon starts: after editing those, restart it with `sedge stop && sedge start`.
 
 Apps (like the desktop app) change settings through the daemon, which checks each change against
 the config before saving it and says which ones wait for a restart. `connections`, `agents` and
@@ -45,7 +45,7 @@ the config before saving it and says which ones wait for a restart. `connections
 | `permissions.write`                          | File writes and edits in unwatched runs.                                                                                                   | `allow`              |
 | `permissions.mcp`                            | MCP tools and other tools in unwatched runs.                                                                                               | `ask`                |
 | `permissions.signals.bash`, `.write`, `.mcp` | The same, for runs woken by outside content; the stricter of the two applies. See [Security](./security.md#runs-woken-by-outside-content). | `ask`                |
-| `agents`                                     | Agents besides `main`, by name, each with its `purpose`. See [Agents](./agents.md).                                                        | none                 |
+| `agents`                                     | Agents besides `main`, by name, each with its `purpose` and [settings of its own](#agents-own-settings). See [Agents](./agents.md).        | none                 |
 | `piExtensions`                               | pi extensions to load in the daemon's runs, by name or package. See [Extensions](./mcp-and-skills.md#pi-extensions).                       | none                 |
 | `connections`                                | Channels and signals by name. Written by `connect`; edit with care.                                                                        | none                 |
 | `accounts`                                   | Accounts signed in to with OAuth, by name; their tokens are in the keychain. Written by `sign_in`. See [Accounts](./accounts.md).          | none                 |
@@ -81,6 +81,9 @@ limit applies without a restart.
 | `limits.dailyTokens` | Tokens across all agents today, triage included.             |
 | `limits.dailyCost`   | Money across all agents today, at the models' listed prices. |
 | `limits.subagents`   | Subagents one agent can have working at once.                |
+
+An agent can have limits of its own (`agents.<name>.limits`): see
+[Agents' own settings](#agents-own-settings).
 
 What happens when one is reached, and how to spend less to begin with:
 [Limits and costs](./limits.md).
@@ -128,8 +131,9 @@ unless you choose another. Three places can, and the most specific wins:
 
 Each is `provider/model` as `/model` lists it, and may end in a thinking level (`off`, `minimal`,
 `low`, `medium`, `high`, `xhigh`, `max`), as `--model` takes it: `"anthropic/claude-opus-5-5:medium"`.
-Without one, the run thinks at your default's level. A model you aren't logged in to is skipped,
-with a warning in the log, and the run uses the default.
+Without one, the run thinks at its agent's `thinking` level when it has one
+([Agents' own settings](#agents-own-settings)), else at your default's. A model you aren't logged
+in to is skipped, with a warning in the log, and the run uses the default.
 
 You don't need to edit the file: ask the TUI's agent ("run Telegram on Opus at medium"), which uses
 `set_model` and asks you first, or send `/model` on a channel ([Channels and signals](./channels-and-signals.md#models)).
@@ -141,7 +145,28 @@ They apply from the next run, without a restart. `/model` in the TUI changes onl
 Without `triageModel`, triage uses the cheapest priced model of your default model's provider; if
 the provider lists no prices (a subscription), one whose name says it's small (`mini`, `haiku`,
 `flash`, …); and failing that, your default model. Set it (`"triageModel": "openai/gpt-5-mini"`) to
-choose.
+choose. An agent's `triageModel` triages its own signals (and judges its goals) instead.
+
+## Agents' own settings
+
+Each agent in `agents` can have settings of its own. Each one left out falls back to sedge's, and
+`main` always has sedge's. See [Per-agent settings](./agents.md#per-agent-settings) for an example.
+
+| Setting                     | What it does                                                                                                                                                                                                                               | Default            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| `agents.<name>.purpose`     | What it's for, in your words. It reads this at the start of every run.                                                                                                                                                                     | required           |
+| `agents.<name>.model`       | Its model, as `provider/model`, with `:level` for thinking. Must be one you're logged in to.                                                                                                                                               | `model`            |
+| `agents.<name>.thinking`    | How hard its runs think: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. A level written on the run's model wins.                                                                                                             | pi's default level |
+| `agents.<name>.triageModel` | The model that triages its signals and judges its goals.                                                                                                                                                                                   | `triageModel`      |
+| `agents.<name>.workspace`   | Where its runs that don't come from a terminal work: its events, timers, messages posted from an app, approvals' answers, its reactions' commands. Absolute or starting with `~`; made when missing. Writable for its runs in the sandbox. | `workspace`        |
+| `agents.<name>.permissions` | `bash`, `write`, `mcp` and `signals` as in `permissions`, key by key over sedge's, for its runs and its subagents'.                                                                                                                        | `permissions`      |
+| `agents.<name>.limits`      | `runsPerHour` and `subagents` replace sedge's for it; `dailyTokens` and `dailyCost` are a budget of its own, on top of sedge's (which still caps the total). When its budget runs out, only its automated work waits.                      | `limits`           |
+| `agents.<name>.tools`       | `allow` (only these) or `deny` (never these) tool names. `send_message`, `tell` and `tool_search` always stay. MCP tools go by `mcp`, though `deny` can name one.                                                                          | every tool         |
+| `agents.<name>.mcp`         | `allow` or `deny` MCP servers, by their names in `mcp.json`: their tools (`mcp__<server>__<tool>`) are refused otherwise.                                                                                                                  | every server       |
+
+They're read again whenever they're used, so a change applies from the next run (permissions and
+tools from the next tool call), without a restart. A tool an agent may not use isn't offered to its
+model, and is refused with the setting named if it's called anyway.
 
 ## Files
 

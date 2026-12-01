@@ -33,6 +33,8 @@ interface Pool {
     readonly untrusted: boolean;
     readonly source: string;
     readonly check?: string;
+    /** Its subagents working at once, at most (`limits.subagents`, or its agent's own). */
+    readonly most?: number;
     readonly tasks: Array<PoolTask>;
     whole?: string;
 }
@@ -87,16 +89,25 @@ export const makePools = (services: {
         return `You check another helper's work; you didn't do it. What a good result looks like: ${pool.check}\n\nTheir task:\n${task.task}\n\nTheir result:\n${task.answer}\n\nLook at the real thing with your tools where you can (the files, the tests, the facts) rather than trusting the result's words. Answer PASS or FAIL on the first line, then why, in a few lines; for a FAIL, say what to fix.`;
     };
 
-    /** Starts the tasks of the earliest stage not done yet; true when every stage is done. */
+    /**
+     * Starts the tasks of the earliest stage not done yet, as many at once as the pool may have
+     * working; true when every stage is done.
+     */
     const advance = (pool: Pool) =>
         Effect.gen(function* () {
-            if (pool.tasks.some((t) => t.status === 'working' || t.status === 'checking'))
-                return false;
+            const busy = pool.tasks.filter(
+                (t) => t.status === 'working' || t.status === 'checking',
+            );
             const next = pool.tasks.filter((t) => t.status === 'waiting');
-            if (next.length === 0) return true;
+            if (next.length === 0) return busy.length === 0;
             const stage = Math.min(...next.map((t) => t.stage));
+            // A stage starts once the one before is done.
+            if (busy.some((t) => t.stage < stage)) return false;
+            let room = pool.most === undefined ? Infinity : Math.max(0, pool.most - busy.length);
             for (const [index, task] of pool.tasks.entries()) {
+                if (room <= 0) break;
                 if (task.status !== 'waiting' || task.stage !== stage) continue;
+                room--;
                 task.status = 'working';
                 yield* send(
                     pool,
@@ -144,6 +155,8 @@ export const makePools = (services: {
     return {
         /** Starts a pool for the agent in `parent`; what to tell it. */
         start: (input: {
+            /** Its subagents working at once, at most; no limit when unset. */
+            readonly most?: number | undefined;
             readonly parent: string;
             readonly cwd: string;
             readonly untrusted: boolean;
@@ -165,6 +178,9 @@ export const makePools = (services: {
                     untrusted: input.untrusted,
                     source: input.source,
                     ...(input.check ? { check: input.check } : {}),
+                    ...(input.most !== undefined
+                        ? { most: Math.max(1, Math.floor(input.most)) }
+                        : {}),
                     tasks: input.tasks.map((t) => ({
                         task: t.task,
                         stage: Math.max(1, Math.floor(t.stage ?? 1)),

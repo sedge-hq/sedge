@@ -14,13 +14,13 @@ sedge runs with your rights on your machine. These are the limits it keeps.
 
 ## The permission policy
 
-| Tool                                                                          | Unwatched runs                         | Runs woken by outside content                     |
-| ----------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------- |
-| Reading and searching (`read`, `grep`, `find`, `ls`, `recall`, `tool_search`) | allowed                                | allowed                                           |
-| Writing files (`write`, `edit`)                                               | `permissions.write`, default **allow** | also `permissions.signals.write`, default **ask** |
-| Shell (`bash`)                                                                | `permissions.bash`, default **ask**    | also `permissions.signals.bash`, default **ask**  |
-| MCP tools and anything else                                                   | `permissions.mcp`, default **ask**     | also `permissions.signals.mcp`, default **ask**   |
-| sedge's own (`send_message`, `tell`, `subagent`, timers)                      | allowed                                | allowed                                           |
+| Tool                                                                          | Unwatched runs                              | Runs woken by outside content                     |
+| ----------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------- |
+| Reading and searching (`read`, `grep`, `find`, `ls`, `recall`, `tool_search`) | allowed                                     | allowed                                           |
+| Writing files (`write`, `edit`)                                               | `permissions.write`, default **allow**      | also `permissions.signals.write`, default **ask** |
+| Shell (`bash`)                                                                | `permissions.bash`, default **ask**         | also `permissions.signals.bash`, default **ask**  |
+| MCP tools and anything else                                                   | `permissions.mcp`, default **ask**          | also `permissions.signals.mcp`, default **ask**   |
+| sedge's own (`send_message`, `tell`, `subagent`, timers)                      | allowed, unless an agent's `tools` deny one | allowed, unless an agent's `tools` deny one       |
 
 `ask` holds the call and sends you the whole of it with **Approve** / **Deny** buttons on your
 channel: the command in full, a write's content, an edit's changes, and whether the run was woken by
@@ -29,6 +29,16 @@ again. Denying tells the agent to find another way. An app that watches for held
 desktop app does) lists them too, with the same buttons, and while it's open a call is held for it even when no channel is
 connected; with neither a channel nor the app, an `ask` call is refused. Set any of the three to
 `allow`, `ask` or `deny` in the [config](./configuration.md).
+
+### Per-agent permissions
+
+An agent can have permissions of its own (`agents.<name>.permissions`), with the same keys, set
+key by key over sedge's: an agent that watches outside content can be kept from the shell
+(`"bash": "deny"`) while `main` still asks. They apply to its runs and its subagents', and the
+stricter rule for runs woken by outside content works the same way with them. An agent's `tools`
+and `mcp` settings can take tools away from it altogether, in watched runs too; see
+[Per-agent settings](./agents.md#per-agent-settings). Permissions are read again at each tool
+call, so a change applies without a restart.
 
 ### Runs woken by outside content
 

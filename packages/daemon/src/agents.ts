@@ -1,6 +1,7 @@
-import { type AgentEntry, loadConfig, saveConfig } from '@sedge-hq/core';
+import { type AgentEntry, loadConfig, saveConfig, SedgeConfig } from '@sedge-hq/core';
 import { Inbox, Timers } from '@sedge-hq/db';
-import { Context, Effect, Layer } from 'effect';
+import { Cause, Context, Effect, Exit, Layer, Schema } from 'effect';
+import { checkAgentSettings, workspaceFor } from './agent-settings';
 import { Connections } from './connections';
 import { ensureMemory } from './memory';
 import { WorkerWake } from './runtime';
@@ -11,14 +12,27 @@ export { agentOf, MAIN, memoryOf, threadOf } from './threads';
 
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
+/** An agent's own settings, besides its purpose; each falls back to sedge's when unset. */
+export type AgentSettings = Omit<AgentEntry, 'purpose'>;
+
+/** A change to an agent's settings: a value sets one, `null` clears it, leaving it out keeps it. */
+export type AgentSettingsChange = {
+    readonly [K in keyof AgentSettings]?: AgentSettings[K] | null | undefined;
+};
+
 export interface AgentView {
     readonly name: string;
     readonly purpose: string;
+    /** Where its runs that don't come from a terminal work: its own workspace, else sedge's. */
     readonly workspace: string;
     readonly memory: string;
     /** The channels and signals it handles. */
     readonly connections: ReadonlyArray<string>;
+    /** Its own settings, as config.json has them (none for `main`). */
+    readonly settings: AgentSettings;
 }
+
+const decodeConfig = Schema.decodeUnknownExit(SedgeConfig, { onExcessProperty: 'error' });
 
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -32,11 +46,15 @@ export class Agents extends Context.Service<
     {
         readonly list: Effect.Effect<ReadonlyArray<AgentView>>;
         readonly get: (name: string) => Effect.Effect<AgentView | undefined>;
-        /** Creates an agent, or changes one; `connections` are given to it (others keep theirs). */
+        /**
+         * Creates an agent, or changes one; `connections` are given to it (others keep theirs), and
+         * `settings` change its own settings (the rest stay as they are).
+         */
         readonly save: (input: {
             readonly name: string;
             readonly purpose: string;
             readonly connections?: ReadonlyArray<string> | undefined;
+            readonly settings?: AgentSettingsChange | undefined;
         }) => Effect.Effect<AgentView, Error>;
         /** Removes an agent: its channels and signals go back to `main`, its timers stop. */
         readonly remove: (name: string) => Effect.Effect<void, Error>;
@@ -65,15 +83,20 @@ export class Agents extends Context.Service<
                 name: string,
                 entry: AgentEntry,
                 owned: Readonly<Record<string, { readonly agent?: string | undefined }>>,
-            ): AgentView => ({
-                name,
-                purpose: entry.purpose,
-                workspace,
-                memory: memoryOf(paths, name),
-                connections: Object.entries(owned)
-                    .filter(([, c]) => (c.agent ?? MAIN) === name)
-                    .map(([connection]) => connection),
-            });
+                current: SedgeConfig,
+            ): AgentView => {
+                const { purpose, ...settings } = entry;
+                return {
+                    name,
+                    purpose,
+                    workspace: workspaceFor(current, name, paths, workspace),
+                    memory: memoryOf(paths, name),
+                    connections: Object.entries(owned)
+                        .filter(([, c]) => (c.agent ?? MAIN) === name)
+                        .map(([connection]) => connection),
+                    settings,
+                };
+            };
 
             const all = Effect.gen(function* () {
                 const current = yield* config;
@@ -83,9 +106,9 @@ export class Agents extends Context.Service<
                         'sedge itself: talks with the user, and handles whatever no other agent does.',
                 };
                 return [
-                    view(MAIN, main, owned),
+                    view(MAIN, main, owned, current),
                     ...Object.entries(current.agents ?? {}).map(([name, entry]) =>
-                        view(name, entry, owned),
+                        view(name, entry, owned, current),
                     ),
                 ];
             });
@@ -102,6 +125,7 @@ export class Agents extends Context.Service<
                 readonly name: string;
                 readonly purpose: string;
                 readonly connections?: ReadonlyArray<string> | undefined;
+                readonly settings?: AgentSettingsChange | undefined;
             }) {
                 if (input.name === MAIN) {
                     return yield* Effect.fail(
@@ -126,18 +150,36 @@ export class Agents extends Context.Service<
                         );
                     }
                 }
+                // Its other settings stay as they are; a change sets one, or clears it with null.
+                const entry: Record<string, unknown> = {
+                    ...current.agents?.[input.name],
+                    purpose: input.purpose.trim(),
+                };
+                for (const [key, value] of Object.entries(input.settings ?? {})) {
+                    if (key === 'purpose' || value === undefined) continue;
+                    if (value === null) delete entry[key];
+                    else entry[key] = value;
+                }
+                // Only this agent's entry is checked: the rest of the config is as it was.
+                const decoded = decodeConfig({ agents: { [input.name]: entry } });
+                if (Exit.isFailure(decoded)) {
+                    const why = Cause.pretty(decoded.cause)
+                        .split('\n')
+                        .filter((line) => line.trim() !== '');
+                    return yield* Effect.fail(
+                        new Error(
+                            `Those settings don't fit an agent: ${why.slice(0, 3).join(' ').trim()}`,
+                        ),
+                    );
+                }
+                const saved = decoded.value.agents![input.name]!;
+                const problem = checkAgentSettings(input.name, saved, paths, workspace);
+                if (problem) return yield* Effect.fail(new Error(problem));
                 yield* Effect.tryPromise({
                     try: () =>
                         saveConfig(paths, {
                             ...current,
-                            agents: {
-                                ...current.agents,
-                                // Its other settings (model, notifications) stay as they were.
-                                [input.name]: {
-                                    ...current.agents?.[input.name],
-                                    purpose: input.purpose.trim(),
-                                },
-                            },
+                            agents: { ...current.agents, [input.name]: saved },
                         }),
                     catch: (error) => new Error(describe(error)),
                 });

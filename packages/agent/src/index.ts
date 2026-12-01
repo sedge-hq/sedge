@@ -1,5 +1,5 @@
 import type * as PiModule from '@earendil-works/pi-coding-agent';
-import type { AuthType, Models } from '@earendil-works/pi-ai';
+import type { AuthType, Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { VERSION } from '@sedge-hq/core';
 import { AgentRunError, type AgentEvent } from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Semaphore } from 'effect';
@@ -59,6 +59,13 @@ export interface AgentConfig {
     }>;
     /** pi extensions to load in the daemon's runs, by name or package; none unless listed. */
     readonly piExtensions?: ReadonlyArray<string> | undefined;
+    /**
+     * More folders the sandbox lets a thread's runs write to (its agent's own workspace), besides
+     * the run's folder and what the sandbox always allows.
+     */
+    readonly writable?:
+        | ((thread: string) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>)
+        | undefined;
 }
 
 export const defaultAgentConfig = (
@@ -83,6 +90,10 @@ export interface RunInput extends RunContext {
     readonly onSpent?: ((spent: Spent) => void) | undefined;
     /** The model for this run, as `provider/model`; pi's default when unset or unavailable. */
     readonly model?: string | undefined;
+    /** How hard the run thinks, unless its model setting names a level; pi's default otherwise. */
+    readonly thinkingLevel?: ModelThinkingLevel | undefined;
+    /** Tools the run's agent may not use: the model isn't offered them. */
+    readonly hideTool?: ((toolName: string) => boolean) | undefined;
 }
 
 /**
@@ -237,6 +248,7 @@ export class Agent extends Context.Service<
                             ...(config.sandbox ? { sandbox: config.sandbox } : {}),
                             ...(piExtensions ? { piExtensions } : {}),
                             ...(config.offLimits ? { offLimits: config.offLimits } : {}),
+                            ...(config.writable ? { writable: config.writable } : {}),
                             ...(deviceId ? { deviceId } : {}),
                             report: reportAt('agent'),
                         });

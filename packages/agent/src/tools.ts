@@ -45,12 +45,11 @@ export const sedgeExtension = (host: AgentHost, runFor: (conversationId: number)
         hooks: [
             hook(ToolTask, {
                 beforeTool: async (call, api) => {
-                    if (SEDGE_TOOLS.has(call.name)) return undefined;
-                    const decision = await host.checkTool(
-                        runFor(api.conversationId),
-                        call.name,
-                        call.arguments,
-                    );
+                    const run = runFor(api.conversationId);
+                    // sedge's own never need approval, but an agent's settings can take one away.
+                    const decision = SEDGE_TOOLS.has(call.name)
+                        ? ((await host.allowsTool?.(run, call.name)) ?? { allow: true })
+                        : await host.checkTool(run, call.name, call.arguments);
                     return decision.allow ? undefined : { block: decision.reason };
                 },
             }),

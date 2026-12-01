@@ -251,6 +251,92 @@ export class ConnectionInfo extends Schema.Class<ConnectionInfo>('sedge/protocol
     enabled: Schema.optional(Schema.Boolean),
 }) {}
 
+const Policy = Schema.Literals(['allow', 'ask', 'deny']);
+
+/** What an agent's unwatched runs may do without asking, key by key over sedge's `permissions`. */
+export const AgentPermissions = Schema.Struct({
+    bash: Schema.optional(Policy),
+    write: Schema.optional(Policy),
+    mcp: Schema.optional(Policy),
+    /** For its runs woken by outside content; the stricter of these and the ones above applies. */
+    signals: Schema.optional(
+        Schema.Struct({
+            bash: Schema.optional(Policy),
+            write: Schema.optional(Policy),
+            mcp: Schema.optional(Policy),
+        }),
+    ),
+});
+export type AgentPermissions = typeof AgentPermissions.Type;
+
+/**
+ * An agent's own limits: `runsPerHour` and `subagents` replace sedge's for it; `dailyTokens` and
+ * `dailyCost` are its own budget, on top of sedge's.
+ */
+export const AgentLimits = Schema.Struct({
+    runsPerHour: Schema.optional(Schema.Number),
+    subagents: Schema.optional(Schema.Number),
+    dailyTokens: Schema.optional(Schema.Number),
+    dailyCost: Schema.optional(Schema.Number),
+});
+export type AgentLimits = typeof AgentLimits.Type;
+
+/** Names to allow (only these) or deny (never these). */
+export const AllowDeny = Schema.Struct({
+    allow: Schema.optional(Schema.Array(Schema.String)),
+    deny: Schema.optional(Schema.Array(Schema.String)),
+});
+export type AllowDeny = typeof AllowDeny.Type;
+
+/** How hard a model thinks, as pi names the levels. */
+export const ThinkingLevel = Schema.Literals([
+    'off',
+    'minimal',
+    'low',
+    'medium',
+    'high',
+    'xhigh',
+    'max',
+]);
+
+/**
+ * An agent's own settings, as config.json has them (`agents.<name>`); each falls back to sedge's
+ * when unset (null here). In `SaveAgent`, leaving one out keeps it and `null` clears it.
+ */
+/** What an agent's notices pop up, key by key over sedge's `notifications` (no `terminal`). */
+export const AgentNotifications = Schema.Struct({
+    enabled: Schema.optional(Schema.Boolean),
+    system: Schema.optional(Schema.Literals(['auto', 'always', 'never'])),
+    kinds: Schema.optional(
+        Schema.Struct({
+            message: Schema.optional(Schema.Boolean),
+            approval: Schema.optional(Schema.Boolean),
+            finished: Schema.optional(Schema.Boolean),
+            goal: Schema.optional(Schema.Boolean),
+            problem: Schema.optional(Schema.Boolean),
+        }),
+    ),
+});
+
+const agentSettings = {
+    /** Its model, as `provider/model`. */
+    model: Schema.optional(Schema.NullOr(Schema.String)),
+    /** How hard its runs think. */
+    thinking: Schema.optional(Schema.NullOr(ThinkingLevel)),
+    /** The model that triages its signals and judges its goals. */
+    triageModel: Schema.optional(Schema.NullOr(Schema.String)),
+    /** Where its runs that don't come from a terminal work: absolute, or starting with `~`. */
+    workspace: Schema.optional(Schema.NullOr(Schema.String)),
+    permissions: Schema.optional(Schema.NullOr(AgentPermissions)),
+    limits: Schema.optional(Schema.NullOr(AgentLimits)),
+    /** Tools by name; sedge's core tools (`send_message`, `tell`, `tool_search`) always stay. */
+    tools: Schema.optional(Schema.NullOr(AllowDeny)),
+    /** MCP servers by their names in mcp.json. */
+    mcp: Schema.optional(Schema.NullOr(AllowDeny)),
+    /** What its notices pop up; approvals still reach apps when it's muted. */
+    notifications: Schema.optional(Schema.NullOr(AgentNotifications)),
+};
+
 /** An agent: `main` (sedge itself) or one you made, and how it is doing. */
 export class AgentInfo extends Schema.Class<AgentInfo>('sedge/protocol/AgentInfo')({
     name: Schema.String,
@@ -261,6 +347,11 @@ export class AgentInfo extends Schema.Class<AgentInfo>('sedge/protocol/AgentInfo
     memory: Schema.String,
     running: Schema.Boolean,
     pending: Schema.Number,
+    ...agentSettings,
+    /** The folder its runs that don't come from a terminal work in: its own workspace, or sedge's. */
+    folder: Schema.optional(Schema.String),
+    /** What it (with its subagents) used today, for its own budget. */
+    today: Schema.optional(Schema.Struct({ tokens: Schema.Number, cost: Schema.Number })),
 }) {}
 
 /** One event in the inbox. */
@@ -518,12 +609,17 @@ export class SedgeRpcs extends RpcGroup.make(
         stream: true,
     }),
     Rpc.make('Agents', { success: Schema.Array(AgentInfo) }),
-    /** Creates or changes an agent; `connections` are given to it. */
+    /**
+     * Creates or changes an agent; `connections` are given to it. Its own settings: a value sets
+     * one, `null` clears it (sedge's applies), leaving it out keeps what's set. Models must be ones
+     * you're logged in to.
+     */
     Rpc.make('SaveAgent', {
         payload: {
             name: Schema.String,
             purpose: Schema.String,
             connections: Schema.NullOr(Schema.Array(Schema.String)),
+            ...agentSettings,
         },
         success: AgentInfo,
         error: AgentError,

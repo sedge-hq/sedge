@@ -16,7 +16,9 @@ import { Limits } from './limits';
 import { AccountProblemsLive } from './account-problems';
 import { Notices } from './notices';
 import { SystemNotifier } from './system-notify';
-import { LiveConfig } from './live-config';
+import { configReader, LiveConfig } from './live-config';
+import { ownWorkspace } from './agent-settings';
+import { agentOf } from './threads';
 import { privateGuard } from './private';
 import { sedgeSandbox } from './sandbox';
 import { State } from './state';
@@ -126,6 +128,7 @@ export const runDaemon = (
             Layer.provideMerge(noticed),
         );
         const workspace = config.workspace ?? paths.workspace;
+        const readConfig = configReader(paths, config);
         const agent = Layer.unwrap(
             makeHost.pipe(
                 Effect.map((host) =>
@@ -134,6 +137,16 @@ export const runDaemon = (
                         sandbox: sedgeSandbox(paths, config, workspace),
                         piExtensions: config.piExtensions,
                         offLimits: privateGuard(paths, workspace).isPrivate,
+                        // An agent's own workspace is as writable for its runs as sedge's is.
+                        writable: async (thread) => {
+                            const own = ownWorkspace(
+                                await readConfig(),
+                                agentOf(thread),
+                                paths,
+                                workspace,
+                            );
+                            return own ? [own] : [];
+                        },
                     }),
                 ),
             ),

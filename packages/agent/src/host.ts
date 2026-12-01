@@ -106,4 +106,9 @@ export interface AgentHost {
         toolName: string,
         input: Record<string, unknown>,
     ) => Promise<ToolDecision>;
+    /**
+     * Whether the run's agent may use one of sedge's own tools (`send_message`, `set_timer`…),
+     * which don't go through `checkTool`: an agent's settings can take some of them away.
+     */
+    readonly allowsTool?: (run: RunContext, toolName: string) => Promise<ToolDecision>;
 }

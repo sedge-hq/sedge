@@ -92,9 +92,12 @@ export const sandboxPolicy = (
         ...(settings.writable ?? []),
     ]);
     return {
-        /** What a run working in `cwd` may touch. */
-        forRun: (cwd: string): SandboxPolicy => ({
-            writable: unique([...writable, cwd]),
+        /**
+         * What a run working in `cwd` may touch; `also` are more folders it may write to (its
+         * agent's own workspace).
+         */
+        forRun: (cwd: string, also: ReadonlyArray<string> = []): SandboxPolicy => ({
+            writable: unique([...writable, ...also, cwd]),
             hidden,
             network: settings.network ?? true,
         }),

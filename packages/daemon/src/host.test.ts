@@ -1,6 +1,21 @@
+import { saveConfig, type SedgeConfig, sedgePaths } from '@sedge-hq/core';
+import { Approvals, StoresLive } from '@sedge-hq/db';
+import { Effect, Layer, ManagedRuntime } from 'effect';
+import { mkdtemp, readFile, utimes } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { choiceValue, parseChoice } from './connections';
-import { describeCall, resolveTimer, toolPolicy } from './host';
+import { CORE_TOOLS, permissionsFor, toolRefusal } from './agent-settings';
+import { Agents, type AgentSettingsChange } from './agents';
+import { ApprovalWatch } from './approval-answers';
+import { choiceValue, Connections, parseChoice } from './connections';
+import { describeCall, DispatcherWake, makeHost, resolveTimer, toolPolicy } from './host';
+import { LiveConfig } from './live-config';
+import { Notices } from './notices';
+import { WorkerWake } from './runtime';
+import { Settings } from './settings';
+import { State } from './state';
+import { SystemNotifier } from './system-notify';
 
 describe('permissions by source', () => {
     it('asks before writing, the shell and MCP in a run woken by outside content', () => {
@@ -107,5 +122,189 @@ describe('a start-up timer', () => {
         expect(resolveTimer({ prompt: 'x', startup: true, cron: '0 9 * * *' }, 1000)).toEqual({
             error: '`startup` is on its own: not with in, at, cron or until.',
         });
+    });
+});
+
+/** The daemon's host over real stores and config.json in a temp home, with a channel to ask on. */
+const hostWith = async (config: SedgeConfig) => {
+    const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-host-')));
+    const write = async (next: SedgeConfig) => {
+        await saveConfig(paths, next);
+        // A new modification time, even on a coarse clock.
+        const later = new Date(Date.now() + 2000 + Math.random() * 1000);
+        await utimes(paths.config, later, later);
+    };
+    await write(config);
+    const deps = Layer.mergeAll(
+        StoresLive(':memory:'),
+        WorkerWake.layer,
+        ApprovalWatch.layer,
+        Settings.layer(paths, config),
+        Layer.succeed(DispatcherWake)(DispatcherWake.of(Effect.void)),
+        Layer.succeed(Connections)(
+            Connections.of({
+                canReach: () => Effect.succeed(true),
+                actions: Effect.succeed([]),
+                assign: () => Effect.void,
+            } as never),
+        ),
+    );
+    // OS notifications are never shown from a test.
+    const notifier = Layer.succeed(SystemNotifier)(
+        SystemNotifier.of({ available: false, show: () => Effect.void }),
+    );
+    const runtime = ManagedRuntime.make(
+        Agents.layer.pipe(
+            Layer.provideMerge(Notices.layer.pipe(Layer.provide(notifier))),
+            Layer.provideMerge(LiveConfig.layer),
+            Layer.provideMerge(State.layer),
+            Layer.provideMerge(deps),
+        ),
+    );
+    const host = await runtime.runPromise(makeHost);
+    const pending = () =>
+        runtime.runPromise(
+            Effect.gen(function* () {
+                return yield* (yield* Approvals).pending;
+            }),
+        );
+    /** A timer's run in `thread`: nobody watches it. */
+    const runIn = (thread: string) => ({ thread, sources: ['timer'], cwd: paths.workspace });
+    return { host, runtime, paths, write, pending, runIn };
+};
+
+describe('an agent’s own permissions', () => {
+    it('refuses a shell command in one agent’s runs that main’s hold for approval', async () => {
+        const config: SedgeConfig = {
+            permissions: { bash: 'ask' },
+            agents: { ci: { purpose: 'CI', permissions: { bash: 'deny' } } },
+        };
+        const { host, runtime, write, pending, runIn } = await hostWith(config);
+        const call = { command: 'make deploy' };
+
+        const ci = await host.checkTool(runIn('agent:ci'), 'bash', call);
+        const sub = await host.checkTool(runIn('agent:ci#sub:ab12cd34'), 'bash', call);
+        const main = await host.checkTool(runIn('main'), 'bash', call);
+        const held = await pending();
+
+        // Changed in config.json, it applies from the next call: no restart.
+        await write({
+            ...config,
+            agents: { ci: { purpose: 'CI', permissions: { bash: 'allow' } } },
+        });
+        const later = await host.checkTool(runIn('agent:ci'), 'bash', call);
+        await runtime.dispose();
+
+        expect(ci).toEqual({
+            allow: false,
+            reason: 'bash is not allowed in background runs of the agent "ci" (agents.ci.permissions).',
+        });
+        // Its subagents go by its permissions too.
+        expect(sub).toEqual(ci);
+        expect(main).toMatchObject({ allow: false, reason: expect.stringContaining('request #') });
+        expect(held.map((a) => a.thread)).toEqual(['main']);
+        expect(later).toEqual({ allow: true });
+    });
+
+    it('takes the rest from sedge’s permissions, key by key', () => {
+        const config: SedgeConfig = {
+            permissions: { bash: 'allow', mcp: 'deny', signals: { bash: 'allow' } },
+            agents: {
+                ci: { purpose: 'CI', permissions: { mcp: 'ask', signals: { write: 'deny' } } },
+            },
+        };
+        expect(permissionsFor(config, 'ci')).toEqual({
+            bash: 'allow',
+            mcp: 'ask',
+            signals: { bash: 'allow', write: 'deny' },
+        });
+        expect(permissionsFor(config, 'main')).toEqual(config.permissions);
+    });
+});
+
+describe('an agent’s own tools and MCP servers', () => {
+    it('refuses a denied MCP server’s tool and a denied sedge tool in that agent only, naming the setting', async () => {
+        const { host, runtime, runIn } = await hostWith({
+            permissions: { mcp: 'allow' },
+            agents: {
+                ci: {
+                    purpose: 'CI',
+                    mcp: { deny: ['github'] },
+                    tools: { deny: ['set_timer'] },
+                },
+            },
+        });
+        const merge = { pr: 42 };
+        const ciMerge = await host.checkTool(runIn('agent:ci'), 'mcp__github__merge_pr', merge);
+        const mainMerge = await host.checkTool(runIn('main'), 'mcp__github__merge_pr', merge);
+        const ciWeather = await host.checkTool(runIn('agent:ci'), 'mcp__weather__today', {});
+        const ciTimer = await host.allowsTool!(runIn('agent:ci'), 'set_timer');
+        const mainTimer = await host.allowsTool!(runIn('main'), 'set_timer');
+        const ciSend = await host.allowsTool!(runIn('agent:ci'), 'send_message');
+        await runtime.dispose();
+
+        expect(ciMerge).toEqual({
+            allow: false,
+            reason: 'mcp__github__merge_pr comes from the MCP server "github", which the agent "ci" may not use (agents.ci.mcp.deny).',
+        });
+        expect(mainMerge).toEqual({ allow: true });
+        expect(ciWeather).toEqual({ allow: true });
+        expect(ciTimer).toEqual({
+            allow: false,
+            reason: 'set_timer is denied to the agent "ci" (agents.ci.tools.deny).',
+        });
+        expect(mainTimer).toEqual({ allow: true });
+        expect(ciSend).toEqual({ allow: true });
+    });
+
+    it('keeps an agent with an allow list to it, but never takes sedge’s core tools away', () => {
+        const config: SedgeConfig = {
+            agents: {
+                reader: { purpose: 'Reads', tools: { allow: ['read'] }, mcp: { allow: ['docs'] } },
+            },
+        };
+        expect(toolRefusal(config, 'reader', 'read')).toBeUndefined();
+        expect(toolRefusal(config, 'reader', 'bash')).toContain('agents.reader.tools.allow');
+        expect(toolRefusal(config, 'reader', 'mcp__docs__search')).toBeUndefined();
+        expect(toolRefusal(config, 'reader', 'mcp__github__merge')).toContain(
+            'agents.reader.mcp.allow',
+        );
+        for (const core of CORE_TOOLS) expect(toolRefusal(config, 'reader', core)).toBeUndefined();
+        expect(toolRefusal(config, 'main', 'bash')).toBeUndefined();
+    });
+
+    it('refuses settings it can’t keep when an agent is saved', async () => {
+        const { runtime, paths } = await hostWith({});
+        const save = (settings: AgentSettingsChange) =>
+            runtime.runPromise(
+                Effect.gen(function* () {
+                    return yield* (yield* Agents).save({ name: 'ci', purpose: 'CI', settings });
+                }).pipe(Effect.match({ onFailure: (e) => e.message, onSuccess: () => 'saved' })),
+            );
+        const core = await save({ tools: { deny: ['tell', 'bash'] } });
+        const relative = await save({ workspace: 'work/ci' });
+        const own = await save({ workspace: paths.logs });
+        const unknown = await save({ thinking: 'loud' as never });
+        const fine = await save({ thinking: 'high', tools: { deny: ['bash'] } });
+        // Saving again keeps what it doesn't change, and null clears a setting.
+        const kept = await save({ thinking: null });
+        const muted = await save({ notifications: { kinds: { message: false, finished: false } } });
+        const withNotifications = JSON.parse(await readFile(paths.config, 'utf8')).agents.ci;
+        const unmuted = await save({ notifications: null });
+        const saved = JSON.parse(await readFile(paths.config, 'utf8')).agents.ci;
+        await runtime.dispose();
+
+        expect(core).toContain("tell can't be denied");
+        expect(relative).toContain('must be an absolute folder');
+        expect(own).toContain("among sedge's own files");
+        expect(unknown).toContain("don't fit an agent");
+        expect([fine, kept, muted, unmuted]).toEqual(['saved', 'saved', 'saved', 'saved']);
+        // An app mutes an agent's notices alongside its other settings, and can undo it.
+        expect(withNotifications).toEqual({
+            purpose: 'CI',
+            tools: { deny: ['bash'] },
+            notifications: { kinds: { message: false, finished: false } },
+        });
+        expect(saved).toEqual({ purpose: 'CI', tools: { deny: ['bash'] } });
     });
 });
