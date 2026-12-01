@@ -11,7 +11,7 @@
  *   macOS    sedge-desktop-<version>-macos-<arch>.dmg (and .zip of the .app), signed and notarized
  *            when APPLE_SIGNING_IDENTITY and the App Store Connect key are set (scripts/macos-sign.ts)
  *   Linux    sedge-desktop-<version>-linux-<arch>.tar.gz (no AppImage yet)
- *   Windows  sedge-desktop-<version>-windows-<arch>.zip
+ *   Windows  sedge-desktop-<version>-windows-<arch>.zip, and -setup.exe with Inno Setup (ISCC)
  */
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -201,7 +201,24 @@ if (os === 'macos') {
             '-Command',
             `Compress-Archive -Path '${dir}\\*' -DestinationPath '${join(out, `${name}.zip`)}' -Force`,
         ]);
+        // The installer beside the zip (the zip stays the portable download and the updater's),
+        // when Inno Setup's compiler is here: ISCC names it, as the release job sets it.
+        const iscc = process.env.ISCC;
+        if (iscc) {
+            await sh([
+                iscc,
+                `/DAppVersion=${version}`,
+                `/DSourceDir=${dir}`,
+                `/DOutputDir=${out}`,
+                `/DOutputName=${name}-setup`,
+                join(here, 'installer', 'sedge.iss'),
+            ]);
+        } else console.log("No installer: set ISCC to Inno Setup 6's ISCC.exe to build one.");
     } else {
+        // An install script and the icon for its launcher entry (installer/install-linux.sh).
+        await cp(join(here, 'installer', 'install-linux.sh'), join(dir, 'install.sh'));
+        await sh(['chmod', '+x', join(dir, 'install.sh')]);
+        await cp(join(here, 'assets', 'icon-windows.png'), join(dir, 'sedge.png'));
         await sh(['tar', '-czf', join(out, `${name}.tar.gz`), '-C', build, folder.name]);
     }
 }

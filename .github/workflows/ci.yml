@@ -56,6 +56,9 @@ jobs:
             - run: bun install --frozen-lockfile
             - name: Install Native Shell
               uses: ./.github/actions/install-nsh
+            - name: Install Inno Setup
+              if: runner.os == 'Windows'
+              uses: ./.github/actions/install-inno-setup
             # This runner's sedge, to go inside the app.
             - run: bun scripts/build.ts
             # The app's types come from nsh (.nsh, which nsh check makes), and the type-aware lint

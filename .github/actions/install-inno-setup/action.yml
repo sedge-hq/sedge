@@ -1,0 +1,28 @@
+name: Install Inno Setup
+description: >
+    Inno Setup 6, which builds the desktop app's Windows installer: one pinned release, checked
+    against the SHA-256 below before it runs, installed for this run only. Sets ISCC for
+    apps/desktop/scripts/package.ts.
+runs:
+    using: composite
+    steps:
+        - shell: pwsh
+          env:
+              # The release and its installer's SHA-256. Change them together.
+              INNO_VERSION: 6.7.3
+              INNO_SHA256: 9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732
+          run: |
+              $tag = 'is-' + $env:INNO_VERSION.Replace('.', '_')
+              $exe = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_VERSION.exe"
+              Invoke-WebRequest -UseBasicParsing -OutFile $exe `
+                  -Uri "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_VERSION.exe"
+              $actual = (Get-FileHash -Algorithm SHA256 -Path $exe).Hash.ToLower()
+              if ($actual -ne $env:INNO_SHA256) {
+                  throw "innosetup-$env:INNO_VERSION.exe is $actual, not the pinned $env:INNO_SHA256."
+              }
+              $dir = Join-Path $env:RUNNER_TEMP 'inno'
+              Start-Process -Wait -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=$dir"
+              $iscc = Join-Path $dir 'ISCC.exe'
+              if (-not (Test-Path $iscc)) { throw "Inno Setup didn't install ISCC.exe in $dir." }
+              "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+              & $iscc /? | Select-Object -First 1

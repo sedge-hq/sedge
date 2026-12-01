@@ -127,6 +127,9 @@ jobs:
             - name: Rust for both Mac architectures
               if: runner.os == 'macOS'
               run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            - name: Install Inno Setup
+              if: runner.os == 'Windows'
+              uses: ./.github/actions/install-inno-setup
             - name: Load the Developer ID
               if: runner.os == 'macOS' && env.SIGNED == 'true'
               uses: ./.github/actions/developer-id
