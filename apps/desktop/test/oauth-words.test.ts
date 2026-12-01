@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { customProvider, endpointProblem, featureOf, permissionPoints } from '../src/oauth-words';
+import {
+    customProvider,
+    endpointProblem,
+    featureOf,
+    permissionPoints,
+    redirectFor,
+} from '../src/oauth-words';
 
 const form = {
     name: 'dropbox',
@@ -57,5 +63,52 @@ describe('a custom OAuth service', () => {
 
     it('needs a name that can name the account’s provider', () => {
         expect(customProvider({ ...form, name: 'My Service' })).toHaveProperty('problem');
+    });
+
+    it('carries the advanced options a Slack-like service needs', () => {
+        const result = customProvider({
+            ...form,
+            params: [],
+            loopback: 'localhost',
+            advanced: {
+                scopeParam: 'user_scope',
+                scopeSeparator: ',',
+                tokenPath: 'authed_user',
+                identityUrl: 'https://slack.com/api/auth.test',
+                identityMethod: 'POST',
+                identityAddress: '{user} ({team}), {user}',
+                port: '53682',
+            },
+        });
+        expect(result).toMatchObject({
+            provider: {
+                scopeParam: 'user_scope',
+                scopeSeparator: ',',
+                tokenPath: 'authed_user',
+                port: 53682,
+                identity: {
+                    url: 'https://slack.com/api/auth.test',
+                    method: 'POST',
+                    address: ['{user} ({team})', '{user}'],
+                },
+            },
+        });
+        expect(redirectFor('localhost', 53682)).toBe('http://localhost:53682/');
+    });
+
+    it('wants an identity answer’s fields, and a real port', () => {
+        const advanced = {
+            scopeParam: '',
+            scopeSeparator: '',
+            tokenPath: '',
+            identityUrl: 'https://api.example.com/me',
+            identityMethod: 'GET' as const,
+            identityAddress: '',
+            port: '',
+        };
+        expect(customProvider({ ...form, advanced })).toHaveProperty('problem');
+        expect(
+            customProvider({ ...form, advanced: { ...advanced, identityUrl: '', port: '70000' } }),
+        ).toEqual({ problem: 'The port is a whole number from 1 to 65535.' });
     });
 });
