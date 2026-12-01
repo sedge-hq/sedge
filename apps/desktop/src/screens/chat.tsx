@@ -4,6 +4,7 @@
 // pickers inside the composer. (Inside, it is a pi session with sedge's extension; never named.)
 import { Clipboard, effect, Image, Picker, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
 import { bindKeys } from '../keys';
+import { listScroller } from '../list-scroll';
 import { TextView } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { clock, relative } from '../chats';
@@ -835,6 +836,22 @@ export function Chat() {
     };
     const slash = () => (dismissed() === draft() ? [] : suggest(pi, draft()));
     const listLength = () => mentions()?.length ?? slash().length;
+    const list = listScroller();
+    /** Moves the highlight (clamped) and scrolls its row into view: rows are 30 points, a group's title above one about 22. */
+    const moveHighlight = (to: number) => {
+        highlight.set(Math.max(0, Math.min(listLength() - 1, to)));
+        const ROW = z(30);
+        const HEAD = z(22);
+        let top = mentions() ? HEAD : 0;
+        if (mentions()) top += highlight() * ROW;
+        else
+            slash().forEach((s, i) => {
+                if (i > highlight()) return;
+                if (s.group && (i === 0 || slash()[i - 1]?.group !== s.group)) top += HEAD;
+                if (i < highlight()) top += ROW;
+            });
+        list.show(top, ROW);
+    };
 
     const insertMention = (text: string) => {
         const m = at();
@@ -1104,8 +1121,10 @@ export function Chat() {
                 <If when={listLength() > 0}>
                     <Keys
                         bindings={{
-                            up: () => highlight.set(Math.max(0, highlight() - 1)),
-                            down: () => highlight.set(Math.min(listLength() - 1, highlight() + 1)),
+                            up: () => moveHighlight(highlight() - 1),
+                            down: () => moveHighlight(highlight() + 1),
+                            pageup: () => moveHighlight(highlight() - list.rows(z(30))),
+                            pagedown: () => moveHighlight(highlight() + list.rows(z(30))),
                         }}
                     />
                     <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
@@ -1121,169 +1140,178 @@ export function Chat() {
                                 boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
                             }}
                         >
-                            <If
-                                when={mentions()}
-                                else={
-                                    <Each of={slash()} key={(s: Suggestion) => s.name}>
-                                        {(s, index) => (
-                                            <View>
-                                                <If
-                                                    when={
-                                                        s().group &&
-                                                        (index() === 0 ||
-                                                            slash()[index() - 1]?.group !==
-                                                                s().group)
-                                                    }
-                                                >
-                                                    <Text
+                            {/* Scrolls with the wheel or touchpad; ↑↓ and Page Up/Down keep the
+                                highlighted row in view. */}
+                            <Scroll
+                                ref={list.ref}
+                                onScroll={list.onScroll}
+                                style={{ maxHeight: z(330) }}
+                            >
+                                <If
+                                    when={mentions()}
+                                    else={
+                                        <Each of={slash()} key={(s: Suggestion) => s.name}>
+                                            {(s, index) => (
+                                                <View>
+                                                    <If
+                                                        when={
+                                                            s().group &&
+                                                            (index() === 0 ||
+                                                                slash()[index() - 1]?.group !==
+                                                                    s().group)
+                                                        }
+                                                    >
+                                                        <Text
+                                                            style={{
+                                                                fontSize: z(11),
+                                                                fontWeight: '600',
+                                                                color: C().fg3,
+                                                                paddingHorizontal: S.md + S.xs,
+                                                                paddingTop:
+                                                                    index() === 0 ? z(2) : S.sm,
+                                                                paddingBottom: z(2),
+                                                            }}
+                                                        >
+                                                            {s().group!}
+                                                        </Text>
+                                                    </If>
+                                                    <View
+                                                        role="button"
+                                                        onPress={() => complete(s())}
                                                         style={{
-                                                            fontSize: z(11),
-                                                            fontWeight: '600',
-                                                            color: C().fg3,
-                                                            paddingHorizontal: S.md + S.xs,
-                                                            paddingTop: index() === 0 ? z(2) : S.sm,
-                                                            paddingBottom: z(2),
+                                                            flexDirection: 'row',
+                                                            gap: S.md,
+                                                            alignItems: 'center',
+                                                            paddingHorizontal: S.md,
+                                                            height: z(30),
+                                                            marginHorizontal: S.xs,
+                                                            borderRadius: R.sm,
+                                                            backgroundColor:
+                                                                index() === highlight()
+                                                                    ? C().selected
+                                                                    : 'transparent',
                                                         }}
                                                     >
-                                                        {s().group!}
-                                                    </Text>
-                                                </If>
-                                                <View
-                                                    role="button"
-                                                    onPress={() => complete(s())}
+                                                        <Text
+                                                            style={{
+                                                                fontSize: T.ui,
+                                                                fontFamily: 'monospace',
+                                                                width: z(300),
+                                                                color: C().fg,
+                                                                numberOfLines: 1,
+                                                                textOverflow: 'ellipsis',
+                                                            }}
+                                                        >
+                                                            {`/${s().name}`}
+                                                            <Text style={{ color: C().fg3 }}>
+                                                                {s().args ? ` ${s().args}` : ''}
+                                                            </Text>
+                                                        </Text>
+                                                        <Text
+                                                            style={{
+                                                                fontSize: T.ui,
+                                                                color: C().fg2,
+                                                                flex: 1,
+                                                                numberOfLines: 1,
+                                                                textOverflow: 'ellipsis',
+                                                            }}
+                                                        >
+                                                            {s().hint}
+                                                        </Text>
+                                                        <Text
+                                                            style={{
+                                                                fontSize: z(11),
+                                                                color: SOURCE_COLOR[s().source],
+                                                            }}
+                                                        >
+                                                            {s().source === 'missing'
+                                                                ? 'terminal only'
+                                                                : s().source}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                            )}
+                                        </Each>
+                                    }
+                                >
+                                    <Text
+                                        style={{
+                                            fontSize: z(11),
+                                            fontWeight: '600',
+                                            color: C().fg3,
+                                            paddingHorizontal: S.md + S.xs,
+                                            paddingTop: z(2),
+                                            paddingBottom: z(2),
+                                        }}
+                                    >
+                                        {project()
+                                            ? `Files in ${projectName(project())}`
+                                            : 'Recent files'}
+                                    </Text>
+                                    <Each of={mentions() ?? []} key={(m: Mention) => m.key}>
+                                        {(m, index) => (
+                                            <View
+                                                role="button"
+                                                onPress={() => pickMention(m())}
+                                                style={{
+                                                    flexDirection: 'row',
+                                                    gap: S.sm,
+                                                    alignItems: 'center',
+                                                    paddingHorizontal: S.md,
+                                                    height: z(30),
+                                                    marginHorizontal: S.xs,
+                                                    borderRadius: R.sm,
+                                                    backgroundColor:
+                                                        index() === highlight()
+                                                            ? C().selected
+                                                            : 'transparent',
+                                                }}
+                                            >
+                                                <Icon
+                                                    name={m().icon}
+                                                    size={14}
+                                                    color={m().icon === 'folder' ? SEDGE : C().fg2}
+                                                />
+                                                <Text
                                                     style={{
-                                                        flexDirection: 'row',
-                                                        gap: S.md,
-                                                        alignItems: 'center',
-                                                        paddingHorizontal: S.md,
-                                                        height: z(30),
-                                                        marginHorizontal: S.xs,
-                                                        borderRadius: R.sm,
-                                                        backgroundColor:
-                                                            index() === highlight()
-                                                                ? C().selected
-                                                                : 'transparent',
+                                                        fontSize: T.ui,
+                                                        color: C().fg,
+                                                        numberOfLines: 1,
+                                                        textOverflow: 'ellipsis',
+                                                        flexShrink: 0,
+                                                        maxWidth: z(260),
                                                     }}
                                                 >
-                                                    <Text
-                                                        style={{
-                                                            fontSize: T.ui,
-                                                            fontFamily: 'monospace',
-                                                            width: z(300),
-                                                            color: C().fg,
-                                                            numberOfLines: 1,
-                                                            textOverflow: 'ellipsis',
-                                                        }}
-                                                    >
-                                                        {`/${s().name}`}
-                                                        <Text style={{ color: C().fg3 }}>
-                                                            {s().args ? ` ${s().args}` : ''}
-                                                        </Text>
-                                                    </Text>
-                                                    <Text
-                                                        style={{
-                                                            fontSize: T.ui,
-                                                            color: C().fg2,
-                                                            flex: 1,
-                                                            numberOfLines: 1,
-                                                            textOverflow: 'ellipsis',
-                                                        }}
-                                                    >
-                                                        {s().hint}
-                                                    </Text>
-                                                    <Text
-                                                        style={{
-                                                            fontSize: z(11),
-                                                            color: SOURCE_COLOR[s().source],
-                                                        }}
-                                                    >
-                                                        {s().source === 'missing'
-                                                            ? 'terminal only'
-                                                            : s().source}
-                                                    </Text>
-                                                </View>
+                                                    {m().label}
+                                                </Text>
+                                                <Text
+                                                    style={{
+                                                        fontSize: T.meta,
+                                                        color: C().fg3,
+                                                        flex: 1,
+                                                        numberOfLines: 1,
+                                                        textOverflow: 'ellipsis',
+                                                    }}
+                                                >
+                                                    {m().detail}
+                                                </Text>
                                             </View>
                                         )}
                                     </Each>
-                                }
-                            >
-                                <Text
-                                    style={{
-                                        fontSize: z(11),
-                                        fontWeight: '600',
-                                        color: C().fg3,
-                                        paddingHorizontal: S.md + S.xs,
-                                        paddingTop: z(2),
-                                        paddingBottom: z(2),
-                                    }}
-                                >
-                                    {project()
-                                        ? `Files in ${projectName(project())}`
-                                        : 'Recent files'}
-                                </Text>
-                                <Each of={mentions() ?? []} key={(m: Mention) => m.key}>
-                                    {(m, index) => (
-                                        <View
-                                            role="button"
-                                            onPress={() => pickMention(m())}
+                                    <If when={(mentions() ?? []).length === 0}>
+                                        <Text
                                             style={{
-                                                flexDirection: 'row',
-                                                gap: S.sm,
-                                                alignItems: 'center',
-                                                paddingHorizontal: S.md,
-                                                height: z(30),
-                                                marginHorizontal: S.xs,
-                                                borderRadius: R.sm,
-                                                backgroundColor:
-                                                    index() === highlight()
-                                                        ? C().selected
-                                                        : 'transparent',
+                                                fontSize: T.ui,
+                                                color: C().fg3,
+                                                paddingHorizontal: S.md + S.xs,
+                                                paddingVertical: S.xs,
                                             }}
                                         >
-                                            <Icon
-                                                name={m().icon}
-                                                size={14}
-                                                color={m().icon === 'folder' ? SEDGE : C().fg2}
-                                            />
-                                            <Text
-                                                style={{
-                                                    fontSize: T.ui,
-                                                    color: C().fg,
-                                                    numberOfLines: 1,
-                                                    textOverflow: 'ellipsis',
-                                                    flexShrink: 0,
-                                                    maxWidth: z(260),
-                                                }}
-                                            >
-                                                {m().label}
-                                            </Text>
-                                            <Text
-                                                style={{
-                                                    fontSize: T.meta,
-                                                    color: C().fg3,
-                                                    flex: 1,
-                                                    numberOfLines: 1,
-                                                    textOverflow: 'ellipsis',
-                                                }}
-                                            >
-                                                {m().detail}
-                                            </Text>
-                                        </View>
-                                    )}
-                                </Each>
-                                <If when={(mentions() ?? []).length === 0}>
-                                    <Text
-                                        style={{
-                                            fontSize: T.ui,
-                                            color: C().fg3,
-                                            paddingHorizontal: S.md + S.xs,
-                                            paddingVertical: S.xs,
-                                        }}
-                                    >
-                                        No file matches.
-                                    </Text>
+                                            No file matches.
+                                        </Text>
+                                    </If>
                                 </If>
-                            </If>
+                            </Scroll>
                         </View>
                     </View>
                 </If>

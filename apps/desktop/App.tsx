@@ -15,7 +15,8 @@ import { toast } from './src/chatmeta';
 import { setZoom, stepZoom } from './src/zoom';
 import { config } from './src/config';
 import { Icon } from './src/glyphs';
-import { closePopovers, ModelPicker } from './src/modelpicker';
+import { closePopovers, devKeys, ModelPicker } from './src/modelpicker';
+import { pickModel } from './src/pickers';
 import { ensureDaemon, setStartAtLogin } from './src/lifecycle';
 import { devInstall, searchFor } from './src/screens/extensions';
 import { AccountSheet, accountSheet, devAccount, openBrowser } from './src/accounts';
@@ -83,6 +84,7 @@ import {
     approvals,
     daemon,
     decide,
+    models,
     pi,
     startAll,
     status,
@@ -556,6 +558,8 @@ type DemoCmd = {
     agentSave?: Record<string, unknown>;
     /** Opens Add a model provider… (Settings › Accounts). */
     addModel?: boolean;
+    /** Opens sedge's model list (`open`), or moves its highlight down `down` rows as ↓ does. */
+    modelPicker?: { open?: boolean; down?: number; close?: boolean };
     noBrowser?: boolean;
     startAtLogin?: boolean;
     extSearch?: string;
@@ -684,6 +688,18 @@ async function devCommand() {
         await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
+    if (cmd.modelPicker?.close) closePopovers();
+    if (cmd.modelPicker?.open)
+        pickModel(
+            (models()?.available ?? []).map((m) => m.id),
+            models()?.daemon?.split(':')[0] ?? null,
+            () => undefined,
+        );
+    if (cmd.modelPicker?.down)
+        console.log(
+            `dev: model list down ${cmd.modelPicker.down} (${devKeys.down ? 'open' : 'not open'})`,
+        );
+    for (let i = 0; i < (cmd.modelPicker?.down ?? 0); i++) devKeys.down?.();
     if (cmd.agentPage) openAgent(cmd.agentPage);
     if (cmd.sidebarFilter) sidebarFilter.set(cmd.sidebarFilter);
     if (cmd.manual) {
