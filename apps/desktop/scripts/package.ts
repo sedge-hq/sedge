@@ -59,6 +59,75 @@ await sh([
     ...(os === 'macos' ? ['--arch', arch === 'x64' ? 'x86_64' : arch] : []),
 ]);
 
+/**
+ * The .dmg as an installer window: the app on the left, an Applications link on the right to drag
+ * it onto, over the background scripts/dmg-background.ts draws (1× and 2× in one TIFF, sharp on
+ * Retina), 660×400 with 128-point icons and no toolbar, sidebar or status bar, the app's icon on the
+ * volume. dmgbuild writes the window's layout itself instead of driving Finder, which CI can't.
+ */
+async function buildDmg(app: string, dmg: string) {
+    const venv = join(here, '.nsh', 'dmgbuild');
+    if (!(await Bun.file(join(venv, 'bin', 'dmgbuild')).exists())) {
+        await sh(['python3', '-m', 'venv', venv]);
+        await sh([
+            join(venv, 'bin', 'pip'),
+            'install',
+            '--quiet',
+            '--require-hashes',
+            '-r',
+            join(here, 'scripts', 'dmgbuild-requirements.txt'),
+        ]);
+    }
+    const work = join(build, 'dmg');
+    await mkdir(work, { recursive: true });
+    const background = join(work, 'background.tiff');
+    await sh([
+        'tiffutil',
+        '-cathidpicheck',
+        join(here, 'assets', 'dmg', 'background.png'),
+        join(here, 'assets', 'dmg', 'background@2x.png'),
+        '-out',
+        background,
+    ]);
+    const settings = join(work, 'settings.py');
+    await Bun.write(
+        settings,
+        [
+            "app = defines['app']",
+            'files = [app]',
+            "symlinks = {'Applications': '/Applications'}",
+            "icon = defines['icon']",
+            "background = defines['background']",
+            "format = 'UDZO'",
+            'window_rect = ((200, 120), (660, 400))',
+            "default_view = 'icon-view'",
+            'show_toolbar = False',
+            'show_sidebar = False',
+            'show_status_bar = False',
+            'show_tab_view = False',
+            'show_pathbar = False',
+            'icon_size = 128',
+            'text_size = 13',
+            "icon_locations = {'Sedge.app': (170, 190), 'Applications': (490, 190)}",
+            "hide_extensions = ['Sedge.app']",
+            '',
+        ].join('\n'),
+    );
+    await sh([
+        join(venv, 'bin', 'dmgbuild'),
+        '-s',
+        settings,
+        '-D',
+        `app=${app}`,
+        '-D',
+        `icon=${join(app, 'Contents', 'Resources', 'AppIcon.icns')}`,
+        '-D',
+        `background=${background}`,
+        'Sedge',
+        dmg,
+    ]);
+}
+
 /** Puts the sedge folder where config.ts looks for it. */
 const bundleSedge = async (dest: string) => {
     await rm(dest, { recursive: true, force: true });
@@ -82,9 +151,11 @@ if (os === 'macos') {
     const app = join(build, 'Sedge.app');
     await bundleSedge(join(app, 'Contents', 'Resources', 'sedge'));
     const sign = signing();
+    // In order: the sedge inside, then the app around it (no --deep), then the app notarized and
+    // stapled, then the disk image around it, signed, notarized and stapled too.
     if (sign) {
         // The sedge inside is signed already (scripts/build.ts) unless lipo just made it, so sign it
-        // again either way, then the app around it; no --deep.
+        // again either way.
         const { sign: signBinary } = await import('../../../scripts/macos-sign');
         await signBinary(join(app, 'Contents', 'Resources', 'sedge', 'sedge'), sign.identity);
         await sh([
@@ -98,28 +169,24 @@ if (os === 'macos') {
             app,
         ]);
         await sh(['codesign', '--verify', '--strict', '--verbose=2', app]);
+        if (sign.notary) {
+            await notarize(app, sign.notary);
+            await sh(['xcrun', 'stapler', 'staple', app]);
+        }
     } else {
         console.log('Not signing: APPLE_SIGNING_IDENTITY is not set (an ad hoc signature stays).');
         await sh(['codesign', '--force', '--sign', '-', app]);
     }
-    const dmg = join(out, `${name}.dmg`);
-    await sh([
-        'hdiutil',
-        'create',
-        '-volname',
-        'Sedge',
-        '-srcfolder',
-        app,
-        '-ov',
-        '-format',
-        'UDZO',
-        dmg,
-    ]);
-    if (sign?.notary) {
-        await notarize(dmg, sign.notary);
-        await sh(['xcrun', 'stapler', 'staple', dmg]);
-    }
     await sh(['ditto', '-c', '-k', '--keepParent', app, join(out, `${name}.app.zip`)]);
+    const dmg = join(out, `${name}.dmg`);
+    await buildDmg(app, dmg);
+    if (sign) {
+        await sh(['codesign', '--force', '--sign', sign.identity, '--timestamp', dmg]);
+        if (sign.notary) {
+            await notarize(dmg, sign.notary);
+            await sh(['xcrun', 'stapler', 'staple', dmg]);
+        }
+    }
 } else {
     // Linux and Windows: a folder with the runner and the bundle; sedge goes in a folder beside it.
     const entries = await readdir(build, { withFileTypes: true });
