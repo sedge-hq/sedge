@@ -19,11 +19,15 @@ export const IDENTIFIER = 'sh.sedge.cli';
 
 const entitlements = join(import.meta.dir, 'entitlements.plist');
 
-const run = async (cmd: Array<string>) => {
-    const proc = Bun.spawn(cmd, { stdout: 'pipe', stderr: 'pipe' });
+/** Runs a command for its output; `progress` shows what it says on stderr as it goes. */
+const run = async (cmd: Array<string>, options: { readonly progress?: boolean } = {}) => {
+    const proc = Bun.spawn(cmd, {
+        stdout: 'pipe',
+        stderr: options.progress ? 'inherit' : 'pipe',
+    });
     const [out, err, code] = await Promise.all([
         new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
+        options.progress ? Promise.resolve('') : new Response(proc.stderr as ReadableStream).text(),
         proc.exited,
     ]);
     if (code !== 0) throw new Error(`${cmd[0]} ${cmd[1] ?? ''} failed:\n${out}${err}`);
@@ -84,17 +88,22 @@ export const notarize = async (
         const zip = join(dir, 'sedge.zip');
         // ditto keeps the signature intact, which zip doesn't promise.
         await run(['ditto', '-c', '-k', '--keepParent', file, zip]);
+        // Usually a few minutes; a team's first submissions can take much longer.
+        console.log('  waiting for Apple to notarize it…');
         const result = JSON.parse(
-            await run([
-                'xcrun',
-                'notarytool',
-                'submit',
-                zip,
-                ...auth,
-                '--wait',
-                '--output-format',
-                'json',
-            ]),
+            await run(
+                [
+                    'xcrun',
+                    'notarytool',
+                    'submit',
+                    zip,
+                    ...auth,
+                    '--wait',
+                    '--output-format',
+                    'json',
+                ],
+                { progress: true },
+            ),
         ) as { id: string; status: string };
         if (result.status !== 'Accepted') {
             const log = await run(['xcrun', 'notarytool', 'log', result.id, ...auth]).catch(
