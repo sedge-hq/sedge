@@ -46,9 +46,13 @@ const setup = async (config: SedgeConfig = {}, options: { readonly dispatcher?: 
         Settings.layer(paths, config),
         fakeConnections,
     );
+    // The config as the daemon reads it now: set by `configure` at once, rather than through
+    // config.json's modification time, which a busy machine's clock can make a test wait on.
+    let current: SedgeConfig = config;
+    const live = Layer.succeed(LiveConfig)(LiveConfig.of({ current: Effect.sync(() => current) }));
     const noticed = Notices.layer.pipe(
         Layer.provide(notifier),
-        Layer.provideMerge(LiveConfig.layer),
+        Layer.provideMerge(live),
         Layer.provideMerge(base),
     );
     const limits = Limits.layer.pipe(Layer.provideMerge(noticed));
@@ -59,8 +63,9 @@ const setup = async (config: SedgeConfig = {}, options: { readonly dispatcher?: 
         Layer.succeed(Agents)({} as never),
     ).pipe(Layer.provideMerge(limits));
     const runtime = ManagedRuntime.make(host);
-    /** Writes config.json, with a new modification time even on a coarse clock. */
+    /** Changes the config: what the daemon reads now, and config.json for what reads the file. */
     const configure = async (next: SedgeConfig) => {
+        current = next;
         await writeFile(paths.config, JSON.stringify(next));
         const later = new Date(Date.now() + 2000 + Math.random() * 1000);
         await utimes(paths.config, later, later);
