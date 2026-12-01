@@ -1,0 +1,77 @@
+apps/desktop/src/screens/agent.tsx
+  s_fe732417ee9cdb::t_6d0111f58f6811 35,347-349
+apps/desktop/src/screens/settings.tsx
+  s_fe732417ee9cdb::t_5381bebe488909 40,403
+  s_fe732417ee9cdb::t_6d0111f58f6811 402
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_24305ffe11f697 882-890,903
+apps/desktop/package.json
+  s_fe732417ee9cdb::t_9e7fd8bf248b84 16
+apps/desktop/scripts/screenshots.ts
+  s_fe732417ee9cdb::t_a430ecd9cecc89 29-30,34,36-38,40-43,58,93,116,120,124,128,173,216-225,227,231,286-287,289
+  s_fe732417ee9cdb::t_dab5dd1ccb22a8 31-32
+  s_fe732417ee9cdb::t_1b67cf02e5425c 16,175,188,213,302
+  s_fe732417ee9cdb::t_978fc17cccfeba 1-15,17-28,33,35,39,44-52,59-61,64-92,94-99,102-115,117-119,121-123,125-127,129-131,136,138-155,162-172,174,176-187,189-200,209-212,214-215,226,228-230,232-285,288,290-301,303-312
+  s_fe732417ee9cdb::t_9828d9e0277ace 53-57,62-63,100-101,132-135,137,156-161,201-208
+apps/desktop/scripts/manifest.ts
+  s_fe732417ee9cdb::t_a430ecd9cecc89 31
+  s_fe732417ee9cdb::t_9828d9e0277ace 32-36
+apps/desktop/scripts/screenshots/fakes.ts
+  s_fe732417ee9cdb::t_9828d9e0277ace 147-152
+  s_fe732417ee9cdb::t_bc6533242a4aa5 1-49,52-146,153-161
+  s_fe732417ee9cdb::t_a430ecd9cecc89 50-51
+apps/desktop/src/chats.ts
+  s_fe732417ee9cdb::t_5e3120f1fdd21b 8
+  s_fe732417ee9cdb::t_8706b059eb373a 12-16,19,138
+apps/desktop/src/screens/connectors.tsx
+  s_fe732417ee9cdb::t_ec712c25b32387 170-177
+.changeset/desktop-screenshots.md
+  s_fe732417ee9cdb::t_cbf39c10721fdc 1-7
+apps/desktop/src/ui.tsx
+  s_fe732417ee9cdb::t_24305ffe11f697 660
+apps/desktop/src/screens/manual.tsx
+  s_fe732417ee9cdb::t_6d0111f58f6811 57-59,63,366
+  s_fe732417ee9cdb::t_ec712c25b32387 61,64-65,67
+apps/desktop/src/screens/overview.tsx
+  s_fe732417ee9cdb::t_6d0111f58f6811 21,287
+docs/desktop.md
+  s_fe732417ee9cdb::t_b1ef2eaefdb447 11-12,75-79,107-116,125-127,141,154
+AGENTS.md
+  s_fe732417ee9cdb::t_efcc09cf4e2180 68-70
+apps/desktop/scripts/configure.ts
+  s_fe732417ee9cdb::t_ec712c25b32387 56,64
+  s_fe732417ee9cdb::t_24305ffe11f697 6,53-55
+apps/desktop/scripts/screenshots/winid.swift
+  s_fe732417ee9cdb::t_60607281934293 1-2,6,9-10,12-14
+  s_fe732417ee9cdb::t_7081c14a0597e2 3-5,7-8,11,15-19
+apps/desktop/src/config.ts
+  s_fe732417ee9cdb::t_6d0111f58f6811 91-94
+  s_fe732417ee9cdb::t_ec712c25b32387 44-46,51
+  s_fe732417ee9cdb::t_9828d9e0277ace 47-50
+  s_fe732417ee9cdb::t_24305ffe11f697 71-72
+apps/cli/scripts/demo-daemon.ts
+  s_fe732417ee9cdb::t_322ef0a733d594 1-33
+apps/desktop/src/docs-images.gen.ts
+  s_fe732417ee9cdb::t_4f75afcf090ca8 10-23,35-48
+apps/desktop/src/screens/chat.tsx
+  s_fe732417ee9cdb::t_9828d9e0277ace 902
+  s_fe732417ee9cdb::t_6d0111f58f6811 18
+bun.lock
+  s_fe732417ee9cdb::t_efb02ef0256297 47,595-596,1835-1836
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c5c13144fe3c67f9fcc9277ac774fa69be2e8bd1",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "unknown"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}

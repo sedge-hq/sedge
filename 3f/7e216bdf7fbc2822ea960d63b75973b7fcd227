@@ -1,0 +1,47 @@
+apps/desktop/src/lifecycle.ts
+  s_fe732417ee9cdb::t_0a2454fcc81323 8-9,11,59-84,86-87,94-96,98-101,103-105,108-173,176-201,204-217,244-245,280,284
+  s_fe732417ee9cdb::t_a2828301b0183d 174-175
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_72841b61ad4c9b 233
+  s_fe732417ee9cdb::t_c8378b99bc421f 20-27,571-572,701-703
+apps/desktop/src/screens/settings.tsx
+  s_fe732417ee9cdb::t_a2828301b0183d 720-722,756,790
+  s_fe732417ee9cdb::t_dfdd57a556b14d 260,276,517,647,738,775,898,921
+  s_fe732417ee9cdb::t_1bb08663b8a8cc 25
+  s_fe732417ee9cdb::t_06fd7384c1607e 411,422,510,638,701,779
+  s_fe732417ee9cdb::t_dded1ecb6da2e9 840-844,846-871
+  s_fe732417ee9cdb::t_3cdfed190a208a 29-36,89-94,817
+apps/desktop/src/screens/overview.tsx
+  s_fe732417ee9cdb::t_48c3cf0edc4475 21-24,178-184,199,201,207-208
+apps/desktop/src/screens/models.tsx
+  s_fe732417ee9cdb::t_12c84381d87c66 13,265-266,276
+apps/desktop/src/sidebar.tsx
+  s_fe732417ee9cdb::t_72841b61ad4c9b 6,794,796-800
+  s_fe732417ee9cdb::t_d1e121ec6f9b5f 40
+apps/desktop/src/ui.tsx
+  s_fe732417ee9cdb::t_4d96338a97b1a0 66-91
+.changeset/desktop-status-card.md
+  s_fe732417ee9cdb::t_b6ce85a678e172 1-13
+apps/desktop/src/daemon-view.ts
+  s_fe732417ee9cdb::t_e1ffab04d4da65 1-20,27-107
+  s_fe732417ee9cdb::t_a2828301b0183d 21-26
+apps/desktop/test/daemon-view.test.ts
+  s_fe732417ee9cdb::t_1ccab4e84682e9 1-3,9-32,39-48,52-58,61-62,65-67
+  s_fe732417ee9cdb::t_a2828301b0183d 4-8,33-38,49-51,59-60,63-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f7e216bdf7fbc2822ea960d63b75973b7fcd227",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "unknown"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
