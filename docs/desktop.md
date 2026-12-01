@@ -69,6 +69,8 @@ updated with the app: `sedge update` says so instead of updating it.
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
   none of its own ([Agents](./agents.md#per-agent-settings)).
 - **Activity**, memory, channels and signals, MCP servers and extensions, each on its own page.
+- **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
+  connections with a problem first, and the latest events.
 - **The manual**: these docs, searchable in the app, as sedge's agents read them.
 
 ## Approvals

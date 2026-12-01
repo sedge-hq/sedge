@@ -965,6 +965,12 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                 />
                 <If when={workspaceOpen()}>
                     <NavItem
+                        icon="gauge"
+                        label="Overview"
+                        selected={screen() === 'overview'}
+                        onPress={() => screen.set('overview')}
+                    />
+                    <NavItem
                         icon="inbox"
                         label="Activity"
                         selected={screen() === 'activity'}

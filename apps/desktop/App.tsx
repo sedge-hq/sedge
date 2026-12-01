@@ -53,6 +53,7 @@ import { Connectors, connectorsTab, run as runCli } from './src/screens/connecto
 import { Activity, activityAgent, activityTab } from './src/screens/activity';
 import { AgentPage, openAgent, save as saveAgent } from './src/screens/agent';
 import { Manual, readPart, searchManual } from './src/screens/manual';
+import { Overview } from './src/screens/overview';
 import {
     addModelProvider,
     applyAppearance,
@@ -108,6 +109,7 @@ const windowOpen = signal(true);
 
 const SCREENS: Array<[Screen, string]> = [
     ['chat', 'Chat'],
+    ['overview', 'Overview'],
     ['activity', 'Activity'],
     ['connections', 'Signals & channels'],
     ['memory', 'Memory'],
@@ -189,7 +191,8 @@ const openSettings = () => showWindow('settings');
 effect(() => {
     const go = SCREENS.map(([id, label], i) => ({
         label,
-        shortcut: `mod+${i + 1}`,
+        // ⌘1 to ⌘9 for the first nine; the rest are in the menu only.
+        ...(i < 9 ? { shortcut: `mod+${i + 1}` } : {}),
         checked: screen() === id,
         onSelect: () => showWindow(id),
     }));
@@ -717,6 +720,8 @@ function App() {
                             return <AgentPage />;
                         case 'manual':
                             return <Manual />;
+                        case 'overview':
+                            return <Overview />;
                     }
                 }}
             </View>
