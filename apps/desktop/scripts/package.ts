@@ -10,11 +10,11 @@
  *
  *   macOS    sedge-desktop-<version>-macos-<arch>.dmg (and .zip of the .app), signed and notarized
  *            when APPLE_SIGNING_IDENTITY and the App Store Connect key are set (scripts/macos-sign.ts)
- *   Linux    sedge-desktop-<version>-linux-<arch>.AppImage and .tar.gz
+ *   Linux    sedge-desktop-<version>-linux-<arch>.tar.gz (no AppImage yet)
  *   Windows  sedge-desktop-<version>-windows-<arch>.zip
  */
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { notarize, signing } from '../../../scripts/macos-sign';
 
 const here = resolve(import.meta.dirname, '..');
@@ -53,7 +53,6 @@ await sh([
     '-o',
     build,
     ...(os === 'macos' ? ['--arch', arch === 'x64' ? 'x86_64' : arch] : []),
-    ...(os === 'linux' ? ['--format', 'appimage'] : []),
 ]);
 
 /** Puts the sedge folder where config.ts looks for it. */
@@ -133,16 +132,6 @@ if (os === 'macos') {
         ]);
     } else {
         await sh(['tar', '-czf', join(out, `${name}.tar.gz`), '-C', build, folder.name]);
-        const image = entries.find((e) => e.isFile() && e.name.endsWith('.AppImage'));
-        // nsh made the AppImage before sedge went in: make it again from the folder with appimagetool.
-        if (image) {
-            const tool = process.env.APPIMAGETOOL;
-            if (tool) await sh([tool, dir, join(out, `${name}.AppImage`)]);
-            else
-                console.log(
-                    `AppImage without sedge inside skipped (${basename(image.name)}); set APPIMAGETOOL to rebuild it.`,
-                );
-        }
     }
 }
 await rm(build, { recursive: true, force: true });

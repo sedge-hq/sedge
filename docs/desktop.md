@@ -4,9 +4,9 @@ description: An experimental desktop app for macOS, Linux and Windows on the sam
 ---
 
 The desktop app is **experimental**. Each [GitHub release](https://github.com/sedge-hq/sedge/releases)
-carries a build for macOS (a universal `.dmg`), Linux (a `.tar.gz`, and an AppImage when the release
-built one) and Windows (a `.zip`), named `sedge-desktop-<version>-<os>-<arch>`. Expect rough edges,
-and keep the [command line](./getting-started.md) for anything that matters.
+carries a build for macOS (a universal `.dmg`), Linux (a `.tar.gz`; no AppImage yet) and Windows
+(a `.zip`), named `sedge-desktop-<version>-<os>-<arch>`. Expect rough edges, and keep the
+[command line](./getting-started.md) for anything that matters.
 
 ## One sedge
 

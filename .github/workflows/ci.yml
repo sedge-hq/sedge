@@ -63,7 +63,9 @@ jobs:
               run: bun scripts/configure.ts release && nsh check .
             - name: Build the app
               working-directory: apps/desktop
-              run: bun scripts/package.ts --sedge "$(ls -d ../../dist/npm/sedge-*-*/bin | head -1)" --out out
+              run: |
+                  bins=(../../dist/npm/sedge-*-*/bin)
+                  bun scripts/package.ts --sedge "${bins[0]}" --out out
             - uses: actions/upload-artifact@v4
               with:
                   name: sedge-desktop-${{ matrix.os }}

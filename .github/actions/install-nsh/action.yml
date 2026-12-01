@@ -1,5 +1,7 @@
 name: Install Native Shell
-description: The nsh CLI the desktop app builds with, by its official installer, plus what each system needs to compile the app's native module.
+description: >
+    The nsh CLI the desktop app builds with, at one pinned release checked against the checksums
+    below (no installer script), plus what Linux needs to compile the app's native module.
 runs:
     using: composite
     steps:
@@ -7,15 +9,41 @@ runs:
           if: runner.os == 'Linux'
           shell: bash
           run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libgtk-3-dev pkg-config
-        - name: nsh (macOS, Linux)
-          if: runner.os != 'Windows'
+        - name: nsh
           shell: bash
+          env:
+              # The release the app is built and tested with, and each asset's SHA-256 from that
+              # release. Change them together.
+              NSH_VERSION: v0.7.2
+              SHA_MACOS_ARM64: cac434767b137f0ba98e4bf609bcffa3daaa87f858c0036235a4be4a36986a42
+              SHA_MACOS_X64: b90c0d60e28cf48576b0bd39f0273755288ab3b30dde7373bfa373247534796b
+              SHA_LINUX_X64: cb087e1e6afeb4ce4c2e70d8f803ccffe376b0a73d48605e492ec50fbbd45bec
+              SHA_WINDOWS_X64: f22684757c75e744a3ede334ee0f3c395970f81e975349f33295d61734b7d640
           run: |
-              curl -fsSL https://nsh.dev/install.sh | NSH_INSTALL_DIR="$HOME/.nsh" sh
-              echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-        - name: nsh (Windows)
-          if: runner.os == 'Windows'
-          shell: pwsh
-          run: |
-              irm https://nsh.dev/install.ps1 | iex
-              "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+              case "$RUNNER_OS/$RUNNER_ARCH" in
+                  macOS/ARM64) asset=nsh-macos-arm64.tar.gz sum=$SHA_MACOS_ARM64 ;;
+                  macOS/X64) asset=nsh-macos-x86_64.tar.gz sum=$SHA_MACOS_X64 ;;
+                  Linux/X64) asset=nsh-linux-x86_64.tar.gz sum=$SHA_LINUX_X64 ;;
+                  Windows/X64) asset=nsh-windows-x86_64.zip sum=$SHA_WINDOWS_X64 ;;
+                  *) echo "No pinned nsh for $RUNNER_OS $RUNNER_ARCH." >&2; exit 1 ;;
+              esac
+              work="$RUNNER_TEMP/nsh-download"
+              mkdir -p "$work"
+              curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/$asset" \
+                  -o "$work/$asset"
+              if [ "$RUNNER_OS" = macOS ]; then hash="shasum -a 256"; else hash=sha256sum; fi
+              actual=$($hash < "$work/$asset" | cut -d ' ' -f 1)
+              if [ "$actual" != "$sum" ]; then
+                  echo "$asset is $actual, not the pinned $sum." >&2
+                  exit 1
+              fi
+              # The distribution stays whole (nsh finds its runtimes beside bin/nsh).
+              if [ "$RUNNER_OS" = Windows ]; then
+                  pwsh -NoProfile -Command "Expand-Archive -Path '$(cygpath -w "$work/$asset")' -DestinationPath '$(cygpath -w "$RUNNER_TEMP")'"
+                  cygpath -w "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
+              else
+                  tar -xzf "$work/$asset" -C "$RUNNER_TEMP"
+                  echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
+              fi
+              rm -rf "$work"
+              "$RUNNER_TEMP/nsh/bin/nsh" --version
