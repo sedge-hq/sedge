@@ -1,5 +1,14 @@
-import { defineSignal, field, type Happening, type Kit, secret } from '@sedge-hq/kit';
-import { clip, headersFor, parsed, queue, withToken } from './request';
+import { type Account, defineSignal, field, type Happening, type Kit, secret } from '@sedge-hq/kit';
+import {
+    accountSetting,
+    clip,
+    headersFor,
+    parsed,
+    queue,
+    refusedIf,
+    tokenOf,
+    withToken,
+} from './request';
 
 /** One message from the stream: an SSE event, or a WebSocket message. */
 export interface Received {
@@ -80,6 +89,7 @@ async function* sse(
     headers: Record<string, string>,
     lastId: { value: string | undefined; retry: number | undefined },
     signal: AbortSignal,
+    failed: (status: number) => void = () => undefined,
 ): AsyncGenerator<Received> {
     const response = await fetch(url, {
         headers: {
@@ -90,7 +100,10 @@ async function* sse(
         },
         signal,
     });
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim());
+    if (!response.ok) {
+        failed(response.status);
+        throw new Error(`${response.status} ${response.statusText}`.trim());
+    }
     const type = response.headers.get('content-type') ?? '';
     if (!type.includes('text/event-stream')) {
         await response.body?.cancel();
@@ -185,17 +198,15 @@ interface Settings {
     readonly url: string;
     readonly headers?: ReadonlyArray<string> | undefined;
     readonly token?: string | undefined;
+    readonly account?: Account | undefined;
     readonly send?: ReadonlyArray<string> | undefined;
     readonly skip?: ReadonlyArray<string> | undefined;
 }
 
 /** Connects, hands over each message, and connects again with backoff, for as long as it runs. */
 export async function* follow(s: Settings, kit: Kit): AsyncGenerator<Happening> {
-    const url = withToken(s.url, s.token);
     const where = new URL(s.url).host;
-    const ws = /^wss?:/i.test(url);
-    const send = (s.send ?? []).map((message) => withToken(message, s.token));
-    const headers = headersFor(s.headers, s.token, [s.url, ...(s.send ?? [])]);
+    const ws = /^wss?:/i.test(s.url);
     const quiet = (s.skip ?? QUIET).map((kind) => kind.toLowerCase());
     const last = {
         value: await kit.memo.get('lastEventId'),
@@ -210,9 +221,14 @@ export async function* follow(s: Settings, kit: Kit): AsyncGenerator<Happening> 
         let reason = 'it closed the connection';
         try {
             kit.status(`connecting to ${where}`);
+            // Each connection with a current token: an account's may have been refreshed.
+            const token = await tokenOf(s);
+            const url = withToken(s.url, token);
+            const send = (s.send ?? []).map((message) => withToken(message, token));
+            const headers = headersFor(s.headers, token, [s.url, ...(s.send ?? [])]);
             const messages = ws
                 ? websocket(url, headers, send, signal)
-                : sse(url, headers, last, signal);
+                : sse(url, headers, last, signal, (status) => refusedIf(status, s));
             let first = true;
             for await (const message of messages) {
                 if (first) {
@@ -258,6 +274,7 @@ export default defineSignal({
                 'A token for it: sent as "Authorization: Bearer <token>", or wherever {token} appears.',
             ),
         ),
+        account: accountSetting(true),
         send: field.optional(
             field.list(
                 'WebSocket messages to send once connected, in order: Home Assistant wants {"type": "auth", "access_token": "{token}"}, then {"id": 1, "type": "subscribe_events"}.',

@@ -185,6 +185,67 @@ describe('web-value', () => {
         expect(seen[0]?.headers.get('authorization')).toBeNull();
     });
 
+    it("sends a signed-in account's current token as a Bearer header, and says when it's refused", async () => {
+        const seen: Array<Seen> = [];
+        const server = serve(
+            [json({ n: 1 }), json({ n: 1 }), () => new Response('expired', { status: 401 })],
+            seen,
+        );
+        const { host } = fakeHost();
+        const asked: Array<[string, ReadonlyArray<string>]> = [];
+        const refused: Array<string> = [];
+        let issued = 0;
+        const running = value.start(
+            {
+                url: server.url.href,
+                select: 'n',
+                // Signed in to the user's own OAuth service: any provider will do.
+                account: { account: 'acme', provider: 'acme' },
+                minutes: fast,
+            },
+            {
+                ...host,
+                accessToken: async (account: string, scopes: ReadonlyArray<string>) => {
+                    asked.push([account, scopes]);
+                    return `acme-${++issued}`;
+                },
+                tokenRefused: (account: string) => void refused.push(account),
+            },
+        );
+        await until(() => refused.length > 0);
+        await running.stop();
+        void server.stop(true);
+        // A fresh token for each look: a refreshed one is used as soon as there is one.
+        expect(seen.map((s) => s.headers.get('authorization')).slice(0, 3)).toEqual([
+            'Bearer acme-1',
+            'Bearer acme-2',
+            'Bearer acme-3',
+        ]);
+        // The account's own scopes: the kind names none.
+        expect(asked[0]).toEqual(['acme', []]);
+        expect(refused[0]).toBe('acme');
+        expect(value.fields.find((f) => f.name === 'account')).toMatchObject({
+            account: [],
+            anyProvider: true,
+        });
+    });
+
+    it('takes a token or an account, not both', async () => {
+        const { host, statuses } = fakeHost();
+        const running = value.start(
+            {
+                url: 'http://127.0.0.1:9/',
+                token: 'k1',
+                account: { account: 'acme', provider: 'acme' },
+                minutes: fast,
+            },
+            { ...host, accessToken: async () => 'acme-1' },
+        );
+        await until(() => statuses.length > 0);
+        await running.stop();
+        expect(statuses[0]).toMatch(/Give a token or an account, not both/);
+    });
+
     it('says the site is down after the failures in a row, once, and when it is back', async () => {
         const down = () => new Response('nope', { status: 503 });
         const server = serve([

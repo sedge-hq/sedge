@@ -36,6 +36,9 @@ reports each change with the value before and after.
   `Name: value`.
 - **`token`** goes to your keychain and is sent as `Authorization: Bearer <token>`, or wherever
   `{token}` appears in the address, a header or the body instead (`X-Api-Key: {token}`).
+- **`account`**, instead of `token`: an account you signed in to with sedge, with any OAuth
+  provider, your own included (see [Signing in](#signing-in)). Its current token is used the same
+  way.
 - **`failures`** (default 3): after that many failed looks in a row (an error, a timeout, a
   selector that matches nothing) it reports the site `down`, once, and `up` when it answers again.
   `0` turns this off.
@@ -74,5 +77,15 @@ Details: `url`, `event` (the SSE event's name, when it has one), `id` (the SSE i
   `send` `{"type": "auth", "access_token": "{token}"}` then
   `{"id": 1, "type": "subscribe_events", "event_type": "state_changed"}`. Add the condition
   `data.type = event` so only events wake sedge.
+
+## Signing in
+
+Every signal here takes an optional **`account`**: the name of an account you signed in to in the
+browser, with any OAuth 2 provider, your own included
+([Accounts](https://github.com/sedge-hq/sedge/blob/main/docs/accounts.md#any-other-oauth-service)).
+Each request carries its current token as `Authorization: Bearer <token>` (or where `{token}`
+appears, for `web-value` and `stream`), and sedge renews it when it's due. Give a `token` or an
+`account`, not both. A 401 tells sedge the token was refused, so `accounts` can say to sign in
+again.
 
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT

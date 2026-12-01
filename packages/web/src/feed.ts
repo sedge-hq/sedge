@@ -1,4 +1,5 @@
 import { defineSignal, field } from '@sedge-hq/kit';
+import { accountSetting, refusedIf, tokenOf } from './request';
 import { decode } from './text';
 
 interface Item {
@@ -41,15 +42,23 @@ export default defineSignal({
     summary: 'new posts on an RSS or Atom feed',
     settings: {
         url: field.text('The feed’s address.'),
+        account: accountSetting(false),
         minutes: field.optional(field.number('How often to look, in minutes. Default: 30.')),
     },
     every: ({ minutes }) => (minutes ?? 30) * 60_000,
-    check: async ({ url }, kit) => {
+    check: async ({ url, account }, kit) => {
+        const token = await tokenOf({ account });
         const response = await fetch(url, {
             signal: kit.signal,
-            headers: { 'user-agent': 'sedge' },
+            headers: {
+                'user-agent': 'sedge',
+                ...(token ? { authorization: `Bearer ${token}` } : {}),
+            },
         });
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+        if (!response.ok) {
+            refusedIf(response.status, { account });
+            throw new Error(`${response.status} ${response.statusText}`);
+        }
         const items = parseFeed(await response.text());
         const saved = await kit.memo.get('seen');
         const seen = new Set<string>(saved ? (JSON.parse(saved) as Array<string>) : []);

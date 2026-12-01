@@ -10,6 +10,9 @@ export class SlackError extends Error {
 
 export const DEFAULT_API = 'https://slack.com/api';
 
+/** Slack's answers when a token is no good any more. */
+export const REFUSED = new Set(['invalid_auth', 'not_authed', 'token_revoked', 'token_expired']);
+
 /** Calls a Web API method with a token; Slack answers `{ ok: false, error }` rather than an HTTP error. */
 export const makeSlack = (api: string, signal: AbortSignal) => {
     const call = async <A = Record<string, unknown>>(
@@ -65,6 +68,7 @@ export const makeSlack = (api: string, signal: AbortSignal) => {
             channel_id: channel,
             ...(caption ? { initial_comment: caption } : {}),
         });
+        return asked.file_id;
     };
 
     return { call, upload };

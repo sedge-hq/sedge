@@ -1,12 +1,36 @@
-import type { Kit } from '@sedge-hq/kit';
+import { type Account, account, field, type Kit, secret } from '@sedge-hq/kit';
+import { github as githubProvider, SCOPES } from '@sedge-hq/oauth';
 
 export const DEFAULT_API = 'https://api.github.com';
 
-/** A GitHub REST call with the token, through the kit (it throws on anything but a 2xx). */
+/** How both signals sign in: a pasted token, or a GitHub account signed in to in the browser. */
+export const auth = (token: string) => ({
+    token: field.optional(secret(`${token} Leave it out when you give an account instead.`)),
+    account: field.optional(
+        account(
+            'A GitHub account signed in to with sedge (sign_in), instead of a token. It can read your repositories, private ones too.',
+            [githubProvider([SCOPES.githubRepo])],
+            { instead: 'token' },
+        ),
+    ),
+});
+
+/** The token to call with: the pasted one, or the account's. */
+export interface Auth {
+    readonly token?: string | undefined;
+    readonly account?: Account | undefined;
+}
+
+/**
+ * A GitHub REST call with the token, through the kit's `signal`. Anything but a 2xx throws, with
+ * the status; a 401 for an account tells sedge its token was refused.
+ */
 export const github =
-    (kit: Kit, token: string, api = DEFAULT_API) =>
-    <A>(path: string) =>
-        kit.fetchJson<A>(`${api.replace(/\/$/, '')}${path}`, {
+    (kit: Kit, auth: Auth, api = DEFAULT_API) =>
+    async <A>(path: string): Promise<A> => {
+        const token = auth.account ? await auth.account.token() : auth.token;
+        if (!token) throw new Error('Give a token, or a GitHub account to sign in with.');
+        const response = await fetch(`${api.replace(/\/$/, '')}${path}`, {
             headers: {
                 accept: 'application/vnd.github+json',
                 authorization: `Bearer ${token}`,
@@ -15,6 +39,15 @@ export const github =
             },
             signal: kit.signal,
         });
+        if (!response.ok) {
+            if (response.status === 401) auth.account?.refused();
+            const body = await response.text().catch(() => '');
+            throw new Error(
+                `${response.status} ${response.statusText}${body ? `: ${body.slice(0, 200)}` : ''}`,
+            );
+        }
+        return (await response.json()) as A;
+    };
 
 /**
  * When this signal was first connected. Only what happens after it is reported: connecting one

@@ -21,4 +21,22 @@ nobody else gets answers.
 Files you send the bot (with `files:read`) are saved for the agent. It can also post in channels
 the bot is in: the agent's `act` tool has a **`post`** action, behind your permissions.
 
+## As you, with an account
+
+Instead of the bot token, `account` can name a Slack account you signed in to with sedge
+(`sign_in`). **Then sedge reads and posts as you, not as a bot.** Slack lets an app that signs in
+on a computer ask only for user scopes, so the token is yours:
+
+- you talk to sedge in your DM with yourself (send `pair <code>` there), and its answers show
+  under your name;
+- it reads only that DM, and only what you write there; your other DMs are left alone;
+- its `post` action posts as you, in channels you're in.
+
+Socket Mode still needs the app-level token (`appToken`). For the sign-in, under **OAuth &
+Permissions** add the redirect URL `http://localhost:53682/`, turn on PKCE, and add the **user**
+token scopes `chat:write`, `im:history`, `files:read` and `files:write`; under **Event
+Subscriptions**, subscribe to `message.im` on behalf of users. Give sedge the client ID and no
+secret ([Accounts](https://github.com/sedge-hq/sedge/blob/main/docs/accounts.md#slack)). Give
+`botToken` or `account`, not both.
+
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT

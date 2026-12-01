@@ -1,4 +1,5 @@
 import { defineSignal, field } from '@sedge-hq/kit';
+import { accountSetting, refusedIf, tokenOf } from './request';
 import { createHash } from 'node:crypto';
 import { pageText } from './text';
 
@@ -10,18 +11,26 @@ export default defineSignal({
     summary: 'a web page whose text changes',
     settings: {
         url: field.text('The page to watch.'),
+        account: accountSetting(false),
         minutes: field.optional(field.number('How often to look, in minutes. Default: 15.')),
         contains: field.optional(
             field.text('Only tell me when the changed page contains this text (any case).'),
         ),
     },
     every: ({ minutes }) => (minutes ?? 15) * 60_000,
-    check: async ({ url, contains }, kit) => {
+    check: async ({ url, contains, account }, kit) => {
+        const token = await tokenOf({ account });
         const response = await fetch(url, {
             signal: kit.signal,
-            headers: { 'user-agent': 'sedge' },
+            headers: {
+                'user-agent': 'sedge',
+                ...(token ? { authorization: `Bearer ${token}` } : {}),
+            },
         });
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+        if (!response.ok) {
+            refusedIf(response.status, { account });
+            throw new Error(`${response.status} ${response.statusText}`);
+        }
         const text = pageText(await response.text()).slice(0, KEEP);
         const before = await kit.memo.get('text');
         await kit.memo.set('text', text);

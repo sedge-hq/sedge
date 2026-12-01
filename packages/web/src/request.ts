@@ -1,3 +1,30 @@
+import { type Account, account, field } from '@sedge-hq/kit';
+
+/** An account signed in to with any OAuth provider, the user's own included, whose token is sent. */
+export const accountSetting = (orToken: boolean) =>
+    field.optional(
+        account(
+            `An account signed in to with sedge (sign_in), with any OAuth 2 provider, your own included: its current token is sent as "Authorization: Bearer <token>"${orToken ? ', or wherever {token} appears. Instead of token, not with it' : ''}.`,
+            [],
+            { any: true },
+        ),
+    );
+
+/** The token to send: the account's (fresh each time), the one given, or none. */
+export const tokenOf = async (s: {
+    readonly token?: string | undefined;
+    readonly account?: Account | undefined;
+}) => {
+    if (s.token !== undefined && s.account)
+        throw new Error('Give a token or an account, not both.');
+    return s.account ? s.account.token() : s.token;
+};
+
+/** A 401 for an account's token: sedge refreshes it next time, or asks you to sign in again. */
+export const refusedIf = (status: number, s: { readonly account?: Account | undefined }) => {
+    if (status === 401) s.account?.refused();
+};
+
 /** `{token}` in an address, a header or a body stands for the token, so it stays out of the config. */
 export const withToken = (text: string, token: string | undefined) =>
     token === undefined ? text : text.replaceAll('{token}', token);

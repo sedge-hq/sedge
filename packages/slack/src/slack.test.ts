@@ -135,6 +135,107 @@ it('pairs through a code, takes DMs and picks, and replies with buttons, over So
     void server.stop(true);
 });
 
+it('with an account, talks as you in your DM with yourself, and ignores your other DMs and its own echoes', async () => {
+    const posted: Array<{ auth: string | null; body: Record<string, unknown> }> = [];
+    const acks: Array<string> = [];
+    const opened: Array<string | null> = [];
+    let socket: ServerWebSocket<unknown> | undefined;
+    const server = Bun.serve({
+        port: 0,
+        fetch: async (request, srv) => {
+            const path = new URL(request.url).pathname;
+            if (path === '/ws')
+                return srv.upgrade(request) ? undefined : new Response('no', { status: 400 });
+            const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+            const auth = request.headers.get('authorization');
+            const ok = (more: Record<string, unknown> = {}) => Response.json({ ok: true, ...more });
+            if (path.endsWith('/apps.connections.open')) {
+                opened.push(auth);
+                return ok({ url: `ws://localhost:${srv.port}/ws` });
+            }
+            if (auth !== 'Bearer xoxp-you')
+                return Response.json({ ok: false, error: 'invalid_auth' });
+            // A user token: no bot.
+            if (path.endsWith('/auth.test'))
+                return ok({ user_id: 'UME', user: 'ann', team_id: 'T1', team: 'Acme' });
+            if (path.endsWith('/chat.postMessage')) {
+                posted.push({ auth, body });
+                return ok({ ts: `p${posted.length}` });
+            }
+            return ok();
+        },
+        websocket: {
+            open: (ws) => {
+                socket = ws;
+                ws.send(JSON.stringify({ type: 'hello' }));
+            },
+            message: (_ws, data) =>
+                void acks.push((JSON.parse(String(data)) as { envelope_id: string }).envelope_id),
+        },
+    });
+    const dm = (id: string, channel: string, user: string, text: string, ts = id) =>
+        socket!.send(
+            JSON.stringify({
+                envelope_id: id,
+                type: 'events_api',
+                payload: {
+                    event: { type: 'message', channel_type: 'im', channel, user, text, ts },
+                },
+            }),
+        );
+    const received: Array<unknown> = [];
+    const running = slack.start(
+        {
+            appToken: 'xapp',
+            account: { account: 'me', provider: 'slack', address: 'ann (Acme)' },
+            api: `${server.url.origin}/api`,
+        },
+        {
+            status: () => {},
+            memoGet: async () => undefined,
+            memoSet: async () => {},
+            happened: async () => {},
+            received: async (event) => void received.push(event),
+            claim: async (code) => code === 'right-code',
+            accessToken: async () => 'xoxp-you',
+        },
+    );
+    expect(await running.invite!('right-code')).toMatch(
+        /your DM with yourself .* pair right-code\. sedge reads and answers there as you\./,
+    );
+    await until(() => socket !== undefined);
+    // Socket Mode still runs on the app-level token.
+    expect(opened).toEqual(['Bearer xapp']);
+
+    // Someone else, writing to you with the code, pairs nothing: only you can.
+    dm('e1', 'DANN', 'U2', 'pair right-code');
+    dm('e2', 'DSELF', 'UME', 'pair right-code');
+    await until(() => posted.length === 1);
+    expect(posted[0]).toMatchObject({ auth: 'Bearer xoxp-you', body: { channel: 'DSELF' } });
+    // Slack sends sedge's own post back, as yours: not a message for it.
+    dm('e3', 'DSELF', 'UME', String(posted[0]!.body.text), 'p1');
+    // What you write to a colleague is not for sedge either.
+    dm('e4', 'DANN', 'UME', 'see you at 5');
+    dm('e5', 'DSELF', 'UME', 'what is on today?');
+    await until(() => received.length === 1);
+    expect(received[0]).toEqual({
+        _tag: 'Message',
+        from: 'DSELF',
+        text: 'what is on today?',
+        key: 'e5',
+    });
+
+    await running.deliver!({ text: 'Two meetings.' });
+    expect(posted[1]?.body).toMatchObject({ channel: 'DSELF', text: 'Two meetings.' });
+    dm('e6', 'DSELF', 'UME', 'Two meetings.', 'p2');
+    await until(() => acks.length === 6);
+    await Bun.sleep(30);
+    expect(received).toHaveLength(1);
+
+    await running.stop();
+    void server.stop(true);
+});
+
 it("posts in a channel when the agent acts, with the bot token, and passes on Slack's refusal", async () => {
     const posted: Array<{ auth: string | null; body: Record<string, unknown> }> = [];
     const server = Bun.serve({

@@ -1,5 +1,5 @@
-import { defineSignal, field, secret } from '@sedge-hq/kit';
-import { github, since } from './api';
+import { defineSignal, field } from '@sedge-hq/kit';
+import { auth, github, since } from './api';
 
 interface Runs {
     readonly workflow_runs: ReadonlyArray<{
@@ -21,19 +21,19 @@ export default defineSignal({
     settings: {
         repo: field.text('The repository, as owner/name.'),
         branch: field.optional(field.text('The branch to watch. Default: every branch.')),
-        token: secret('A GitHub token that can read the repository’s Actions.'),
+        ...auth('A GitHub token that can read the repository’s Actions.'),
         api: field.optional(
             field.text('The GitHub API address, for GitHub Enterprise. Default: api.github.com.'),
         ),
     },
     every: '1 minute',
-    check: async ({ repo, branch, token, api }, kit) => {
+    check: async ({ repo, branch, token, account, api }, kit) => {
         const after = await since(kit);
         const query = new URLSearchParams({ status: 'failure', per_page: '20' });
         if (branch) query.set('branch', branch);
         const { workflow_runs } = await github(
             kit,
-            token,
+            { token, account },
             api,
         )<Runs>(`/repos/${repo}/actions/runs?${query.toString()}`);
         kit.status(`watching ${repo}${branch ? ` (${branch})` : ''}`);

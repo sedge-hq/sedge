@@ -1,5 +1,5 @@
-import { defineSignal, field, type Happening, secret } from '@sedge-hq/kit';
-import { github, since } from './api';
+import { defineSignal, field, type Happening } from '@sedge-hq/kit';
+import { auth, github, since } from './api';
 
 interface Search {
     readonly items: ReadonlyArray<{
@@ -24,7 +24,7 @@ export default defineSignal({
     name: 'github',
     summary: 'pull requests waiting for your review, issues and PRs assigned to you, and mentions',
     settings: {
-        token: secret('A GitHub token that can read the repositories you care about.'),
+        ...auth('A GitHub token that can read the repositories you care about.'),
         watch: field.optional(
             field.list('What to tell you about: reviews, assigned, mentions. Default: all three.'),
         ),
@@ -36,9 +36,9 @@ export default defineSignal({
         ),
     },
     every: '2 minutes',
-    check: async ({ token, watch, repos, api }, kit) => {
+    check: async ({ token, account, watch, repos, api }, kit) => {
         const after = await since(kit);
-        const get = github(kit, token, api);
+        const get = github(kit, { token, account }, api);
         const wanted = new Set(watch?.length ? watch : WHAT);
         // Only what changed since this signal was connected: connecting it doesn't replay what's open.
         const scope = `${repos?.length ? ` ${repos.map((r) => `repo:${r}`).join(' ')}` : ''} updated:>${after}`;

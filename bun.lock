@@ -169,6 +169,7 @@
       "version": "0.1.4",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
+        "@sedge-hq/oauth": "workspace:*",
       },
       "devDependencies": {
         "@sedge-hq/config": "workspace:*",
@@ -271,6 +272,7 @@
       "version": "0.2.1",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
+        "@sedge-hq/oauth": "workspace:*",
       },
       "devDependencies": {
         "@sedge-hq/config": "workspace:*",

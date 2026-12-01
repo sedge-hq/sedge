@@ -31,7 +31,8 @@
         "test": "bun --bun vitest run --passWithNoTests"
     },
     "dependencies": {
-        "@sedge-hq/kit": "workspace:*"
+        "@sedge-hq/kit": "workspace:*",
+        "@sedge-hq/oauth": "workspace:*"
     },
     "devDependencies": {
         "@sedge-hq/config": "workspace:*",

@@ -343,14 +343,28 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
   a disk 90% full (`disk`, for the disks holding `paths`), waking from sleep, and with
   `lock: true` the screen locking. It reports changes only.
 
+## GitHub
+
+`@sedge-hq/github` has two signals: `github-ci` (Actions runs that fail on `repo`, optionally one
+`branch`) and `github` (reviews asked of you, issues and pull requests assigned to you, and
+mentions; narrow it with `watch` and `repos`). Each signs in one of two ways; give exactly one:
+
+- **`token`**: a token you paste (a fine-grained token that can read the repositories, and their
+  Actions for `github-ci`). It goes to the keychain.
+- **`account`**: the name of a GitHub account you signed in to in the browser
+  ([Accounts](./accounts.md#github)). It asks for the `repo` scope, which reads private
+  repositories too.
+
+`api` points both at GitHub Enterprise. Connections made with a token keep working as they are.
+
 ## Values and streams on the web
 
 `@sedge-hq/web` reads more than a page's text:
 
 - **`web-value`** reads one value (`select`: a CSS selector, `.price` or
   `meta[itemprop="price"]@content`, or a JSON path, `data.price`) or several named `fields`, from
-  a page or an API (with `method`, `body`, `headers`, and a `token` from the keychain), and
-  reports when it changes, with `value` and `previous`. Text that's plainly a number is read as
+  a page or an API (with `method`, `body`, `headers`, and a `token` from the keychain, or an
+  `account` you signed in to), and reports when it changes, with `value` and `previous`. Text that's plainly a number is read as
   one (`$1,299.00` is 1299), so `when: value < 500` works. After `failures` failed looks in a row
   (default 3) it reports the site `down`, and `up` when it's back. Pages are read without running
   their scripts.
@@ -359,6 +373,12 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
   `Last-Event-ID`; for a WebSocket, `send` lists messages to send on connecting (Home Assistant's
   auth and subscribe). ntfy, Gotify and Home Assistant work this way; see the
   [`@sedge-hq/web` README](https://github.com/sedge-hq/sedge/blob/main/packages/web).
+
+All four web signals (`web-page`, `web-value`, `feed`, `stream`) take an optional **`account`**:
+an account you signed in to with any OAuth provider, [your own](./accounts.md#any-other-oauth-service)
+included. Its current token goes with each request as `Authorization: Bearer <token>` (or where
+`{token}` appears, for `web-value` and `stream`), and sedge renews it when it's due. Give a
+`token` or an `account`, not both. That's how you watch an API that wants you signed in.
 
 ## MQTT
 
@@ -424,10 +444,19 @@ Recurring events, moved and cancelled ones, and all-day events are read as the c
 ## Slack
 
 Slack connects with Socket Mode, so nothing has to be reachable from the internet. It needs a
-Slack app of your own with two tokens; the
+Slack app of your own; the
 [`@sedge-hq/slack` README](https://github.com/sedge-hq/sedge/blob/main/packages/slack) walks
-through making one in a few minutes. Then say "set up slack". Files you send the bot need the
-`files:read` scope, and its `post` [action](#actions) posts in channels the bot is in.
+through making one in a few minutes. Then say "set up slack". It takes:
+
+- **`appToken`** (always): the app-level token (`xapp-…`) Socket Mode runs on.
+- **`botToken`**: the bot token (`xoxb-…`). sedge is a bot: you DM it, it answers as itself.
+- **or `account`**, instead of `botToken`: a Slack account you signed in to in the browser
+  ([Accounts](./accounts.md#slack)). **sedge then reads and posts as you, not as a bot.** You talk
+  to it in your DM with yourself, its answers show under your name, and its `post` action posts
+  as you. Slack gives apps that sign in on a computer only user tokens, which is why.
+
+Files you send need the `files:read` scope, and its `post` [action](#actions) posts in channels the
+bot (or you) are in.
 
 ## Actions
 
@@ -440,7 +469,7 @@ and a run woken by outside content always asks unless you loosen `permissions.si
 | Kind       | Action                          | What it does                                                                                                                  |
 | ---------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `mqtt`     | `publish`                       | Publish a payload to a topic on the signal's broker, with its login.                                                          |
-| `slack`    | `post`                          | Post in a Slack channel the bot is in (`chat:write`).                                                                         |
+| `slack`    | `post`                          | Post in a Slack channel the bot is in, or as you with an account (`chat:write`).                                              |
 | `mailbox`  | `send`, `reply`, `move`, `mark` | Send mail; reply to one (or to everyone on it); move it to archive, trash, junk or a folder; mark it read, unread or flagged. |
 | `calendar` | `events`                        | List the events of a day, or of several.                                                                                      |
 
