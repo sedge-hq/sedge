@@ -292,7 +292,6 @@ export function Empty(props: { title?: string; text?: string; examples?: string[
             </If>
             <If when={props.examples?.length}>
                 <View style={{ gap: z(6), marginTop: z(2) }}>
-                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>Try</Text>
                     <Each of={props.examples ?? []}>
                         {(example) => (
                             <View
@@ -686,5 +685,43 @@ export function DevBadge() {
                 </View>
             </If>
         </>
+    );
+}
+
+/**
+ * First messages to pick from: quiet chips (plain text, a hairline border, one height, sentence
+ * case in the body font) that wrap from the middle with one even gap. Pressing one puts it in the
+ * composer.
+ */
+export function Suggestions(props: { items: string[]; onPick: (text: string) => void }) {
+    return (
+        <View
+            style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                gap: S.sm,
+                maxWidth: z(560),
+            }}
+        >
+            <Each of={props.items}>
+                {(item) => (
+                    <View
+                        role="button"
+                        onPress={() => props.onPick(item())}
+                        style={{
+                            height: z(30),
+                            justifyContent: 'center',
+                            paddingHorizontal: S.md,
+                            borderRadius: z(15),
+                            borderWidth: 1,
+                            borderColor: C().border,
+                        }}
+                    >
+                        <Text style={{ fontSize: T.ui, color: C().fg2 }}>{item()}</Text>
+                    </View>
+                )}
+            </Each>
+        </View>
     );
 }

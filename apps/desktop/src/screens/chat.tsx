@@ -16,6 +16,8 @@ import {
 } from 'nsh';
 import { bindKeys } from '../keys';
 import { listScroller } from '../list-scroll';
+import { isAligned } from '../sedge-pages';
+import { SEDGE_HELP } from '../../../../packages/core/src/sedge-help';
 import { TextView } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { clock, relative } from '../chats';
@@ -477,11 +479,22 @@ function ChatItem(props: { item: () => Item }) {
                 </Disclosure>
             );
         case 'notice':
+            // Text laid out with spaces (columns from an extension's notify) only lines up in a
+            // monospace font.
             return (
-                <Text style={{ fontSize: T.meta, color: C().fg3, userSelect: 'text' }}>
+                <Text
+                    style={{
+                        fontSize: T.meta,
+                        color: C().fg2,
+                        userSelect: 'text',
+                        fontFamily: isAligned(it().text) ? 'monospace' : undefined,
+                    }}
+                >
                     {it().text}
                 </Text>
             );
+        case 'help':
+            return <SedgeHelp lead={it().lead} />;
         case 'dialog':
             return (
                 <View
@@ -536,6 +549,67 @@ function ChatItem(props: { item: () => Item }) {
                 </View>
             );
     }
+}
+
+/** `/sedge help`: the commands as a table, from the data the TUI prints (sedge-help.ts). */
+function SedgeHelp(props: { lead?: string }) {
+    return (
+        <View
+            style={{
+                gap: S.sm,
+                borderWidth: 1,
+                borderColor: C().border,
+                borderRadius: R.md,
+                padding: S.lg,
+                backgroundColor: C().raised,
+            }}
+        >
+            <If when={props.lead}>
+                <Text style={{ fontSize: T.ui, color: C().fg }}>{props.lead ?? ''}</Text>
+            </If>
+            <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                {SEDGE_HELP.title}
+            </Text>
+            {SEDGE_HELP.groups.map((group) => (
+                <View style={{ gap: z(4), marginTop: S.xs }}>
+                    <If when={group.heading}>
+                        <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                            {group.heading ?? ''}
+                        </Text>
+                    </If>
+                    {group.rows.map(([command, description]) => (
+                        <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'flex-start' }}>
+                            <Text
+                                style={{
+                                    width: z(210),
+                                    flexShrink: 0,
+                                    fontSize: T.ui,
+                                    fontFamily: 'monospace',
+                                    color: C().fg,
+                                    userSelect: 'text',
+                                }}
+                            >
+                                {command}
+                            </Text>
+                            <Text
+                                style={{
+                                    flex: 1,
+                                    fontSize: T.ui,
+                                    color: C().fg,
+                                    userSelect: 'text',
+                                }}
+                            >
+                                {description}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
+            ))}
+            <Text style={{ fontSize: T.ui, color: C().fg2, marginTop: S.xs, userSelect: 'text' }}>
+                {SEDGE_HELP.example}
+            </Text>
+        </View>
+    );
 }
 
 /** What was answered, in words: "Yes, install", "No". */

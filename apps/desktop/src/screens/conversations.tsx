@@ -32,7 +32,8 @@ import {
 } from '../store';
 import { screen } from '../shell';
 import { C, R, S, SEDGE, T, z } from '../theme';
-import { Button, Chip, Composer, Empty, Header, IconButton, tip } from '../ui';
+import { Button, Chip, Composer, Header, IconButton, Suggestions, tip } from '../ui';
+import { suggestionsFor } from '../suggestions';
 import { words } from '../prefs';
 
 export const selected = signal('main');
@@ -551,27 +552,34 @@ export function Conversations() {
                 >
                     <View style={{ width: '100%', maxWidth: COLUMN, gap: S.md }}>
                         <If when={linesOf(selected()).length === 0}>
-                            <View style={{ alignItems: 'center', paddingTop: z(120), gap: S.sm }}>
-                                <Text style={{ fontSize: z(22), fontWeight: '600', color: C().fg }}>
-                                    {threadLabel(selected())}
-                                </Text>
-                                <Text style={{ fontSize: T.ui, color: C().fg3 }}>
-                                    Nothing here yet.
-                                </Text>
-                                <Empty
-                                    text={
-                                        selected() === 'main'
-                                            ? 'Write to sedge below: it works in the background, and answers here and on your channels.'
-                                            : 'Hand it a task below, or let its channels and signals wake it.'
-                                    }
-                                    examples={
-                                        selected() === 'main'
-                                            ? [
-                                                  'Summarize what landed in the repo this week',
-                                                  'Watch CI and tell me when main breaks',
-                                              ]
-                                            : ['Check the last three runs and tell me what failed']
-                                    }
+                            {/* One centred block: the name, a line, the suggestions. */}
+                            <View style={{ alignItems: 'center', paddingTop: z(110), gap: S.md }}>
+                                <View style={{ alignItems: 'center', gap: z(6) }}>
+                                    <Text
+                                        style={{
+                                            fontSize: z(22),
+                                            fontWeight: '600',
+                                            color: C().fg,
+                                        }}
+                                    >
+                                        {threadLabel(selected())}
+                                    </Text>
+                                    <Text
+                                        style={{
+                                            fontSize: T.ui,
+                                            color: C().fg2,
+                                            textAlign: 'center',
+                                            maxWidth: z(460),
+                                        }}
+                                    >
+                                        {selected() === 'main'
+                                            ? 'Nothing here yet. Write to sedge below: it works in the background, and answers here and on your channels.'
+                                            : 'Nothing here yet. Hand it a task below, or let its channels and signals wake it.'}
+                                    </Text>
+                                </View>
+                                <Suggestions
+                                    items={suggestionsFor(ownerOf(selected()), connections())}
+                                    onPick={(text) => draft.set(text)}
                                 />
                             </View>
                         </If>

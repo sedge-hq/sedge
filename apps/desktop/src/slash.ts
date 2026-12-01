@@ -6,6 +6,7 @@ import { Clipboard, signal } from 'nsh';
 import { projectName, sh } from './projects';
 import type { PiCommand, PiSession } from './pi';
 import { key, words } from './prefs';
+import { sedgeCommand } from './sedge-command';
 
 export type Suggestion = {
     name: string;
@@ -61,6 +62,12 @@ export type SlashUi = { pickModel: () => void; pickThinking: () => void; session
 const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 const builtins: Builtin[] = [
+    {
+        name: 'sedge',
+        hint: "sedge's pages, status, and tasks for it and its agents (run, tell, approve, deny, stop)",
+        // Handled here, not by pi: its dashboard needs a terminal; the app has pages for it.
+        run: async (_pi, arg) => sedgeCommand(arg),
+    },
     {
         name: 'model',
         hint: 'Select a model: /model [provider/model]',

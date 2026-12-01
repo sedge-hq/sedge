@@ -44,6 +44,8 @@ export type Item =
           at: number;
       }
     | { kind: 'notice'; id: string; text: string; at: number }
+    /** `/sedge help`: the commands as a table (packages/core sedge-help.ts). */
+    | { kind: 'help'; id: string; lead?: string; at: number }
     | {
           kind: 'dialog';
           id: string;
@@ -359,6 +361,11 @@ export class PiSession {
 
     note(text: string) {
         this.push({ kind: 'notice', id: nextId(), text, at: Date.now() });
+    }
+
+    /** `/sedge`'s commands, as a table in the chat; `lead` says why first (an unknown word). */
+    help(lead?: string) {
+        this.push({ kind: 'help', id: nextId(), lead, at: Date.now() });
     }
 
     /**
