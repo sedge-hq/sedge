@@ -1,7 +1,7 @@
 import { Agent, type RunInput, type Triage } from '@sedge-hq/agent';
 import { AgentRunError } from '@sedge-hq/protocol';
 import { sedgePaths } from '@sedge-hq/core';
-import { Inbox, type InboxItem, Outbox, StoresLive } from '@sedge-hq/db';
+import { Inbox, type InboxItem, Kv, Outbox, StoresLive } from '@sedge-hq/db';
 import { Effect, Layer, ManagedRuntime } from 'effect';
 import { mkdtemp, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,8 @@ import { LiveConfig } from './live-config';
 import { Runtime, WorkerWake } from './runtime';
 import { Settings } from './settings';
 import { openTelemetry, Telemetry } from './telemetry';
+import { goalKey } from './goals';
+import { makePools } from './pools';
 import { subagentThread } from './threads';
 
 /** The runtime over real stores, with `answer` and `triage` standing in for the model. */
@@ -433,4 +435,138 @@ describe('the inbox worker', () => {
         expect(haiku).toBe('anthropic/claude-haiku-5-5:medium');
         expect(saved.connections.telegram.model).toBe('anthropic/claude-haiku-5-5:high');
     }, 20_000);
+});
+
+describe('working toward a goal', () => {
+    it('keeps waking the conversation until the judge says the goal is met', async () => {
+        const rounds: Array<string> = [];
+        let judged = 0;
+        const { runtime, enqueue, settled } = await setup(
+            async (input) => {
+                rounds.push(input.items.map((item) => item.text).join(' | '));
+                return `Round ${rounds.length}: ${rounds.length < 3 ? '2 tests still fail' : 'all tests pass'}.`;
+            },
+            {
+                sources: new Set(),
+                decide: async (events, labels) => {
+                    judged++;
+                    expect(labels[0]).toEqual(['met', 'blocked', 'continue']);
+                    const met = events[0]!.includes('all tests pass');
+                    return {
+                        wake: true,
+                        reason: met ? 'they pass' : 'tests still fail',
+                        labels: [met ? 'met' : 'continue'],
+                    };
+                },
+            },
+        );
+        await runtime.runPromise(
+            Effect.gen(function* () {
+                yield* (yield* Kv).set(
+                    goalKey('main'),
+                    JSON.stringify({ goal: 'make the tests pass', rounds: 5, used: 0, at: 1 }),
+                );
+            }),
+        );
+        await enqueue('main', 'Fix the tests.');
+        const items = await settled(3);
+        await runtime.dispose();
+        expect(rounds).toHaveLength(3);
+        expect(rounds[1]).toContain(
+            'Keep working toward your goal (round 2 of 5): make the tests pass',
+        );
+        expect(rounds[1]).toContain('tests still fail');
+        expect(judged).toBe(3);
+        expect(items.map((i) => i.source)).toEqual(['telegram', 'goal', 'goal']);
+    }, 20_000);
+
+    it('stops at the round limit and asks for where it stands', async () => {
+        const rounds: Array<string> = [];
+        const { runtime, enqueue, settled } = await setup(
+            async (input) => {
+                rounds.push(input.items.map((item) => item.text).join(' | '));
+                return 'Still failing.';
+            },
+            {
+                sources: new Set(),
+                decide: async () => ({ wake: true, reason: 'not yet', labels: ['continue'] }),
+            },
+        );
+        await runtime.runPromise(
+            Effect.gen(function* () {
+                yield* (yield* Kv).set(
+                    goalKey('main'),
+                    JSON.stringify({ goal: 'ship it', rounds: 2, used: 0, at: 1 }),
+                );
+            }),
+        );
+        await enqueue('main', 'Ship it.');
+        await settled(3);
+        await runtime.dispose();
+        expect(rounds).toHaveLength(3);
+        expect(rounds[2]).toContain("You've had all 2 rounds");
+    }, 20_000);
+});
+
+describe('a pool of subagents', () => {
+    it('runs stage by stage, checks each result, retries a failed one once, checks the whole, and reports once', async () => {
+        const prompts = new Map<string, Array<string>>();
+        let firstCheck = true;
+        const { runtime, settled } = await setup(async (input) => {
+            const text = input.items.map((item) => item.text).join(' | ');
+            prompts.set(input.thread, [...(prompts.get(input.thread) ?? []), text]);
+            if (input.thread.endsWith('-whole')) return 'PASS: it all fits.';
+            if (input.thread.endsWith('-check')) {
+                // The first check of the first task fails; everything else passes.
+                if (input.thread.endsWith('-0-check') && firstCheck) {
+                    firstCheck = false;
+                    return 'FAIL: the summary misses the totals.';
+                }
+                return 'PASS: looks right.';
+            }
+            if (input.thread.startsWith('main#sub:')) {
+                if (text.includes('A check of your result failed')) return 'Summary with totals.';
+                return text.startsWith('Summarise') ? 'Summary.' : 'Report built from the summary.';
+            }
+            return 'Thanks.';
+        });
+        await runtime.runPromise(
+            Effect.gen(function* () {
+                yield* Runtime;
+                const pools = makePools({
+                    inbox: yield* Inbox,
+                    kv: yield* Kv,
+                    wake: (yield* WorkerWake).wake,
+                });
+                yield* pools.start({
+                    parent: 'main',
+                    cwd: '/tmp',
+                    untrusted: false,
+                    source: 'agent:main',
+                    key: 'call-1',
+                    tasks: [
+                        { task: 'Summarise the sales sheet.', stage: 1 },
+                        { task: 'Write the report from the summary.', stage: 2 },
+                    ],
+                    check: 'numbers match the sheet',
+                });
+                yield* (yield* WorkerWake).wake;
+            }),
+        );
+        // Task 0, its two checks and the retry; task 1 and its check; the whole; the report to main.
+        const items = await settled(8);
+        await runtime.dispose();
+        const report = items.find((i) => i.thread === 'main');
+        expect(report?.prompt).toContain('Your subagents finished');
+        expect(report?.prompt).toContain('Summary with totals.');
+        expect(report?.prompt).toContain('(check: passed after one retry: PASS: looks right.)');
+        expect(report?.prompt).toContain('Report built from the summary.');
+        expect(report?.prompt).toContain('### The whole, checked\nPASS: it all fits.');
+        // Stage 2 started only after stage 1, and was given what it found.
+        const stage2 = [...prompts.entries()].find(([thread]) => thread.endsWith('-1'))?.[1]?.[0];
+        expect(stage2).toContain('What the earlier stage found');
+        expect(stage2).toContain('Summary with totals.');
+        // One report, not one per subagent.
+        expect(items.filter((i) => i.thread === 'main')).toHaveLength(1);
+    }, 30_000);
 });

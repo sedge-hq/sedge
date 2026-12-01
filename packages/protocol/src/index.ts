@@ -154,6 +154,13 @@ export class ConnectionInfo extends Schema.Class<ConnectionInfo>('sedge/protocol
     batch: Schema.optional(Schema.NullOr(Schema.String)),
     when: Schema.optional(Schema.NullOr(Schema.String)),
     throttle: Schema.optional(Schema.NullOr(Schema.String)),
+    /** Waits until it's been quiet this long, then wakes once for the burst (its `keep`: last or all). */
+    debounce: Schema.optional(Schema.NullOr(Schema.String)),
+    keep: Schema.optional(Schema.NullOr(Schema.Literals(['last', 'all']))),
+    /** The detail that splits it: throttle, debounce and changes apply per value. */
+    per: Schema.optional(Schema.NullOr(Schema.String)),
+    /** Only events whose value at this path differs from the last one. */
+    changes: Schema.optional(Schema.NullOr(Schema.String)),
     /** A cheap model reads each event first, and only wakes the agent when it should. */
     triage: Schema.optional(Schema.Boolean),
     /** Labels triage picks one of for each event, and the ones that wake the agent. */
@@ -166,7 +173,7 @@ export class ConnectionInfo extends Schema.Class<ConnectionInfo>('sedge/protocol
     /** Turns itself off at this time (ISO 8601). */
     until: Schema.optional(Schema.NullOr(Schema.String)),
     /** `own`: its events are handled in a conversation of their own. */
-    thread: Schema.optional(Schema.NullOr(Schema.Literals(['own']))),
+    thread: Schema.optional(Schema.NullOr(Schema.Literals(['own', 'each']))),
     /** What it does by itself, with no model. */
     reaction: Schema.optional(Schema.NullOr(Reaction)),
     enabled: Schema.optional(Schema.Boolean),
@@ -392,13 +399,17 @@ export class SedgeRpcs extends RpcGroup.make(
             batch: Schema.optional(Schema.String),
             when: Schema.optional(Schema.String),
             throttle: Schema.optional(Schema.String),
+            debounce: Schema.optional(Schema.String),
+            keep: Schema.optional(Schema.Literals(['last', 'all'])),
+            per: Schema.optional(Schema.String),
+            changes: Schema.optional(Schema.String),
             triage: Schema.optional(Schema.Boolean),
             labels: Schema.optional(Schema.Array(Schema.String)),
             wakeOn: Schema.optional(Schema.Array(Schema.String)),
             remember: Schema.optional(Schema.String),
             once: Schema.optional(Schema.Boolean),
             until: Schema.optional(Schema.String),
-            thread: Schema.optional(Schema.Literals(['own'])),
+            thread: Schema.optional(Schema.Literals(['own', 'each'])),
             reaction: Schema.optional(Reaction),
         },
         success: Schema.Struct({ invite: Schema.NullOr(Schema.String) }),
@@ -417,13 +428,17 @@ export class SedgeRpcs extends RpcGroup.make(
             batch: Schema.optional(Schema.NullOr(Schema.String)),
             when: Schema.optional(Schema.NullOr(Schema.String)),
             throttle: Schema.optional(Schema.NullOr(Schema.String)),
+            debounce: Schema.optional(Schema.NullOr(Schema.String)),
+            keep: Schema.optional(Schema.NullOr(Schema.Literals(['last', 'all']))),
+            per: Schema.optional(Schema.NullOr(Schema.String)),
+            changes: Schema.optional(Schema.NullOr(Schema.String)),
             triage: Schema.optional(Schema.NullOr(Schema.Boolean)),
             labels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
             wakeOn: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
             remember: Schema.optional(Schema.NullOr(Schema.String)),
             once: Schema.optional(Schema.NullOr(Schema.Boolean)),
             until: Schema.optional(Schema.NullOr(Schema.String)),
-            thread: Schema.optional(Schema.NullOr(Schema.Literals(['own']))),
+            thread: Schema.optional(Schema.NullOr(Schema.Literals(['own', 'each']))),
             reaction: Schema.optional(Schema.NullOr(Reaction)),
             enabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
         },
@@ -445,6 +460,15 @@ export class SedgeRpcs extends RpcGroup.make(
         success: Schema.Array(Schema.String),
         error: ConnectionError,
     }),
+    /** Hands a signal an event as if it had reported it; its filters and windows apply. */
+    Rpc.make('Emit', {
+        payload: {
+            name: Schema.String,
+            text: Schema.String,
+            details: Schema.optional(Schema.Unknown),
+        },
+        error: ConnectionError,
+    }),
     Rpc.make('Disconnect', { payload: { name: Schema.String }, error: ConnectionError }),
     /** A fresh one-time invite link for a channel (to pair another account, or re-pair). */
     Rpc.make('Invite', {
@@ -460,6 +484,17 @@ export class SedgeRpcs extends RpcGroup.make(
     }),
     /** Picks up packages installed since the daemon started (`sedge install`). */
     Rpc.make('ReloadKinds'),
+    /**
+     * Whether a round of work reached a goal (the TUI's `/goal`): one cheap model call, the same
+     * judge the daemon's goals use.
+     */
+    Rpc.make('JudgeGoal', {
+        payload: { goal: Schema.String, answer: Schema.String },
+        success: Schema.Struct({
+            verdict: Schema.Literals(['met', 'blocked', 'continue']),
+            reason: Schema.String,
+        }),
+    }),
     /** The accounts signed in to, and what uses each. */
     Rpc.make('Accounts', { success: Schema.Array(AccountInfo), error: ConnectionError }),
     /**

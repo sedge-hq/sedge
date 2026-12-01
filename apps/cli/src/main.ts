@@ -9,7 +9,9 @@ import { sedgePaths, VERSION } from '@sedge-hq/core';
  *   sedge -p "…"                 print mode
  *   sedge start|stop|update      the daemon
  *   sedge doctor                 checks the setup
+ *   sedge emit|events            hand a signal an event; watch what became of its events
  *   sedge completions <shell>    a tab-completion script
+ *   sedge manual [query]         the docs, searched (and the man page, with --roff)
  *   sedge install|uninstall      packages of channels and signals
  *   sedge pi …                   pi's own commands
  */
@@ -27,11 +29,14 @@ ${bold('Usage')}
   sedge stop                    stop the daemon and remove the login service
   sedge update [--check]        update sedge
   sedge doctor                  check the setup: config, daemon, channels, signals, models
+  sedge emit <signal> <text>    hand a signal an event, from a script (--details '<json>')
+  sedge events <signal> [-f]    a signal's latest events and what became of each; -f follows
   sedge install <package>       add channels and signals, e.g. sedge install telegram
   sedge uninstall <package>     remove a package you installed
   sedge uninstall               remove sedge from this machine (--keep-data keeps ~/.sedge)
   sedge pi <command>            pi's commands: install, remove, list, config, mcp, update --extensions
   sedge completions <shell>     print tab completion for bash, zsh, fish or powershell
+  sedge manual [query]          look something up in sedge's manual (also: man sedge)
 
 Each command has its own help: sedge <command> --help.
 
@@ -49,8 +54,9 @@ const args = process.argv.slice(2);
 const [first = ''] = args;
 const paths = sedgePaths();
 
-// After an update, bring the tab-completion scripts up to date (once; not while writing them).
-if (first !== 'completions' && first !== '--completions') {
+// After an update, bring the tab-completion scripts and the man page up to date (once; not while
+// writing them).
+if (first !== 'completions' && first !== '--completions' && first !== 'manual') {
     const { refreshCompletions } = await import('./completions');
     try {
         refreshCompletions(paths);
@@ -68,10 +74,25 @@ if (first === '--version' || first === '-v') {
     process.argv = [...process.argv.slice(0, 2), '--completions', ...args.slice(1)];
     const { runSedgeCommand } = await import('./commands');
     runSedgeCommand();
+} else if (first === 'manual') {
+    const { runManual } = await import('./manual-command');
+    runManual(args.slice(1));
 } else if (first === 'dash' && !args.includes('--help') && !args.includes('-h')) {
     const { runDash } = await import('./dash');
     runDash(paths, args.slice(1));
-} else if (['start', 'stop', 'update', 'install', 'uninstall', 'doctor', 'dash'].includes(first)) {
+} else if (
+    [
+        'start',
+        'stop',
+        'update',
+        'install',
+        'uninstall',
+        'doctor',
+        'dash',
+        'emit',
+        'events',
+    ].includes(first)
+) {
     const { runSedgeCommand } = await import('./commands');
     runSedgeCommand();
 } else if (first === 'pi') {

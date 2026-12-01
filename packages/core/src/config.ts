@@ -62,6 +62,14 @@ const Connection = Schema.Struct({
     model: Schema.optional(Schema.String),
     /** For a signal: hold events this long (`30s`, `5m`) after the first, then hand them over together. */
     batch: Schema.optional(Schema.String),
+    /** For a signal: wait until it's been quiet this long (`20s`), then wake once for the burst. */
+    debounce: Schema.optional(Schema.String),
+    /** With `debounce`: hand over the burst's `last` event (the default) or `all` of them. */
+    keep: Schema.optional(Schema.Literals(['last', 'all'])),
+    /** For a signal: a path into the details; throttle, debounce and changes apply per value of it. */
+    per: Schema.optional(Schema.String),
+    /** For a signal: only events whose value at this path (or `text`) differs from the last one. */
+    changes: Schema.optional(Schema.String),
     /** For a signal: turn itself off after the first event that gets through. */
     once: Schema.optional(Schema.Boolean),
     /** For a signal: turn itself off at this time (ISO 8601). */
@@ -70,7 +78,7 @@ const Connection = Schema.Struct({
      * For a signal: `own` handles its events in a conversation of their own, apart from its agent's,
      * so a busy signal doesn't crowd it. The agent's memory is shared.
      */
-    thread: Schema.optional(Schema.Literals(['own'])),
+    thread: Schema.optional(Schema.Literals(['own', 'each'])),
     /** For a signal: what it does by itself, without the model, when an event gets through. */
     reaction: Schema.optional(Reaction),
 });

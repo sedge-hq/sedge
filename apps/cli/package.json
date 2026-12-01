@@ -8,11 +8,13 @@
         "url": "git+https://github.com/sedge-hq/sedge.git",
         "directory": "apps/cli"
     },
+    "man": "./man/sedge.1",
     "bin": {
         "sedge": "./bin/sedge.js"
     },
     "files": [
-        "bin"
+        "bin",
+        "man"
     ],
     "type": "module",
     "scripts": {

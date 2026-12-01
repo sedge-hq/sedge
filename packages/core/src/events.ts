@@ -46,7 +46,35 @@ export interface EventOptions {
     readonly throttle?: string | undefined;
     /** Hold events this long (`30s`, `5m`, `1h`) after the first, and hand them over together. */
     readonly batch?: string | undefined;
+    /**
+     * Wait until the signal has been quiet this long (`20s`), then wake once: with the last event
+     * of the burst, or with all of them (`keep: all`). A burst of saves becomes one run.
+     */
+    readonly debounce?: string | undefined;
+    /** With `debounce`: `last` (the default) hands over the last event of a burst, `all` every one. */
+    readonly keep?: 'last' | 'all' | undefined;
+    /**
+     * A path into the details (`topic`, `path`) that splits the signal: `throttle`, `debounce` and
+     * `changes` then apply to each value apart, so the kitchen's alarm doesn't quiet the boiler's.
+     */
+    readonly per?: string | undefined;
+    /** Only events whose value at this path (`payload.state`, or `text`) differs from the last one. */
+    readonly changes?: string | undefined;
 }
+
+/**
+ * The value at a path in an event: `text` is its text, anything else a path into its details
+ * (`payload.state`). `undefined` when it isn't there.
+ */
+export const valueAt = (event: SignalEvent, path: string): unknown => {
+    if (path === 'text') return event.text;
+    let current: unknown = event.details;
+    for (const part of path.split('.')) {
+        if (current === null || typeof current !== 'object') return undefined;
+        current = (current as Record<string, unknown>)[part];
+    }
+    return current;
+};
 
 const regex = (pattern: string) => new RegExp(pattern, 'i');
 
@@ -61,11 +89,22 @@ export const checkEventOptions = (options: EventOptions): string | undefined => 
             return `${key} is not a regular expression: ${(error as Error).message}`;
         }
     }
-    for (const key of ['batch', 'throttle'] as const) {
+    for (const key of ['batch', 'throttle', 'debounce'] as const) {
         const window = options[key];
         if (window !== undefined && parseDuration(window) === undefined) {
             return `Can't read the ${key} window "${window}"; use forms like 30s, 5m, 1h.`;
         }
+    }
+    if (options.debounce !== undefined && options.batch !== undefined)
+        return 'Use batch or debounce, not both: batch hands over a window of events, debounce waits until they stop.';
+    if (options.keep !== undefined && options.debounce === undefined)
+        return 'keep is for debounce: whether a burst hands over its last event or all of them.';
+    if (options.keep !== undefined && options.keep !== 'last' && options.keep !== 'all')
+        return 'keep is last or all.';
+    for (const key of ['per', 'changes'] as const) {
+        const path = options[key];
+        if (path !== undefined && !/^[\w-]+(\.[\w-]+)*$/.test(path))
+            return `${key} is a path into the event's details, like topic or payload.state.`;
     }
     if (options.when !== undefined) {
         try {

@@ -1,6 +1,6 @@
 import { Agent, type Triage } from '@sedge-hq/agent';
 import { loadConfig, saveConfig, splitModel } from '@sedge-hq/core';
-import { Inbox, Outbox, Timers, type InboxItem } from '@sedge-hq/db';
+import { Inbox, Kv, Outbox, Timers, type InboxItem } from '@sedge-hq/db';
 import { type AgentEvent, type AgentRunError, Completion } from '@sedge-hq/protocol';
 import {
     Context,
@@ -21,7 +21,9 @@ import { DREAM_PROMPT } from './memory';
 import { Settings } from './settings';
 import { supervise } from './supervise';
 import { dayOf, fromYou, Limits } from './limits';
+import { goalKey, judgeGoal, readGoal } from './goals';
 import { LiveConfig, modelFor } from './live-config';
+import { makePools } from './pools';
 import { agentOf, subagentOf } from './threads';
 
 /** `/model`, alone or with a name: a channel's command for sedge, not a message for the agent. */
@@ -109,6 +111,8 @@ export class Runtime extends Context.Service<
             const connections = yield* Connections;
             const telemetry = yield* Telemetry;
             const limits = yield* Limits;
+            const kv = yield* Kv;
+            const pools = makePools({ inbox, kv, wake: worker.wake });
             const live = yield* LiveConfig;
             const outbox = yield* Outbox;
             const services = yield* Effect.context<never>();
@@ -141,6 +145,20 @@ export class Runtime extends Context.Service<
             const recovered = yield* inbox.recoverInterrupted;
             if (recovered > 0) {
                 yield* Effect.logWarning(`Requeued ${recovered} interrupted event(s)`);
+            }
+            // Timers for each start: once per start, so a crash and restart is a start too.
+            const startedAt = Date.now();
+            for (const timer of yield* timers.list()) {
+                if (timer.kind !== 'startup') continue;
+                yield* inbox.enqueue({
+                    source: 'timer',
+                    externalId: `${timer.id}@start:${startedAt}`,
+                    thread: timer.thread,
+                    prompt: `${timer.name ? `${timer.name}: ` : ''}${timer.prompt}\n\n(sedge just started.)`,
+                    cwd: timer.cwd,
+                    untrusted: timer.untrusted,
+                });
+                yield* timers.markFired(timer, startedAt, timer.nextRunAt);
             }
 
             /** One run: a thread's batch, from start to the outcome everyone waiting hears. */
@@ -292,7 +310,9 @@ export class Runtime extends Context.Service<
 
                     // A subagent's answer goes to the agent that started it, before the run counts as
                     // done: a crash in between runs it again, and the inbox drops the second report.
-                    if (sub) {
+                    // A pool's subagent moves its pool along instead; the pool reports once.
+                    const pooled = sub ? yield* pools.answered(sub.id, outcome) : false;
+                    if (sub && !pooled) {
                         yield* inbox.enqueue({
                             source: `subagent:${sub.id}`,
                             externalId: `report:${last.id}`,
@@ -308,6 +328,43 @@ export class Runtime extends Context.Service<
                         itemIds,
                         outcome.ok ? { result: outcome.text } : { error: outcome.text },
                     );
+                    // A goal: a judge reads the round's answer, and the next round starts unless
+                    // it's met, blocked, or out of rounds.
+                    if (!sub && outcome.ok && skipped === undefined) {
+                        const goal = yield* readGoal(kv, first.thread);
+                        if (goal) {
+                            const used = goal.used + 1;
+                            const judged = yield* judgeGoal(
+                                agent,
+                                goal.goal,
+                                outcome.text,
+                                (yield* live.current).triageModel,
+                            );
+                            if (judged.spent) yield* limits.spend(judged.spent);
+                            const next =
+                                judged.verdict !== 'continue'
+                                    ? undefined
+                                    : used >= goal.rounds
+                                      ? `You've had all ${goal.rounds} rounds for the goal "${goal.goal}" without reaching it. Stop here, and tell the user where it stands and what's left.`
+                                      : `Keep working toward your goal (round ${used + 1} of ${goal.rounds}): ${goal.goal}\n\nThe judge's read of your last round: ${judged.reason}`;
+                            if (next === undefined || used >= goal.rounds)
+                                yield* kv.delete(goalKey(first.thread));
+                            else
+                                yield* kv.set(
+                                    goalKey(first.thread),
+                                    JSON.stringify({ ...goal, used }),
+                                );
+                            if (next !== undefined)
+                                yield* inbox.enqueue({
+                                    source: 'goal',
+                                    externalId: `goal:${first.thread}:${goal.at}:${used}`,
+                                    thread: first.thread,
+                                    prompt: next,
+                                    cwd: last.cwd,
+                                    untrusted,
+                                });
+                        }
+                    }
                     if (skipped === undefined)
                         yield* telemetry.recordRun({
                             id: first.id,
@@ -552,7 +609,12 @@ export class Runtime extends Context.Service<
                         source: 'timer',
                         externalId: `${timer.id}@${timer.nextRunAt}`,
                         thread: timer.thread,
-                        prompt: timer.name ? `${timer.name}: ${timer.prompt}` : timer.prompt,
+                        prompt: `${timer.name ? `${timer.name}: ` : ''}${timer.prompt}${
+                            // Due while sedge was off (or asleep): it fires once, and says so.
+                            now - timer.nextRunAt > 120_000
+                                ? `\n\n(This was due ${new Date(timer.nextRunAt).toLocaleString()}; sedge wasn't running then, so it fires late${timer.kind === 'schedule' ? ', once for the runs it missed' : ''}.)`
+                                : ''
+                        }`,
                         cwd: timer.cwd,
                         untrusted: timer.untrusted,
                     });

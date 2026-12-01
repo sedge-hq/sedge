@@ -24,6 +24,7 @@ const manifest = (await Bun.file(join(cli, 'package.json')).json()) as {
     description: string;
     license: string;
     repository: unknown;
+    man: string;
 };
 const version = manifest.version;
 
@@ -149,6 +150,8 @@ const forNpm = (readme: string) =>
 const launcher = join(out, 'sedge');
 await mkdir(join(launcher, 'bin'), { recursive: true });
 await cp(join(cli, 'bin/sedge.js'), join(launcher, 'bin/sedge.js'));
+// `man sedge` after `npm i -g`: npm links the package's man page into its prefix's share/man.
+await sh(['bun', 'scripts/man.ts', join(launcher, manifest.man)]);
 await writeFile(
     join(launcher, 'README.md'),
     forNpm(await readFile(join(root, 'README.md'), 'utf8')),
@@ -176,7 +179,8 @@ await writeFile(
                 'cli',
             ],
             bin: { sedge: 'bin/sedge.js' },
-            files: ['bin'],
+            man: manifest.man,
+            files: ['bin', 'man'],
             engines: { node: '>=18' },
             optionalDependencies: Object.fromEntries(
                 TARGETS.map(({ os, cpu }) => [platformPackage(os, cpu), version]),

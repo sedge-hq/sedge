@@ -74,6 +74,13 @@ const describeConnection = (connection: ConnectionInfo) =>
         ...(connection.when ? [`    only when: ${connection.when}`] : []),
         ...(connection.throttle ? [`    at most one event per: ${connection.throttle}`] : []),
         ...(connection.batch ? [`    batched: ${connection.batch}`] : []),
+        ...(connection.debounce
+            ? [
+                  `    debounced: once quiet for ${connection.debounce}, with ${connection.keep === 'all' ? 'every event of the burst' : 'its last event'}`,
+              ]
+            : []),
+        ...(connection.per ? [`    windows per: ${connection.per}`] : []),
+        ...(connection.changes ? [`    only when ${connection.changes} changes`] : []),
         ...(connection.triage ? ['    triaged by a cheap model first'] : []),
         ...(connection.labels?.length
             ? [
@@ -83,6 +90,7 @@ const describeConnection = (connection: ConnectionInfo) =>
         ...(connection.remember ? [`    remembers its value as state.${connection.remember}`] : []),
         ...(connection.reaction ? [`    by itself: ${describeReaction(connection.reaction)}`] : []),
         ...(connection.thread === 'own' ? ['    handled in a conversation of its own'] : []),
+        ...(connection.thread === 'each' ? ['    each event handled in a fresh conversation'] : []),
         ...(connection.once
             ? ['    turns itself off after the first event that gets through']
             : []),
@@ -122,6 +130,30 @@ const EVENT_OPTIONS = {
                 'For a signal that fires often: hold events this long after the first (30s, 5m, 1h) and hand them to the agent together, in one run.',
         }),
     ),
+    debounce: Type.Optional(
+        Type.String({
+            description:
+                'For a signal that comes in bursts (a folder being edited, a sensor settling): wait until it has been quiet this long (20s, 2m), then wake the agent once, with the last event of the burst (or all of them with keep: all). Not with batch. Tell the instruction to look at the current state, since earlier events are left out.',
+        }),
+    ),
+    keep: Type.Optional(
+        Type.Union([Type.Literal('last'), Type.Literal('all')], {
+            description:
+                'With debounce: hand over the last event of a burst (default) or all of them.',
+        }),
+    ),
+    per: Type.Optional(
+        Type.String({
+            description:
+                "A path into the event's details (topic, path, payload.room) that splits the signal: throttle, debounce and changes apply to each value apart, so one sensor's alarm doesn't quiet another's.",
+        }),
+    ),
+    changes: Type.Optional(
+        Type.String({
+            description:
+                'For a signal that repeats the same value (a door sensor saying closed every second): only events whose value at this path (payload.state, or text) differs from the last one.',
+        }),
+    ),
     triage: Type.Optional(
         Type.Boolean({
             description:
@@ -159,9 +191,9 @@ const EVENT_OPTIONS = {
         }),
     ),
     thread: Type.Optional(
-        Type.Literal('own', {
+        Type.Union([Type.Literal('own'), Type.Literal('each')], {
             description:
-                "For a busy signal: handle its events in a conversation of their own, so they don't crowd its agent's conversation (memory is shared; that conversation can pass news on with tell).",
+                "For a busy signal: `own` handles its events in a conversation of their own, so they don't crowd its agent's conversation; `each` gives every event a fresh conversation, so one isn't judged by the last (a camera clip, a support email). Memory is shared either way, and those conversations can pass news on with tell.",
         }),
     ),
     reaction: Type.Optional(
@@ -199,17 +231,22 @@ const describeOptions = (options: {
     when?: string;
     throttle?: string;
     batch?: string;
+    debounce?: string;
+    keep?: 'last' | 'all';
+    per?: string;
+    changes?: string;
     triage?: boolean;
     labels?: ReadonlyArray<string>;
     wakeOn?: ReadonlyArray<string>;
     remember?: string;
     once?: boolean;
     until?: string;
-    thread?: 'own';
+    thread?: 'own' | 'each';
     reaction?: Reaction;
 }) => [
     ...(options.reaction ? [`· by itself: ${describeReaction(options.reaction)}`] : []),
     ...(options.thread === 'own' ? ['· handled in a conversation of its own'] : []),
+    ...(options.thread === 'each' ? ['· each event handled in a fresh conversation'] : []),
     ...(options.once ? ['· turns itself off after the first event that gets through'] : []),
     ...(options.until ? [`· turns itself off: ${options.until}`] : []),
     ...(options.match ? [`· only events matching: ${options.match}`] : []),
@@ -217,6 +254,13 @@ const describeOptions = (options: {
     ...(options.when ? [`· only when: ${options.when}`] : []),
     ...(options.throttle ? [`· at most one event per: ${options.throttle}`] : []),
     ...(options.batch ? [`· batched: ${options.batch}`] : []),
+    ...(options.debounce
+        ? [
+              `· once quiet for ${options.debounce}, wakes with ${options.keep === 'all' ? 'every event of the burst' : 'its last event'}`,
+          ]
+        : []),
+    ...(options.per ? [`· windows per: ${options.per}`] : []),
+    ...(options.changes ? [`· only when ${options.changes} changes`] : []),
     ...(options.triage ? ['· triaged by a cheap model first'] : []),
     ...(options.labels?.length ? [`· labelled: ${options.labels.join(', ')}`] : []),
     ...(options.wakeOn?.length ? [`· wakes on: ${options.wakeOn.join(', ')}`] : []),
@@ -397,6 +441,10 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
                         ...(params.batch ? { batch: params.batch } : {}),
                         ...(params.when ? { when: params.when } : {}),
                         ...(params.throttle ? { throttle: params.throttle } : {}),
+                        ...(params.debounce ? { debounce: params.debounce } : {}),
+                        ...(params.keep ? { keep: params.keep } : {}),
+                        ...(params.per ? { per: params.per } : {}),
+                        ...(params.changes ? { changes: params.changes } : {}),
                         ...(params.triage ? { triage: true } : {}),
                         ...(params.labels?.length ? { labels: params.labels } : {}),
                         ...(params.wakeOn?.length ? { wakeOn: params.wakeOn } : {}),

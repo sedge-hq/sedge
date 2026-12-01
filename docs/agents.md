@@ -62,6 +62,30 @@ nobody hears what arrives after it ends; a task you hand an agent with `/sedge t
 `tell_agent` runs in that agent's conversation, and can. [`limits.subagents`](./limits.md) caps how many one agent has working at
 once, and `limits.runsPerHour` counts an agent's subagents with it.
 
+For work in steps, an agent starts a **pool** (`subagents`): tasks with a `stage` each, where a
+stage starts once the one before is done and its tasks are given what the earlier stage found
+(gather the data, then write the report). With a `check` (what a good result looks like), a
+separate subagent, one that didn't do the work, checks each result against it; a result that
+fails gets one more go with the checker's words, and at the end the checker reads the whole. The
+agent hears once, when everything is done, with every result and every verdict.
+
+## Goals
+
+An agent can keep at something until it's done (`set_goal`: "until the tests pass", "until the
+report is in the shared folder"). After each of its turns, a cheap model (triage's) reads the
+answer and judges whether the goal is met, blocked (it needs you), or should go on; until then the
+agent is woken for another round, up to `rounds` (10 by default). It tells you when it's met or
+stuck. In the TUI, `/goal <what done looks like>` does the same for the session you're in; Esc or
+`/goal stop` ends it.
+
+## Background commands
+
+A long build, a test suite or a download needn't hold a run open: `run_in_background` starts the
+command (behind the same approval as `bash`, in the sandbox when it's on) and the agent ends its
+turn. When the command ends, its exit code and the end of its output wake the conversation. It's
+stopped after its `timeout` (6 hours by default), and one still running when sedge restarts is
+lost.
+
 ## See what they're doing
 
 `sedge dash` opens the dashboard full screen, and `/sedge` opens the same one inside the TUI.

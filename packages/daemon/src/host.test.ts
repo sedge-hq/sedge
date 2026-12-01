@@ -97,3 +97,15 @@ describe('a schedule with an end', () => {
         });
     });
 });
+
+describe('a start-up timer', () => {
+    it('is its own kind of timer, and stands alone', () => {
+        expect(resolveTimer({ prompt: 'check the backup', startup: true }, 1000)).toEqual({
+            kind: 'startup',
+            nextRunAt: 0,
+        });
+        expect(resolveTimer({ prompt: 'x', startup: true, cron: '0 9 * * *' }, 1000)).toEqual({
+            error: '`startup` is on its own: not with in, at, cron or until.',
+        });
+    });
+});

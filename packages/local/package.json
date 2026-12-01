@@ -1,12 +1,15 @@
 {
     "name": "@sedge-hq/local",
     "version": "0.2.2",
-    "description": "Webhooks, files and commands for sedge: wake it when something posts to it, a folder changes, or a command prints something new.",
+    "description": "Webhooks, files, commands, syslog, presence and this machine for sedge: wake it when something posts to it, a folder changes, a command prints something new, a device logs or joins the network, or the battery runs low.",
     "keywords": [
         "command",
         "files",
+        "presence",
         "sedge",
         "sedge-kit",
+        "syslog",
+        "system",
         "webhook"
     ],
     "homepage": "https://sedge.sh",
@@ -44,7 +47,10 @@
         "plugins": [
             "./src/webhook.ts",
             "./src/files.ts",
-            "./src/command.ts"
+            "./src/command.ts",
+            "./src/syslog.ts",
+            "./src/presence.ts",
+            "./src/system.ts"
         ]
     }
 }

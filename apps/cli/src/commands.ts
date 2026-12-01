@@ -490,6 +490,78 @@ const update = Command.make(
     }),
 ).pipe(Command.withDescription('Update sedge to the latest release'));
 
+const emit = Command.make(
+    'emit',
+    {
+        signal: Argument.String('signal').pipe(Argument.withDescription('A connected signal')),
+        text: Argument.String('text').pipe(Argument.withDescription('What happened')),
+        details: Flag.String('details').pipe(
+            Flag.withDescription('Details as JSON, for `when` and `per`: \'{"status":"failed"}\''),
+            Flag.optional,
+        ),
+    },
+    Effect.fn(function* ({ signal, text, details }) {
+        let parsed: unknown;
+        if (Option.isSome(details)) {
+            try {
+                parsed = JSON.parse(details.value);
+            } catch {
+                return yield* refuse('--details is not JSON.');
+            }
+        }
+        const sent = yield* withDaemon(({ client }) =>
+            client
+                .Emit({ name: signal, text, ...(parsed === undefined ? {} : { details: parsed }) })
+                .pipe(Effect.result),
+        );
+        if (sent._tag === 'Failure') return yield* refuse(`sedge: ${sent.failure.message}`);
+        const verdicts = yield* withDaemon(({ client }) => client.SignalEvents({ name: signal }));
+        yield* Console.log(
+            verdicts[0] ? `${signal}: ${verdicts[0].outcome}` : `Sent to ${signal}.`,
+        );
+    }),
+).pipe(
+    Command.withDescription(
+        'Hand a signal an event, as if it had reported it: from a script, a cron job or another program. Its filters and windows apply',
+    ),
+);
+
+const events = Command.make(
+    'events',
+    {
+        signal: Argument.String('signal').pipe(Argument.withDescription('A connected signal')),
+        follow: Flag.Boolean('follow').pipe(
+            Flag.withAlias('f'),
+            Flag.withDescription('Keep printing new events as they come'),
+            Flag.withDefault(false),
+        ),
+    },
+    Effect.fn(function* ({ signal, follow }) {
+        const line = (v: { at: number; text: string; outcome: string }) =>
+            `${new Date(v.at).toLocaleTimeString()}  ${v.text.split('\n')[0]!.slice(0, 80)}\n          → ${v.outcome}`;
+        const read = withDaemon(({ client }) =>
+            client.SignalEvents({ name: signal }).pipe(Effect.result),
+        );
+        const first = yield* read;
+        if (first._tag === 'Failure') return yield* refuse(`sedge: ${first.failure.message}`);
+        for (const verdict of [...first.success].reverse()) yield* Console.log(line(verdict));
+        if (!follow) return;
+        let last = first.success[0]?.at ?? 0;
+        while (true) {
+            yield* Effect.sleep('1 second');
+            const next = yield* read;
+            if (next._tag === 'Failure') return yield* refuse(`sedge: ${next.failure.message}`);
+            const fresh = next.success.filter((v) => v.at > last);
+            for (const verdict of [...fresh].reverse()) yield* Console.log(line(verdict));
+            if (fresh[0]) last = fresh[0].at;
+        }
+    }),
+).pipe(
+    Command.withDescription(
+        "A signal's latest events and what became of each: woke the agent, filtered, throttled, held. --follow keeps watching",
+    ),
+);
+
 const doctorCommand = Command.make('doctor', {}, () =>
     Effect.promise(() => import('./doctor')).pipe(Effect.flatMap((m) => m.doctor)),
 ).pipe(
@@ -501,7 +573,18 @@ const doctorCommand = Command.make('doctor', {}, () =>
 /** `sedge start|stop|update`, parsed and run by Effect's CLI. */
 export const runSedgeCommand = () =>
     sedge.pipe(
-        Command.withSubcommands([start, stop, update, doctorCommand, install, uninstall, dash, pi]),
+        Command.withSubcommands([
+            start,
+            stop,
+            update,
+            doctorCommand,
+            install,
+            uninstall,
+            emit,
+            events,
+            dash,
+            pi,
+        ]),
         Command.run({ version: VERSION }),
         Effect.provide(BunServices.layer),
         BunRuntime.runMain,

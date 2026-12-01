@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { registerAccountTools } from './account-tools';
 import { registerAgentTools } from './agent-tools';
 import { registerConnectionTools } from './connection-tools';
+import { registerManualTool } from './manual-tool';
 
 const docs = (page: string) => readFile(join(import.meta.dirname, '../../../docs', page), 'utf8');
 
@@ -19,6 +20,7 @@ describe('docs/commands.md', () => {
         registerConnectionTools(pi, unused);
         registerAgentTools(pi, unused);
         registerAccountTools(pi, unused);
+        registerManualTool(pi, unused);
         const page = await docs('commands.md');
         expect(names.length).toBeGreaterThan(0);
         for (const name of names) expect(page, name).toContain(`\`${name}\``);

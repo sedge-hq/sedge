@@ -83,6 +83,9 @@ agent, so a noisy one doesn't start a model run for each event. They apply in th
   event's text. Operators are `=`, `!=`, `>`,
   `>=`, `<`, `<=` and `contains`; `and` binds tighter than `or`. A number sent as text still
   compares as a number, and an event without the field doesn't get through.
+- **`changes`**: only events whose value at a path (`payload.state`, or `text`) differs from the
+  last one: a door sensor that says "closed" every second wakes the agent when it opens, not each
+  second. The last value is kept across restarts.
 - **`throttle`**: after an event gets through, drop the next ones for this long (`10m`, `1h`): one
   message about the alarm, not one a minute. The time is kept, so a restart doesn't cut it short.
   A signal that checks on a schedule and keeps reporting the same thing (a CI failure still
@@ -90,6 +93,16 @@ agent, so a noisy one doesn't start a model run for each event. They apply in th
 - **`batch`**: hold events this long after the first (`30s`, `5m`, `1h`) and hand them over
   together, in one run. Held events are kept in the inbox, so a restart doesn't lose them, and
   anything else that wakes the same agent first takes them along.
+- **`debounce`**: wait until the signal has been quiet this long (`20s`, `2m`), then wake the agent
+  once. A folder being edited, a download landing in pieces or a sensor settling becomes one run,
+  after the last change. By default it hands over the last event of the burst (each new one
+  replaces the one before, and the agent is told how many came, so say "look at the folder" in the
+  instruction rather than "look at this file"); `keep: all` hands over every event of the burst
+  instead. Use `debounce` or `batch`, not both: `batch` hands over a fixed window from the first
+  event, `debounce` waits until they stop.
+- **`per`**: a path into the details (`topic`, `path`, `payload.room`) that splits the signal, so
+  `throttle`, `debounce` and `changes` apply to each value apart: one MQTT signal on `home/+/temp`
+  where the kitchen's alarm doesn't quiet the boiler's.
 - **`triage`**: before the events wake the agent, a cheap model reads them with your instruction
   and decides whether they need it. When it says no, the agent sleeps on and the inbox shows the
   events as skipped, with why ("Skipped by triage (openai/gpt-5-mini): the soil is still moist").
@@ -106,8 +119,9 @@ The rules (`match`, `ignore`, `when`) cost nothing and are exact; triage underst
 ("only if it's my commit") at a small price. Use the rules when you can say it as one, and triage
 when you can't.
 
-Say it when connecting ("tell me if the kitchen goes above 30, at most once an hour"), or change it
-later ("stop telling me about dependabot"): the TUI's agent sets these with `connect` and
+Say it when connecting ("tell me if the kitchen goes above 30, at most once an hour", "watch my
+notes folder, but only once I've stopped typing for a minute"), or change it later ("stop telling
+me about dependabot"): the TUI's agent sets these with `connect` and
 `update_signal`, and you confirm.
 
 ### Labels
@@ -201,7 +215,9 @@ Some watches are for one thing, or for a while:
 
 Turned off means `enabled: false` in the config, with its settings kept: ask to turn it back on
 (`update_signal` with `enabled`) and it starts again. The daemon's agent can do the same for its
-own schedules: `set_timer` takes an `until` that ends a `cron` schedule.
+own schedules: `set_timer` takes an `until` that ends a `cron` schedule, and `startup: true` wakes
+it each time sedge starts ("check last night's backup whenever you start"). A timer that came due
+while sedge was off fires once when it starts, and the agent is told it's late.
 
 ### A signal's own conversation
 
@@ -211,6 +227,10 @@ events are handled in a conversation of their own (`main#signal:<name>`, or
 there matters beyond the signal, that conversation passes it to its agent's main one with `tell`.
 Messages it sends you come from the agent as usual.
 
+With **`thread: "each"`**, every event gets a fresh conversation of its own, so one isn't judged by
+the ones before it: a camera clip, a support email, a form submission. The memory is shared, so
+what the agent learns still carries over.
+
 ### Why didn't it wake?
 
 sedge keeps what became of each signal's last 25 events: which filter stopped one, whether it was
@@ -218,7 +238,12 @@ throttled, remembered or handled by its reaction, and, for those that woke the a
 (triage's call, the run's answer). Ask "why didn't sedge tell me about the deploy?" and the TUI's
 agent reads it with `signal_events`. To check a setup before anything happens, it tries an event
 with `test_signal`, which walks it through the filters, the throttle and what would come next
-without doing any of it.
+without doing any of it. From a terminal, `sedge events <signal>` prints the same, and `-f` keeps
+printing as events come in.
+
+A script, a cron job or another program can raise an event itself with
+`sedge emit <signal> "<text>" --details '{"status":"failed"}'`: it goes through the signal's
+filters and windows as if the signal had reported it.
 
 For the setup as a whole, `sedge doctor` checks the config, the daemon, each channel and signal,
 that configured models are ones you're logged in to, and that the sandbox can run. It only looks;
@@ -233,36 +258,46 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 
 ## Kinds
 
-| Kind        | Type    | Package                                                                                                                        |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                          |
-| `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                |
-| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email         |
-| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                           |
-| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda |
-| `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                      |
-| `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions |
-| `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                         |
-| `feed`      | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): new posts on an RSS or Atom feed                  |
-| `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                 |
-| `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder |
-| `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                   |
-| `mqtt`      | signal  | [`@sedge-hq/mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt): messages on MQTT topics                         |
+| Kind        | Type    | Package                                                                                                                                |
+| ----------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                  |
+| `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                        |
+| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                 |
+| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                   |
+| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda         |
+| `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                              |
+| `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions         |
+| `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                                 |
+| `web-value` | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a value on a page or from an API, and the site going down |
+| `feed`      | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): new posts on an RSS or Atom feed                          |
+| `stream`    | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): messages over server-sent events or a WebSocket           |
+| `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                         |
+| `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder         |
+| `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                           |
+| `syslog`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): syslog from a NAS, router or server                   |
+| `presence`  | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): a device joining or leaving the local network         |
+| `system`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): battery, power, disks, sleep and screen lock          |
+| `mqtt`      | signal  | [`@sedge-hq/mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt): messages on MQTT topics                                 |
 
 What each signal reports as details, for `when` conditions:
 
-| Kind        | Details                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------ |
-| `github-ci` | `url`, `by` (who pushed)                                                                         |
-| `github`    | `url`; `pullRequest` (true or false) for assignments                                             |
-| `web-page`  | `url`, `removed` (lines that went away)                                                          |
-| `feed`      | `url`                                                                                            |
-| `webhook`   | `path`, `event` (GitHub's event header, when sent), `body`                                       |
-| `mqtt`      | `topic`, `payload`                                                                               |
-| `mailbox`   | `from`, `name`, `to`, `cc`, `subject`, `date`, `messageId`, `text`, `attachments`                |
-| `calendar`  | `title`, `start`, `end`, `allDay`, `location`, `organizer`, `description`; the agenda's `events` |
-| `files`     | none: use `text`, which lists what was created, changed and removed                              |
-| `command`   | none: use `text`, the lines it printed                                                           |
+| Kind        | Details                                                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github-ci` | `url`, `by` (who pushed)                                                                                                                            |
+| `github`    | `url`; `pullRequest` (true or false) for assignments                                                                                                |
+| `web-page`  | `url`, `removed` (lines that went away)                                                                                                             |
+| `web-value` | `event` (`changed`, `down`, `up`), `url`, `value`, `previous`; `changed` for fields; `error` when down                                              |
+| `feed`      | `url`                                                                                                                                               |
+| `stream`    | `url`, `event` and `id` (SSE), `data` (JSON as values)                                                                                              |
+| `webhook`   | `path`, `event` (GitHub's event header, when sent), `body`                                                                                          |
+| `mqtt`      | `topic`, `payload`                                                                                                                                  |
+| `mailbox`   | `from`, `name`, `to`, `cc`, `subject`, `date`, `messageId`, `text`, `attachments`                                                                   |
+| `calendar`  | `title`, `start`, `end`, `allDay`, `location`, `organizer`, `description`; the agenda's `events`                                                    |
+| `syslog`    | `severity`, `level` (0 to 7), `facility`, `host`, `app`, `pid`, `time`, `message`, `from`                                                           |
+| `presence`  | `event` (`joined`, `left`), `present`, `device`, `name`, `ip`, `mac`, `lastSeen`                                                                    |
+| `system`    | `event` (`on-battery`, `on-power`, `battery-low`, `disk-full`, `woke`, `locked`, `unlocked`), `battery`, `onPower`, `path`, `used`, `free`, `slept` |
+| `files`     | none: use `text`, which lists what was created, changed and removed                                                                                 |
+| `command`   | none: use `text`, the lines it printed                                                                                                              |
 
 Install a package with `sedge install <name>`: an official short name (`telegram`, `slack`,
 `github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
@@ -281,12 +316,49 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
   `Idempotency-Key`, `Webhook-Id`) drops a retried delivery. It only listens on this machine unless
   you set `host`; to receive from outside, put a tunnel in front of it.
 - **`files`** looks at a folder (or one file) every `seconds` (default 10) and reports what was
-  created, changed or removed, optionally only files matching a `pattern` like `**/*.csv`.
+  created, changed or removed, optionally only files matching a `pattern` like `**/*.csv`. A new
+  or changed file waits until it has held still for `settle` seconds (default 2), so one save or
+  one download is one event. It leaves out `node_modules`, `.git`, `.DS_Store`, swap and backup
+  files (`*.swp`, `*~`) and unfinished downloads (`*.tmp`, `*.part`, `*.crdownload`); `skip`
+  replaces that list.
 - **`command`** runs a shell command. A long-running one (`tail -n0 -f app.log`,
   `mosquitto_sub -t sensors/#`) reports each burst of lines it prints, and is started again if
   it exits. With `minutes`, it runs on a schedule instead and reports when its output changes
   (`df -h /`, `systemctl is-active api`). It runs in your home folder unless you set `cwd`. Anything a command can read becomes a signal this way:
   sensors, queues, MQTT topics, a service's status.
+
+## Your network and this machine
+
+`@sedge-hq/local` also listens to the devices around you and watches the machine sedge runs on:
+
+- **`syslog`** receives syslog over UDP and TCP on `127.0.0.1:5514` and reads both RFC 5424 and
+  the BSD form routers and NASes send, with each message's `severity`, `host`, `app` and
+  `message`. Set `host` to `0.0.0.0` to hear devices on your network, and point their remote
+  syslog here. `level <= 3` keeps errors and worse.
+- **`presence`** pings a device (`device`: an address or a name) every minute and reads the ARP
+  table (`mac`: its hardware address, so a changing address doesn't lose it). It says when the
+  device joins, and that it left only after `away` minutes without an answer (default 5), since
+  phones sleep their Wi-Fi. Works on macOS, Linux and Windows; on Linux an ARP answer counts too.
+- **`system`** reports this machine being unplugged or plugged in, the battery at 20% (`battery`),
+  a disk 90% full (`disk`, for the disks holding `paths`), waking from sleep, and with
+  `lock: true` the screen locking. It reports changes only.
+
+## Values and streams on the web
+
+`@sedge-hq/web` reads more than a page's text:
+
+- **`web-value`** reads one value (`select`: a CSS selector, `.price` or
+  `meta[itemprop="price"]@content`, or a JSON path, `data.price`) or several named `fields`, from
+  a page or an API (with `method`, `body`, `headers`, and a `token` from the keychain), and
+  reports when it changes, with `value` and `previous`. Text that's plainly a number is read as
+  one (`$1,299.00` is 1299), so `when: value < 500` works. After `failures` failed looks in a row
+  (default 3) it reports the site `down`, and `up` when it's back. Pages are read without running
+  their scripts.
+- **`stream`** keeps a connection to a server-sent events address or a WebSocket and reports each
+  message, with JSON laid out in `data`. It reconnects with backoff and resumes SSE with
+  `Last-Event-ID`; for a WebSocket, `send` lists messages to send on connecting (Home Assistant's
+  auth and subscribe). ntfy, Gotify and Home Assistant work this way; see the
+  [`@sedge-hq/web` README](https://github.com/sedge-hq/sedge/blob/main/packages/web).
 
 ## MQTT
 

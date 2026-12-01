@@ -84,6 +84,12 @@ the question, for scripts.
 pi's folder (`~/.pi/agent`, with your model logins, MCP servers and skills) stays. If you
 installed with npm, finish with `npm rm -g @sedge-hq/sedge`.
 
+## Look things up
+
+sedge carries its docs. `sedge manual <words>` finds the parts that answer them (`sedge manual
+stop a noisy signal`), and `man sedge` shows the commands and settings. The agent reads the same
+docs with its `manual` tool, so you can also just ask it.
+
 ## Next
 
 - Get woken when something happens: [Channels and signals](./channels-and-signals.md).

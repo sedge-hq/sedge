@@ -1,0 +1,71 @@
+import { VERSION } from '@sedge-hq/core';
+import {
+    findPart,
+    listManual,
+    MANUAL_PAGES,
+    manualParts,
+    searchManual,
+} from '@sedge-hq/core/manual';
+import { manPage } from './man';
+
+const USAGE = `sedge manual [query]: look something up in sedge's manual
+
+  sedge manual                  list the manual's parts
+  sedge manual <words>          the parts that best match, best first
+  sedge manual <id>             one part in full, by the id the list and searches show
+  sedge manual --roff           print the man page (man sedge shows it)`;
+
+/** Shown in full; the hits after these are listed by id. */
+const SHOWN = 3;
+
+/**
+ * `sedge manual`: the docs the binary carries, ranked for a query, with no daemon and no pi. The
+ * agents search the same parts with their `manual` tool.
+ */
+export const runManual = (args: ReadonlyArray<string>) => {
+    const tty = process.stdout.isTTY && !process.env.NO_COLOR;
+    const bold = (text: string) => (tty ? `\x1b[1m${text}\x1b[22m` : text);
+    const dim = (text: string) => (tty ? `\x1b[2m${text}\x1b[22m` : text);
+    if (args.includes('--help') || args.includes('-h')) {
+        console.log(USAGE);
+        return;
+    }
+    if (args.includes('--roff')) {
+        process.stdout.write(manPage(MANUAL_PAGES, VERSION));
+        return;
+    }
+    const parts = manualParts();
+    const query = args.join(' ').trim();
+    if (!query) {
+        console.log(listManual(parts));
+        return;
+    }
+    const exact = findPart(parts, query);
+    if (exact) {
+        console.log(`${bold(exact.title)} ${dim(exact.id)}\n\n${exact.full}`);
+        return;
+    }
+    const hits = searchManual(parts, query, 8);
+    if (hits.length === 0) {
+        console.error(
+            `Nothing in the manual matches "${query}". Try its own words (throttle, timer, accounts, sedge doctor), or list the parts: sedge manual`,
+        );
+        process.exitCode = 1;
+        return;
+    }
+    const shown = hits.slice(0, SHOWN).map((hit) => {
+        const part = findPart(parts, hit.id)!;
+        // A section's own text; its subsections (or a page's sections) are an id away.
+        const whole = part.row || part.full === part.text;
+        return `${bold(part.title)} ${dim(part.id)}\n\n${whole ? part.full : `${part.text}\n\n${dim(`All of it: sedge manual ${part.id}`)}`}`;
+    });
+    const more = hits.slice(SHOWN).map((hit) => `  ${hit.id} ${dim(`· ${hit.title}`)}`);
+    console.log(
+        [
+            shown.join(`\n\n${dim('─'.repeat(40))}\n\n`),
+            more.length > 0 ? `Also (sedge manual <id>):\n${more.join('\n')}` : '',
+        ]
+            .filter(Boolean)
+            .join(`\n\n${dim('─'.repeat(40))}\n\n`),
+    );
+};

@@ -11,7 +11,9 @@ import { Daemon, DaemonLive, waitUntil } from './client';
 import { sedgeGuide } from './guide';
 import { registerAccountTools } from './account-tools';
 import { registerAgentTools } from './agent-tools';
+import { registerGoal } from './goal';
 import { registerConnectionTools } from './connection-tools';
+import { registerManualTool } from './manual-tool';
 import { openDashboard, type Tab, TABS } from './dashboard';
 import { registerTheme } from './theme';
 
@@ -88,6 +90,8 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
         registerConnectionTools(pi, withDaemon);
         registerAgentTools(pi, withDaemon);
         registerAccountTools(pi, withDaemon);
+        registerManualTool(pi, withDaemon);
+        registerGoal(pi, withDaemon);
         registerTheme(pi, paths);
 
         // The agent here knows pi; this is what it needs to know about sedge.

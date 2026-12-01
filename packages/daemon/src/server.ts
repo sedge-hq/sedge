@@ -1,5 +1,6 @@
 import { BunSocketServer } from '@effect/platform-bun';
 import { Agent } from '@sedge-hq/agent';
+import { judgeGoal } from './goals';
 import { loadConfig, saveConfig, type SedgePaths, splitModel, VERSION } from '@sedge-hq/core';
 import { Inbox, Outbox, Timers } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
@@ -427,6 +428,19 @@ const HandlersLive = SedgeRpcs.toLayer(
             AddKind: ({ name, code }) => connections.addKind(name, code),
             ReloadKinds: () => connections.reloadKinds,
             Accounts: () => connections.accounts,
+            JudgeGoal: ({ goal, answer }) =>
+                Effect.gen(function* () {
+                    const judged = yield* judgeGoal(
+                        agent,
+                        goal,
+                        answer,
+                        (yield* live.current).triageModel,
+                    );
+                    if (judged.spent) yield* limits.spend(judged.spent);
+                    return { verdict: judged.verdict, reason: judged.reason };
+                }),
+            Emit: ({ name, text, details }) =>
+                connections.emit(name, details === undefined ? { text } : { text, details }),
             StartSignIn: (input) => connections.startSignIn(input),
             FinishSignIn: ({ id }) => connections.finishSignIn(id),
             SignOut: ({ name }) => connections.signOut(name),

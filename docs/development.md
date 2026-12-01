@@ -59,8 +59,8 @@ The scripts run [Turborepo](https://turborepo.dev) with its anonymous telemetry 
 | `packages/telegram` | `@sedge-hq/telegram`, the reference channel, published.                     |
 | `packages/slack`    | `@sedge-hq/slack`, published.                                               |
 | `packages/github`   | `@sedge-hq/github`: CI failures, reviews and mentions, published.           |
-| `packages/web`      | `@sedge-hq/web`: page changes and feeds, published.                         |
-| `packages/local`    | `@sedge-hq/local`: webhook, files and command signals, published.           |
+| `packages/web`      | `@sedge-hq/web`: page changes, values, feeds and streams, published.        |
+| `packages/local`    | `@sedge-hq/local`: webhook, files, command, syslog, presence, system.       |
 | `packages/mqtt`     | `@sedge-hq/mqtt`, published.                                                |
 | `packages/oauth`    | `@sedge-hq/oauth`: providers, browser sign-in and token refresh, published. |
 | `packages/mail`     | `@sedge-hq/mail`: the email channel and the mailbox signal, published.      |

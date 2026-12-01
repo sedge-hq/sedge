@@ -5,25 +5,41 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 
 ## Command line
 
-| Command                     | What it does                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------ |
-| `sedge [message]`           | Open the TUI; starts the daemon in the background if needed.                               |
-| `sedge -p "<prompt>"`       | Print one reply and exit.                                                                  |
-| `sedge dash [tab] [agent]`  | The dashboard, full screen: agents, inbox, runs, outbox, timers, memory, logs.             |
-| `sedge start`               | Start the daemon. `--service` also starts it at login.                                     |
-| `sedge stop`                | Stop the daemon now, and remove the login service; a run cut short resumes at next start.  |
-| `sedge update`              | Update now. `--check` only says whether there's a new version.                             |
-| `sedge install <package>`   | Install channels and signals: an official name (`telegram`, …), an npm name, or a folder.  |
-| `sedge uninstall <package>` | Remove a package you installed. Disconnect what uses it first.                             |
-| `sedge doctor`              | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.   |
-| `sedge uninstall`           | Remove sedge; asks first (`--yes` doesn't). `--keep-data` keeps your data, not the binary. |
-| `sedge pi <command>`        | pi's own commands: `install`, `remove`, `list`, `config`, `mcp`, …                         |
-| `sedge completions <shell>` | Print tab completion for `bash`, `zsh`, `fish` or `powershell`.                            |
-| `sedge --version`, `--help` |                                                                                            |
+| Command                      | What it does                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `sedge [message]`            | Open the TUI; starts the daemon in the background if needed.                               |
+| `sedge -p "<prompt>"`        | Print one reply and exit.                                                                  |
+| `sedge dash [tab] [agent]`   | The dashboard, full screen: agents, inbox, runs, outbox, timers, memory, logs.             |
+| `sedge start`                | Start the daemon. `--service` also starts it at login.                                     |
+| `sedge stop`                 | Stop the daemon now, and remove the login service; a run cut short resumes at next start.  |
+| `sedge update`               | Update now. `--check` only says whether there's a new version.                             |
+| `sedge install <package>`    | Install channels and signals: an official name (`telegram`, …), an npm name, or a folder.  |
+| `sedge uninstall <package>`  | Remove a package you installed. Disconnect what uses it first.                             |
+| `sedge doctor`               | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.   |
+| `sedge emit <signal> <text>` | Hand a signal an event from a script, as if it had reported it; `--details '<json>'`.      |
+| `sedge events <signal>`      | A signal's latest events and what became of each. `-f` keeps printing new ones.            |
+| `sedge uninstall`            | Remove sedge; asks first (`--yes` doesn't). `--keep-data` keeps your data, not the binary. |
+| `sedge pi <command>`         | pi's own commands: `install`, `remove`, `list`, `config`, `mcp`, …                         |
+| `sedge completions <shell>`  | Print tab completion for `bash`, `zsh`, `fish` or `powershell`.                            |
+| `sedge manual [query]`       | Look something up in these docs, which sedge carries. `man sedge` for the man page.        |
+| `sedge --version`, `--help`  |                                                                                            |
 
 Every command takes `--help` (`sedge dash --help`, `sedge install --help`). The TUI and `-p` also
 take the agent's options (`--model`, `--continue`, `--resume`, `--thinking`, …); `sedge pi --help`
 lists them.
+
+### The manual
+
+sedge carries these docs inside it, cut into parts: each section, and each setting, command and
+tool. `sedge manual throttle` (or any words: `sedge manual too many events from a signal`) prints
+the parts that match best, best first, each with an id; `sedge manual <id>` prints one in full, and
+`sedge manual` alone lists them all. The agents look things up in the same parts with their
+`manual` tool, which also knows the channels and signals you've installed.
+
+`man sedge` shows the commands and the configuration as a man page. The install script puts it in
+`~/.sedge/share/man/man1`, where `man` finds it beside `~/.sedge/bin` on your PATH (if you set
+`MANPATH` yourself, the script offers to add it there), and sedge rewrites it after each update.
+npm installs it with the package. `sedge manual --roff` prints it.
 
 ### Tab completion
 
@@ -52,6 +68,8 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/sedge bg <task>`           | Hand a task to the daemon; a note appears when it's done.                                 |
 | `/sedge tell <agent> <task>` | The same, for one agent.                                                                  |
 | `/sedge stop`                | Stop the daemon now; a run cut short resumes at the next start.                           |
+| `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).      |
+| `/goal stop`                 | Stop working toward the goal.                                                             |
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …).
 
@@ -86,23 +104,28 @@ Ask in your own words; these are what it uses.
 | `accounts`      | The accounts signed in to (Google, Microsoft), and what uses each.           |
 | `sign_in`       | Sign in to an account in your browser, new or again (you confirm).           |
 | `sign_out`      | Forget an account and its tokens (you confirm).                              |
+| `manual`        | Search and read these docs, and the installed kinds' settings and actions.   |
 
 ## Tools the daemon's agent has
 
-| Tool                            | What it does                                                         |
-| ------------------------------- | -------------------------------------------------------------------- |
-| `send_message`                  | The only way to reach you: text, buttons (`choices`), `files`.       |
-| `tell`                          | Message another agent; its answer comes back as an event.            |
-| `subagent`                      | Start a helper on one task; its answer comes back as an event.       |
-| `get_state`, `set_state`        | Read and set [named values](./channels-and-signals.md#named-values). |
-| `set_timer`                     | A follow-up (`in`, `at`) or a schedule (`cron`, ending at `until`).  |
-| `act`                           | Do a connection's [action](./channels-and-signals.md#actions).       |
-| `list_timers`, `cancel_timer`   | See and cancel this conversation's timers.                           |
-| `recall`                        | Search all past conversations.                                       |
-| `tool_search`                   | Find tools of MCP servers.                                           |
-| `read`, `write`, `edit`, `bash` | Files and the shell (see [Security](./security.md)).                 |
-| `ls`, `find`, `grep`            | Look around without the shell.                                       |
+| Tool                            | What it does                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| `send_message`                  | The only way to reach you: text, buttons (`choices`), `files`.                  |
+| `tell`                          | Message another agent; its answer comes back as an event.                       |
+| `subagent`                      | Start a helper on one task; its answer comes back as an event.                  |
+| `subagents`                     | A pool of helpers in stages, each result checked; one report comes back.        |
+| `set_goal`                      | Keep working toward a goal, round after round, until a judge says it's met.     |
+| `run_in_background`             | Run a command in the background; its end wakes the conversation.                |
+| `get_state`, `set_state`        | Read and set [named values](./channels-and-signals.md#named-values).            |
+| `set_timer`                     | A follow-up (`in`, `at`), a schedule (`cron`, ending at `until`), or `startup`. |
+| `act`                           | Do a connection's [action](./channels-and-signals.md#actions).                  |
+| `manual`                        | Search and read these docs, and the installed kinds.                            |
+| `list_timers`, `cancel_timer`   | See and cancel this conversation's timers.                                      |
+| `recall`                        | Search all past conversations.                                                  |
+| `tool_search`                   | Find tools of MCP servers.                                                      |
+| `read`, `write`, `edit`, `bash` | Files and the shell (see [Security](./security.md)).                            |
+| `ls`, `find`, `grep`            | Look around without the shell.                                                  |
 
 On Windows the shell tool is `powershell` instead of `bash`. A [subagent](./agents.md#subagents)
-has all of these except `send_message`, `tell`, `subagent`, `set_state` and the timer tools. `act`
+has all of these except `send_message`, `tell`, `subagent`, `subagents`, `set_goal`, `run_in_background`, `set_state` and the timer tools. `act`
 lists only the actions of channels and signals that are running.

@@ -29,6 +29,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
     const blocked: Array<string> = [];
     const checked: Array<string> = [];
     const acted: Array<{ connection: string; action: string; input: Record<string, unknown> }> = [];
+    const looked: Array<{ search?: ReadonlyArray<string> | undefined }> = [];
     const more = await extras(dir);
     const host: AgentHost = {
         systemPrompt: async () => 'You are sedge.',
@@ -40,11 +41,18 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
             told.push({ from: run.thread, agent, message });
             return 'Sent.';
         },
+        subagents: async () => 'Pool started.',
+        setGoal: async () => 'Goal set.',
+        runInBackground: async () => 'Started.',
         subagent: async (run, task, key) => {
             started.push({ from: run.thread, task, key });
             return `Subagent ${started.length} started.`;
         },
         getState: async () => 'No named values.',
+        manual: async (_run, request) => {
+            looked.push(request);
+            return '- channels-and-signals#filtering-throttling-and-triage/throttle · `throttle`';
+        },
         act: async (_run, connection, action, input) => {
             acted.push({ connection, action, input });
             return `Did ${connection}.${action}.`;
@@ -99,7 +107,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
                 );
             }),
         );
-    return { dir, faux, sent, told, started, blocked, checked, acted, open, run, runIn };
+    return { dir, faux, sent, told, started, blocked, checked, acted, looked, open, run, runIn };
 };
 
 describe('the durable agent', () => {
@@ -144,6 +152,29 @@ describe('the durable agent', () => {
                 input: { topic: 'garden/pump/set', payload: 'on' },
             },
         ]);
+    }, 30_000);
+
+    it('looks things up in the manual without asking the user first', async () => {
+        const { faux, checked, looked, open, run } = await setup();
+        let answered = '';
+        faux.setResponses([
+            fauxAssistantMessage(
+                [fauxToolCall('manual', { search: ['too many events from a signal'] })],
+                { stopReason: 'toolUse' },
+            ),
+            (context) => {
+                answered = JSON.stringify(context);
+                return fauxAssistantMessage('Set a throttle on it.');
+            },
+        ]);
+        const runtime = open();
+        expect(await run(runtime, [{ id: 'event-manual', text: 'quiet the camera' }])).toBe(
+            'Set a throttle on it.',
+        );
+        await runtime.dispose();
+        expect(looked).toEqual([{ search: ['too many events from a signal'] }]);
+        expect(checked).not.toContain('manual');
+        expect(answered).toContain('filtering-throttling-and-triage/throttle');
     }, 30_000);
 
     it('keeps a blocked tool call from running, and delivers choices to the user', async () => {

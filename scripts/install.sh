@@ -55,6 +55,14 @@ if command -v fish >/dev/null 2>&1; then
     "$home/bin/sedge" completions fish >"$HOME/.config/fish/completions/sedge.fish" 2>/dev/null || true
 fi
 
+# The man page, which sedge writes from the docs it carries (and rewrites after an update). man
+# looks in ../share/man beside each folder on PATH, so `man sedge` finds it once ~/.sedge/bin is
+# there; only a MANPATH set by hand stops that search.
+mkdir -p "$home/share/man/man1"
+if ! "$home/bin/sedge" manual --roff >"$home/share/man/man1/sedge.1" 2>/dev/null; then
+    rm -f "$home/share/man/man1/sedge.1"
+fi
+
 # The lines your startup file needs, written with $HOME so they stay readable.
 case "$home" in
     "$HOME"/*) shown="\$HOME${home#"$HOME"}" ;;
@@ -89,6 +97,19 @@ if [ -n "$rc" ] && ! grep -qE "completions/sedge|sedge (--)?completions" "$rc" 2
     lines="${lines:+$lines
 }$completion"
 fi
+# A MANPATH without an empty entry replaces man's own search: add the man page's folder to it.
+# Unset, or with an empty entry (a leading, trailing or double colon), man finds it by itself.
+if [ -n "$rc" ] && [ -f "$home/share/man/man1/sedge.1" ] && [ -n "${MANPATH:-}" ]; then
+    case ":$MANPATH:" in
+        *":$home/share/man:"* | *"::"*) ;;
+        *)
+            if ! { grep -qF "$shown/share/man" "$rc" || grep -qF "$home/share/man" "$rc"; } 2>/dev/null; then
+                lines="${lines:+$lines
+}export MANPATH=\"$shown/share/man:\$MANPATH\""
+            fi
+            ;;
+    esac
+fi
 
 if [ -z "$lines" ]; then
     echo "Run: sedge"
@@ -99,7 +120,7 @@ else
     # (a script, CI), say what to add and change nothing.
     answer=n
     if (exec </dev/tty) 2>/dev/null; then
-        printf "Add sedge to %s (PATH and tab completion)? [Y/n] " "$rc" >/dev/tty
+        printf "Add sedge to %s (PATH, tab completion, man page)? [Y/n] " "$rc" >/dev/tty
         read -r answer </dev/tty || answer=n
         [ -z "$answer" ] && answer=y
     fi

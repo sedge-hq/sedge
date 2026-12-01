@@ -21,6 +21,8 @@ export interface TimerSpec {
     readonly cron?: string | undefined;
     /** For a schedule: when it stops, as a delay from now (`2h`, `7d`) or an ISO date-time. */
     readonly until?: string | undefined;
+    /** Every time sedge starts (after an update, a restart, the machine waking up from off). */
+    readonly startup?: boolean | undefined;
     readonly name?: string | undefined;
 }
 
@@ -51,6 +53,27 @@ export interface AgentHost {
      * one subagent, not two.
      */
     readonly subagent: (run: RunContext, task: string, key: string) => Promise<string>;
+    /**
+     * Starts a pool of subagents: tasks in stages (a stage starts once the one before is done, with
+     * what it found), each result checked against `check` when given. One report comes back.
+     */
+    readonly subagents: (
+        run: RunContext,
+        tasks: ReadonlyArray<{ readonly task: string; readonly stage?: number | undefined }>,
+        check: string | undefined,
+        key: string,
+    ) => Promise<string>;
+    /** Keeps this conversation working toward `goal`, round after round, until it's met; '' stops. */
+    readonly setGoal: (run: RunContext, goal: string, rounds?: number) => Promise<string>;
+    /** Runs a command in the background; when it ends, this conversation hears how it went. */
+    readonly runInBackground: (
+        run: RunContext,
+        input: {
+            readonly command: string;
+            readonly name?: string | undefined;
+            readonly timeout?: string | undefined;
+        },
+    ) => Promise<string>;
     /** Named values (`mode = away`): one, or all of them, as text for the agent. */
     readonly getState: (run: RunContext, name?: string) => Promise<string>;
     /** Sets a named value, or forgets it when `value` is undefined. */
@@ -68,6 +91,15 @@ export interface AgentHost {
         connection: string,
         action: string,
         input: Record<string, unknown>,
+    ) => Promise<string>;
+    /** The `manual` tool: sedge's docs and the installed kinds, searched or read. */
+    readonly manual: (
+        run: RunContext,
+        request: {
+            readonly search?: ReadonlyArray<string> | undefined;
+            readonly read?: ReadonlyArray<string> | undefined;
+            readonly page?: number | undefined;
+        },
     ) => Promise<string>;
     readonly checkTool: (
         run: RunContext,

@@ -53,7 +53,8 @@ export const timers = sqliteTable(
     'timers',
     {
         id: text('id').primaryKey(),
-        kind: text('kind', { enum: ['followup', 'schedule'] }).notNull(),
+        /** `startup` fires each time the daemon starts; its `nextRunAt` isn't used. */
+        kind: text('kind', { enum: ['followup', 'schedule', 'startup'] }).notNull(),
         thread: text('thread').notNull(),
         name: text('name'),
         cron: text('cron'),

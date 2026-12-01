@@ -70,6 +70,32 @@ export default defineSignal({
 - **What it sets up:** `web-page`, watching that page for "In stock".
 - **What you get:** a message with the link once the text appears, and nothing before then.
 
+### A price drops
+
+> Tell me when the green kettle drops under £50: https://shop.example/kettle
+
+- **What it sets up:** `web-value` on that page with `select: .price` and `when: value < 50`.
+  The price is read as a number, however the page writes it.
+- **What you get:** "The kettle is £44.99 (it was £59.99)", with the link. If the shop stays down
+  for three looks in a row, it says so, and again when it's back.
+
+### Who's home
+
+> When Ada's phone gets home, remind me to tell her about the parcel.
+
+- **What it sets up:** `presence` with the phone's address and MAC, and `once: true`.
+- **What you get:** the reminder a minute after the phone joins the Wi-Fi. A phone that sleeps
+  its Wi-Fi for a few minutes doesn't count as leaving; it has to be gone for five.
+
+### The NAS complains
+
+> My Synology can send syslog. Tell me about errors, and what to do about them.
+
+- **What it sets up:** `syslog` listening on your network (`host: 0.0.0.0`), with
+  `when: level <= 3`, and the NAS's remote syslog pointed at this machine, port 5514.
+- **What you get:** "The NAS says disk 2 has 12 reallocated sectors; that's usually a disk on
+  its way out. Order a replacement and check the last backup." Notices and info stay out of it.
+
 ### A reminder that remembers why
 
 > Remind me Sunday at 6 to call Mum. She had the hospital appointment on Friday.

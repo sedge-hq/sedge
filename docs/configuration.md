@@ -52,7 +52,10 @@ triage to label each event, and the labels that wake the agent), `remember` (kee
 as a [named value](./channels-and-signals.md#named-values) instead of waking the agent), `when` (a
 condition on its
 details, like `temperature > 30`), `throttle` (how long to stay quiet after an event, like `1h`),
-`batch` (how long to hold its events and hand them over together, like `5m`) and `triage: true`
+`batch` (how long to hold its events and hand them over together, like `5m`), `debounce` (wait
+until it's been quiet this long, then wake once, like `20s`, with `keep: last` or `all`), `per` (a
+detail path that gives each value its own windows), `changes` (only when the value at a path
+changes) and `triage: true`
 (a cheap model decides which events need the agent); see
 [Filtering, throttling and triage](./channels-and-signals.md#filtering-throttling-and-triage).
 It can also have `reaction` (what it does by itself, with no model: `send`, `set`, `run`, `wake`;

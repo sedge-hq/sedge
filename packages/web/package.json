@@ -1,13 +1,15 @@
 {
     "name": "@sedge-hq/web",
     "version": "0.1.3",
-    "description": "Web pages and feeds for sedge: tell me when this page changes, or something new is posted.",
+    "description": "Web pages, values, feeds and live streams for sedge: tell me when this page or price changes, something new is posted, or a stream pushes a message.",
     "keywords": [
         "atom",
         "rss",
         "sedge",
         "sedge-kit",
-        "web"
+        "server-sent-events",
+        "web",
+        "websocket"
     ],
     "homepage": "https://sedge.sh",
     "license": "MIT",
@@ -43,7 +45,9 @@
     "sedge": {
         "plugins": [
             "./src/page.ts",
-            "./src/feed.ts"
+            "./src/value.ts",
+            "./src/feed.ts",
+            "./src/stream.ts"
         ]
     }
 }

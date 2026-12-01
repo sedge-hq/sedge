@@ -7,7 +7,8 @@ import {
     type ToolExecutionApi,
     type ToolExecutionResult,
 } from '@earendil-works/pi-durable';
-import { arr, int, map, obj, opt, str, unknown } from '@earendil-works/pi-schema';
+import { arr, bool, int, map, obj, opt, str, unknown } from '@earendil-works/pi-schema';
+import { MANUAL_TOOL } from '@sedge-hq/core/manual';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import type { AgentHost, RunContext } from './host';
@@ -18,11 +19,14 @@ const text = (value: string, isError = false): ToolExecutionResult => ({
     ...(isError ? { isError } : {}),
 });
 
-/** sedge's own tools never need approval: they only write to its stores. */
+/** sedge's own tools never need approval: they only write to its stores, or read its manual. */
 export const SEDGE_TOOLS = new Set([
+    'manual',
     'send_message',
     'tell',
     'subagent',
+    'subagents',
+    'set_goal',
     'get_state',
     'set_state',
     'set_timer',
@@ -75,6 +79,19 @@ export const sedgeExtension = (host: AgentHost, runFor: (conversationId: number)
                         return text(error instanceof Error ? error.message : String(error), true);
                     }
                 },
+            }),
+            defineTool({
+                name: 'manual',
+                description: MANUAL_TOOL,
+                parameters: obj({
+                    search: opt(arr(str(), { description: 'Up to 6 queries.' })),
+                    read: opt(
+                        arr(str(), { description: 'Up to 8 ids from a search or the list.' }),
+                    ),
+                    page: opt(int({ description: 'For a long read: which page, from 1.' })),
+                }),
+                execute: async (args, api) =>
+                    text(await host.manual(runFor(api.conversationId), args)),
             }),
             defineTool({
                 name: 'get_state',
@@ -156,6 +173,40 @@ export const actionsExtension = (host: AgentHost, runFor: (conversationId: numbe
                     ),
             }),
             defineTool({
+                name: 'subagents',
+                description:
+                    "Start a pool of subagents for work in steps: `tasks`, each with an optional `stage` (1, 2, …; a stage starts once the one before is done, and its tasks get what the earlier stage found). With `check` (what a good result looks like), a separate subagent checks each result, a failed one gets one more go with the checker's words, and the whole is checked at the end. You hear once, when everything is done, with every result and verdict; end your turn meanwhile. Each task must stand on its own.",
+                parameters: obj({
+                    tasks: arr(obj({ task: str(), stage: opt(int()) })),
+                    check: opt(str()),
+                }),
+                execute: async (args, api) =>
+                    text(
+                        await host.subagents(
+                            runFor(api.conversationId),
+                            args.tasks,
+                            args.check,
+                            `${api.conversationId}:${api.callId}`,
+                        ),
+                    ),
+            }),
+            defineTool({
+                name: 'set_goal',
+                description:
+                    'Keep working toward a goal across rounds ("until the tests pass", "until the report is in the shared folder"): after each of your turns, a cheap model judges whether it is met, blocked (needs the user) or should continue, and you are woken for the next round until then, at most `rounds` times (default 10). Tell the user with send_message when it is met or blocked. An empty goal stops it.',
+                parameters: obj({ goal: str(), rounds: opt(int()) }),
+                execute: async (args, api) =>
+                    text(await host.setGoal(runFor(api.conversationId), args.goal, args.rounds)),
+            }),
+            defineTool({
+                name: 'run_in_background',
+                description:
+                    'Run a shell command in the background (a long build, a test suite, a download) and end your turn: when it finishes, you are woken in this conversation with its exit code and the end of its output. `timeout` (like 30m, 2h; default 6h) stops it. Goes through the same approval as bash.',
+                parameters: obj({ command: str(), name: opt(str()), timeout: opt(str()) }),
+                execute: async (args, api) =>
+                    text(await host.runInBackground(runFor(api.conversationId), args)),
+            }),
+            defineTool({
                 name: 'set_state',
                 description:
                     "Set a named value, like mode = away when the user says they're away: signals' conditions read it as state.<name> (a camera signal with when: state.mode = away), and it lasts until changed. Leave out value to forget it. Names are letters, digits, - and _.",
@@ -172,13 +223,14 @@ export const actionsExtension = (host: AgentHost, runFor: (conversationId: numbe
             defineTool({
                 name: 'set_timer',
                 description:
-                    'Wake yourself later in this conversation. Give `in` (like 30m, 2h, 1d) or `at` (ISO date-time) for a one-off follow-up, or `cron` (five fields, local time) for a recurring schedule; `until` (a delay like 2h or 7d, or an ISO date-time) ends a schedule ("every 10 minutes for the next hour"). `prompt` is what you will be told when it fires, so write it for your future self.',
+                    'Wake yourself later in this conversation. Give `in` (like 30m, 2h, 1d) or `at` (ISO date-time) for a one-off follow-up, `cron` (five fields, local time) for a recurring schedule, or `startup: true` to be woken each time sedge starts ("check last night\'s backup whenever you start"); `until` (a delay like 2h or 7d, or an ISO date-time) ends a schedule ("every 10 minutes for the next hour"). A timer due while sedge was off fires once when it starts, marked late. `prompt` is what you will be told when it fires, so write it for your future self.',
                 parameters: obj({
                     prompt: str(),
                     in: opt(str()),
                     at: opt(str()),
                     cron: opt(str()),
                     until: opt(str()),
+                    startup: opt(bool()),
                     name: opt(str()),
                 }),
                 execute: async (args, api) =>

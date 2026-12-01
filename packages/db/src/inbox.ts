@@ -61,6 +61,10 @@ export class Inbox extends Context.Service<
         /** The event a source delivered with this id of its own. */
         readonly find: (source: string, externalId: string) => Effect.Effect<InboxItem | undefined>;
         readonly finish: (ids: ReadonlyArray<string>, outcome: Outcome) => Effect.Effect<void>;
+        /** Holds waiting events until this time (a debounced burst that's still going). */
+        readonly hold: (ids: ReadonlyArray<string>, until: number) => Effect.Effect<void>;
+        /** Drops waiting events, with why (a newer event of a debounced burst replaced them). */
+        readonly drop: (ids: ReadonlyArray<string>, reason: string) => Effect.Effect<void>;
         readonly pendingCount: Effect.Effect<number>;
         /** Events left `running` by a crash go back to the front of the queue. */
         readonly recoverInterrupted: Effect.Effect<number>;
@@ -144,6 +148,29 @@ export class Inbox extends Context.Service<
                         Effect.map((rows) => rows[0]),
                         Effect.orDie,
                     );
+
+            // Both touch only events still waiting: one a run has claimed is left to it.
+            const hold = Effect.fn('Inbox.hold')(function* (
+                ids: ReadonlyArray<string>,
+                until: number,
+            ) {
+                if (ids.length === 0) return;
+                yield* db
+                    .update(inbox)
+                    .set({ holdUntil: until })
+                    .where(and(inArray(inbox.id, [...ids]), eq(inbox.status, 'pending')));
+            }, Effect.orDie);
+
+            const drop = Effect.fn('Inbox.drop')(function* (
+                ids: ReadonlyArray<string>,
+                reason: string,
+            ) {
+                if (ids.length === 0) return;
+                yield* db
+                    .update(inbox)
+                    .set({ status: 'done', result: reason, finishedAt: Date.now() })
+                    .where(and(inArray(inbox.id, [...ids]), eq(inbox.status, 'pending')));
+            }, Effect.orDie);
 
             const finish = Effect.fn('Inbox.finish')(function* (
                 ids: ReadonlyArray<string>,
@@ -235,6 +262,8 @@ export class Inbox extends Context.Service<
                 get,
                 find,
                 finish,
+                hold,
+                drop,
                 pendingCount,
                 recoverInterrupted,
             });

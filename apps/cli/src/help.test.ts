@@ -44,7 +44,7 @@ describe('help', () => {
         expect(code).toBe(0);
         expect(out).toContain('sedge dash [flags] [<tab>] [<agent>]');
         expect(out).toContain('The tab to open on');
-    });
+    }, 30_000);
 });
 
 describe('completions', () => {

@@ -26,11 +26,20 @@ const SIGNAL = '#signal:';
 export const signalThread = (agent: string, signal: string) =>
     `${threadOf(agent)}${SIGNAL}${signal}`;
 
-/** The signal whose own conversation this is, or `undefined` for any other thread. */
+const EVENT = '#event:';
+
+/** One event's own conversation (`"thread": "each"`): the signal's, with the event's id after it. */
+export const eventThread = (agent: string, signal: string, id: string) =>
+    `${signalThread(agent, signal)}${EVENT}${id}`;
+
+/** The signal whose own (or one event's) conversation this is, or `undefined` for any other thread. */
 export const signalOf = (thread: string) => {
     const base = subagentOf(thread)?.parent ?? thread;
     const at = base.indexOf(SIGNAL);
-    return at < 0 ? undefined : base.slice(at + SIGNAL.length);
+    if (at < 0) return undefined;
+    const rest = base.slice(at + SIGNAL.length);
+    const event = rest.indexOf(EVENT);
+    return event < 0 ? rest : rest.slice(0, event);
 };
 
 /**

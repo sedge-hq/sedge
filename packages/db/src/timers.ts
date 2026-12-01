@@ -1,4 +1,4 @@
-import { and, asc, count, eq, lte } from 'drizzle-orm';
+import { and, asc, count, eq, lte, ne } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import { Database } from './database';
 import { timers, type Timer } from './schema';
@@ -57,7 +57,7 @@ export class Timers extends Context.Service<
                 db
                     .select()
                     .from(timers)
-                    .where(and(active, lte(timers.nextRunAt, now)))
+                    .where(and(active, ne(timers.kind, 'startup'), lte(timers.nextRunAt, now)))
                     .pipe(Effect.orDie);
 
             const markFired = (timer: Timer, firedAt: number, nextRunAt?: number) =>

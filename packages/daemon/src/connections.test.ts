@@ -10,7 +10,7 @@ import { Connections } from './connections';
 import { WorkerWake } from './runtime';
 import { Settings } from './settings';
 import { State } from './state';
-import { agentOf } from './threads';
+import { agentOf, signalOf } from './threads';
 
 /**
  * A signal kind for tests: each one it starts leaves its host where the test can reach it, by the
@@ -230,6 +230,121 @@ describe('a signal', () => {
         await expect(host.save!('huge.bin', new Uint8Array(51 * 1024 * 1024))).rejects.toThrow(
             /up to 50 MB/,
         );
+        await t.runtime.dispose();
+    });
+});
+
+describe('shaping a burst of events', () => {
+    it('debounce wakes once, with the last event of the burst, after it goes quiet', async () => {
+        const t = await setup();
+        await t.connect('folder', { debounce: '1s' });
+        await t.fire('folder', 'saved a.txt (1)');
+        await t.fire('folder', 'saved a.txt (2)');
+        await t.fire('folder', 'saved a.txt (3)');
+        const items = await t.inbox();
+        expect(items.map((i) => i.status)).toEqual(['done', 'done', 'pending']);
+        expect(items[0]?.result).toBe('replaced by a newer event (debounce 1s)');
+        expect(items[2]?.prompt).toContain('saved a.txt (3)');
+        expect(items[2]?.prompt).toContain('The last of 3 events in a burst');
+        // Held until a second after the last one, not the first.
+        expect(items[2]!.holdUntil! - Date.now()).toBeGreaterThan(800);
+        await t.runtime.dispose();
+    });
+
+    it('debounce with keep: all holds the whole burst until it goes quiet', async () => {
+        const t = await setup();
+        await t.connect('folder', { debounce: '1s', keep: 'all' });
+        await t.fire('folder', 'saved a.txt');
+        await Bun.sleep(300);
+        await t.fire('folder', 'saved b.txt');
+        const items = await t.inbox();
+        expect(items.map((i) => i.status)).toEqual(['pending', 'pending']);
+        // The first was pushed back with the second.
+        expect(items[0]?.holdUntil).toBe(items[1]?.holdUntil);
+        await t.runtime.dispose();
+    });
+
+    it('per keeps one value from quieting another, for debounce and throttle', async () => {
+        const t = await setup();
+        await t.connect('temps', { debounce: '1s', per: 'topic' });
+        await t.fire('temps', 'kitchen hot', { topic: 'kitchen' });
+        await t.fire('temps', 'boiler hot', { topic: 'boiler' });
+        await t.fire('temps', 'kitchen hotter', { topic: 'kitchen' });
+        expect((await t.inbox()).map((i) => [i.status, i.prompt.includes('boiler')])).toEqual([
+            ['done', false],
+            ['pending', true],
+            ['pending', false],
+        ]);
+        await t.connect('alarms', { throttle: '1h', per: 'topic' });
+        await t.fire('alarms', 'kitchen alarm', { topic: 'kitchen' });
+        await t.fire('alarms', 'kitchen alarm again', { topic: 'kitchen' });
+        await t.fire('alarms', 'boiler alarm', { topic: 'boiler' });
+        const alarms = (await t.inbox()).filter((i) => i.source === 'alarms');
+        expect(alarms.map((i) => i.prompt.match(/(kitchen|boiler) alarm( again)?/)?.[0])).toEqual([
+            'kitchen alarm',
+            'boiler alarm',
+        ]);
+        await t.runtime.dispose();
+    }, 20_000);
+
+    it('changes lets through only a new value', async () => {
+        const t = await setup();
+        await t.connect('door', { changes: 'payload.state' });
+        for (const state of ['closed', 'closed', 'open', 'open', 'closed'])
+            await t.fire('door', `door ${state}`, { payload: { state } });
+        expect((await t.inbox()).map((i) => i.prompt.match(/door (open|closed)/)?.[0])).toEqual([
+            'door closed',
+            'door open',
+            'door closed',
+        ]);
+        const steps = await t.use((c) =>
+            c.test('door', { text: 'door closed', details: { payload: { state: 'closed' } } }),
+        );
+        expect(steps).toContain('changes payload.state: stops it here; it\'s still "closed".');
+        await t.runtime.dispose();
+    });
+
+    it('refuses batch and debounce together, and keep without debounce', async () => {
+        const t = await setup();
+        await expect(t.connect('x', { batch: '1m', debounce: '10s' })).rejects.toThrow(
+            /batch or debounce/,
+        );
+        await expect(t.connect('y', { keep: 'all' })).rejects.toThrow(/keep is for debounce/);
+        await t.runtime.dispose();
+    });
+});
+
+describe('thread: each', () => {
+    it('gives every event a fresh conversation of its own, under the signal and its agent', async () => {
+        const t = await setup();
+        await t.connect('cams', { thread: 'each' });
+        await t.fire('cams', 'clip 1');
+        await t.fire('cams', 'clip 2');
+        const threads = (await t.inbox()).map((i) => i.thread);
+        expect(threads).toHaveLength(2);
+        expect(threads[0]).not.toBe(threads[1]);
+        for (const thread of threads) {
+            expect(thread).toMatch(/^main#signal:cams#event:\w+$/);
+            expect(agentOf(thread)).toBe('main');
+            expect(signalOf(thread)).toBe('cams');
+        }
+        await t.runtime.dispose();
+    });
+});
+
+describe('emit', () => {
+    it('hands a signal an event through its filters, as if it had reported it', async () => {
+        const t = await setup();
+        await t.connect('deploys', { when: 'status = failed' });
+        await t.use((c) => c.emit('deploys', { text: 'deploy ok', details: { status: 'ok' } }));
+        await t.use((c) =>
+            c.emit('deploys', { text: 'deploy broke', details: { status: 'failed' } }),
+        );
+        expect((await t.inbox()).map((i) => i.prompt.match(/deploy (ok|broke)/)?.[0])).toEqual([
+            'deploy broke',
+        ]);
+        const recent = await t.use((c) => c.recent('deploys'));
+        expect(recent.map((v) => v.outcome)).toEqual(['woke main', 'stopped by when']);
         await t.runtime.dispose();
     });
 });
