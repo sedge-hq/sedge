@@ -23,6 +23,7 @@
         "application": true,
         "windows": { "kinds": ["normal"], "max": 2 },
         "clipboard": true,
-        "picker": true
+        "picker": true,
+        "notifications": true
     }
 }

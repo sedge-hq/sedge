@@ -20,6 +20,7 @@ import { screen } from './shell';
 import { daemon, kinds, models, refreshSettings, status, type KindInfo } from './store';
 import { C, R, S, SEDGE, T, z } from './theme';
 import { Button, Muted } from './ui';
+import { askPermission } from './notices';
 
 export const onboardingOpen = signal(false);
 export const onboardingStep = signal(0);
@@ -360,6 +361,8 @@ function Reach() {
 
 function finish() {
     setPref('onboarded', true);
+    // Now, not at launch: the user has just said how sedge reaches them.
+    void askPermission();
     if (loginSupported) void setStartAtLogin(prefs().startAtLogin ?? true).catch(() => undefined);
     if (useWhich() === 'app' && (origin() === 'command' || origin() === 'launchd'))
         // The running sedge hands over to the app's: it stops after its current job, then the app starts its own.
