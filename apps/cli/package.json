@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/sedge",
-    "version": "0.17.2",
+    "version": "0.17.3",
     "description": "An always-on, event-driven agent that lives on your machine, built on pi.",
     "license": "MIT",
     "repository": {

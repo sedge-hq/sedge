@@ -1,5 +1,12 @@
 # @sedge-hq/local
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [[`b043cd3`](https://github.com/sedge-hq/sedge/commit/b043cd342f4388912fbd5bd499daeb6e23c673ea)]:
+  - @sedge-hq/kit@0.6.0
+
 ## 0.3.0
 
 ### Minor Changes

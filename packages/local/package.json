@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/local",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "description": "Webhooks, files, commands, syslog, presence and this machine for sedge: wake it when something posts to it, a folder changes, a command prints something new, a device logs or joins the network, or the battery runs low.",
     "keywords": [
         "command",

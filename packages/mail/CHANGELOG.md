@@ -1,5 +1,13 @@
 # @sedge-hq/mail
 
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [[`b043cd3`](https://github.com/sedge-hq/sedge/commit/b043cd342f4388912fbd5bd499daeb6e23c673ea)]:
+  - @sedge-hq/kit@0.6.0
+  - @sedge-hq/oauth@0.2.0
+
 ## 0.2.0
 
 ### Minor Changes
