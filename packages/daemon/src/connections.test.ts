@@ -1,4 +1,4 @@
-import { loadConfig, sedgePaths } from '@sedge-hq/core';
+import { loadConfig, saveConfig, sedgePaths } from '@sedge-hq/core';
 import { Inbox, Outbox, StoresLive } from '@sedge-hq/db';
 import type { Host } from '@sedge-hq/kit/effect';
 import { Effect, Layer, ManagedRuntime } from 'effect';
@@ -351,6 +351,40 @@ describe('emit', () => {
         ]);
         const recent = await t.use((c) => c.recent('deploys'));
         expect(recent.map((v) => v.outcome)).toEqual(['woke main', 'stopped by when']);
+        await t.runtime.dispose();
+    });
+});
+
+describe('which agent a connection goes to', () => {
+    it('can be chosen when connecting and changed later, and only to an agent that exists', async () => {
+        const t = await setup();
+        const refused = await t.connect('ci-feed', { agent: 'ci' }).then(
+            () => 'connected',
+            (error: Error) => error.message,
+        );
+        expect(refused).toContain('There\'s no agent "ci"');
+
+        await saveConfig(t.paths, {
+            ...(await loadConfig(t.paths)),
+            agents: { ci: { purpose: 'Watch CI.' } },
+        });
+        await t.connect('ci-feed', { agent: 'ci' });
+        const listed = await t.use((c) => c.list);
+        expect(listed.find((info) => info.name === 'ci-feed')?.agent).toBe('ci');
+        await t.fire('ci-feed', 'main is red');
+        expect((await t.inbox()).map((item) => agentOf(item.thread))).toEqual(['ci']);
+
+        // Given back to main, and never to an agent that isn't there.
+        await t.use((c) => c.assign('ci-feed', 'main'));
+        expect((await t.use((c) => c.list)).find((i) => i.name === 'ci-feed')?.agent).toBe('main');
+        expect((await loadConfig(t.paths)).connections?.['ci-feed']?.agent).toBeUndefined();
+        const unknown = await t
+            .use((c) => c.assign('ci-feed', 'nobody'))
+            .then(
+                () => 'assigned',
+                (error: Error) => error.message,
+            );
+        expect(unknown).toContain('There\'s no agent "nobody"');
         await t.runtime.dispose();
     });
 });

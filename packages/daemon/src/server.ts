@@ -9,6 +9,7 @@ import type { DaemonInfo } from '@sedge-hq/protocol';
 import {
     AgentError,
     AgentInfo,
+    ConnectionError,
     ApprovalEntry,
     AgentRunError,
     DaemonStatus,
@@ -36,8 +37,8 @@ import { Notices } from './notices';
 import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
 import { Limits } from './limits';
-import { State } from './state';
-import { agentOf, postable, threadOf } from './threads';
+import { State, STATE_NAME } from './state';
+import { agentOf, MAIN, postable, threadOf } from './threads';
 import { Updater } from './updater';
 
 export interface ShutdownRequest {
@@ -389,6 +390,14 @@ const HandlersLive = SedgeRpcs.toLayer(
                     .pipe(Effect.map((logs) => logs.map((record) => new LogEntry(record)))),
             State: () =>
                 state.all.pipe(Effect.map((all) => all.map((value) => new NamedValueInfo(value)))),
+            SetNamedValue: ({ name, value }) =>
+                STATE_NAME.test(name)
+                    ? state.set(name, value ?? null, 'you')
+                    : Effect.fail(
+                          new AgentError({
+                              message: `"${name}" can't be a named value: use letters, digits, - and _, starting with a letter.`,
+                          }),
+                      ),
             Models: () =>
                 Effect.gen(function* () {
                     const config = yield* live.current;
@@ -509,7 +518,19 @@ const HandlersLive = SedgeRpcs.toLayer(
             CheckSettings: ({ kind, settings }) => connections.check(kind, settings),
             Connect: (input) => connections.connect(input),
             Disconnect: ({ name }) => connections.disconnect(name),
-            UpdateSignal: ({ name, ...changes }) => connections.update(name, changes),
+            UpdateSignal: ({ name, agent: owner, ...changes }) =>
+                Effect.gen(function* () {
+                    if (Object.keys(changes).length > 0) yield* connections.update(name, changes);
+                    // `null` or `main` gives it back to main.
+                    if (owner !== undefined)
+                        yield* connections
+                            .assign(name, owner ?? MAIN)
+                            .pipe(
+                                Effect.mapError(
+                                    (error) => new ConnectionError({ message: error.message }),
+                                ),
+                            );
+                }),
             SignalEvents: ({ name }) =>
                 connections.recent(name).pipe(
                     Effect.flatMap((verdicts) =>

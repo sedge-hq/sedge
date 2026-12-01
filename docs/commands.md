@@ -83,34 +83,35 @@ approvals (with their `/sedge approve` and `/sedge deny`), finished work, goals 
 
 Ask in your own words; these are what it uses.
 
-| Tool            | What it does                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `channels`      | What sedge talks to you on, and the channel kinds installed.                                 |
-| `signals`       | What wakes sedge, what it does for each, and the signal kinds installed.                     |
-| `find_packages` | Search npm for channels and signals, official and community (`sedge-kit`).                   |
-| `install`       | Install a package of channels and signals (you confirm).                                     |
-| `uninstall`     | Remove a package; what it provides must be disconnected first (you confirm).                 |
-| `connect`       | Connect a channel or signal; asks for secrets in a hidden field.                             |
-| `invite`        | A new one-time pairing link for a channel.                                                   |
-| `update_signal` | Change a signal's instruction, filters, windows or triage (you confirm).                     |
-| `disconnect`    | Stop one and delete its settings and secrets (you confirm).                                  |
-| `create_signal` | Register a signal or channel module it wrote (you review it first).                          |
-| `agents`        | The daemon's agents, what each handles, and how each is doing.                               |
-| `create_agent`  | Create or change an agent: its purpose, what it handles, and its own settings (you confirm). |
-| `remove_agent`  | Remove an agent (you confirm).                                                               |
-| `tell_agent`    | Hand an agent a task and wait for its answer.                                                |
-| `inbox`         | What woke which agent, from where, and how it went.                                          |
-| `outbox`        | What the agents sent you, and whether it arrived.                                            |
-| `timers`        | The follow-ups and schedules the agents set.                                                 |
-| `state`         | The named values (`mode = away`), who set them and when.                                     |
-| `models`        | The models the daemon, each agent and each channel or signal use.                            |
-| `set_model`     | Set one of those, with a thinking level if you like (you confirm).                           |
-| `signal_events` | What became of a signal's last events: why it woke, or didn't.                               |
-| `test_signal`   | Try an event against a signal, step by step, without doing anything.                         |
-| `accounts`      | The accounts signed in to (Google, GitHub, Slack …), and what uses each.                     |
-| `sign_in`       | Sign in to an account in your browser, any OAuth service too (you confirm).                  |
-| `sign_out`      | Forget an account and its tokens (you confirm).                                              |
-| `manual`        | Search and read these docs, and the installed kinds' settings and actions.                   |
+| Tool            | What it does                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `channels`      | What sedge talks to you on, and the channel kinds installed.                                   |
+| `signals`       | What wakes sedge, what it does for each, and the signal kinds installed.                       |
+| `find_packages` | Search npm for channels and signals, official and community (`sedge-kit`).                     |
+| `install`       | Install a package of channels and signals (you confirm).                                       |
+| `uninstall`     | Remove a package; what it provides must be disconnected first (you confirm).                   |
+| `connect`       | Connect a channel or signal, for an agent if you name one; asks for secrets in a hidden field. |
+| `invite`        | A new one-time pairing link for a channel.                                                     |
+| `update_signal` | Change a signal's instruction, filters, windows or triage (you confirm).                       |
+| `disconnect`    | Stop one and delete its settings and secrets (you confirm).                                    |
+| `create_signal` | Register a signal or channel module it wrote (you review it first).                            |
+| `agents`        | The daemon's agents, what each handles, and how each is doing.                                 |
+| `create_agent`  | Create or change an agent: its purpose, what it handles, and its own settings (you confirm).   |
+| `remove_agent`  | Remove an agent (you confirm).                                                                 |
+| `tell_agent`    | Hand an agent a task and wait for its answer.                                                  |
+| `inbox`         | What woke which agent, from where, and how it went.                                            |
+| `outbox`        | What the agents sent you, and whether it arrived.                                              |
+| `timers`        | The follow-ups and schedules the agents set.                                                   |
+| `state`         | The named values (`mode = away`), who set them and when.                                       |
+| `set_value`     | Set a named value as you, or forget it (you confirm).                                          |
+| `models`        | The models the daemon, each agent and each channel or signal use.                              |
+| `set_model`     | Set one of those, with a thinking level if you like (you confirm).                             |
+| `signal_events` | What became of a signal's last events: why it woke, or didn't.                                 |
+| `test_signal`   | Try an event against a signal, step by step, without doing anything.                           |
+| `accounts`      | The accounts signed in to (Google, GitHub, Slack …), and what uses each.                       |
+| `sign_in`       | Sign in to an account in your browser, any OAuth service too (you confirm).                    |
+| `sign_out`      | Forget an account and its tokens (you confirm).                                                |
+| `manual`        | Search and read these docs, and the installed kinds' settings and actions.                     |
 
 ## Tools the daemon's agent has
 

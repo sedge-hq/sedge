@@ -216,6 +216,8 @@ export const SignalVerdict = Schema.Struct({
 export class ConnectionInfo extends Schema.Class<ConnectionInfo>('sedge/protocol/ConnectionInfo')({
     name: Schema.String,
     kind: Schema.String,
+    /** The agent what it brings goes to: `main`, or one you made. */
+    agent: Schema.optional(Schema.String),
     type: Schema.Literals(['channel', 'signal', 'unknown']),
     status: Schema.String,
     running: Schema.Boolean,
@@ -725,6 +727,11 @@ export class SedgeRpcs extends RpcGroup.make(
     }),
     /** Named values (`mode = away`) that signals' conditions read as `state.<name>`. */
     Rpc.make('State', { success: Schema.Array(NamedValueInfo) }),
+    /** Sets a named value, as you (`by: you`); `null` forgets it. Signals' conditions read it at once. */
+    Rpc.make('SetNamedValue', {
+        payload: { name: Schema.String, value: Schema.Unknown },
+        error: AgentError,
+    }),
     Rpc.make('Connections', { success: Schema.Array(ConnectionInfo) }),
     Rpc.make('Kinds', { success: Schema.Array(KindInfo) }),
     /** Checks settings against a kind without connecting anything: a problem, or null. */
@@ -761,6 +768,8 @@ export class SedgeRpcs extends RpcGroup.make(
             until: Schema.optional(Schema.String),
             thread: Schema.optional(Schema.Literals(['own', 'each'])),
             reaction: Schema.optional(Reaction),
+            /** The agent what it brings goes to; `main` when left out. */
+            agent: Schema.optional(Schema.String),
         },
         success: Schema.Struct({ invite: Schema.NullOr(Schema.String) }),
         error: ConnectionError,
@@ -791,6 +800,8 @@ export class SedgeRpcs extends RpcGroup.make(
             thread: Schema.optional(Schema.NullOr(Schema.Literals(['own', 'each']))),
             reaction: Schema.optional(Schema.NullOr(Reaction)),
             enabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+            /** Gives it to another agent; `null` (or `main`) gives it back to main. */
+            agent: Schema.optional(Schema.NullOr(Schema.String)),
         },
         error: ConnectionError,
     }),

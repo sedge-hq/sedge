@@ -392,7 +392,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'state',
         label: 'Named values',
         description:
-            "Named values (mode = away): small facts the daemon's agents or remembering signals set, which signals' conditions read as state.<name>. To change one, the user asks the daemon's agent (set_state), or a signal with remember keeps it current.",
+            "Named values (mode = away): small facts the daemon's agents or remembering signals set, which signals' conditions read as state.<name>. Change one with set_value, or a signal with remember keeps it current.",
         parameters: Type.Object({}),
         execute: async () => {
             const values = await withDaemon(({ client }) => client.State());
@@ -403,6 +403,40 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
                             `- ${v.name} = ${JSON.stringify(v.value)} · set by ${v.by} · ${when(v.at)}`,
                     )
                     .join('\n') || 'No named values.',
+            );
+        },
+    });
+
+    pi.registerTool({
+        name: 'set_value',
+        label: 'Set a named value',
+        description:
+            "Set a named value (mode = away) as the user, or forget it with null. Signals' conditions read it at once as state.<name>. The user confirms first.",
+        parameters: Type.Object({
+            name: Type.String({ description: 'Letters, digits, - and _, starting with a letter.' }),
+            value: Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()], {
+                description: 'The value; null forgets it.',
+            }),
+        }),
+        execute: async (_id, params, _signal, _update, ctx) => {
+            const ok = await ctx.ui.confirm(
+                params.value === null ? `Forget ${params.name}?` : `Set ${params.name}?`,
+                params.value === null
+                    ? `Forget the named value ${params.name}.`
+                    : `${params.name} = ${JSON.stringify(params.value)}`,
+            );
+            if (!ok) return text('The user declined; nothing changed.');
+            const done = await withDaemon(({ client }) =>
+                client
+                    .SetNamedValue({ name: params.name, value: params.value })
+                    .pipe(Effect.result),
+            );
+            return text(
+                done._tag === 'Failure'
+                    ? `Not set: ${message(done.failure)}`
+                    : params.value === null
+                      ? `Forgot ${params.name}.`
+                      : `${params.name} = ${JSON.stringify(params.value)}.`,
             );
         },
     });

@@ -913,6 +913,7 @@ export class Connections extends Context.Service<
                         new ConnectionInfo({
                             name,
                             kind: state.entry.kind,
+                            agent: state.entry.agent ?? MAIN,
                             type: state.kind?.plugin.kind ?? 'unknown',
                             status: state.status,
                             running: state.running !== undefined,
@@ -949,6 +950,12 @@ export class Connections extends Context.Service<
                 return Effect.succeed(kind.plugin.check({ ...settings }) ?? null);
             };
 
+            /** Whether `name` is one of the agents in the config (`main` always is). */
+            const agentExists = (name: string) =>
+                name === MAIN
+                    ? Effect.succeed(true)
+                    : Effect.promise(async () => Boolean((await loadConfig(paths)).agents?.[name]));
+
             const connect = Effect.fn('Connections.connect')(function* (
                 input: {
                     readonly name: string;
@@ -956,6 +963,8 @@ export class Connections extends Context.Service<
                     readonly settings: Readonly<Record<string, unknown>>;
                     readonly secrets: Readonly<Record<string, string>>;
                     readonly instruction: string | null;
+                    /** The agent what it brings goes to; `main` when left out. */
+                    readonly agent?: string | undefined;
                 } & EventOptions &
                     SignalExtras,
             ) {
@@ -1030,6 +1039,9 @@ export class Connections extends Context.Service<
                     debounceProblem(input.debounce, input.reaction);
                 if (optionsProblem) return yield* fail(optionsProblem);
 
+                const owner = input.agent && input.agent !== MAIN ? input.agent : undefined;
+                if (owner && !(yield* agentExists(owner)))
+                    return yield* fail(`There's no agent "${owner}".`);
                 const entry: ConnectionEntry = {
                     kind: input.kind,
                     settings: { ...input.settings },
@@ -1037,6 +1049,7 @@ export class Connections extends Context.Service<
                     ...(input.instruction ? { instruction: input.instruction } : {}),
                     ...options,
                     ...(until ? { until: until.iso } : {}),
+                    ...(owner ? { agent: owner } : {}),
                 };
                 const invite = yield* Effect.tryPromise({
                     try: async () => {
@@ -1417,6 +1430,8 @@ export class Connections extends Context.Service<
                             const config = await loadConfig(paths);
                             const entry = config.connections?.[connection];
                             if (!entry) throw new Error(`Nothing is connected as "${connection}".`);
+                            if (agent !== MAIN && !config.agents?.[agent])
+                                throw new Error(`There's no agent "${agent}".`);
                             const { agent: _, ...rest } = entry;
                             const next = agent === MAIN ? rest : { ...rest, agent };
                             await saveConfig(paths, {

@@ -378,6 +378,12 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
                 Type.String({ description: 'For a signal: what to do when it fires.' }),
             ),
             ...EVENT_OPTIONS,
+            agent: Type.Optional(
+                Type.String({
+                    description:
+                        'The agent what it brings goes to (see agents); main when left out.',
+                }),
+            ),
         }),
         execute: async (_id, params, _signal, _update, ctx) => {
             const kinds = await withDaemon(({ client }) => client.Kinds());
@@ -458,6 +464,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
                         ...(params.wakeOn?.length ? { wakeOn: params.wakeOn } : {}),
                         ...(params.remember ? { remember: params.remember } : {}),
                         ...(params.once ? { once: true } : {}),
+                        ...(params.agent ? { agent: params.agent } : {}),
                         ...(params.until ? { until: params.until } : {}),
                         ...(params.thread ? { thread: params.thread } : {}),
                         ...(params.reaction ? { reaction: params.reaction } : {}),
@@ -496,13 +503,18 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'update_signal',
         label: 'Update signal',
         description:
-            'Change what a connected signal does when it fires: its `instruction`, the `match`, `ignore` and `when` filters, the `throttle` and `batch` windows, `triage`, its `labels` and `wakeOn`, `remember`, `reaction`, `thread`, `once` and `until`; or turn it off and on with `enabled` (on again after `once` or `until` ended it). Leave out what stays; pass an empty string, an empty list or false to clear one. The user confirms first.',
+            'Change what a connected signal does when it fires, or which agent it goes to (`agent`): its `instruction`, the `match`, `ignore` and `when` filters, the `throttle` and `batch` windows, `triage`, its `labels` and `wakeOn`, `remember`, `reaction`, `thread`, `once` and `until`; or turn it off and on with `enabled` (on again after `once` or `until` ended it). Leave out what stays; pass an empty string, an empty list or false to clear one. The user confirms first.',
         parameters: Type.Object({
             name: Type.String(),
             instruction: Type.Optional(Type.String()),
             ...EVENT_OPTIONS,
             enabled: Type.Optional(
                 Type.Boolean({ description: 'Turn the signal off (false) or back on (true).' }),
+            ),
+            agent: Type.Optional(
+                Type.String({
+                    description: 'Give it to another agent; "main" gives it back to main.',
+                }),
             ),
         }),
         execute: async (_id, params, _signal, _update, ctx) => {
@@ -525,7 +537,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
             const payload: Record<string, unknown> = {};
             for (const [key, value] of Object.entries(changes)) {
                 if (value === undefined) continue;
-                if (key === 'enabled') payload[key] = value;
+                if (key === 'enabled' || key === 'agent') payload[key] = value;
                 else if (
                     value === '' ||
                     value === false ||
