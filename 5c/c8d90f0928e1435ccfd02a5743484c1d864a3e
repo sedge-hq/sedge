@@ -1,0 +1,29 @@
+packages/daemon/src/updater.test.ts
+  s_fe732417ee9cdb::t_1fee83cd75b4ea 43-68
+apps/cli/src/commands.ts
+  s_fe732417ee9cdb::t_1fee83cd75b4ea 476-479
+.changeset/desktop-sedge-updates.md
+  s_fe732417ee9cdb::t_7c11acfeef83d9 1-6
+packages/daemon/src/updater.ts
+  s_fe732417ee9cdb::t_aae1daee7737d7 23,33,36-41,43-44,316-317,344-348
+  s_fe732417ee9cdb::t_1fee83cd75b4ea 15,42,55-62
+  s_fe732417ee9cdb::t_050a48c68501d2 63-64
+docs/commands.md
+  s_fe732417ee9cdb::t_7c11acfeef83d9 8-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cc8d90f0928e1435ccfd02a5743484c1d864a3e",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
