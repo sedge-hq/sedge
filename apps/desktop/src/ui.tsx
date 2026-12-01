@@ -63,6 +63,32 @@ export function Button(props: {
     );
 }
 
+/**
+ * A row's action in Settings, Accounts and Models (Check for Updates…, Start, Restart, Sign in,
+ * Sign out): one size, weight and look everywhere, plain unless it removes something. Disabled
+ * only when it truly can't run, with `tooltip` saying why.
+ */
+export function RowAction(props: {
+    label: string;
+    onPress: () => void;
+    danger?: boolean;
+    tone?: 'danger';
+    disabled?: boolean;
+    tooltip?: string;
+    icon?: IconName;
+}) {
+    return (
+        <Button
+            label={props.label}
+            onPress={props.onPress}
+            tone={props.danger || props.tone === 'danger' ? 'danger' : 'plain'}
+            disabled={props.disabled}
+            tooltip={props.tooltip}
+            icon={props.icon}
+        />
+    );
+}
+
 /** A square icon button that shows a hover background, for toolbars and message actions. */
 export function IconButton(props: {
     name: IconName;

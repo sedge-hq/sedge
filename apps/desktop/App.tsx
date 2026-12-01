@@ -17,7 +17,14 @@ import { config } from './src/config';
 import { Icon } from './src/glyphs';
 import { closePopovers, devKeys, ModelPicker } from './src/modelpicker';
 import { pickModel } from './src/pickers';
-import { ensureDaemon, setStartAtLogin } from './src/lifecycle';
+import {
+    ensureDaemon,
+    restartNow,
+    setStartAtLogin,
+    startNow,
+    stopNow,
+    stoppingWithTheApp,
+} from './src/lifecycle';
 import { devInstall, searchFor } from './src/screens/extensions';
 import { AccountSheet, accountSheet, devAccount, openBrowser } from './src/accounts';
 import { Onboarding, onboardingOpen, onboardingStep } from './src/onboarding';
@@ -223,6 +230,7 @@ step('quit', () =>
         // The chat process ends with the app, and isn't started again.
         console.log('quit: ending the chat process');
         pi.stop();
+        if (prefs().quitStopsSedge) stoppingWithTheApp();
         if (prefs().quitStopsSedge)
             await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
     }),
@@ -560,6 +568,8 @@ type DemoCmd = {
     addModel?: boolean;
     /** Opens sedge's model list (`open`), or moves its highlight down `down` rows as ↓ does. */
     modelPicker?: { open?: boolean; down?: number; close?: boolean };
+    /** Presses the background card's Start, Stop or Restart. */
+    daemonAction?: 'start' | 'stop' | 'restart';
     noBrowser?: boolean;
     startAtLogin?: boolean;
     extSearch?: string;
@@ -688,6 +698,9 @@ async function devCommand() {
         await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
+    if (cmd.daemonAction === 'start') void startNow();
+    if (cmd.daemonAction === 'stop') void stopNow();
+    if (cmd.daemonAction === 'restart') void restartNow();
     if (cmd.modelPicker?.close) closePopovers();
     if (cmd.modelPicker?.open)
         pickModel(

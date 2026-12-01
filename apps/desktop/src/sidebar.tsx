@@ -3,6 +3,7 @@
 // Chats filling the rest with its own scroll (pinned first, then by day, branches under their
 // chat); a fixed footer (Settings, the status dot, Archived).
 import { config } from './config';
+import { daemonWords } from './lifecycle';
 import { key, words } from './prefs';
 import { openExternal } from './run';
 import { dropDraft, hasDraft } from './drafts';
@@ -36,7 +37,7 @@ import { activityTab } from './screens/activity';
 import { openAgent } from './screens/agent';
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
-import { agents, approvals, daemon, ownerOf, pi, threadLabel, threads } from './store';
+import { agents, approvals, ownerOf, pi, threadLabel, threads } from './store';
 import { C, R, S, SEDGE, T, z } from './theme';
 import { DevBadge, IconButton, tip } from './ui';
 
@@ -790,12 +791,13 @@ const showMore = signal(false);
 const workspaceOpen = signal(true);
 const agentsOpen = signal(true);
 
-/** sedge's state, as the dot in the Settings row shows it. */
+/** sedge's state, as the dot in the Settings row shows it: the Settings card's (daemon-view.ts). */
 function daemonState(): { color: string; label: string } {
-    if (daemon.status() === 'connected' && pi.state() === 'ready')
-        return { color: SEDGE, label: 'sedge is running' };
-    if (daemon.status() === 'offline' || pi.state() === 'exited')
-        return { color: '#e5534b', label: 'sedge is not running' };
+    const w = daemonWords();
+    if (w.dot === 'ok' && pi.state() !== 'exited')
+        return { color: SEDGE, label: `sedge: ${w.title.toLowerCase()}` };
+    if (w.dot === 'down' || pi.state() === 'exited')
+        return { color: '#e5534b', label: `sedge: ${w.title.toLowerCase()}. ${w.detail}` };
     return { color: '#d29922', label: 'sedge is starting…' };
 }
 

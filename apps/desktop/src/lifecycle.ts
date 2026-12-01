@@ -5,8 +5,10 @@
 // on Linux, the Run key on Windows), so the app and the command never run two. A dev build never
 // installs it: on macOS and Linux it writes the launchd job into its throwaway home, where nothing
 // loads it, and on Windows it only logs.
-import { signal } from 'nsh';
+import fs from 'fs/promises';
+import { effect, signal } from 'nsh';
 import { config } from './config';
+import { daemonView, viewWords, type Stop } from './daemon-view';
 import { prefs, setPref } from './prefs';
 import { run, sedgeRun } from './run';
 import { daemon, status } from './store';
@@ -54,24 +56,164 @@ async function serviceLoaded() {
     );
 }
 
-/** Uses a sedge that is already running, or starts the app's own. */
-export async function ensureDaemon() {
-    if (await until(() => daemon.status() === 'connected' && !!status(), 3000)) return classify();
+/** Why sedge last stopped, and when (null while it runs, or before it ever did). */
+export const stopInfo = signal<Stop | null>(null);
+/** The start the app is making now: 0 when none, 1 at launch, more when it recovers. */
+export const starting = signal(0);
+
+/** sedge's state as the Settings card, the status dot and the overview all show it. */
+export const daemonNow = () =>
+    daemonView({
+        connection: daemon.status(),
+        status: status(),
+        origin: origin(),
+        stop: stopInfo(),
+        starting: starting(),
+    });
+export const daemonWords = () => viewWords(daemonNow());
+
+/** The end of sedge's own log, where a start that failed or a crash says why. */
+async function logTail(lines = 12) {
+    const file = config.join(config.sedgeHome, 'logs', 'daemon.log');
+    const text = (await fs.readFile(file, 'utf8').catch(() => '')) as string;
+    return { file, tail: text.trimEnd().split('\n').slice(-lines).join('\n') };
+}
+
+/** Starts the sedge inside the app (`sedge start`), logging the command and how it ended. */
+async function startDaemon(why: string, attempt = 1): Promise<boolean> {
+    starting.set(attempt);
     origin.set('starting');
+    const command = [config.sedge.command, ...config.sedge.prefix, 'start'].join(' ');
+    console.log(`daemon: starting (${why}, try ${attempt}): ${command}`);
     const r = await sedgeRun(['start'], 60_000).catch((e) => ({
         code: 1,
         stdout: '',
         stderr: String(e),
     }));
     const pid = Number(/pid (\d+)/.exec(r.stdout)?.[1] ?? 0);
+    console.log(
+        `daemon: start exited ${r.code}${pid ? ` (pid ${pid})` : ''}${r.stderr.trim() ? `; stderr: ${r.stderr.trim().slice(-600)}` : ''}`,
+    );
     if (r.code !== 0 || !pid) {
+        const reason = (r.stderr || r.stdout).trim().split('\n').pop() || "it didn't say why";
+        const log = await logTail();
+        console.warn(`daemon: didn't start; the end of ${log.file}:\n${log.tail || '(empty)'}`);
+        starting.set(0);
         origin.set('failed');
-        lastError.set((r.stderr || r.stdout).trim().split('\n').pop() ?? "It didn't start.");
-        return;
+        lastError.set(reason);
+        stopInfo.set({ at: Date.now(), reason: 'failed', detail: reason });
+        return false;
     }
     setPref('daemonPid', pid);
-    if (await until(() => daemon.status() === 'connected' && !!status(), 15_000)) await classify();
+    const up = await until(() => daemon.status() === 'connected' && !!status(), 15_000);
+    starting.set(0);
+    if (!up) {
+        const log = await logTail();
+        console.warn(`daemon: started but never answered; the end of ${log.file}:\n${log.tail}`);
+        origin.set('failed');
+        stopInfo.set({
+            at: Date.now(),
+            reason: 'failed',
+            detail: `it never answered (see ${log.file})`,
+        });
+        return false;
+    }
+    stopInfo.set(null);
+    await classify();
+    return true;
 }
+
+/** Uses a sedge that is already running, or starts the app's own. */
+export async function ensureDaemon() {
+    watchDaemon();
+    if (await until(() => daemon.status() === 'connected' && !!status(), 3000)) return classify();
+    await startDaemon('none was running at launch');
+}
+
+// Stopped on purpose (Stop, quitting with "stop sedge too"), or a restart sedge does itself: not a
+// crash to recover from.
+let stoppedOnPurpose = false;
+let restartingUntil = 0;
+let recoveries = 0;
+let watching = false;
+
+/**
+ * Follows the connection: a sedge that goes away by itself is started again, twice at most (after
+ * 3 and then 15 seconds), unless it was stopped on purpose; each time is logged.
+ */
+function watchDaemon() {
+    if (watching) return;
+    watching = true;
+    let was = daemon.status();
+    let healthy: ReturnType<typeof setTimeout> | undefined;
+    effect(() => {
+        const now = daemon.status();
+        if (now === was) return;
+        const before = was;
+        was = now;
+        if (now === 'connected') {
+            // Up for two minutes: a later crash gets its two tries again.
+            clearTimeout(healthy);
+            healthy = setTimeout(() => (recoveries = 0), 120_000);
+            return;
+        }
+        if (before !== 'connected' || now !== 'offline') return;
+        clearTimeout(healthy);
+        if (stoppedOnPurpose) {
+            console.log('daemon: stopped on purpose');
+            stopInfo.set({ at: Date.now(), reason: 'by-you' });
+            origin.set('none');
+            return;
+        }
+        if (Date.now() < restartingUntil) return console.log('daemon: restarting itself');
+        void logTail().then(({ file, tail }) => {
+            const last = tail.split('\n').filter(Boolean).pop();
+            console.warn(`daemon: went away by itself; the end of ${file}:\n${tail || '(empty)'}`);
+            stopInfo.set({ at: Date.now(), reason: 'crashed', detail: last });
+            origin.set('none');
+            if (recoveries >= 2)
+                return console.warn('daemon: not starting it again (twice already)');
+            const attempt = ++recoveries;
+            setTimeout(
+                () => {
+                    if (daemon.status() !== 'connected' && !stoppedOnPurpose)
+                        void startDaemon('it went away', attempt + 1);
+                },
+                attempt === 1 ? 3000 : 15_000,
+            );
+        });
+    });
+}
+
+/** Start: the sedge inside the app, now (the card's Start). */
+export async function startNow() {
+    stoppedOnPurpose = false;
+    recoveries = 0;
+    await startDaemon('you asked');
+}
+
+/** Stop: sedge stops after its current run and stays stopped until you start it. */
+export async function stopNow() {
+    stoppedOnPurpose = true;
+    console.log('daemon: stopping (you asked)');
+    await daemon
+        .call('Shutdown', { restart: false })
+        .catch((e) => console.warn(`daemon: stop: ${String(e)}`));
+}
+
+/** Restart: sedge restarts itself into the same binary. */
+export async function restartNow() {
+    restartingUntil = Date.now() + 60_000;
+    console.log('daemon: restarting (you asked)');
+    await daemon
+        .call('Shutdown', { restart: true })
+        .catch((e) => console.warn(`daemon: restart: ${String(e)}`));
+}
+
+/** The app is quitting and stops sedge with it: not a crash. */
+export const stoppingWithTheApp = () => {
+    stoppedOnPurpose = true;
+};
 
 async function classify() {
     const pid = status()?.info.pid;
@@ -99,6 +241,8 @@ async function restartIfOlder() {
     if (!running || !mine || config.dev) return;
     if (origin() !== 'app' && origin() !== 'launchd') return;
     if (!newer(mine, running)) return;
+    restartingUntil = Date.now() + 120_000;
+    console.log(`daemon: restarting ${running} into ${mine}`);
     await daemon.call('Shutdown', { restart: true }).catch(() => undefined);
 }
 
@@ -133,9 +277,10 @@ export async function setStartAtLogin(on: boolean) {
         else await run('rm', ['-f', DEV_PLIST]);
         return;
     }
+    restartingUntil = Date.now() + 60_000;
     if (on) await sedgeRun(['start', '--service'], 60_000);
     else {
         await sedgeRun(['stop'], 60_000);
-        await ensureDaemon();
+        await startDaemon('start at login turned off');
     }
 }

@@ -10,7 +10,7 @@ import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import { openExternal } from '../run';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
-import { Button, Header, Muted } from '../ui';
+import { Button, Header, Muted, RowAction } from '../ui';
 
 export type Method = {
     type: 'oauth' | 'api_key';
@@ -262,10 +262,9 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                 else={
                     <View style={{ flexDirection: 'row', gap: S.sm, flexShrink: 0 }}>
                         <Each of={p().methods}>
-                            {(m, i) => (
-                                <Button
+                            {(m) => (
+                                <RowAction
                                     label={methodLabel(m())}
-                                    tone={i() === 0 ? 'primary' : 'plain'}
                                     onPress={() => startSignIn(p(), m())}
                                 />
                             )}
@@ -274,7 +273,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                 }
             >
                 <If when={!p().signedIn?.source} else={<Muted>From the environment</Muted>}>
-                    <Button label="Sign out" onPress={() => void signOut(p())} />
+                    <RowAction label="Sign out" onPress={() => void signOut(p())} />
                 </If>
             </If>
         </View>

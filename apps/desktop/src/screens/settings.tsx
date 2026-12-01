@@ -20,14 +20,20 @@ import {
     pi,
     refreshSettings,
     stats,
-    status,
 } from '../store';
 import { C, R, S, SEDGE, T, z, zoom, ZOOMS } from '../theme';
-import { Button, Header, Muted, time } from '../ui';
+import { Header, Muted, RowAction } from '../ui';
 import { setZoom } from '../zoom';
 import { accountUses, addAccount, permissionPoints, signOut, signOutMessage } from '../accounts';
 import { loadProviders, providers, startSignIn, type ModelProvider } from './models';
-import { originWords, setStartAtLogin } from '../lifecycle';
+import {
+    daemonWords,
+    originWords,
+    restartNow,
+    setStartAtLogin,
+    startNow,
+    stopNow,
+} from '../lifecycle';
 import { onboardingOpen, onboardingStep } from '../onboarding';
 import { askPermission, permission } from '../notices';
 import { appVersion, checkForUpdates, updatable, updateState } from '../updates';
@@ -80,7 +86,12 @@ export const loadConfig = () =>
         () => undefined,
     );
 const update = signal('');
-const restarting = signal(false);
+/** The background card's action under way (its buttons wait for it). */
+const busy = signal<'start' | 'restart' | 'stop' | null>(null);
+const act = (what: 'start' | 'restart' | 'stop', run: () => Promise<unknown>) => {
+    busy.set(what);
+    void run().finally(() => setTimeout(() => busy.set(null), what === 'start' ? 0 : 3000));
+};
 
 export function Switch(props: {
     on: () => boolean;
@@ -246,7 +257,7 @@ function modelSetting(
         keywords: 'model thinking',
         control: () => (
             <View style={{ flexDirection: 'row', gap: S.sm }}>
-                <Button
+                <RowAction
                     label={`${nameOf(split(setting()).id)} ▾`}
                     onPress={() =>
                         pickModel(
@@ -262,7 +273,7 @@ function modelSetting(
                         )
                     }
                 />
-                <Button
+                <RowAction
                     label={`${(THINKING_WORDS[split(setting()).level ?? ''] ?? 'Default thinking').split(':')[0]} ▾`}
                     onPress={() => {
                         const { id } = split(setting() ?? models()?.daemon);
@@ -397,7 +408,7 @@ function notificationSettings(): Setting[] {
             keywords: 'notify permission allow system settings',
             control:
                 permission() === 'default'
-                    ? () => <Button label="Allow…" onPress={() => void askPermission()} />
+                    ? () => <RowAction label="Allow…" onPress={() => void askPermission()} />
                     : undefined,
         },
         ...agents()
@@ -408,7 +419,7 @@ function notificationSettings(): Setting[] {
                 title: a.name,
                 detail: 'Its own settings override these, key by key, on its page.',
                 keywords: `notify agent ${a.name}`,
-                control: () => <Button label="Open…" onPress={() => openAgent(a.name)} />,
+                control: () => <RowAction label="Open…" onPress={() => openAgent(a.name)} />,
             })),
     ];
 }
@@ -496,14 +507,14 @@ function settings(): Setting[] {
             title: 'Model for chats',
             detail: 'The model new messages in this window use. Change it for one chat from the composer.',
             keywords: 'model',
-            control: () => <Button label={`${pi.modelName()} ▾`} onPress={pickPiModel} />,
+            control: () => <RowAction label={`${pi.modelName()} ▾`} onPress={pickPiModel} />,
         },
         {
             section: 'Chat',
             title: 'Thinking',
             detail: 'How long the model thinks before it answers. Longer is slower and costs more.',
             control: () => (
-                <Button
+                <RowAction
                     label={`${(THINKING_WORDS[pi.thinking()] ?? pi.thinking()).split(':')[0]} ▾`}
                     onPress={() =>
                         pickThinking(
@@ -624,7 +635,7 @@ function settings(): Setting[] {
             title: 'Sign-ins and providers',
             detail: `${models()?.available.length ?? 0} models available from your sign-ins.`,
             keywords: 'login api key provider',
-            control: () => <Button label="Open Models" onPress={() => screen.set('models')} />,
+            control: () => <RowAction label="Open Models" onPress={() => screen.set('models')} />,
         },
         // Permissions
         {
@@ -633,7 +644,7 @@ function settings(): Setting[] {
             detail: `What happens when sedge wants to run a command on ${words.computer} while you aren't watching.`,
             keywords: 'bash approve ask allow deny',
             control: () => (
-                <Button
+                <RowAction
                     label={`${{ ask: 'Ask first', allow: 'Run freely', deny: 'No shell' }[bash] ?? bash} ▾`}
                     onPress={() =>
                         chooseOption(
@@ -687,7 +698,7 @@ function settings(): Setting[] {
             detail: "Sandbox, folders and the rest of sedge's settings file, one field each.",
             keywords: 'config sandbox workspace',
             control: () => (
-                <Button label="Open Configuration" onPress={() => screen.set('configuration')} />
+                <RowAction label="Open Configuration" onPress={() => screen.set('configuration')} />
             ),
         },
         // Usage
@@ -706,7 +717,9 @@ function settings(): Setting[] {
             section: 'Usage and limits',
             title: 'Limits',
             detail: `${limits.runsPerHour ? `${limits.runsPerHour} runs an hour` : 'No hourly limit'} · ${limits.subagents ?? 'default'} subagents at once.`,
-            control: () => <Button label="Change…" onPress={() => screen.set('configuration')} />,
+            control: () => (
+                <RowAction label="Change…" onPress={() => screen.set('configuration')} />
+            ),
         },
         ...notificationSettings(),
         // Accounts: the model providers first (what sedge and the chats think with), then the
@@ -722,7 +735,7 @@ function settings(): Setting[] {
                 control: p.signedIn?.source
                     ? undefined
                     : () => (
-                          <Button
+                          <RowAction
                               label="Sign out"
                               onPress={() =>
                                   void daemon
@@ -740,13 +753,7 @@ function settings(): Setting[] {
                 : 'No model provider yet',
             detail: 'sedge and your chats think with these. The same sign-ins as sedge in Terminal.',
             keywords: 'model provider sign in login key subscription',
-            control: () => (
-                <Button
-                    label="Add a model provider…"
-                    tone={providers().some((p) => p.signedIn) ? 'plain' : 'primary'}
-                    onPress={addModelProvider}
-                />
-            ),
+            control: () => <RowAction label="Add a model provider…" onPress={addModelProvider} />,
         },
         ...accounts().map((a) => ({
             section: 'Accounts',
@@ -765,11 +772,11 @@ function settings(): Setting[] {
             keywords: 'account service sign in google microsoft github slack oauth',
             control: () => (
                 <View style={{ flexDirection: 'row', gap: S.sm }}>
-                    <Button
+                    <RowAction
                         label="Sign in again"
                         onPress={() => addAccount({ name: a.name, provider: a.provider })}
                     />
-                    <Button label="Sign out" tone="danger" onPress={() => void signOut(a)} />
+                    <RowAction label="Sign out" tone="danger" onPress={() => void signOut(a)} />
                 </View>
             ),
         })),
@@ -780,11 +787,7 @@ function settings(): Setting[] {
             detail: 'Google, Microsoft and any OAuth 2.0 service your mail, calendar and other features sign in to. Sign in once; everything that uses the service shares it.',
             keywords: 'add account service sign in google microsoft github slack oauth custom',
             control: () => (
-                <Button
-                    label="Add a service account…"
-                    tone={accounts().length ? 'plain' : 'primary'}
-                    onPress={() => addAccount()}
-                />
+                <RowAction label="Add a service account…" onPress={() => addAccount()} />
             ),
         },
         {
@@ -811,7 +814,7 @@ function settings(): Setting[] {
             })(),
             keywords: 'update version upgrade',
             control: () => (
-                <Button
+                <RowAction
                     label="Check for Updates…"
                     disabled={!updatable() || updateState().at === 'checking'}
                     onPress={() => void checkForUpdates(false)}
@@ -834,28 +837,38 @@ function settings(): Setting[] {
         // Background
         {
             section: 'sedge in the background',
-            title:
-                daemon.status() === 'connected'
-                    ? 'Running'
-                    : daemon.status() === 'connecting'
-                      ? 'Starting…'
-                      : 'Not running',
-            detail: status()
-                ? `Version ${status()!.info.version} · since ${time(status()!.info.startedAt)} · ${status()!.running.length ? `working on ${status()!.running.join(', ')}` : 'idle'} · ${status()!.pending} waiting`
-                : 'sedge answers your channels and signals even when this window is closed.',
-            keywords: 'daemon status version restart',
+            // One state for this card, the status dot and the overview (daemon-view.ts): live
+            // details only while sedge answers, why it stopped when it doesn't, and Start then.
+            title: daemonWords().title,
+            detail: daemonWords().detail,
+            keywords: 'daemon status version restart start stop',
             control: () => (
-                <Button
-                    label={restarting() ? 'Restarting…' : 'Restart'}
-                    disabled={restarting() || daemon.status() !== 'connected'}
-                    onPress={() => {
-                        restarting.set(true);
-                        void daemon
-                            .call('Shutdown', { restart: true })
-                            .catch(() => undefined)
-                            .finally(() => setTimeout(() => restarting.set(false), 3000));
-                    }}
-                />
+                <View style={{ flexDirection: 'row', gap: S.sm }}>
+                    <If when={daemonWords().actions.includes('start')}>
+                        <RowAction
+                            label={busy() === 'start' ? 'Starting…' : 'Start'}
+                            disabled={!!busy()}
+                            tooltip={busy() ? 'Already starting' : undefined}
+                            onPress={() => act('start', startNow)}
+                        />
+                    </If>
+                    <If when={daemonWords().actions.includes('restart')}>
+                        <RowAction
+                            label={busy() === 'restart' ? 'Restarting…' : 'Restart'}
+                            disabled={!!busy()}
+                            tooltip={busy() ? 'Already restarting' : undefined}
+                            onPress={() => act('restart', restartNow)}
+                        />
+                    </If>
+                    <If when={daemonWords().actions.includes('stop')}>
+                        <RowAction
+                            label={busy() === 'stop' ? 'Stopping…' : 'Stop'}
+                            disabled={!!busy()}
+                            tooltip={busy() ? 'Already stopping' : undefined}
+                            onPress={() => act('stop', stopNow)}
+                        />
+                    </If>
+                </View>
             ),
         },
         {
@@ -882,7 +895,7 @@ function settings(): Setting[] {
             detail: 'The first-run steps: sign in, pick a model, connect your phone.',
             keywords: 'onboarding setup',
             control: () => (
-                <Button
+                <RowAction
                     label="Show again"
                     onPress={() => (onboardingStep.set(0), onboardingOpen.set(true))}
                 />
@@ -905,7 +918,7 @@ function settings(): Setting[] {
             title: 'Updates',
             detail: update() || 'sedge checks once a day and tells you when one is ready.',
             control: () => (
-                <Button
+                <RowAction
                     label="Check now"
                     onPress={() =>
                         void daemon

@@ -18,6 +18,10 @@ import {
     threadLabel,
 } from '../store';
 import { C, R, S, SEDGE, T, z } from '../theme';
+import { daemonNow, daemonWords } from '../lifecycle';
+
+/** The daemon's status while it answers; nothing from one that stopped. */
+const live = () => (daemon.status() === 'connected' ? status() : null);
 import { Empty, Header, Muted } from '../ui';
 
 function Tile(props: {
@@ -171,11 +175,13 @@ export function Overview() {
         <View style={{ flex: 1 }}>
             <Header
                 title="Overview"
-                summary={
-                    daemon.status() === 'connected'
-                        ? `sedge ${status()?.info.version ?? ''} · up since ${status() ? relative(status()!.info.startedAt, clock()) : '…'}`
-                        : 'sedge is not running'
-                }
+                summary={(() => {
+                    // The Settings card's state (daemon-view.ts), so the two never disagree.
+                    const view = daemonNow();
+                    return view.state === 'running'
+                        ? `sedge ${view.version} · up since ${relative(view.since, clock())}`
+                        : `sedge: ${daemonWords().title.toLowerCase()}. ${daemonWords().detail}`;
+                })()}
             />
             <Scroll style={{ flex: 1 }}>
                 <View
@@ -190,16 +196,16 @@ export function Overview() {
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
                         <Tile
                             label="Working"
-                            value={String(status()?.running.length ?? 0)}
+                            value={String(live()?.running.length ?? 0)}
                             note={
-                                status()?.running.map(threadLabel).join(', ') || 'Nothing right now'
+                                live()?.running.map(threadLabel).join(', ') || 'Nothing right now'
                             }
                             onPress={() => (activityTab.set('Runs'), screen.set('activity'))}
                         />
                         <Tile
                             label="Waiting"
-                            value={String(status()?.pending ?? 0)}
-                            note={`${status()?.timers ?? 0} timer${status()?.timers === 1 ? '' : 's'} set`}
+                            value={String(live()?.pending ?? 0)}
+                            note={`${live()?.timers ?? 0} timer${live()?.timers === 1 ? '' : 's'} set`}
                             onPress={() => (activityTab.set('Inbox'), screen.set('activity'))}
                         />
                         <Tile
