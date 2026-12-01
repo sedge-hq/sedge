@@ -11,7 +11,7 @@ import { Icon, type IconName } from '../glyphs';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import type { Item } from '../pi';
 import { suggest, submit, type SlashUi, type Suggestion } from '../slash';
-import { MOD, prefs, setPref } from '../prefs';
+import { key, prefs, setPref, words } from '../prefs';
 import { fuzzy, listFiles, mention, mentionAt, type Entry } from '../files';
 import { chooseOption } from '../modelpicker';
 import { SidePanel, panelOpen } from '../panel';
@@ -106,7 +106,7 @@ const modeFor = (other: boolean): 'followUp' | 'steer' =>
     (enterMode() === 'steer') !== other ? 'steer' : 'followUp';
 const busyHint = () => {
     const [enter, alt] = enterMode() === 'steer' ? ['steer', 'queue'] : ['queue', 'steer'];
-    return `↩ ${enter} · ${MOD}↩ ${alt} · esc stops`;
+    return `${words.enter} ${enter} · ${key('mod+enter')} ${alt} · ${key('escape')} stops`;
 };
 /** DEV ONLY: show every message's hover row, for screenshots (no pointer to hover with). */
 export const revealActions = signal(false);
@@ -964,8 +964,8 @@ export function Chat() {
                     <View
                         tooltip={tip(
                             project()
-                                ? `New chat in ${projectName(project())} (⇧⌘N)`
-                                : 'New chat (⌘N)',
+                                ? `New chat in ${projectName(project())} (${key('mod+shift+n')})`
+                                : `New chat (${key('mod+n')})`,
                         )}
                     >
                         <IconButton
@@ -1358,10 +1358,10 @@ export function Chat() {
                     }
                     hint={() =>
                         listLength() > 0
-                            ? '↑↓ choose · ↩ or tab picks · esc closes'
+                            ? `↑↓ choose · ${words.enter} or tab picks · ${key('escape')} closes`
                             : pi.busy()
                               ? busyHint()
-                              : '↩ send · ⇧↩ new line'
+                              : words.sendHint
                     }
                     caretTo={caret.restore}
                     onCaret={(where, end) => {

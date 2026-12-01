@@ -3,6 +3,7 @@
 import fs from 'fs/promises';
 import { signal } from 'nsh';
 import { config } from './config';
+import { keyLabel, platformWords } from './platform';
 
 export type Prefs = {
     zoom?: number;
@@ -41,5 +42,7 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
 }
 
 export const isMac = process.platform === 'macos';
-/** The platform's name for the app-shortcut modifier, as shortcuts are written in hints. */
-export const MOD = isMac ? '⌘' : 'Ctrl+';
+
+/** The words for where the app runs (src/platform.ts), and a keystroke as it writes it. */
+export const words = platformWords(config.os);
+export const key = (keystroke: string) => keyLabel(keystroke, config.os);

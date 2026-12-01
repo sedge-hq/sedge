@@ -44,16 +44,25 @@ export class Daemon {
     }
 
     async start() {
+        let lastError = '';
         for (;;) {
             this.status.set('connecting');
             try {
-                this.handle = await Lines.open(this.socketPath);
+                const handle = await Lines.open(this.socketPath);
+                this.handle = handle;
                 this.status.set('connected');
                 this.error.set(null);
+                lastError = '';
+                console.log(`daemon: connected on ${this.socketPath}`);
                 for (const listener of this.listeners) listener();
-                await this.readLoop(this.handle);
+                this.checkAnswering(handle);
+                await this.readLoop(handle);
+                console.log('daemon: disconnected');
             } catch (error) {
                 this.error.set(String(error));
+                // Once per kind of failure: it retries every 2 seconds.
+                if (String(error) !== lastError)
+                    console.log(`daemon: not reachable yet: ${(lastError = String(error))}`);
             }
             this.handle = null;
             this.status.set('offline');
@@ -61,6 +70,26 @@ export class Daemon {
             this.pending.clear();
             await new Promise((r) => setTimeout(r, 2000));
         }
+    }
+
+    /**
+     * A request a few seconds in, while a read waits: its answer in the log says requests still
+     * go out after connecting (on Windows they once waited on the read, and the app froze), and
+     * scripts/smoke.ts waits for it.
+     */
+    private checkAnswering(handle: number) {
+        const connected = Date.now();
+        setTimeout(() => {
+            if (this.handle !== handle) return;
+            const sent = Date.now();
+            this.call('Hello').then(
+                () =>
+                    console.log(
+                        `daemon: answering (Hello in ${Date.now() - sent} ms, ${Math.round((sent - connected) / 1000)} s after connecting)`,
+                    ),
+                (error) => console.warn(`daemon: Hello failed: ${String(error)}`),
+            );
+        }, 5000);
     }
 
     private async readLoop(handle: number) {

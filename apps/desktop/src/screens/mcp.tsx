@@ -7,7 +7,7 @@ import { signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { Icon } from '../glyphs';
 import { sh } from '../projects';
-import { prefs, setPref } from '../prefs';
+import { prefs, setPref, words } from '../prefs';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
 import { Button, Muted, tip } from '../ui';
 import { config } from '../config';
@@ -345,7 +345,7 @@ export function AddServerSheet(props: {
                 >
                     {(
                         [
-                            ['command', 'Runs on this Mac'],
+                            ['command', `Runs on ${words.computer}`],
                             ['url', 'Remote address'],
                         ] as const
                     ).map(([v, l]) => (

@@ -5,6 +5,7 @@ import fs from 'fs/promises';
 import { Clipboard, signal } from 'nsh';
 import { projectName, sh } from './projects';
 import type { PiCommand, PiSession } from './pi';
+import { key, words } from './prefs';
 
 export type Suggestion = {
     name: string;
@@ -174,7 +175,7 @@ const builtins: Builtin[] = [
     // Built-ins only the terminal UI has; RPC mode has no command for them.
     { name: 'login', hint: 'Sign in from the terminal: run sedge, then /login' },
     { name: 'logout', hint: 'Not in the app yet' },
-    { name: 'settings', hint: 'Open Settings (⌘,)' },
+    { name: 'settings', hint: `Open Settings (${key('mod+,')})` },
     { name: 'scoped-models', hint: 'Not in the app yet' },
     { name: 'mcp', hint: 'Not in the app yet' },
     { name: 'reload', hint: 'Not in the app yet: start a new chat' },
@@ -185,7 +186,7 @@ const builtins: Builtin[] = [
     { name: 'changelog', hint: 'Not in the app yet' },
     { name: 'bug', hint: 'Not in the app yet' },
     { name: 'llama', hint: 'Not in the app yet' },
-    { name: 'quit', hint: 'Quit: close the window (the app stays in the menu bar)' },
+    { name: 'quit', hint: `Quit: close the window (the app stays in ${words.tray})` },
 ];
 
 /** sedge's /sedge argument completions: RPC mode doesn't expose `getArgumentCompletions`. */

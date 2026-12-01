@@ -2,8 +2,9 @@
 // one the `sedge` command started, one the system starts at login, or one the app started. When
 // nothing answers, it starts its own: the `sedge` inside the app (a dev build: the repo's source).
 // Start at login is sedge's own login service (`sedge start --service`: launchd on macOS, systemd
-// on Linux), so the app and the command never run two. A dev build never installs it: it only
-// writes the launchd job into its throwaway home, where nothing loads it.
+// on Linux, the Run key on Windows), so the app and the command never run two. A dev build never
+// installs it: on macOS and Linux it writes the launchd job into its throwaway home, where nothing
+// loads it, and on Windows it only logs.
 import { signal } from 'nsh';
 import { config } from './config';
 import { prefs, setPref } from './prefs';
@@ -19,8 +20,11 @@ export const origin = signal<
     'checking' | 'app' | 'command' | 'launchd' | 'none' | 'starting' | 'failed'
 >('checking');
 export const lastError = signal<string | null>(null);
-/** Start at login is sedge's service on macOS and Linux; Windows has none yet. */
-export const loginSupported = config.os !== 'windows';
+/**
+ * Start at login is sedge's own login service everywhere: launchd on macOS, systemd on Linux, the
+ * user's Run key on Windows (`sedge start --service`).
+ */
+export const loginSupported = true;
 
 const until = (ok: () => boolean, ms: number) =>
     new Promise<boolean>((resolve) => {
@@ -31,6 +35,17 @@ const until = (ok: () => boolean, ms: number) =>
     });
 
 async function serviceLoaded() {
+    if (config.os === 'windows')
+        return (
+            (
+                await run('reg', [
+                    'query',
+                    'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+                    '/v',
+                    'sedge',
+                ]).catch(() => ({ code: 1 }))
+            ).code === 0
+        );
     if (config.os !== 'macos') return false;
     const uid = (await run('id', ['-u'])).stdout.trim();
     return (
@@ -107,6 +122,10 @@ export async function setStartAtLogin(on: boolean) {
     if (!loginSupported) return;
     if (config.dev) {
         // Never a real login item from a dev build: the job is written where nothing loads it.
+        if (config.os === 'windows') {
+            console.log(`login: a dev build doesn't start sedge at login (asked: ${on})`);
+            return;
+        }
         if (on)
             await run('mkdir', ['-p', DEV_PLIST.slice(0, DEV_PLIST.lastIndexOf('/'))]).then(() =>
                 run('touch', [DEV_PLIST]),

@@ -6,7 +6,7 @@ import { signal, Text, View } from 'nsh';
 import { Icon } from './glyphs';
 import { loginSupported, origin, setStartAtLogin } from './lifecycle';
 import { pickModel } from './pickers';
-import { prefs, setPref } from './prefs';
+import { prefs, setPref, words } from './prefs';
 import { sedgeRun } from './run';
 import {
     loadProviders,
@@ -190,7 +190,7 @@ function Running() {
                     title={`Use the sedge already running (version ${status()?.info.version ?? '?'})`}
                     detail={
                         origin() === 'launchd'
-                            ? 'macOS starts it at login. The app and the sedge command share it.'
+                            ? 'It starts when you log in. The app and the sedge command share it.'
                             : 'You started it with the sedge command. The app and the command share it.'
                     }
                     on={() => useWhich() === 'running'}
@@ -218,8 +218,7 @@ function Running() {
                 set={(on) => setPref('quitStopsSedge', !on)}
             />
             <Muted>
-                Its chats, memory and settings stay on this Mac. Nothing leaves it except what you
-                send to your model provider and channels.
+                {`Its chats, memory and settings stay on ${words.computer}. Nothing leaves it except what you send to your model provider and channels.`}
             </Muted>
         </View>
     );

@@ -4,12 +4,13 @@
  * anyone downloads it, and `package.ts --smoke` locally. It opens a window, so it runs on a
  * desktop session (`xvfb-run -a` on Linux).
  *
- *   bun scripts/smoke.ts [--out out] [--seconds 20]
+ *   bun scripts/smoke.ts [--out out] [--seconds 90]
  *
  * It fails when the app exits by itself, when NSH's log (app.log in the app's data directory)
- * never shows the start-up steps (src/log.ts), or when it has a line like the ones the 0.1 build
- * on Windows wrote: a bundle that didn't load, a keystroke that can't be bound, a file outside the
- * capabilities, a start-up step that failed.
+ * never says the app got an answer through the daemon a few seconds after connecting (an app
+ * that froze), or when it has a line like the ones broken builds on Windows wrote: a bundle that
+ * didn't load, a keystroke that can't be bound, a file outside the capabilities, a start-up step
+ * that failed, a display whose scale and size don't agree.
  */
 import { existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -23,7 +24,8 @@ const flag = (name: string) => {
     return at >= 0 ? argv[at + 1] : undefined;
 };
 const out = resolve(flag('out') ?? join(here, 'out'));
-const seconds = Number(flag('seconds') ?? 20);
+/** The longest it waits for the app to answer through the daemon. */
+const seconds = Number(flag('seconds') ?? 90);
 
 /** Lines that mean the app is broken for whoever runs it. */
 const BAD = [
@@ -33,7 +35,15 @@ const BAD = [
     /could not be bound/i,
     /start: .+ failed/,
     /uncaught|unhandled/i,
+    /display: mismatch/,
 ];
+
+/**
+ * The line that says the app is alive: a request it made to the daemon seconds after connecting,
+ * answered (src/daemon.ts). The app that froze on Windows wrote its start-up steps and then
+ * nothing: its first request while a read waited never went out.
+ */
+const ALIVE = /daemon: answering/;
 
 /** The shipped archive, unpacked into a fresh folder as a user would, and the program in it. */
 async function executable(): Promise<string> {
@@ -105,7 +115,7 @@ function logs(): Map<string, number> {
 
 const exe = await executable();
 const before = logs();
-console.log(`starting ${exe} for ${seconds}s`);
+console.log(`starting ${exe}, for up to ${seconds}s`);
 const app = Bun.spawn([exe], { stdout: 'pipe', stderr: 'pipe' });
 const output: string[] = [];
 const collect = async (stream: ReadableStream<Uint8Array>) => {
@@ -113,30 +123,46 @@ const collect = async (stream: ReadableStream<Uint8Array>) => {
 };
 void collect(app.stdout);
 void collect(app.stderr);
+let exited: { code: number } | null = null;
+void app.exited.then((code) => (exited = { code }));
 
-const exited = await Promise.race([
-    app.exited.then((code) => ({ code })),
-    Bun.sleep(seconds * 1000).then(() => null),
-]);
-if (!exited) app.kill();
+/** What the app logged since it started. */
+async function logged() {
+    let text = '';
+    for (const [path, size] of logs()) {
+        const from = before.get(path) ?? 0;
+        if (size > from) text += (await Bun.file(path).text()).slice(from);
+    }
+    return text;
+}
+
+// Until it answers through the daemon (and at least 10 seconds, for what start-up logs late),
+// it exits, or the time is up.
+const started = Date.now();
+let text = '';
+for (;;) {
+    await Bun.sleep(1000);
+    text = await logged();
+    const elapsed = (Date.now() - started) / 1000;
+    if (exited || elapsed > seconds || (ALIVE.test(text) && elapsed >= 10)) break;
+}
+// Before it's ended here: an exit from now on is this script's.
+const exitedEarly = exited as { code: number } | null;
+if (!exitedEarly) app.kill();
 await Promise.race([app.exited, Bun.sleep(5000)]);
+text = await logged();
 
 const problems: string[] = [];
-if (exited)
-    problems.push(`the app exited by itself after less than ${seconds}s (code ${exited.code})`);
-
-const after = logs();
-let text = '';
-for (const [path, size] of after) {
-    const from = before.get(path) ?? 0;
-    if (size <= from) continue;
-    const added = (await Bun.file(path).text()).slice(from);
-    console.log(`\n--- ${path} ---\n${added}`);
-    text += added;
-}
+if (exitedEarly) problems.push(`the app exited by itself (code ${exitedEarly.code})`);
+for (const path of logs().keys()) console.log(`\n--- ${path} ---`);
+console.log(text);
 if (output.join('').trim()) console.log(`\n--- the app's output ---\n${output.join('')}`);
 
 if (!text) problems.push(`nothing new in an app.log under ${dataRoots().join(', ')}`);
+else if (!ALIVE.test(text))
+    problems.push(
+        `no "daemon: answering" in ${seconds}s: the app never got an answer through the daemon (frozen, or sedge didn't start)`,
+    );
 else if (!/start: /.test(text))
     console.warn("\nThe log doesn't show the app's start-up steps (src/log.ts): check it by hand.");
 for (const line of text.split('\n'))

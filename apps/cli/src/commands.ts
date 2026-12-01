@@ -127,7 +127,9 @@ const start = Command.make(
             Flag.withDefault(false),
         ),
         service: Flag.Boolean('service').pipe(
-            Flag.withDescription('Also start it at login (launchd on macOS, systemd on Linux)'),
+            Flag.withDescription(
+                'Also start it at login (launchd on macOS, systemd on Linux, the Run key on Windows)',
+            ),
             Flag.withDefault(false),
         ),
     },

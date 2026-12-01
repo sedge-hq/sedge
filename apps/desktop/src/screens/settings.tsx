@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../glyphs';
 import { iconStyle } from '../icons';
 import { chooseOption } from '../modelpicker';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
-import { MOD, prefs, setPref } from '../prefs';
+import { key, prefs, setPref, words } from '../prefs';
 import { screen } from '../shell';
 import {
     accounts,
@@ -337,7 +337,7 @@ function notificationSettings(): Setting[] {
             title: 'Where they pop up',
             detail:
                 (n.system ?? 'auto') === 'auto'
-                    ? "From this app while it runs (its window open or in the menu bar); from sedge itself when it doesn't."
+                    ? `From this app while it runs (its window open or in ${words.tray}); from sedge itself when it doesn't.`
                     : n.system === 'always'
                       ? 'From sedge itself, always: the app shows none of its own.'
                       : 'Only from this app, while it runs; never from sedge itself.',
@@ -385,7 +385,7 @@ function notificationSettings(): Setting[] {
         {
             section: 'Notifications',
             group: 'Elsewhere',
-            title: 'This Mac',
+            title: words.Computer,
             detail:
                 permission() === 'granted'
                     ? 'The app may show notifications.'
@@ -470,7 +470,7 @@ function settings(): Setting[] {
         {
             section: 'Chat',
             title: 'While sedge is working, Enter…',
-            detail: `What Return does when you send a message mid-answer. ${MOD}↩ does the other one.`,
+            detail: `What ${words.enter === '↩' ? 'Return' : 'Enter'} does when you send a message mid-answer. ${key('mod+enter')} does the other one.`,
             keywords: 'queue steer enter return send busy',
             below: () => (
                 <Radio
@@ -538,7 +538,7 @@ function settings(): Setting[] {
         {
             section: 'Appearance',
             title: 'Text size',
-            detail: `Scales the whole window. ${MOD}+ and ${MOD}− step it, ${MOD}0 resets.`,
+            detail: `Scales the whole window. ${key('mod+plus')} and ${key('mod+minus')} step it, ${key('mod+0')} resets.`,
             keywords: 'zoom font',
             control: () => (
                 <Segmented
@@ -577,8 +577,8 @@ function settings(): Setting[] {
         {
             section: 'Appearance',
             title: 'App icon',
-            detail: 'In the Dock and the menu bar. Mono suits a menu bar that changes with the wallpaper.',
-            keywords: 'dock menu bar tray',
+            detail: words.iconPlaces,
+            keywords: 'dock menu bar tray taskbar notification area',
             control: () => (
                 <Segmented
                     options={[
@@ -630,7 +630,7 @@ function settings(): Setting[] {
         {
             section: 'Permissions',
             title: 'Shell commands',
-            detail: "What happens when sedge wants to run a command on this Mac while you aren't watching.",
+            detail: `What happens when sedge wants to run a command on ${words.computer} while you aren't watching.`,
             keywords: 'bash approve ask allow deny',
             control: () => (
                 <Button

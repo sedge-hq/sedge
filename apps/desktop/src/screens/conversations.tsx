@@ -33,6 +33,7 @@ import {
 import { screen } from '../shell';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Chip, Composer, Empty, Header, IconButton, tip } from '../ui';
+import { words } from '../prefs';
 
 export const selected = signal('main');
 const COLUMN = 760;
@@ -644,8 +645,8 @@ export function Conversations() {
                 }
                 hint={() =>
                     busy()
-                        ? "↩ queue for after this run · steering isn't available in background conversations"
-                        : '↩ send · ⇧↩ new line'
+                        ? `${words.enter} queue for after this run · steering isn't available in background conversations`
+                        : words.sendHint
                 }
                 chips={
                     <>

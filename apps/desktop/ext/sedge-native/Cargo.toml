@@ -11,6 +11,21 @@ nsh-core = "0.7.2"
 # The daemon's named pipe on Windows is named from a SHA-256 of the sedge home (packages/core paths).
 sha2 = "0.10"
 
+# The daemon's named pipe with overlapped I/O, and the display's DPI for the log. The version
+# nsh's own crates already use.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # The Dock icon on and off at run time (NSApplication.setActivationPolicy): NSH only sets the
 # activation policy at launch (`macos.activationPolicy`). Same objc2 as nsh-platform-macos.
 [target.'cfg(target_os = "macos")'.dependencies]

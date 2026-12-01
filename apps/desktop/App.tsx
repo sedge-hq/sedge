@@ -4,6 +4,8 @@
 import fs from 'fs/promises';
 import { effect, mount, signal, Text, View } from 'nsh';
 import { bindKeys } from './src/keys';
+import { logDisplay } from './src/display-log';
+import { isMaintenance } from './src/launch';
 import { Input } from 'nsh/base';
 import process from 'process';
 import { Application, Menu, Tray, Window } from 'nsh/desktop';
@@ -156,27 +158,63 @@ effect(() => {
                       }))
                     : [{ label: 'No approvals waiting', disabled: true }]),
                 { type: 'separator' },
-                { label: 'Open Sedge', shortcut: 'mod+o', onSelect: () => showWindow() },
+                {
+                    label: 'Open Sedge',
+                    shortcut: 'mod+o',
+                    onSelect: () => (console.log('window: tray menu Open Sedge'), showWindow()),
+                },
                 { label: 'Check for Updates…', onSelect: () => void checkForUpdates(false) },
                 { label: 'New Chat', onSelect: () => newChat() },
                 { type: 'separator' },
                 { role: 'quit' },
             ],
-            onClick: () => showWindow(),
+            onClick: () => (console.log('window: tray clicked'), showWindow()),
         }),
     );
 });
 
+/**
+ * Opens the main window (made again when it was closed) and brings it forward. Each step is in
+ * the log, so a window that doesn't come back says where it stopped.
+ */
 function showWindow(to?: Screen, focus = true) {
     if (to) screen.set(to);
+    const was = windowOpen();
+    console.log(`window: show${to ? ` ${to}` : ''} (it was ${was ? 'open' : 'closed'})`);
     windowOpen.set(true);
     void Dock.setVisible(true);
-    if (focus) Window.get('main')?.focus();
+    if (!focus) return;
+    const bringForward = (when: string) => {
+        const main = Window.get('main');
+        console.log(`window: focus ${when}: ${main ? 'found' : 'no main window yet'}`);
+        main?.focus();
+    };
+    bringForward('now');
+    // A closed window is made again on the next commit: focus it once it's there.
+    if (!was) setTimeout(() => bringForward('after reopening'), 150);
 }
 
-step('reopen', () => Application.on('reopen', () => showWindow()));
-// A second launch (Windows, Linux; nsh.json singleInstance) shows this one's window.
-step('second launch', () => Application.on('secondInstance', () => showWindow()));
+// The OS asks the app to show itself: a Dock click on macOS, a second launch on Windows and Linux
+// (which reports `reopen` first, then `secondInstance` with its arguments). A maintenance launch
+// (an installer's or uninstaller's) is not a request for the window: the show waits a moment so
+// its `secondInstance` can call it off.
+let pendingShow: ReturnType<typeof setTimeout> | undefined;
+step('reopen', () =>
+    Application.on('reopen', () => {
+        console.log('window: reopen asked');
+        clearTimeout(pendingShow);
+        pendingShow = setTimeout(() => showWindow(), 120);
+    }),
+);
+step('second launch', () =>
+    Application.on('secondInstance', ({ args }) => {
+        console.log(`window: second launch (${args.length ? args.join(' ') : 'no arguments'})`);
+        if (isMaintenance(args)) {
+            clearTimeout(pendingShow);
+            console.log('window: a maintenance launch, so the window stays as it is');
+        }
+    }),
+);
 // "Keep running after you quit" off: quitting the app stops sedge too (its own run finishes first).
 step('quit', () =>
     Application.on('quit', async () => {
@@ -185,6 +223,9 @@ step('quit', () =>
     }),
 );
 step('appearance', () => applyAppearance());
+// The scale, the window's size in points and (Windows) in pixels with its DPI: at start-up and
+// whenever they change, so a log says what the drawing and the clicks were working with.
+step('display log', () => logDisplay());
 
 // The application menu (macOS's menu bar) with the usual shortcuts. On Windows and Linux NSH's
 // window model v2 doesn't show an application menu yet, so the same shortcuts go to `bindKeys`.
@@ -793,6 +834,7 @@ mount(() => (
         open={windowOpen()}
         onFocusChange={({ focused }) => focused && windowFocused()}
         onOpenChange={({ open }) => {
+            console.log(`window: ${open ? 'opened' : 'closed'}`);
             windowOpen.set(open);
             // Closed: the app stays in the menu bar, out of the Dock and Cmd+Tab.
             if (!open) void Dock.setVisible(false);

@@ -4,11 +4,17 @@
 ;
 ; Per user, with no administrator prompt: into %LOCALAPPDATA%\Programs\Sedge, where the app's own
 ; updater can replace it. A Start menu shortcut, a desktop one if you tick it, and an uninstaller
-; in Apps & features, which offers to stop sedge and leaves your sedge (~\.sedge) where it is.
+; in Apps & features. Uninstalling never starts the app: it stops the sedge inside the app (asked
+; first, unless silent), closes the app, removes what NSH registered for it and the install folder,
+; and leaves your sedge (~\.sedge) where it is. The app's own settings
+; (%APPDATA%\sh.sedge.desktop) go only when you say so, or with /REMOVESETTINGS when silent.
+; scripts/installer-check.ts installs and uninstalls it silently in CI.
 
 #ifndef AppVersion
   #error Pass /DAppVersion=<version>
 #endif
+
+#define AppId "sh.sedge.desktop"
 
 [Setup]
 AppId={{6E1E0F5C-3B5B-4E52-9A8F-5D2C1A7B9E31}
@@ -25,6 +31,7 @@ DisableDirPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputName}
 SetupIconFile=..\assets\icon.ico
@@ -33,40 +40,160 @@ UninstallDisplayName=Sedge
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+
+[InstallDelete]
+; The previous version's bundle and assets: a file it had and this one hasn't must not stay.
+Type: filesandordirs; Name: "{app}\nsh"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Sedge"; Filename: "{app}\Sedge.exe"
-Name: "{userdesktop}\Sedge"; Filename: "{app}\Sedge.exe"; Tasks: desktopicon
+; The app's id as the shortcuts' AppUserModelID, as NSH's own installer does: the taskbar groups
+; the app by it and its notifications show under it.
+Name: "{userprograms}\Sedge"; Filename: "{app}\Sedge.exe"; AppUserModelID: "{#AppId}"
+Name: "{userdesktop}\Sedge"; Filename: "{app}\Sedge.exe"; AppUserModelID: "{#AppId}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Sedge.exe"; Description: "Open Sedge"; Flags: nowait postinstall skipifsilent
 
-[UninstallRun]
-; What NSH registered for the app (its notifications' AppUserModelID and the class a pressed one
-; starts): removed, so Settings stops listing it and an old notification doesn't start a removed app.
-Filename: "{app}\Sedge.exe"; Parameters: "--nsh-unregister"; RunOnceId: "NshUnregister"; Flags: waituntilterminated
+[UninstallDelete]
+; What the app or its updater left in the install folder: the folder goes whole.
+Type: filesandordirs; Name: "{app}"
 
 [Code]
-// Uninstalling: the app goes, your sedge (~\.sedge: settings, memory, conversations) stays. If
-// the sedge inside the app is running, it can be stopped first, or left running until you sign
-// out.
-function InitializeUninstall(): Boolean;
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+var
+  StopSedge: Boolean;
+  RemoveSettings: Boolean;
+
+function CmdTailHas(const Flag: String): Boolean;
+begin
+  Result := Pos(Uppercase(Flag), Uppercase(GetCmdTail)) > 0;
+end;
+
+// PowerShell, hidden, waited for. Paths in Script are single-quoted ('' inside).
+procedure PowerShell(const Script: String);
 var
   Code: Integer;
 begin
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+       '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
+       '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function Quoted(const Path: String): String;
+begin
+  Result := Path;
+  StringChangeEx(Result, '''', '''''', True);
+  Result := '''' + Result + '''';
+end;
+
+// Asked before anything is removed (silent: sedge is stopped, the settings stay unless
+// /REMOVESETTINGS). Never starts Sedge.exe: an uninstaller that did opened the app's window.
+function InitializeUninstall(): Boolean;
+begin
   Result := True;
+  StopSedge := True;
+  RemoveSettings := CmdTailHas('/REMOVESETTINGS');
+  if UninstallSilent() then
+    Exit;
   if FileExists(ExpandConstant('{app}\sedge\sedge.exe')) then
-    if MsgBox('Stop sedge too?' + #13#10#13#10 +
-              'Sedge keeps working in the background. Stop it now, so its files can be removed?' + #13#10 +
-              'Your sedge folder (' + ExpandConstant('{%USERPROFILE}') + '\.sedge) stays either way: ' +
-              'remove it with "sedge uninstall" if you want it gone.',
-              mbConfirmation, MB_YESNO) = IDYES then
-      Exec(ExpandConstant('{app}\sedge\sedge.exe'), 'stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    StopSedge := MsgBox('Stop sedge too?' + #13#10#13#10 +
+      'The sedge inside the app may be working in the background. Stop it now, so its files ' +
+      'can be removed? If you keep it running, it stays until you sign out, and its files ' +
+      'are removed after a restart.' + #13#10#13#10 +
+      'Your sedge folder (' + ExpandConstant('{%USERPROFILE}') + '\.sedge: chats, memory, ' +
+      'settings) stays either way: remove it with "sedge uninstall" if you want it gone.',
+      mbConfirmation, MB_YESNO) = IDYES;
+  RemoveSettings := MsgBox('Also remove the app''s own settings?' + #13#10#13#10 +
+    'The window, drafts and projects the app remembers (' +
+    ExpandConstant('{userappdata}') + '\{#AppId}). Your sedge folder is not touched.',
+    mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+// The sedge inside the app, stopped with its own command (30 seconds at most, then ended).
+procedure StopBundledSedge();
+var
+  Sedge: String;
+begin
+  Sedge := ExpandConstant('{app}\sedge\sedge.exe');
+  if not FileExists(Sedge) then
+    Exit;
+  PowerShell('$p = Start-Process -FilePath ' + Quoted(Sedge) + ' -ArgumentList ''stop'' ' +
+    '-WindowStyle Hidden -PassThru; if (-not $p.WaitForExit(30000)) { $p.Kill() }; ' +
+    'Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ' + Quoted(Sedge) +
+    ' } | ForEach-Object { $_.Kill() }');
+end;
+
+// The app itself (only this installation's Sedge.exe, never a sedge.exe of yours): asked to
+// close, then ended after 5 seconds, so its files aren't in use.
+procedure CloseApp();
+begin
+  PowerShell('$app = ' + Quoted(ExpandConstant('{app}\Sedge.exe')) + '; ' +
+    '$ps = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }); ' +
+    '$ps | ForEach-Object { [void]$_.CloseMainWindow() }; ' +
+    '$ps | ForEach-Object { if (-not $_.WaitForExit(5000)) { $_.Kill() } }');
+end;
+
+// What NSH registered for the app: its notifications' AppUserModelID and the COM class a pressed
+// notification starts, and its login item when it starts this installation.
+procedure RemoveRegistrations();
+var
+  Activator, Command: String;
+begin
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\{#AppId}',
+                         'CustomActivator', Activator) and (Activator <> '') then
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\CLSID\' + Activator);
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\{#AppId}');
+  if RegQueryStringValue(HKEY_CURRENT_USER, RunKey, '{#AppId}', Command) and
+     (Pos(Uppercase(ExpandConstant('{app}\Sedge.exe')), Uppercase(Command)) > 0) then
+    RegDeleteValue(HKEY_CURRENT_USER, RunKey, '{#AppId}');
+end;
+
+// sedge's own start at login (`sedge start --service` on Windows) when it starts this
+// installation's sedge, which is going: it would fail at every sign-in.
+procedure RemoveSedgeLogin();
+var
+  Command, Script, Text: String;
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  if not RegQueryStringValue(HKEY_CURRENT_USER, RunKey, 'sedge', Command) then
+    Exit;
+  Script := ExpandConstant('{%USERPROFILE}\.sedge\start-at-login.vbs');
+  Text := '';
+  if LoadStringsFromFile(Script, Lines) then
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      Text := Text + Lines[I];
+  if Pos(Uppercase(ExpandConstant('{app}\sedge\sedge.exe')), Uppercase(Text)) > 0 then
+  begin
+    RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'sedge');
+    DeleteFile(Script);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    if StopSedge then
+    begin
+      StopBundledSedge();
+      RemoveSedgeLogin();
+    end;
+    CloseApp();
+    RemoveRegistrations();
+  end;
+  if (CurUninstallStep = usPostUninstall) and RemoveSettings then
+  begin
+    DelTree(ExpandConstant('{userappdata}\{#AppId}'), True, True, True);
+    DelTree(ExpandConstant('{localappdata}\{#AppId}'), True, True, True);
+  end;
 end;

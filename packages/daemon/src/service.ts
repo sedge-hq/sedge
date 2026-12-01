@@ -1,8 +1,8 @@
-import { selfCommand, type SedgePaths } from '@sedge-hq/core';
+import { selfCommand, sedgePaths, type SedgePaths } from '@sedge-hq/core';
 import { Effect } from 'effect';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 
 const LABEL = 'dev.sedge.daemon';
 
@@ -50,6 +50,31 @@ RestartSec=2
 WantedBy=default.target
 `;
 
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+
+/**
+ * Windows: the script the user's Run key starts at login. `sedge` is a console program, so the
+ * Run key starts it through Windows Script Host, which runs it hidden: no console window at
+ * sign-in. It starts the daemon (`sedge start`, which detaches it) with this sedge home.
+ */
+export const windowsLoginScript = (home: string, command: ReadonlyArray<string>) => {
+    const line = command.map((arg) => `"${arg}"`).join(' ');
+    const vbs = (value: string) => `"${value.replaceAll('"', '""')}"`;
+    return [
+        "' sedge starts at login (sedge start --service); sedge stop removes this.",
+        'Set shell = CreateObject("WScript.Shell")',
+        `shell.Environment("PROCESS")("SEDGE_HOME") = ${vbs(home)}`,
+        `shell.Run ${vbs(line)}, 0, False`,
+        '',
+    ].join('\r\n');
+};
+
+/** The Run key's value: Windows Script Host on the login script, quietly. */
+export const windowsLoginCommand = (script: string) =>
+    `"${win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'wscript.exe')}" //B //Nologo "${script}"`;
+
+const windowsLoginFile = (paths: SedgePaths) => join(paths.home, 'start-at-login.vbs');
+
 const sh = (cmd: Array<string>) =>
     Effect.promise(async () => {
         const proc = Bun.spawn(cmd, { stdout: 'ignore', stderr: 'ignore' });
@@ -87,6 +112,28 @@ export const installService = (paths: SedgePaths) =>
             yield* sh(['systemctl', '--user', 'enable', '--now', 'sedge.service']);
             return file;
         }
+        if (process.platform === 'win32') {
+            // The user's Run key, no administrator needed; started now the same way.
+            const file = windowsLoginFile(paths);
+            yield* Effect.promise(() =>
+                writeFile(file, windowsLoginScript(paths.home, selfCommand('start'))),
+            );
+            const ok = yield* sh([
+                'reg',
+                'add',
+                RUN_KEY,
+                '/v',
+                'sedge',
+                '/t',
+                'REG_SZ',
+                '/d',
+                windowsLoginCommand(file),
+                '/f',
+            ]);
+            if (!ok) return yield* Effect.fail(new Error(`Could not write ${RUN_KEY}\\sedge`));
+            yield* sh(['wscript.exe', '//B', '//Nologo', file]);
+            return `${RUN_KEY}\\sedge`;
+        }
         return yield* Effect.fail(
             new Error(`No service manager support for ${process.platform} yet`),
         );
@@ -106,5 +153,8 @@ export const uninstallService = Effect.gen(function* () {
         );
         yield* Effect.promise(() => rm(join(dir, 'sedge.service'), { force: true }));
         yield* sh(['systemctl', '--user', 'daemon-reload']);
+    } else if (process.platform === 'win32') {
+        yield* sh(['reg', 'delete', RUN_KEY, '/v', 'sedge', '/f']);
+        yield* Effect.promise(() => rm(windowsLoginFile(sedgePaths()), { force: true }));
     }
 });

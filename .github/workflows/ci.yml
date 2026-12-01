@@ -83,6 +83,11 @@ jobs:
             - name: Lint the app
               working-directory: apps/desktop
               run: bun run lint
+            # The native module's own tests: on Windows, the daemon's named pipe taking a write
+            # while a read waits (the freeze 0.17.4 had).
+            - name: Test the native module
+              working-directory: apps/desktop/ext/sedge-native
+              run: cargo test
             - name: Build the app
               working-directory: apps/desktop
               run: bun scripts/package.ts ${{ matrix.args }} --out out

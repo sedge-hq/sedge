@@ -6,6 +6,7 @@ import { titleBar } from 'nsh/desktop';
 import { Icon, type IconName } from './glyphs';
 import { BAR, sidebarOpen } from './shell';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from './theme';
+import { key, words } from './prefs';
 
 export { SEDGE } from './theme';
 
@@ -459,8 +460,8 @@ export function Composer(props: {
                             >
                                 {props.hint?.() ??
                                     (props.busy?.()
-                                        ? '↩ queue · esc stops'
-                                        : '↩ send · ⇧↩ new line')}
+                                        ? `${words.enter} queue · ${key('escape')} stops`
+                                        : words.sendHint)}
                             </Text>
                         </If>
                     </View>

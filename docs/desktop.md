@@ -3,9 +3,9 @@ title: Desktop app
 description: How to install, update and uninstall sedge's desktop app (experimental) for macOS, Linux and Windows, what it does, and how it shares one sedge with the command line.
 ---
 
-The desktop app is **experimental**: a window (and a menu bar icon) on the same sedge as the
-command line, with chats, projects, sedge's own conversations, approvals, notifications and
-settings. Expect rough edges, and keep the [command line](./getting-started.md) for anything that
+The desktop app is **experimental**: a window (and an icon in the menu bar, or the notification
+area on Windows) on the same sedge as the command line, with chats, projects, sedge's own
+conversations, approvals, notifications and settings. Expect rough edges, and keep the [command line](./getting-started.md) for anything that
 matters.
 
 ## Install
@@ -50,7 +50,10 @@ signed yet, so SmartScreen warns about an unrecognized app the first time: More 
 
 It needs Windows 10 1809 or later (Windows Server 2019 or later), 64-bit. It draws with Direct3D 11
 and Direct2D, on the graphics card or, without one (a virtual machine, a remote session), in
-software. If the window doesn't open, the app's log says why: `%APPDATA%\sh.sedge.desktop\logs\app.log`.
+software. If the window doesn't open or doesn't respond, the app's log says why:
+`%APPDATA%\sh.sedge.desktop\logs\app.log`. It records each start-up step, the connection to sedge,
+the display's scale and the window's size (in points and pixels, with its DPI), and each step of
+opening the window again: send it with a report.
 
 `sedge-desktop-<version>-windows-x64.zip` is the portable version: unpack it anywhere and run
 `Sedge.exe`.
@@ -139,19 +142,21 @@ terminal is left as it is.
 
 - Installing channels and signals from the app: use `sedge install`. Extensions (pi packages)
   install from Connectors › Extensions, after you confirm.
-- Windows: no start at login, the file panel and file snapshots need Git on the `PATH`, and the
-  app isn't signed.
+- Windows: the file panel and file snapshots need Git on the `PATH`, and the app isn't signed.
 - Linux: no AppImage; notifications and the tray depend on your desktop.
 - Choosing a project folder with a dialog works on macOS only; elsewhere, drop the folder on the
   sidebar.
 
 ## Uninstall
 
-Quit the app (menu bar › Quit) first.
+Quit the app first (its icon in the menu bar or notification area › Quit).
 
 - **macOS**: drag Sedge from Applications to the Trash.
 - **Windows**: Settings › Apps › Installed apps › Sedge › Uninstall (or delete the portable
-  folder). The uninstaller offers to stop sedge first.
+  folder). The uninstaller offers to stop the sedge inside the app first, closes the app, and
+  asks whether to remove the app's own settings too. Silently:
+  `%LOCALAPPDATA%\Programs\Sedge\unins000.exe /VERYSILENT` stops sedge and keeps the settings
+  (add `/REMOVESETTINGS` to remove them).
 - **Linux**: `~/.local/opt/sedge-desktop/install.sh --uninstall` (or delete the folder you
   unpacked).
 

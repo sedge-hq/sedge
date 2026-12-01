@@ -3,6 +3,7 @@
 // Chats filling the rest with its own scroll (pinned first, then by day, branches under their
 // chat); a fixed footer (Settings, the status dot, Archived).
 import { config } from './config';
+import { key, words } from './prefs';
 import { openExternal } from './run';
 import { dropDraft, hasDraft } from './drafts';
 import { chooseOption } from './modelpicker';
@@ -211,8 +212,9 @@ function SideRow(props: {
                         style={{
                             flex: 1,
                             overflow: 'hidden',
-                            maskImage:
-                                'linear-gradient(to right, black calc(100% - 18px), transparent)',
+                            // The last 18 points fade out: from the right edge, transparent to
+                            // black over 18px (NSH takes no calc()).
+                            maskImage: 'linear-gradient(to left, transparent, black 18px)',
                         }}
                     >
                         <Text
@@ -693,7 +695,10 @@ function ProjectTree(props: { path: () => string; chats: () => Chat[] }) {
                       ],
                   },
                   {
-                      label: config.os === 'macos' ? 'Show in Finder' : 'Open the folder',
+                      label:
+                          config.os === 'linux'
+                              ? 'Open the folder'
+                              : `Show in ${words.fileManager}`,
                       onSelect: () => void openExternal(props.path()),
                   },
                   { type: 'separator' },
@@ -942,7 +947,7 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                     </View>
                 </If>
                 <View style={{ flex: 1 }} />
-                <View tooltip={tip('Hide the sidebar (⌘\\)')}>
+                <View tooltip={tip(`Hide the sidebar (${key('mod+\\')})`)}>
                     <IconButton
                         name="sidebar"
                         label="Hide the sidebar"
@@ -951,11 +956,16 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                 </View>
             </View>
             <View style={{ paddingHorizontal: z(6), gap: z(1), flexShrink: 0 }}>
-                <NavItem icon="newChat" label="New chat" trailing="⌘N" onPress={props.onNewChat} />
+                <NavItem
+                    icon="newChat"
+                    label="New chat"
+                    trailing={key('mod+n')}
+                    onPress={props.onNewChat}
+                />
                 <NavItem
                     icon="thread"
                     label="Search"
-                    trailing="⌘K"
+                    trailing={key('mod+k')}
                     onPress={() => switcherOpen.set(true)}
                 />
                 <FilterRow />
@@ -1201,7 +1211,7 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                 <NavItem
                     icon="settings"
                     label="Settings"
-                    trailing="⌘,"
+                    trailing={key('mod+,')}
                     selected={screen() === 'settings'}
                     onPress={props.onSettings}
                     status={daemonState()}

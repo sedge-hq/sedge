@@ -7,6 +7,7 @@
 //! - `Paths`: where things are (the home folder, the app's data folder, the executable, the
 //!   daemon's socket for a sedge home).
 //! - `Dock`: the macOS Dock icon at run time.
+//! - `Display`: Windows' DPI awareness, DPIs and window sizes, for the log.
 
 use nsh_core::prelude::*;
 use std::collections::HashMap;
@@ -16,7 +17,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 #[native_module("sedge-native")]
 fn native(registry: &mut Registry) {
-    registry.module::<Lines>().module::<Proc>().module::<Paths>().module::<Dock>();
+    registry.module::<Lines>().module::<Proc>().module::<Paths>().module::<Dock>().module::<Display>();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -168,6 +169,95 @@ impl Paths {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Display: what Windows says about DPI, for the log
+
+/// The display as Windows reports it, for the log: the process's DPI awareness, the system DPI
+/// two ways, the screen, and each of the app's visible windows (its DPI and client size in
+/// pixels). Null elsewhere.
+#[module]
+pub struct Display;
+
+#[module]
+impl Display {
+    /// JSON: `awareness`, `systemDpi`, `deviceCapsDpi`, `screen` [w, h] and `windows` [{ dpi,
+    /// client: [w, h] }] in pixels; null off Windows.
+    pub fn report() -> Option<String> {
+        #[cfg(windows)]
+        {
+            Some(display::report())
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    }
+}
+
+#[cfg(windows)]
+mod display {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, LOGPIXELSX, ReleaseDC};
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::HiDpi::{
+        AreDpiAwarenessContextsEqual, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetAwarenessFromDpiAwarenessContext,
+        GetDpiForSystem, GetDpiForWindow, GetThreadDpiAwarenessContext,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClientRect, GetSystemMetrics, GetWindowThreadProcessId, IsWindowVisible, SM_CXSCREEN,
+        SM_CYSCREEN,
+    };
+
+    unsafe extern "system" fn each(hwnd: HWND, found: LPARAM) -> i32 {
+        let found = unsafe { &mut *(found as *mut Vec<String>) };
+        let mut pid = 0u32;
+        // SAFETY: plain queries on a window handle EnumWindows gave.
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == GetCurrentProcessId() && IsWindowVisible(hwnd) != 0 {
+                let mut rect: RECT = std::mem::zeroed();
+                GetClientRect(hwnd, &mut rect);
+                found.push(format!(
+                    r#"{{"dpi":{},"client":[{},{}]}}"#,
+                    GetDpiForWindow(hwnd),
+                    rect.right - rect.left,
+                    rect.bottom - rect.top
+                ));
+            }
+        }
+        1
+    }
+
+    pub fn report() -> String {
+        // SAFETY: plain queries; the screen DC is released.
+        unsafe {
+            let context = GetThreadDpiAwarenessContext();
+            let awareness = if AreDpiAwarenessContextsEqual(context, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0 {
+                "per-monitor-v2"
+            } else {
+                match GetAwarenessFromDpiAwarenessContext(context) {
+                    0 => "unaware",
+                    1 => "system",
+                    2 => "per-monitor",
+                    _ => "unknown",
+                }
+            };
+            let dc = GetDC(0 as _);
+            let caps = GetDeviceCaps(dc, LOGPIXELSX as _);
+            ReleaseDC(0 as _, dc);
+            let mut windows: Vec<String> = Vec::new();
+            EnumWindows(Some(each), &mut windows as *mut Vec<String> as LPARAM);
+            format!(
+                r#"{{"awareness":"{awareness}","systemDpi":{},"deviceCapsDpi":{caps},"screen":[{},{}],"windows":[{}]}}"#,
+                GetDpiForSystem(),
+                GetSystemMetrics(SM_CXSCREEN),
+                GetSystemMetrics(SM_CYSCREEN),
+                windows.join(",")
+            )
+        }
+    }
+}
+
 fn home_dir() -> Option<String> {
     std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok().filter(|h| !h.is_empty())
 }
@@ -178,7 +268,7 @@ fn home_dir() -> Option<String> {
 #[cfg(unix)]
 type Stream = std::os::unix::net::UnixStream;
 #[cfg(windows)]
-type Stream = std::fs::File;
+type Stream = pipe::Pipe;
 
 #[cfg(unix)]
 fn connect(path: &str) -> std::io::Result<(Stream, Stream)> {
@@ -187,12 +277,235 @@ fn connect(path: &str) -> std::io::Result<(Stream, Stream)> {
     Ok((stream, writer))
 }
 
-/// A named pipe opened as a file: Windows gives byte-mode pipes the file API.
 #[cfg(windows)]
 fn connect(path: &str) -> std::io::Result<(Stream, Stream)> {
-    let file = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
-    let writer = file.try_clone()?;
-    Ok((file, writer))
+    let pipe = pipe::Pipe::open(path)?;
+    Ok((pipe.clone(), pipe))
+}
+
+/// The daemon's named pipe, opened for overlapped I/O. Windows serializes synchronous I/O on one
+/// file object (and a cloned handle is the same object), so with the pipe opened as a plain file
+/// a `readLine` waiting for the daemon held up every write: the first request after connecting
+/// never went out, and the TSX thread that called `write` waited forever (0.17.4 on Windows: no
+/// clicks, no tray, no second launch). Overlapped, a read and a write go on at once.
+#[cfg(windows)]
+mod pipe {
+    use std::io;
+    use std::sync::Arc;
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, ERROR_IO_PENDING, ERROR_OPERATION_ABORTED,
+        ERROR_PIPE_NOT_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_GENERIC_WRITE, OPEN_EXISTING, ReadFile, WriteFile,
+    };
+    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+    use windows_sys::Win32::System::Threading::CreateEventW;
+
+    /// A handle, closed when dropped.
+    struct Owned(isize);
+
+    impl Owned {
+        fn raw(&self) -> HANDLE {
+            self.0 as HANDLE
+        }
+    }
+
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            // SAFETY: the handle is ours, and closed once.
+            unsafe { CloseHandle(self.raw()) };
+        }
+    }
+
+    /// Both ends of the client's connection share the handle: reads and writes go on at once.
+    #[derive(Clone)]
+    pub struct Pipe(Arc<Owned>);
+
+    impl Pipe {
+        pub fn open(path: &str) -> io::Result<Pipe> {
+            let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
+            // SAFETY: a NUL-terminated path; no security attributes or template.
+            let handle = unsafe {
+                CreateFileW(
+                    wide.as_ptr(),
+                    FILE_GENERIC_READ | FILE_GENERIC_WRITE,
+                    0,
+                    std::ptr::null(),
+                    OPEN_EXISTING,
+                    FILE_FLAG_OVERLAPPED,
+                    0 as _,
+                )
+            };
+            if handle == INVALID_HANDLE_VALUE {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Pipe(Arc::new(Owned(handle as isize))))
+        }
+
+        /// One read or write, waited for on an event of its own.
+        fn transfer(&self, read: bool, buffer: *mut u8, len: usize) -> io::Result<usize> {
+            // SAFETY: a manual-reset event, unnamed.
+            let event = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
+            if event as isize == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let event = Owned(event as isize);
+            // SAFETY: OVERLAPPED is plain data; zeroed is its start state.
+            let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+            overlapped.hEvent = event.raw();
+            let len = len.min(u32::MAX as usize) as u32;
+            let handle = self.0.raw();
+            // SAFETY: `buffer` holds `len` bytes and outlives the call, which is waited for below.
+            let started = unsafe {
+                if read {
+                    ReadFile(handle, buffer, len, std::ptr::null_mut(), &mut overlapped)
+                } else {
+                    WriteFile(handle, buffer as *const u8, len, std::ptr::null_mut(), &mut overlapped)
+                }
+            };
+            if started == 0 {
+                // SAFETY: plain call.
+                let error = unsafe { GetLastError() };
+                if error != ERROR_IO_PENDING {
+                    return ended(read, error);
+                }
+            }
+            let mut done = 0u32;
+            // SAFETY: the operation started above, on this handle and OVERLAPPED; waits for it.
+            if unsafe { GetOverlappedResult(handle, &overlapped, &mut done, 1) } == 0 {
+                // SAFETY: plain call.
+                return ended(read, unsafe { GetLastError() });
+            }
+            Ok(done as usize)
+        }
+
+        /// Ends what is pending on the pipe (a read waiting for the daemon): it reads the end.
+        pub fn cancel(&self) {
+            // SAFETY: plain call on our handle; null cancels all of its I/O.
+            unsafe { CancelIoEx(self.0.raw(), std::ptr::null()) };
+        }
+    }
+
+    /// A closed or cancelled pipe is the end of a read; anything else is an error.
+    fn ended(read: bool, error: u32) -> io::Result<usize> {
+        let end = matches!(
+            error,
+            ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED | ERROR_OPERATION_ABORTED | ERROR_HANDLE_EOF
+        );
+        if read && end { Ok(0) } else { Err(io::Error::from_raw_os_error(error as i32)) }
+    }
+
+    impl io::Read for Pipe {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if buf.is_empty() {
+                return Ok(0);
+            }
+            self.transfer(true, buf.as_mut_ptr(), buf.len())
+        }
+    }
+
+    impl io::Write for Pipe {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if buf.is_empty() {
+                return Ok(0);
+            }
+            self.transfer(false, buf.as_ptr() as *mut u8, buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::Pipe;
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::os::windows::io::FromRawHandle;
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+        use windows_sys::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+
+        /// A one-client server like the daemon's: it answers each line with `ok <line>`.
+        fn server(name: &str) -> std::thread::JoinHandle<()> {
+            let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+            // SAFETY: a NUL-terminated name; default security.
+            let handle = unsafe {
+                CreateNamedPipeW(
+                    wide.as_ptr(),
+                    PIPE_ACCESS_DUPLEX,
+                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                    1,
+                    4096,
+                    4096,
+                    0,
+                    std::ptr::null(),
+                )
+            };
+            assert!(handle != INVALID_HANDLE_VALUE, "the test's pipe server didn't start");
+            let handle = handle as isize;
+            std::thread::spawn(move || {
+                // SAFETY: the pipe made above; a client that connected first is connected too.
+                let connected = unsafe { ConnectNamedPipe(handle as _, std::ptr::null_mut()) } != 0
+                    || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+                assert!(connected);
+                // SAFETY: the handle is ours from here on.
+                let file = unsafe { std::fs::File::from_raw_handle(handle as _) };
+                let mut writer = file.try_clone().unwrap();
+                for line in BufReader::new(file).lines() {
+                    let Ok(line) = line else { break };
+                    writer.write_all(format!("ok {line}\n").as_bytes()).unwrap();
+                }
+            })
+        }
+
+        #[test]
+        fn writes_while_a_read_waits() {
+            let name = format!(r"\\.\pipe\sedge-native-test-{}", std::process::id());
+            let _server = server(&name);
+            let pipe = Pipe::open(&name).unwrap();
+            // The client's reader waits for a line, as `readLine` does right after connecting.
+            let (lines, got) = mpsc::channel();
+            let reader = pipe.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(reader);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                lines.send(line).unwrap();
+            });
+            std::thread::sleep(Duration::from_millis(200));
+            // A write with that read pending: it used to wait for the read, which waited for it.
+            let (wrote, written) = mpsc::channel();
+            let mut writer = pipe.clone();
+            std::thread::spawn(move || {
+                writer.write_all(b"hello\n").unwrap();
+                wrote.send(()).unwrap();
+            });
+            written.recv_timeout(Duration::from_secs(5)).expect("the write waited for the read");
+            assert_eq!(got.recv_timeout(Duration::from_secs(5)).unwrap(), "ok hello\n");
+        }
+
+        #[test]
+        fn a_cancelled_read_is_the_end() {
+            let name = format!(r"\\.\pipe\sedge-native-test-cancel-{}", std::process::id());
+            let _server = server(&name);
+            let pipe = Pipe::open(&name).unwrap();
+            let (ended, end) = mpsc::channel();
+            let mut reader = pipe.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 16];
+                ended.send(reader.read(&mut buf).unwrap()).unwrap();
+            });
+            std::thread::sleep(Duration::from_millis(200));
+            pipe.cancel();
+            assert_eq!(end.recv_timeout(Duration::from_secs(5)).unwrap(), 0);
+        }
+    }
 }
 
 struct Conn {
@@ -249,6 +562,8 @@ impl Lines {
         if let Some(conn) = CONNS.lock().unwrap().remove(&id) {
             #[cfg(unix)]
             let _ = conn.writer.shutdown(std::net::Shutdown::Both);
+            #[cfg(windows)]
+            conn.writer.cancel();
             drop(conn);
         }
     }

@@ -1,7 +1,9 @@
 name: Start the desktop app
 description: >
-    Starts the app apps/desktop/scripts/package.ts built (in apps/desktop/out) for a while and fails
-    on what its log says went wrong (apps/desktop/scripts/smoke.ts). Linux runs it in Xvfb.
+    Starts the app apps/desktop/scripts/package.ts built (in apps/desktop/out) until it answers
+    through the daemon, and fails on what its log says went wrong (apps/desktop/scripts/smoke.ts);
+    Linux runs it in Xvfb. On Windows, installs and uninstalls it silently too
+    (apps/desktop/scripts/installer-check.ts).
 runs:
     using: composite
     steps:
@@ -17,4 +19,16 @@ runs:
                   xvfb-run -a bun scripts/smoke.ts --out out
               else
                   bun scripts/smoke.ts --out out
+              fi
+        # The installer, silently, then the app from it, then the uninstaller, silently: nothing
+        # of the installation may be left (apps/desktop/scripts/installer-check.ts).
+        - name: Install and uninstall
+          if: runner.os == 'Windows'
+          shell: bash
+          working-directory: apps/desktop
+          run: |
+              if ls out/*-setup.exe > /dev/null 2>&1; then
+                  bun scripts/installer-check.ts --out out
+              else
+                  echo "No installer was built (ISCC not set), so none to check."
               fi
