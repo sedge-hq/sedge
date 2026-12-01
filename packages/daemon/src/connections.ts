@@ -22,13 +22,14 @@ import {
     KindInfo,
     type ProviderInfo,
 } from '@sedge-hq/protocol';
-import { Context, Effect, Layer } from 'effect';
+import { Context, Effect, Layer, Option } from 'effect';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { makeAccounts } from './accounts';
 import { answerApproval, ApprovalWatch } from './approval-answers';
+import { Notices } from './notices';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
 import { saveReceived } from './received';
@@ -319,6 +320,18 @@ export class Connections extends Context.Service<
             const sandbox = sedgeSandbox(paths, settingsConfig, workspace);
             const services = yield* Effect.context<never>();
             const run = <A>(effect: Effect.Effect<A>) => Effect.runPromiseWith(services)(effect);
+            // A status line that says it ended or keeps failing is a problem notice.
+            const notices = yield* Effect.serviceOption(Notices);
+            const noteStatus = (name: string, state: Live) => {
+                if (Option.isSome(notices))
+                    void run(
+                        notices.value.connectionStatus(
+                            name,
+                            state.entry.agent ?? MAIN,
+                            state.status,
+                        ),
+                    );
+            };
 
             const secrets = yield* Effect.promise(() => openSecretStore(paths));
             /** A note for the daemon's log: `info` for news, a warning (the default) for what's worth a look. */
@@ -454,6 +467,7 @@ export class Connections extends Context.Service<
                 await state.running.stop().catch(() => undefined);
                 state.running = undefined;
                 state.status = `ended: ${why}`;
+                noteStatus(name, state);
                 await run(kv.set(endedKey(name), why));
                 const config = await loadConfig(paths);
                 const entry = config.connections?.[name];
@@ -613,6 +627,7 @@ export class Connections extends Context.Service<
                         save: (fileName, data) => saveReceived(workspace, fileName, data),
                         status: (line) => {
                             state.status = line;
+                            noteStatus(name, state);
                         },
                         memoGet: (key) => run(kv.get(memo(key))),
                         memoSet: (key, value) => run(kv.set(memo(key), value)),
@@ -797,6 +812,7 @@ export class Connections extends Context.Service<
                     state.running = kind.plugin.start(settings, host);
                 } catch (error) {
                     state.status = `could not start: ${describe(error)}`;
+                    noteStatus(name, state);
                 }
             };
 

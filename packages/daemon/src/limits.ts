@@ -3,6 +3,7 @@ import { loadConfig, type SedgeConfig } from '@sedge-hq/core';
 import { Kv, Outbox } from '@sedge-hq/db';
 import { Context, Effect, Layer, Semaphore } from 'effect';
 import { stat } from 'node:fs/promises';
+import { Notices, shorten } from './notices';
 import { Settings } from './settings';
 import { MAIN } from './threads';
 
@@ -32,7 +33,10 @@ export class Limits extends Context.Service<
         readonly today: Effect.Effect<Spent>;
         /** Why today's budget stops automated work, or `undefined` while there's room. */
         readonly overBudget: Effect.Effect<string | undefined>;
-        /** Tells the user, once for each `key`. */
+        /**
+         * Tells the user, once for each `key`. The budget running out (`budget:…`) is also a
+         * problem notice, so its message isn't a notice of its own.
+         */
         readonly notify: (key: string, text: string) => Effect.Effect<void>;
     }
 >()('sedge/daemon/Limits') {
@@ -42,6 +46,7 @@ export class Limits extends Context.Service<
             const { paths, config } = yield* Settings;
             const kv = yield* Kv;
             const outbox = yield* Outbox;
+            const notices = yield* Notices;
             const lock = yield* Semaphore.make(1);
 
             let cached = { mtime: Number.NaN, limits: config.limits ?? {} };
@@ -98,7 +103,20 @@ export class Limits extends Context.Service<
                     const seen = `notice:${key}`;
                     if (yield* kv.get(seen)) return;
                     yield* kv.set(seen, String(Date.now()));
-                    yield* outbox.enqueue({ thread: MAIN, text });
+                    const budget = key.startsWith('budget:');
+                    yield* outbox.enqueue({
+                        thread: MAIN,
+                        text,
+                        ...(budget ? { extra: { quiet: true } } : {}),
+                    });
+                    if (budget)
+                        yield* notices.problem(key, {
+                            agent: MAIN,
+                            thread: MAIN,
+                            title: 'Automated work paused',
+                            body: shorten(text),
+                            text,
+                        });
                 });
 
             return Limits.of({ current, spend, today, overBudget, notify });

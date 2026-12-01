@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { BACKGROUND, check, type Job, prune, report } from './background';
 import { goalKey, judgeGoal, readGoal } from './goals';
 import { LiveConfig, modelFor } from './live-config';
+import { Notices, shorten } from './notices';
 import { makePools } from './pools';
 import { loadImages } from './received';
 import { agentOf, subagentOf } from './threads';
@@ -134,6 +135,7 @@ export class Runtime extends Context.Service<
             const pools = makePools({ inbox, kv, wake: worker.wake });
             const live = yield* LiveConfig;
             const outbox = yield* Outbox;
+            const notices = yield* Notices;
             const services = yield* Effect.context<never>();
             const bus = yield* PubSub.unbounded<BusMessage>();
             const running = yield* Ref.make<ReadonlySet<string>>(new Set());
@@ -360,6 +362,16 @@ export class Runtime extends Context.Service<
                                 (yield* live.current).triageModel,
                             );
                             if (judged.spent) yield* limits.spend(judged.spent);
+                            if (judged.verdict !== 'continue')
+                                yield* notices.emit({
+                                    kind: 'goal',
+                                    agent: agentOf(first.thread),
+                                    thread: first.thread,
+                                    title: judged.verdict === 'met' ? 'Goal met' : 'Goal blocked',
+                                    body: shorten(`${goal.goal}: ${judged.reason}`),
+                                    text: outcome.text,
+                                    verdict: judged.verdict,
+                                });
                             const next =
                                 judged.verdict !== 'continue'
                                     ? undefined
@@ -408,6 +420,29 @@ export class Runtime extends Context.Service<
                     } else {
                         yield* publish({ _tag: 'Failed', itemIds, message: outcome.text });
                         yield* Effect.logError(`Run for ${first.thread} failed: ${outcome.text}`);
+                    }
+                    // Work handed over from a terminal, and timers, are news when they end;
+                    // a conversation elsewhere (a channel) or dreaming is not.
+                    for (const item of batch) {
+                        if (
+                            (item.source === 'cli' || item.source === 'timer') &&
+                            item.thread !== DREAM_THREAD &&
+                            !sub
+                        )
+                            yield* notices.emit({
+                                kind: 'finished',
+                                agent: agentOf(item.thread),
+                                thread: item.thread,
+                                title: `${item.source === 'timer' ? 'Timer' : 'Background task'} ${outcome.ok ? 'finished' : 'failed'}`,
+                                body: shorten(
+                                    `${shorten(item.prompt, 80)}\n${shorten(outcome.text, 160)}`,
+                                ),
+                                text: outcome.text,
+                                itemId: item.id,
+                                source: item.source,
+                                prompt: item.prompt,
+                                ok: outcome.ok,
+                            });
                     }
                     for (const item of batch) {
                         yield* publish({
@@ -461,13 +496,14 @@ export class Runtime extends Context.Service<
                                 ...(choices?.length
                                     ? {
                                           extra: {
+                                              quiet: true,
                                               choices: choices.map((m) => ({
                                                   label: m.name,
                                                   value: `model:${m.id}`,
                                               })),
                                           },
                                       }
-                                    : {}),
+                                    : { extra: { quiet: true } }),
                             });
                             yield* inbox.finish([item.id], { result: text });
                         });

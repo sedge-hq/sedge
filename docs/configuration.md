@@ -5,7 +5,7 @@ description: config.json, the files in ~/.sedge, and environment variables.
 
 Most things are set up by asking sedge in the TUI. The rest is `~/.sedge/config.json`.
 
-`agents`, `limits` and the [models](#models) are read again whenever they're used, so a change
+`agents`, `limits`, `notifications` and the [models](#models) are read again whenever they're used, so a change
 applies at once. The rest (`workspace`, `connections`, `permissions`, `sandbox`, `triageModel`,
 `piExtensions`, `dreaming`) is read when the daemon starts: after editing those, restart it with
 `sedge stop && sedge start`.
@@ -40,6 +40,7 @@ the config before saving it and says which ones wait for a restart. `connections
 | `triageModel`                                | The model that triages signals with `triage` on, as `provider/model`.                                                                      | see below            |
 | `titleModel`                                 | The small model that names chats from their first message, as `provider/model`.                                                            | the triage model     |
 | `dreaming`                                   | The nightly memory review. `false` turns it off. See [Memory](./memory.md).                                                                | on                   |
+| `notifications`                              | What pops up and where: `enabled`, `system`, `kinds`, `terminal`. See [Notifications](#notifications).                                     | on                   |
 | `permissions.bash`                           | Shell commands in unwatched runs: `allow`, `ask` or `deny`.                                                                                | `ask`                |
 | `permissions.write`                          | File writes and edits in unwatched runs.                                                                                                   | `allow`              |
 | `permissions.mcp`                            | MCP tools and other tools in unwatched runs.                                                                                               | `ask`                |
@@ -83,6 +84,25 @@ limit applies without a restart.
 
 What happens when one is reached, and how to spend less to begin with:
 [Limits and costs](./limits.md).
+
+## Notifications
+
+What the daemon and the TUI tell you about, and where it pops up. Read again whenever config.json
+changes.
+
+| Setting                       | What it does                                                                                                                       | Default         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `notifications.enabled`       | `false` turns every pop-up and terminal notification off (the TUI still shows notices in the chat).                                | `true`          |
+| `notifications.system`        | The daemon's OS notifications: `auto` only while no desktop app is open, `always`, or `never`.                                     | `auto`          |
+| `notifications.kinds`         | `message`, `approval`, `finished`, `goal`, `problem`, each `true` or `false`. A message pops up only when no channel delivered it. | all on          |
+| `notifications.terminal`      | The TUI's terminal notifications (OSC 9), for what nothing else pops up.                                                           | `true`          |
+| `agents.<name>.notifications` | That agent's own `enabled`, `system` and `kinds`, over the ones above key by key, for its notices (its subagents' too).            | the global ones |
+
+`{ "agents": { "ci": { "purpose": "…", "notifications": { "kinds": { "message": false, "finished": false } } } } }`
+mutes everything from `ci` but problems and approvals. Muting stops only pop-ups: the notices still
+reach the TUI and the desktop app.
+
+What makes a notice and where each shows up: [Notifications](./notifications.md).
 
 ## Sandbox
 

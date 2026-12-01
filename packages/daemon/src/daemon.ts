@@ -13,6 +13,9 @@ import { DispatcherLive } from './dispatcher';
 import { ApprovalWatch } from './approval-answers';
 import { makeHost } from './host';
 import { Limits } from './limits';
+import { AccountProblemsLive } from './account-problems';
+import { Notices } from './notices';
+import { SystemNotifier } from './system-notify';
 import { LiveConfig } from './live-config';
 import { privateGuard } from './private';
 import { sedgeSandbox } from './sandbox';
@@ -109,13 +112,18 @@ export const runDaemon = (
             ApprovalWatch.layer,
             Settings.layer(paths, config),
         );
+        // What the user hears about, from every part below; OS pop-ups through this platform's.
+        const noticed = Notices.layer.pipe(
+            Layer.provide(SystemNotifier.layer),
+            Layer.provideMerge(LiveConfig.layer),
+            Layer.provideMerge(base),
+        );
         const delivery = Agents.layer.pipe(
             Layer.provideMerge(Limits.layer),
-            Layer.provideMerge(LiveConfig.layer),
             Layer.provideMerge(DispatcherLive),
             Layer.provideMerge(Connections.layer),
             Layer.provideMerge(State.layer),
-            Layer.provideMerge(base),
+            Layer.provideMerge(noticed),
         );
         const workspace = config.workspace ?? paths.workspace;
         const agent = Layer.unwrap(
@@ -133,6 +141,7 @@ export const runDaemon = (
         const core = Runtime.layer.pipe(Layer.provideMerge(agent), Layer.provideMerge(delivery));
         const app = Layer.mergeAll(
             ServerLive(paths),
+            AccountProblemsLive,
             Layer.effectDiscard(Effect.forkScoped(autoUpdate)),
         ).pipe(
             Layer.provide(core),

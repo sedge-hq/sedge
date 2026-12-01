@@ -4,6 +4,8 @@ import { metrics } from './telemetry';
 import { DispatcherWake } from './host';
 import { Connections } from './connections';
 import { supervise } from './supervise';
+import { Notices, shorten, who } from './notices';
+import { agentOf } from './threads';
 
 const MAX_ATTEMPTS = 6;
 /** Keeps a pace chat services accept (Telegram allows about one message a second per chat). */
@@ -20,6 +22,7 @@ export const DispatcherLive = Layer.effect(
     Effect.gen(function* () {
         const outbox = yield* Outbox;
         const connections = yield* Connections;
+        const notices = yield* Notices;
         const wakeups = yield* Queue.sliding<void>(1);
 
         const deliver = (message: OutboxMessage) =>
@@ -38,6 +41,28 @@ export const DispatcherLive = Layer.effect(
                       : {}),
             });
 
+        /**
+         * A message to the user is a notice once, at its first attempt: delivered, or not (it's
+         * retried, but the user hears now that it hasn't reached them). Approval requests have
+         * notices of their own, and so do messages marked `quiet`.
+         */
+        const announce = (message: OutboxMessage, delivered: boolean) => {
+            if (message.attempts > 0 || message.kind !== 'message' || message.extra?.quiet)
+                return Effect.void;
+            const agent = agentOf(message.thread);
+            return notices
+                .emit({
+                    kind: 'message',
+                    agent,
+                    thread: message.thread,
+                    title: `${delivered ? 'Message' : 'Undelivered message'} from ${who(agent)}`,
+                    body: shorten(message.text) || `${message.extra?.files?.length ?? 0} file(s)`,
+                    text: message.text,
+                    delivered,
+                })
+                .pipe(Effect.asVoid);
+        };
+
         const drain = Effect.gen(function* () {
             for (const message of yield* outbox.due(Date.now(), 20)) {
                 yield* deliver(message).pipe(
@@ -47,7 +72,10 @@ export const DispatcherLive = Layer.effect(
                         onSuccess: () =>
                             outbox
                                 .markSent(message.id)
-                                .pipe(Effect.andThen(Metric.update(metrics.deliveries, 'sent'))),
+                                .pipe(
+                                    Effect.andThen(Metric.update(metrics.deliveries, 'sent')),
+                                    Effect.andThen(announce(message, true)),
+                                ),
                         onFailure: (error) => {
                             const retryAt =
                                 message.attempts + 1 >= MAX_ATTEMPTS
@@ -69,6 +97,7 @@ export const DispatcherLive = Layer.effect(
                                             `Outbox ${message.id} failed (${error.message}); ${retryAt ? 'retrying' : 'giving up'}`,
                                         ),
                                     ),
+                                    Effect.andThen(announce(message, false)),
                                 );
                         },
                     }),

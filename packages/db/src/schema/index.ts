@@ -87,6 +87,8 @@ export const timers = sqliteTable(
 export interface OutboxExtra {
     readonly choices?: ReadonlyArray<{ readonly label: string; readonly value: string }>;
     readonly files?: ReadonlyArray<{ readonly path: string; readonly caption?: string }>;
+    /** Not a notice of its own: sedge's answer to a channel command, or told by another notice. */
+    readonly quiet?: boolean;
 }
 
 export const outbox = sqliteTable(

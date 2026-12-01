@@ -142,4 +142,6 @@ Agents live in `~/.sedge/config.json` (see [Configuration](./configuration.md)):
 ```
 
 `model` is optional: without it the agent uses the daemon's model. See
-[Models](./configuration.md#models).
+[Models](./configuration.md#models). So is `notifications`, for what the agent's notices pop up
+(`"notifications": { "kinds": { "finished": false } }`); see
+[Notifications](./notifications.md#per-agent).

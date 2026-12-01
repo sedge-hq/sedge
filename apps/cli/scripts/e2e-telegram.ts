@@ -7,13 +7,15 @@
  * the agent and get an answer in the chat (with "typing…" meanwhile), approve a shell command from
  * the chat's buttons, have main start a subagent and get its answer back, filter, batch,
  * condition, throttle, triage and label webhook signals' events, check a signal-woken run asks
- * before writing, remember and read named values, and disconnect (the token leaves the keychain). The agent steps call the model
+ * before writing, remember and read named values, see the notices an app would (a delivered reply,
+ * a held tool call), and disconnect (the token leaves the keychain). The agent steps call the model
  * through your logins. Exits non-zero on the first failure.
  *
  * SEDGE_BIN=dist/npm/sedge-<os>-<cpu>/bin/sedge runs the same walk against a compiled binary.
  */
 import { sedgePaths } from '@sedge-hq/core';
 import { openSecretStore } from '@sedge-hq/daemon';
+import type { Notice } from '@sedge-hq/protocol';
 import { Effect, Stream } from 'effect';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -137,16 +139,22 @@ const withDaemon = <A, E>(use: (d: Daemon['Service']) => Effect.Effect<A, E>) =>
 
 // ── The walk ───────────────────────────────────────────────────────────────────────────────────
 let daemon: ReturnType<typeof Bun.spawn> | undefined;
+const notices: Array<Notice> = [];
 try {
     step('start the daemon');
     // With the sandbox on where this machine has one, so every step below runs inside it.
     const sandboxed =
         process.platform === 'darwin' ||
         (process.platform === 'linux' && Bun.which('bwrap') !== null);
-    if (sandboxed) {
-        await mkdir(home, { recursive: true });
-        await writeFile(paths.config, JSON.stringify({ sandbox: { enabled: true } }));
-    }
+    // Never an OS notification from a test.
+    await mkdir(home, { recursive: true });
+    await writeFile(
+        paths.config,
+        JSON.stringify({
+            notifications: { system: 'never' },
+            ...(sandboxed ? { sandbox: { enabled: true } } : {}),
+        }),
+    );
     daemon = Bun.spawn([...cli, 'start', '--foreground'], {
         env,
         stdout: Bun.file(join(home, 'daemon.out')),
@@ -154,6 +162,15 @@ try {
     });
     if (!(await Effect.runPromise(waitUntil(paths, true)))) fail('daemon did not listen');
     pass(`listening (home ${home})${sandboxed ? ', sandbox on' : ''}`);
+    // What the desktop app would hear, for the whole walk.
+    void Effect.runPromise(
+        Effect.gen(function* () {
+            const { client } = yield* Daemon;
+            yield* client
+                .WatchNotices({ surface: 'desktop' })
+                .pipe(Stream.runForEach((notice) => Effect.sync(() => notices.push(notice))));
+        }).pipe(Effect.provide(DaemonLive(paths, { autostart: false })), Effect.ignore),
+    );
 
     step('sedge install the Telegram package');
     // From the package folder: sedge packs it the way it would be published, then installs it.
@@ -235,6 +252,25 @@ try {
         sentTo(mark, (m) => m.text.includes('approved-ok')),
     );
     pass(`after approval: ${output.text}`);
+
+    step('an app hears of both: the reply as a delivered message, the request as an approval');
+    const approvalId = request.reply_markup!.inline_keyboard[0]![0]!.callback_data.slice(
+        'approve:'.length,
+    );
+    const approvalNotice = await waitFor('the approval notice', () =>
+        notices.find((n) => n.kind === 'approval' && n.approvalId === approvalId),
+    );
+    // A desktop app is listening, so the daemon leaves the pop-up to it.
+    if (approvalNotice.popup !== 'app' || !approvalNotice.alert)
+        fail(`approval notice: ${JSON.stringify(approvalNotice)}`);
+    const told = await waitFor('the reply as a notice', () =>
+        notices.find((n) => n.kind === 'message' && n.text?.includes('pong-telegram')),
+    );
+    if (told.delivered !== true || told.alert)
+        fail(`a delivered reply should not alert: ${JSON.stringify(told)}`);
+    pass(
+        `approval #${approvalNotice.approvalId} (${approvalNotice.title}); reply delivered, no pop-up`,
+    );
 
     step('/model on the channel: buttons to pick from, and a pick sets the channel’s model');
     mark = sent.length;

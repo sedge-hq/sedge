@@ -132,7 +132,11 @@ export class Agents extends Context.Service<
                             ...current,
                             agents: {
                                 ...current.agents,
-                                [input.name]: { purpose: input.purpose.trim() },
+                                // Its other settings (model, notifications) stay as they were.
+                                [input.name]: {
+                                    ...current.agents?.[input.name],
+                                    purpose: input.purpose.trim(),
+                                },
                             },
                         }),
                     catch: (error) => new Error(describe(error)),

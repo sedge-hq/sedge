@@ -50,6 +50,57 @@ export class Completion extends Schema.Class<Completion>('sedge/protocol/Complet
     text: Schema.String,
 }) {}
 
+/** Where a `WatchNotices` stream is shown: the TUI, the desktop app, or anything else. */
+export const NoticeSurface = Schema.Literals(['tui', 'desktop', 'other']);
+export type NoticeSurface = typeof NoticeSurface.Type;
+
+/**
+ * Something the user should hear about: a message an agent sent them, a tool call held for their
+ * answer, finished background work, a goal met or blocked, or a problem (a connection that ended or
+ * keeps failing, an account signed out, work paused for the budget).
+ */
+export class Notice extends Schema.Class<Notice>('sedge/protocol/Notice')({
+    id: Schema.String,
+    kind: Schema.Literals(['message', 'approval', 'finished', 'goal', 'problem']),
+    /** The agent it concerns (`main` for sedge itself). */
+    agent: Schema.String,
+    thread: Schema.String,
+    /** A few words, for a notification's title. */
+    title: Schema.String,
+    /** A line or two, for a notification's body. */
+    body: Schema.String,
+    /** Strictly increasing within a daemon, so `since` never skips or repeats one. */
+    createdAt: Schema.Number,
+    /**
+     * Whether the user's settings make it worth a notification (an alert, a pop-up): the kind is on
+     * and notifications are, and a message wasn't already delivered to a channel.
+     */
+    alert: Schema.Boolean,
+    /**
+     * Who shows it as a pop-up: `system` the daemon did, as an OS notification; `app` it's left to
+     * the desktop app that's listening; `none` nobody does.
+     */
+    popup: Schema.Literals(['system', 'app', 'none']),
+    /** The whole text, when `body` is cut short: the message, or the work's answer. */
+    text: Schema.optional(Schema.String),
+    /** For a message: whether a channel delivered it. */
+    delivered: Schema.optional(Schema.Boolean),
+    /** For an approval: the request to answer with `Decide`. */
+    approvalId: Schema.optional(Schema.String),
+    /** For an approval: asked by a run woken by outside content. */
+    untrusted: Schema.optional(Schema.Boolean),
+    /** For finished work: the inbox item, where it came from (`cli`, `timer`), what it asked, and whether it worked. */
+    itemId: Schema.optional(Schema.String),
+    source: Schema.optional(Schema.String),
+    prompt: Schema.optional(Schema.String),
+    ok: Schema.optional(Schema.Boolean),
+    /** For a goal: met, or blocked until the user does something. */
+    verdict: Schema.optional(Schema.Literals(['met', 'blocked'])),
+    /** For a problem: the connection or account it's about. */
+    connection: Schema.optional(Schema.String),
+    account: Schema.optional(Schema.String),
+}) {}
+
 export class AgentRunError extends Schema.TaggedError<AgentRunError>()('AgentRunError', {
     message: Schema.String,
 }) {}
@@ -435,6 +486,16 @@ export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('Abort'),
     /** Every background run as it finishes, for the TUI's notifications. */
     Rpc.make('Watch', { success: Completion, stream: true }),
+    /**
+     * Notices as they happen, after the recent ones it kept (since `since`, a `createdAt`, or from
+     * the last 10 minutes), so a reconnect loses none. While a `desktop` stream is open, the daemon
+     * leaves pop-ups to it (with `notifications.system` on `auto`).
+     */
+    Rpc.make('WatchNotices', {
+        payload: { surface: NoticeSurface, since: Schema.optional(Schema.Number) },
+        success: Notice,
+        stream: true,
+    }),
     Rpc.make('Agents', { success: Schema.Array(AgentInfo) }),
     /** Creates or changes an agent; `connections` are given to it. */
     Rpc.make('SaveAgent', {

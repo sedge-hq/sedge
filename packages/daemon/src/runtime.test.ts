@@ -2,7 +2,7 @@ import { Agent, type RunInput, type Triage } from '@sedge-hq/agent';
 import { AgentRunError } from '@sedge-hq/protocol';
 import { sedgePaths } from '@sedge-hq/core';
 import { Inbox, type InboxItem, Kv, Outbox, StoresLive } from '@sedge-hq/db';
-import { Effect, Layer, ManagedRuntime } from 'effect';
+import { Effect, Layer, ManagedRuntime, Stream } from 'effect';
 import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 import { Connections } from './connections';
 import { Limits } from './limits';
 import { LiveConfig } from './live-config';
+import { Notices } from './notices';
+import { type Popup, SystemNotifier } from './system-notify';
 import { Runtime, WorkerWake } from './runtime';
 import { Settings } from './settings';
 import { openTelemetry, Telemetry } from './telemetry';
@@ -82,9 +84,18 @@ const setup = async (
             } as never),
         ),
     );
+    // OS notifications are only recorded, never shown.
+    const popups: Array<Popup> = [];
+    const notifier = Layer.succeed(SystemNotifier)(
+        SystemNotifier.of({
+            available: true,
+            show: (popup) => Effect.sync(() => void popups.push(popup)),
+        }),
+    );
     const runtime = ManagedRuntime.make(
         Runtime.layer.pipe(
             Layer.provideMerge(Limits.layer),
+            Layer.provideMerge(Notices.layer.pipe(Layer.provide(notifier))),
             Layer.provideMerge(LiveConfig.layer),
             Layer.provideMerge(deps),
         ),
@@ -132,9 +143,20 @@ const setup = async (
                 return (yield* (yield* Outbox).list({ limit: 100 })).map((m) => m.text);
             }),
         );
+    /** Every notice so far, as a stream that opens now replays them. */
+    const noticed = () =>
+        runtime.runPromise(
+            Effect.gen(function* () {
+                return yield* (yield* Notices)
+                    .watch('other', 0)
+                    .pipe(Stream.interruptWhen(Effect.sleep('50 millis')), Stream.runCollect);
+            }),
+        );
     return {
         runtime,
         enqueue,
+        noticed,
+        popups,
         settled,
         configure,
         pending,
@@ -489,11 +511,38 @@ describe('the inbox worker', () => {
     }, 20_000);
 });
 
+describe('notices of finished work', () => {
+    it('tells of terminal tasks and timers as they end, not of chats or dreaming', async () => {
+        const { runtime, enqueue, settled, noticed, popups } = await setup(async (input) => {
+            return `answer to ${input.items.map((item) => item.text).join(' | ')}`;
+        });
+        await enqueue('cli:/work', 'summarise the logs', 'cli');
+        await settled(1);
+        await enqueue('main', 'water the plants', 'timer');
+        await settled(2);
+        await enqueue('main', 'hello', 'telegram');
+        await settled(3);
+        await enqueue('dream', 'tidy your memory', 'timer');
+        await settled(4);
+        const notices = await noticed();
+        await runtime.dispose();
+
+        expect(notices.map((n) => [n.kind, n.title, n.source, n.ok, n.thread])).toEqual([
+            ['finished', 'Background task finished', 'cli', true, 'cli:/work'],
+            ['finished', 'Timer finished', 'timer', true, 'main'],
+        ]);
+        expect(notices[0]!.prompt).toBe('summarise the logs');
+        expect(notices[0]!.text).toBe('answer to summarise the logs');
+        expect(notices[0]!.itemId).toBeTruthy();
+        expect(popups.map((p) => p.title)).toEqual(['Background task finished', 'Timer finished']);
+    }, 20_000);
+});
+
 describe('working toward a goal', () => {
     it('keeps waking the conversation until the judge says the goal is met', async () => {
         const rounds: Array<string> = [];
         let judged = 0;
-        const { runtime, enqueue, settled } = await setup(
+        const { runtime, enqueue, settled, noticed } = await setup(
             async (input) => {
                 rounds.push(input.items.map((item) => item.text).join(' | '));
                 return `Round ${rounds.length}: ${rounds.length < 3 ? '2 tests still fail' : 'all tests pass'}.`;
@@ -522,7 +571,13 @@ describe('working toward a goal', () => {
         );
         await enqueue('main', 'Fix the tests.');
         const items = await settled(3);
+        const notices = await noticed();
         await runtime.dispose();
+        // Met once, at the end: the rounds that went on are no news.
+        expect(notices.map((n) => [n.kind, n.title, n.verdict])).toEqual([
+            ['goal', 'Goal met', 'met'],
+        ]);
+        expect(notices[0]!.body).toContain('make the tests pass');
         expect(rounds).toHaveLength(3);
         expect(rounds[1]).toContain(
             'Keep working toward your goal (round 2 of 5): make the tests pass',

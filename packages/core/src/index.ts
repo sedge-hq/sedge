@@ -15,6 +15,7 @@ export {
     type AgentEntry,
     type ConnectionEntry,
     loadConfig,
+    type NotificationSettings,
     type Reaction,
     saveConfig,
     SedgeConfig,

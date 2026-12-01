@@ -19,6 +19,7 @@ import { ApprovalWatch } from './approval-answers';
 import { BACKGROUND, type Job, launch } from './background';
 import { DEFAULT_ROUNDS, goalKey } from './goals';
 import { MEMORY_INDEX, readMemoryIndex } from './memory';
+import { Notices, who } from './notices';
 import { makePools } from './pools';
 import { Settings } from './settings';
 import { Agents } from './agents';
@@ -168,6 +169,7 @@ export const makeHost = Effect.gen(function* () {
     const timers = yield* Timers;
     const approvals = yield* Approvals;
     const approvalWatch = yield* ApprovalWatch;
+    const notices = yield* Notices;
     const wakeDispatcher = yield* DispatcherWake;
     const connections = yield* Connections;
     const agents = yield* Agents;
@@ -251,7 +253,21 @@ export const makeHost = Effect.gen(function* () {
                 untrusted,
             }),
         );
-        if (created) await run(approvalWatch.changed);
+        if (created) {
+            await run(approvalWatch.changed);
+            const agent = agentOf(current.thread);
+            await run(
+                notices.emit({
+                    kind: 'approval',
+                    agent,
+                    thread: current.thread,
+                    title: `${who(agent)} asks to run ${toolName}`,
+                    body: untrusted ? `${summary} (woken by outside content)` : summary,
+                    approvalId: approval.id,
+                    untrusted,
+                }),
+            );
+        }
         // The app shows it from the approvals list; a channel gets the message with the buttons.
         if (created && onChannel) {
             await run(

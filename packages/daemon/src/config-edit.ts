@@ -10,6 +10,7 @@ export const EDITABLE = [
     'permissions',
     'sandbox',
     'dreaming',
+    'notifications',
     'workspace',
     'piExtensions',
 ] as const;

@@ -84,11 +84,39 @@ const Connection = Schema.Struct({
 });
 export type ConnectionEntry = typeof Connection.Type;
 
+/** What pops up: for everything (`notifications`), or one agent's notices (its `notifications`). */
+const NotifyFields = {
+    /** Any notifications at all. Default: on. */
+    enabled: Schema.optional(Schema.Boolean),
+    /** OS pop-ups from the daemon: `auto` only while no desktop app is listening. Default: `auto`. */
+    system: Schema.optional(Schema.Literals(['auto', 'always', 'never'])),
+    /** Each kind on or off; all on by default (a message only when no channel delivered it). */
+    kinds: Schema.optional(
+        Schema.Struct({
+            message: Schema.optional(Schema.Boolean),
+            approval: Schema.optional(Schema.Boolean),
+            finished: Schema.optional(Schema.Boolean),
+            goal: Schema.optional(Schema.Boolean),
+            problem: Schema.optional(Schema.Boolean),
+        }),
+    ),
+};
+const Notifications = Schema.Struct({
+    ...NotifyFields,
+    /** Terminal notifications from the TUI (OSC 9), for what nothing else pops up. Default: on. */
+    terminal: Schema.optional(Schema.Boolean),
+});
+export type NotificationSettings = typeof Notifications.Type;
+/** An agent's own: the global settings it overrides, key by key (no `terminal`). */
+const AgentNotifications = Schema.Struct(NotifyFields);
+
 const AgentEntry = Schema.Struct({
     /** What the agent is for, in the user's words; it reads this at the start of every run. */
     purpose: Schema.String,
     /** Its model, as `provider/model`; sedge's `model` (or pi's default) when unset. */
     model: Schema.optional(Schema.String),
+    /** What its notices pop up, over the global `notifications` key by key. */
+    notifications: Schema.optional(AgentNotifications),
 });
 export type AgentEntry = typeof AgentEntry.Type;
 
@@ -184,6 +212,11 @@ export const SedgeConfig = Schema.Struct({
     piExtensions: Schema.optional(Schema.Array(Schema.String)),
     /** Nightly dreaming, when the agent reviews its conversations and tidies its memory. On by default. */
     dreaming: Schema.optional(Schema.Boolean),
+    /**
+     * What sedge notifies you of, and where: OS pop-ups from the daemon (left to the desktop app
+     * while it's open) and terminal notifications from the TUI. Read again when it changes.
+     */
+    notifications: Schema.optional(Notifications),
     /**
      * What runs nobody is watching (Telegram, timers) may do without asking. `ask` defers the call:
      * the user gets an approve/deny message and the agent retries after an approval.

@@ -31,6 +31,7 @@ import { Connections } from './connections';
 import { keepPosted } from './received';
 import { answerApproval, ApprovalWatch } from './approval-answers';
 import { LiveConfig } from './live-config';
+import { Notices } from './notices';
 import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
 import { Limits } from './limits';
@@ -60,6 +61,7 @@ const HandlersLive = SedgeRpcs.toLayer(
         const inbox = yield* Inbox;
         const approvals = yield* Approvals;
         const approvalWatch = yield* ApprovalWatch;
+        const notices = yield* Notices;
         const pendingApprovals = approvals.pending.pipe(
             Effect.map((rows) =>
                 rows.map(
@@ -173,6 +175,8 @@ const HandlersLive = SedgeRpcs.toLayer(
                         ),
                     ),
                 ),
+
+            WatchNotices: ({ surface, since }) => notices.watch(surface, since),
 
             CheckUpdate: ({ apply }) =>
                 Effect.gen(function* () {
