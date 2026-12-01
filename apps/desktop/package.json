@@ -8,6 +8,7 @@
         "configure": "bun scripts/configure.ts",
         "check": "nsh check .",
         "dev": "bun scripts/configure.ts dev && nsh run .",
-        "package": "bun scripts/package.ts"
+        "package": "bun scripts/package.ts",
+        "test": "bun --bun vitest run --passWithNoTests"
     }
 }

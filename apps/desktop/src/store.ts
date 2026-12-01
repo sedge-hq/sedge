@@ -1,6 +1,7 @@
 // What every screen reads: the daemon client, the pi session, the held tool calls, and the
 // daemon's state as signals, refreshed on each finished run (Watch) and every few seconds.
 import { signal } from 'nsh';
+import { AnswerGate } from './answer-gate';
 import { config, sessionFolder } from './config';
 import { Daemon } from './daemon';
 import { PiSession } from './pi';
@@ -130,7 +131,19 @@ export const lastRefreshMs = signal(0);
 export const approvals = signal<Approval[]>([]);
 /** The one being answered, so its buttons wait. */
 export const deciding = signal<string | null>(null);
+/** False while an answer goes out or the cards have just moved: the buttons wait (answer-gate.ts). */
+export const answerable = signal(true);
 export const approvalError = signal('');
+const gate = new AnswerGate();
+let reopen: ReturnType<typeof setTimeout> | undefined;
+/** Mirrors the gate into `answerable`, and opens it again when its quiet time is over. */
+const syncGate = () => {
+    const now = Date.now();
+    answerable.set(gate.open(now));
+    clearTimeout(reopen);
+    const at = gate.opensAt(now);
+    if (at) reopen = setTimeout(syncGate, at - now + 10);
+};
 
 /** What a failed request says, without the RPC wrapping around it. */
 export const failure = (error: unknown) => {
@@ -147,14 +160,25 @@ export const failure = (error: unknown) => {
 export async function refreshApprovals() {
     if (daemon.status() !== 'connected') return;
     try {
-        approvals.set(await daemon.call<Approval[]>('Approvals'));
+        const list = await daemon.call<Approval[]>('Approvals');
+        approvals.set(list);
+        gate.showing(
+            list.map((a) => a.id),
+            Date.now(),
+        );
+        syncGate();
     } catch (error) {
         approvalError.set(failure(error));
     }
 }
 
-/** Answers a held call as a channel's buttons would; the conversation that asked wakes with it. */
-export async function decide(id: string, approve: boolean) {
+/**
+ * Answers a held call as a channel's buttons would; the conversation that asked wakes with it.
+ * Ignored (false) while another answer is going out or the cards have just moved.
+ */
+export async function decide(id: string, approve: boolean): Promise<boolean> {
+    if (!gate.begin(Date.now())) return false;
+    syncGate();
     deciding.set(id);
     approvalError.set('');
     try {
@@ -166,10 +190,14 @@ export async function decide(id: string, approve: boolean) {
         approvalError.set(message);
         setTimeout(() => approvalError() === message && approvalError.set(''), 8000);
     } finally {
-        deciding.set(null);
+        // The card stays (and its buttons wait) until the list without it is on screen.
         await refreshApprovals();
+        gate.end(Date.now());
+        deciding.set(null);
+        syncGate();
         void refresh();
     }
+    return true;
 }
 
 export async function refresh() {
