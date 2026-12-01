@@ -1,4 +1,32 @@
 {
-    "extends": "./.nsh/tsconfig.json",
-    "include": ["App.tsx", "src/**/*.ts", "src/**/*.tsx"]
+    // nsh's settings for an app (what it generates in .nsh/tsconfig.json for nsh 0.7.2), written
+    // out rather than extended: a checkout without nsh has no .nsh, and the repo's lint and tests
+    // still read this file. The types themselves come from .nsh, which `nsh check` makes.
+    "compilerOptions": {
+        "target": "ES2023",
+        "lib": ["ES2023", "ESNext.Disposable"],
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "jsx": "preserve",
+        "jsxImportSource": "nsh",
+        "strict": true,
+        "noEmit": true,
+        "isolatedModules": true,
+        "skipLibCheck": true,
+        "types": [],
+        "paths": {
+            "nsh": ["./.nsh/types/nsh/index.d.ts"],
+            "nsh/*": ["./.nsh/types/nsh/*.d.ts"],
+            "*": ["./.nsh/types/*.d.ts"]
+        }
+    },
+    // nsh's global declarations, as patterns: a checkout without .nsh matches none, not an error.
+    "include": [
+        "App.tsx",
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        ".nsh/types/nsh/globals*.d.ts",
+        ".nsh/types/nsh/assets*.d.ts",
+        ".nsh/types/nsh/tokens*.d.ts"
+    ]
 }
