@@ -43,8 +43,18 @@ jobs:
         continue-on-error: true
         strategy:
             fail-fast: false
+            # The same builds a release makes: the macOS app universal, with both sedges inside.
             matrix:
-                os: [macos-latest, ubuntu-latest, windows-latest]
+                include:
+                    - os: macos-latest
+                      build: --all
+                      args: --arch universal --sedge ../../dist/npm/sedge-darwin-arm64/bin --sedge-x64 ../../dist/npm/sedge-darwin-x64/bin
+                    - os: ubuntu-latest
+                      build: ''
+                      args: --sedge ../../dist/npm/sedge-linux-x64/bin
+                    - os: windows-latest
+                      build: ''
+                      args: --sedge ../../dist/npm/sedge-windows-x64/bin
         defaults:
             run:
                 shell: bash
@@ -59,8 +69,12 @@ jobs:
             - name: Install Inno Setup
               if: runner.os == 'Windows'
               uses: ./.github/actions/install-inno-setup
-            # This runner's sedge, to go inside the app.
-            - run: bun scripts/build.ts
+            # The macOS app is universal: its native module is built for Intel too.
+            - name: Rust for both Mac architectures
+              if: runner.os == 'macOS'
+              run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            # The sedge to go inside the app (both Mac ones on macOS).
+            - run: bun scripts/build.ts ${{ matrix.build }}
             # The app's types come from nsh (.nsh, which nsh check makes), and the type-aware lint
             # rules need them: the root lint skips apps/desktop (package.json), and it's linted here.
             - name: Type-check the app
@@ -71,9 +85,7 @@ jobs:
               run: bun run lint
             - name: Build the app
               working-directory: apps/desktop
-              run: |
-                  bins=(../../dist/npm/sedge-*-*/bin)
-                  bun scripts/package.ts --sedge "${bins[0]}" --out out
+              run: bun scripts/package.ts ${{ matrix.args }} --out out
             - uses: actions/upload-artifact@v4
               with:
                   name: sedge-desktop-${{ matrix.os }}
