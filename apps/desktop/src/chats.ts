@@ -7,6 +7,7 @@ import fs from 'fs/promises';
 import { effect, signal } from 'nsh';
 import { config, sessionFolder } from './config';
 import { prefs } from './prefs';
+import { plainLine } from './plain';
 import { daemon, pi, sessionsDir } from './store';
 
 /**
@@ -81,15 +82,8 @@ async function read(path: string) {
     return { name, first, parent };
 }
 
-/** Markdown out of a title: emphasis, code, links, headings. */
-const plain = (t: string) =>
-    t
-        .replace(/`([^`]*)`/g, '$1')
-        .replace(/\*\*([^*]*)\*\*|__([^_]*)__/g, '$1$2')
-        .replace(/[*_]([^*_]+)[*_]/g, '$1')
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/^#+\s*/, '')
-        .trim();
+/** Markdown out of a title: one plain line (plain.ts). */
+const plain = (t: string) => plainLine(t);
 
 /**
  * A few-word title for a chat from its first message: the daemon's ChatTitle (the small title

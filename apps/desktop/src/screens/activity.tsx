@@ -15,6 +15,7 @@ import {
     type Stats,
 } from '../store';
 import { C, R, S, SEDGE, T, z } from '../theme';
+import { plainLine } from '../plain';
 import { Button, Empty, Header, Muted } from '../ui';
 
 type Tab = 'Inbox' | 'Runs' | 'Outbox' | 'Timers' | 'Approvals' | 'Logs' | 'Usage';
@@ -145,7 +146,7 @@ function Line(props: {
                         paddingLeft: props.dot ? z(15) : 0,
                     }}
                 >
-                    {props.detail!}
+                    {plainLine(props.detail!)}
                 </Text>
             </If>
             {props.expanded}

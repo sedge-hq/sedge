@@ -92,3 +92,7 @@ export const sessionFolder = paths.sessionFolder;
 /** Paths in `text` under your home folder, written from ~ (as the terminal writes them). */
 export const shortPaths = (text: string) =>
     config.home ? text.split(config.home + config.sep).join(`~${config.sep}`) : text;
+
+/** A path written from ~ back in full. */
+export const longPath = (path: string) =>
+    config.home && /^~([/\\]|$)/.test(path) ? config.home + path.slice(1) : path;

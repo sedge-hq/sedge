@@ -23,6 +23,7 @@ import { daemonNow, daemonWords } from '../lifecycle';
 
 /** The daemon's status while it answers; nothing from one that stopped. */
 const live = () => (daemon.status() === 'connected' ? status() : null);
+import { plainLine } from '../plain';
 import { Empty, Header, Muted } from '../ui';
 
 function Tile(props: {
@@ -152,7 +153,7 @@ function Line(props: {
                             textOverflow: 'ellipsis',
                         }}
                     >
-                        {props.detail!}
+                        {plainLine(props.detail!)}
                     </Text>
                 </If>
             </View>

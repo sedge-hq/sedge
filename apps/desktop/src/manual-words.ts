@@ -2,6 +2,8 @@
 // one), where a link goes, and which words of a search result to highlight. No NSH imports, so the
 // tests can run it.
 
+import { plainLine } from './plain';
+
 /** The anchor a heading gets, as the docs' links and the manual's ids use it (core manual.ts). */
 export const anchorOf = (heading: string) =>
     heading
@@ -72,11 +74,6 @@ export function highlight(text: string, query: string): Array<{ text: string; hi
 
 /** A search hit's line, cleaned of Markdown for a snippet. */
 export const snippet = (line: string, max = 160) => {
-    const plain = line
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/[*_`#>|]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const plain = plainLine(line);
     return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };

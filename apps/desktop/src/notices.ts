@@ -4,6 +4,7 @@
 // on `auto`), so a notice with `alert` and `popup: 'app'` becomes a native notification here, and
 // pressing one opens what it's about. The Dock (or taskbar) counts the held approvals.
 import { effect, Notifications, signal } from 'nsh';
+import { plainLine } from './plain';
 import { approvals, daemon } from './store';
 
 /** A notice as the protocol encodes it (packages/protocol: Notice). */
@@ -57,7 +58,9 @@ async function popUp(n: Notice) {
     if (permission() !== 'granted') return;
     const id = noticeId(n);
     shown.set(id, n);
-    await Notifications.show({ id, title: n.title, body: n.body }).catch(() => false);
+    await Notifications.show({ id, title: plainLine(n.title), body: plainLine(n.body) }).catch(
+        () => false,
+    );
 }
 
 function watch() {

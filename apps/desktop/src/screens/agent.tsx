@@ -32,7 +32,8 @@ import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import { loadCli } from './connectors';
 import { mcpList } from './mcp';
-import { shortPaths } from '../config';
+import { longPath, shortPaths } from '../config';
+import { middle } from '../plain';
 import { config, Group, loadConfig, Segmented, Switch, type Setting } from './settings';
 
 /** The agent whose page shows. */
@@ -348,9 +349,10 @@ function rows(a: AgentInfo): Record<string, Setting[]> {
                     `${describe(workspace, (w) => w ?? '')}. Its runs that don't come from a terminal work in ${a.folder ?? workspace.value}.`,
                 ),
                 () => {
-                    const text = signal(a.workspace ?? '');
+                    // Shown from ~ (as the terminal writes it), saved in full.
+                    const text = signal(shortPaths(a.workspace ?? ''));
                     const commit = () => {
-                        const v = text().trim();
+                        const v = longPath(text().trim());
                         if (v !== (a.workspace ?? '')) void save({ workspace: v || null });
                     };
                     return (
@@ -360,9 +362,12 @@ function rows(a: AgentInfo): Record<string, Setting[]> {
                                 onChange={({ value }) => text.set(value)}
                                 onSubmit={commit}
                                 onBlur={commit}
-                                placeholder={workspace.value ?? '~/projects/…'}
+                                placeholder={middle(
+                                    shortPaths(workspace.value ?? '~/projects/…'),
+                                    34,
+                                )}
                                 style={{
-                                    width: z(220),
+                                    width: z(260),
                                     fontSize: T.ui,
                                     paddingHorizontal: S.sm,
                                     height: z(28),
