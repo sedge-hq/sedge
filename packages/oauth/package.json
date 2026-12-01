@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/oauth",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "description": "OAuth sign-in for sedge: Google, Microsoft and any other provider, for channels and signals to share.",
     "keywords": [
         "oauth",

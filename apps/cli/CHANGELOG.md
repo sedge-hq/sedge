@@ -1,5 +1,42 @@
 # sedge
 
+## 0.17.0
+
+### Minor Changes
+
+- [`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Accounts: sign in to Google, Microsoft or another OAuth provider in your browser once (`sign_in`),
+  and channels and signals share the account by naming it. The refresh token stays in your keychain,
+  access tokens are refreshed before they expire, and signing in again restarts what uses the
+  account. `accounts` lists them and `sign_out` forgets one.
+
+- [`cb605d3`](https://github.com/sedge-hq/sedge/commit/cb605d3eaf4d0d4bb36ea8dae939bad76244b787) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Signals can wait out a burst: `debounce` holds events until the signal has been quiet for a while,
+  then wakes the agent once, with the last event (or every event, with `keep: all`), so editing a
+  folder is one run, not dozens. `changes` lets through only a new value (a sensor repeating
+  "closed"), and `per` gives each topic or path its own `throttle`, `debounce` and `changes`.
+
+- [`cb605d3`](https://github.com/sedge-hq/sedge/commit/cb605d3eaf4d0d4bb36ea8dae939bad76244b787) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Agents can keep at a job until it's done: `set_goal` (and `/goal` in the TUI) wakes them round after
+  round until a cheap judge says the goal is met or they need you. `subagents` starts a pool of
+  helpers in stages, with a separate checker for each result, one retry for a failed one and a check
+  of the whole, and reports once. `run_in_background` starts a long command and wakes the
+  conversation when it ends.
+
+- [`cb605d3`](https://github.com/sedge-hq/sedge/commit/cb605d3eaf4d0d4bb36ea8dae939bad76244b787) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The manual: sedge carries its docs, cut into parts (each section, and each setting, command and
+  tool). `sedge manual <words>` prints the parts that answer them, and `man sedge` shows the commands
+  and the configuration as a man page (the install script puts it in `~/.sedge/share/man`; npm
+  installs it with the package). The agents in the TUI and in the daemon look things up with a new
+  `manual` tool, which also knows the settings and actions of the channels and signals you've
+  installed, so they answer from the docs instead of guessing.
+
+- [`cb605d3`](https://github.com/sedge-hq/sedge/commit/cb605d3eaf4d0d4bb36ea8dae939bad76244b787) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Timers can fire each time sedge starts (`startup`), and one that came due while sedge was off now
+  says it's late. A signal with `thread: "each"` handles every event in a fresh conversation. From a
+  terminal, `sedge emit <signal> <text>` hands a signal an event as if it had reported it, and
+  `sedge events <signal> -f` follows what becomes of its events.
+
+### Patch Changes
+
+- [`cb605d3`](https://github.com/sedge-hq/sedge/commit/cb605d3eaf4d0d4bb36ea8dae939bad76244b787) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The agent knows about the new kinds in `@sedge-hq/web` (`web-value`, `stream`) and
+  `@sedge-hq/local` (`syslog`, `presence`, `system`) when you ask it to watch something.
+
 ## 0.16.4
 
 ### Patch Changes
