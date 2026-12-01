@@ -1,0 +1,32 @@
+apps/desktop/package.json
+  s_fe732417ee9cdb::t_d5c6c1283c3664 11-12
+apps/desktop/src/approvals.tsx
+  s_fe732417ee9cdb::t_d5c6c1283c3664 7,72,77
+apps/desktop/scripts/package.ts
+  s_fe732417ee9cdb::t_a1a03ffe84c550 45-48
+apps/desktop/src/answer-gate.ts
+  s_fe732417ee9cdb::t_65682501dc5245 1-33,35-37,39-49
+  s_fe732417ee9cdb::t_1cf8f2f83ac1c8 34,38
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_a1a03ffe84c550 483-484
+apps/desktop/test/answer-gate.test.ts
+  s_fe732417ee9cdb::t_7ddb01b5203e86 1-50
+apps/desktop/src/store.ts
+  s_fe732417ee9cdb::t_d5c6c1283c3664 4,134-135,137-146,163-169,175-181,193,195-197,200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e67776927e6a4c594c7cfede98cda9cfd67e66ba",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
