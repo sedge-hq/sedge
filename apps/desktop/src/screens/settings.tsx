@@ -29,6 +29,7 @@ import { accountUses, addAccount, permissionPoints, signOut, signOutMessage } fr
 import { loadProviders, providers, startSignIn, type ModelProvider } from './models';
 import { originWords, setStartAtLogin } from '../lifecycle';
 import { onboardingOpen, onboardingStep } from '../onboarding';
+import { askPermission, permission } from '../notices';
 
 export const scheme = signal<'system' | 'light' | 'dark'>('system');
 export const accent = signal('sedge');
@@ -202,6 +203,7 @@ const SECTIONS: Array<[string, IconName]> = [
     ['Models', 'brain'],
     ['Permissions', 'shield'],
     ['Usage and limits', 'gauge'],
+    ['Notifications', 'inbox'],
     ['Accounts', 'agent'],
     ['sedge in the background', 'terminal'],
 ];
@@ -282,6 +284,129 @@ function howSignedIn(p: ModelProvider): string {
 }
 
 /** Add a model provider…: pick one not signed in, then how (if it has several ways), then sign in. */
+/** The notifications block of sedge's settings, changed key by key (UpdateConfig merges it). */
+const notifications = () =>
+    (config().notifications ?? {}) as {
+        enabled?: boolean;
+        system?: 'auto' | 'always' | 'never';
+        kinds?: Partial<Record<NoticeKind, boolean>>;
+        terminal?: boolean;
+    };
+type NoticeKind = 'message' | 'approval' | 'finished' | 'goal' | 'problem';
+const setNotifications = (change: Record<string, unknown>) =>
+    void daemon
+        .call('UpdateConfig', { changes: { notifications: change } })
+        .then(loadConfig, (e) => daemon.error.set(String(e)));
+
+const KINDS: Array<[NoticeKind, string, string]> = [
+    ['approval', 'Approvals', 'A tool call waits for your answer.'],
+    ['message', 'Messages', 'An agent wrote to you and no channel delivered it.'],
+    ['finished', 'Finished work', 'Background work you started (from Terminal, a timer) is done.'],
+    ['goal', 'Goals', 'A goal was met, or is blocked until you do something.'],
+    [
+        'problem',
+        'Problems',
+        'A connection ended or keeps failing, an account was signed out, work paused for the budget.',
+    ],
+];
+
+function notificationSettings(): Setting[] {
+    const n = notifications();
+    const on = n.enabled !== false;
+    return [
+        {
+            section: 'Notifications',
+            title: 'Notifications',
+            detail: 'Pop-ups for what needs you: approvals, messages, finished work, goals and problems.',
+            keywords: 'notify alert pop-up',
+            control: () => (
+                <Switch
+                    on={() => notifications().enabled !== false}
+                    onChange={(v) => setNotifications({ enabled: v })}
+                />
+            ),
+        },
+        {
+            section: 'Notifications',
+            title: 'Where they pop up',
+            detail:
+                (n.system ?? 'auto') === 'auto'
+                    ? "From this app while it runs (its window open or in the menu bar); from sedge itself when it doesn't."
+                    : n.system === 'always'
+                      ? 'From sedge itself, always: the app shows none of its own.'
+                      : 'Only from this app, while it runs; never from sedge itself.',
+            keywords: 'notify system os pop-up',
+            control: () => (
+                <Segmented
+                    options={[
+                        ['auto', 'Automatic'],
+                        ['always', 'sedge'],
+                        ['never', 'This app'],
+                    ]}
+                    value={() => notifications().system ?? 'auto'}
+                    onChange={(v) => setNotifications({ system: v })}
+                />
+            ),
+        },
+        ...KINDS.map(([kind, title, detail]) => ({
+            section: 'Notifications',
+            group: 'What pops up',
+            title,
+            detail,
+            keywords: `notify ${kind}`,
+            control: () => (
+                <Switch
+                    disabled={!on}
+                    on={() => notifications().kinds?.[kind] !== false}
+                    onChange={(v) => setNotifications({ kinds: { [kind]: v } })}
+                />
+            ),
+        })),
+        {
+            section: 'Notifications',
+            group: 'Elsewhere',
+            title: 'In Terminal',
+            detail: "sedge's chat in Terminal notifies you too (for what nothing else pops up).",
+            keywords: 'notify terminal tui',
+            control: () => (
+                <Switch
+                    disabled={!on}
+                    on={() => notifications().terminal !== false}
+                    onChange={(v) => setNotifications({ terminal: v })}
+                />
+            ),
+        },
+        {
+            section: 'Notifications',
+            group: 'Elsewhere',
+            title: 'This Mac',
+            detail:
+                permission() === 'granted'
+                    ? 'The app may show notifications.'
+                    : permission() === 'denied'
+                      ? 'Notifications are off for Sedge in System Settings › Notifications.'
+                      : permission() === 'unavailable'
+                        ? "This build of the app can't show notifications (a development build isn't a signed app)."
+                        : 'The app asks before its first notification.',
+            keywords: 'notify permission allow system settings',
+            control:
+                permission() === 'default'
+                    ? () => <Button label="Allow…" onPress={() => void askPermission()} />
+                    : undefined,
+        },
+        {
+            section: 'Notifications',
+            group: 'Elsewhere',
+            title: 'For one agent',
+            detail: "An agent's own settings override these, key by key: agents.<name>.notifications in the settings file.",
+            keywords: 'notify agent',
+            control: () => (
+                <Button label="Open Configuration" onPress={() => screen.set('configuration')} />
+            ),
+        },
+    ];
+}
+
 export function addModelProvider() {
     const open = providers().filter((p) => !p.signedIn);
     chooseOption(
@@ -577,6 +702,7 @@ function settings(): Setting[] {
             detail: `${limits.runsPerHour ? `${limits.runsPerHour} runs an hour` : 'No hourly limit'} · ${limits.subagents ?? 'default'} subagents at once.`,
             control: () => <Button label="Change…" onPress={() => screen.set('configuration')} />,
         },
+        ...notificationSettings(),
         // Accounts: the model providers first (what sedge and the chats think with), then the
         // services the features sign in to.
         ...providers()
