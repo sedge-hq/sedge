@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { CopyCommand } from '@/components/copy-command';
+import { DesktopDownload } from '@/components/desktop-download';
 import { Diagram } from '@/components/diagram';
 import { Logo } from '@/components/logo';
 import { repositoryUrl, tagline } from '@/lib/shared';
@@ -59,6 +60,7 @@ export default function HomePage() {
                         </li>
                     ))}
                 </ul>
+                <DesktopDownload />
                 <Diagram />
                 <footer className="flex gap-4 text-sm text-fd-muted-foreground">
                     <Link href="/docs" className="hover:text-fd-foreground">

@@ -28,7 +28,45 @@ export default {
     },
 } satisfies ExportedHandler<Env>;
 
+/** The desktop app's asset for each platform in a release, by its name's end. */
+export const DESKTOP: Readonly<Record<string, RegExp>> = {
+    macos: /^sedge-desktop-[^-]+-macos-[^.]+\.dmg$/,
+    linux: /^sedge-desktop-[^-]+-linux-x64\.tar\.gz$/,
+    windows: /^sedge-desktop-[^-]+-windows-x64\.zip$/,
+};
+
+/**
+ * The latest release's desktop asset for `os`: asset names carry the version, so the address
+ * that stays the same is `/download/<os>`. The GitHub answer is cached for five minutes, so a
+ * busy page doesn't spend the API's rate limit; without the asset (a release still building),
+ * the releases page.
+ */
+export async function downloadUrl(os: string, fetchRelease: () => Promise<Response>) {
+    const pattern = DESKTOP[os];
+    if (!pattern) return null;
+    const releases = 'https://github.com/sedge-hq/sedge/releases/latest';
+    const response = await fetchRelease().catch(() => null);
+    if (!response?.ok) return releases;
+    const release = (await response.json()) as {
+        assets?: ReadonlyArray<{ name: string; browser_download_url: string }>;
+    };
+    return release.assets?.find((a) => pattern.test(a.name))?.browser_download_url ?? releases;
+}
+
 async function serve(request: Request, url: URL, env: Env): Promise<Response> {
+    const download = /^\/download\/(macos|linux|windows)\/?$/.exec(url.pathname);
+    if (download) {
+        const to = await downloadUrl(download[1]!, () =>
+            fetch('https://api.github.com/repos/sedge-hq/sedge/releases/latest', {
+                headers: { 'user-agent': 'sedge.sh', accept: 'application/vnd.github+json' },
+                cf: { cacheTtl: 300, cacheEverything: true },
+            }),
+        );
+        return new Response(null, {
+            status: 302,
+            headers: { location: to!, 'cache-control': 'public, max-age=300' },
+        });
+    }
     const wantsInstaller =
         url.pathname === '/install.sh' ||
         url.pathname === '/install' ||
