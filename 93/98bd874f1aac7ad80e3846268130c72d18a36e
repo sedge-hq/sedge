@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_fe732417ee9cdb::t_4c4ffb427551be 61
+.oxlintrc.json
+  s_fe732417ee9cdb::t_38fdcd547635f9 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9398bd874f1aac7ad80e3846268130c72d18a36e",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
