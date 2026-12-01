@@ -20,7 +20,9 @@ import { Button, Empty, Header, Muted } from '../ui';
 type Tab = 'Inbox' | 'Runs' | 'Outbox' | 'Timers' | 'Approvals' | 'Logs' | 'Usage';
 const TABS: Tab[] = ['Inbox', 'Runs', 'Outbox', 'Timers', 'Approvals', 'Logs', 'Usage'];
 export const activityTab = signal<Tab>('Inbox');
-const agent = signal<string | null>(null);
+/** The agent Activity shows (null: all); the dev command file sets it for screenshots. */
+export const activityAgent = signal<string | null>(null);
+const agent = activityAgent;
 const level = signal<'debug' | 'info' | 'warn' | 'error'>('info');
 
 type Run = {

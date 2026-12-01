@@ -45,12 +45,12 @@ import { fromText } from './src/attachments';
 import { startNotices } from './src/notices';
 import { checkForUpdates, installUpdateForTest, startUpdates } from './src/updates';
 import { prefs, setPref } from './src/prefs';
-import { Connections } from './src/screens/connections';
+import { Connections, logFor, logPaused, testRequest } from './src/screens/connections';
 import { Conversations, post, selected } from './src/screens/conversations';
 import { Memory } from './src/screens/memory';
 import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
-import { Activity, activityTab } from './src/screens/activity';
+import { Activity, activityAgent, activityTab } from './src/screens/activity';
 import { AgentPage, openAgent, save as saveAgent } from './src/screens/agent';
 import {
     addModelProvider,
@@ -481,6 +481,11 @@ type DemoCmd = {
     noBrowser?: boolean;
     startAtLogin?: boolean;
     extSearch?: string;
+    /** Opens a signal's event log on Signals & channels. */
+    eventLog?: string;
+    activityAgent?: string | null;
+    logPause?: boolean;
+    logTest?: boolean;
     extInstall?: { confirm?: string; install?: string };
     modelSignIn?: { provider: string; method: 'oauth' | 'api_key' } | false;
     hover?: string | null;
@@ -549,6 +554,7 @@ async function devCommand() {
     if (cmd.archived !== undefined) archivedOpen.set(cmd.archived);
     if (cmd.chatScroll !== undefined) chatScroller.ref?.scrollTo({ y: cmd.chatScroll });
     if (cmd.tab) (activityTab.set(cmd.tab), screen.set('activity'));
+    if (cmd.activityAgent !== undefined) activityAgent.set(cmd.activityAgent);
     if (cmd.models !== undefined)
         void import('./src/pickers').then(({ pickModel }) =>
             pickModel(
@@ -591,6 +597,9 @@ async function devCommand() {
         if (p && m) startSignIn(p, m);
     }
     if (cmd.extInstall) devInstall(cmd.extInstall);
+    if (cmd.eventLog) (logFor.set(cmd.eventLog), screen.set('connections'));
+    if (cmd.logPause !== undefined) logPaused.set(cmd.logPause);
+    if (cmd.logTest) testRequest.set(testRequest() + 1);
     if (cmd.extSearch !== undefined)
         (connectorsTab.set('Extensions'), screen.set('connectors'), searchFor(cmd.extSearch));
     if (cmd.startAtLogin !== undefined)

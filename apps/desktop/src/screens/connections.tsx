@@ -1,8 +1,9 @@
 // Signals and channels: what is connected and how it's doing (Connections), what kinds are
 // installed (Kinds), a signal's recent verdicts (SignalEvents), a dry run (TestSignal), a manual
 // event (Emit), on/off (UpdateSignal), a channel's invite (Invite) and the named values (State).
-import { Scroll, signal, Text, View } from 'nsh';
+import { cleanup, effect, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
+import { C, S, T, z } from '../theme';
 import {
     connections,
     daemon,
@@ -12,13 +13,122 @@ import {
     refreshSettings,
     type ConnectionInfo,
 } from '../store';
-import { Button, Card, Dot, Header, Muted, Row, time } from '../ui';
+import { Button, Card, Dot, Empty, Header, Muted, Row, time } from '../ui';
 
 type Verdict = { at: number; text: string; outcome: string; result?: string | null };
 
+/** An outcome's colour by how it starts: it went through, it was held back, it was stopped, it failed. */
+const outcomeColor = (outcome: string) =>
+    /^(woke|reacted|sent|remembered)/.test(outcome)
+        ? '#57ab5a'
+        : /^(throttled|debounced|unchanged)/.test(outcome)
+          ? '#d29922'
+          : /fail|error/i.test(outcome)
+            ? '#e5534b'
+            : '#768390';
+
+/**
+ * A signal's event log: its latest events and what became of each (SignalEvents), refreshed
+ * every few seconds while it's open unless paused, and a test event to see one go through
+ * (Emit, the same as `sedge emit`).
+ */
+function EventLog(props: { name: () => string }) {
+    const events = signal<Verdict[] | null>(null);
+    const paused = logPaused;
+    const problem = signal('');
+    const sent = signal('');
+    const load = () =>
+        void daemon.call<Verdict[]>('SignalEvents', { name: props.name() }).then(
+            (list) => (events.set(list), problem.set('')),
+            (e) => problem.set(String(e)),
+        );
+    load();
+    const timer = setInterval(() => !paused() && load(), 3000);
+    cleanup(() => clearInterval(timer));
+    const test = async () => {
+        const text = `A test event from the app, ${new Date().toLocaleTimeString()}`;
+        try {
+            await daemon.call('Emit', { name: props.name(), text });
+            sent.set(`Sent "${text}": it goes through the signal's filters like any event.`);
+        } catch (e) {
+            problem.set(String(e));
+        }
+        load();
+    };
+    let seen = testRequest();
+    effect(() => {
+        if (testRequest() !== seen) {
+            seen = testRequest();
+            void test();
+        }
+    });
+    return (
+        <View style={{ gap: z(6), marginTop: z(4) }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <Text style={{ flex: 1, fontSize: T.meta, fontWeight: '600', color: C().fg2 }}>
+                    {paused() ? 'Event log · paused' : 'Event log · live'}
+                </Text>
+                <Button
+                    label={paused() ? 'Resume' : 'Pause'}
+                    onPress={() => (paused.set(!paused()), !paused() && load())}
+                />
+                <Button label="Send a test event" onPress={() => void test()} />
+            </View>
+            <If when={sent()}>
+                <Muted>{sent()}</Muted>
+            </If>
+            <If when={problem()}>
+                <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                    {problem()}
+                </Text>
+            </If>
+            <If when={events() && events()!.length === 0}>
+                <Empty
+                    title="No events yet"
+                    text="What the signal reports shows here as it happens, with what became of each: woke the agent, dropped by a filter, throttled."
+                    examples={[`sedge emit ${props.name()} "the build failed"`]}
+                />
+            </If>
+            <Each of={events() ?? []}>
+                {(e) => (
+                    <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'flex-start' }}>
+                        <View
+                            style={{
+                                width: z(7),
+                                height: z(7),
+                                marginTop: z(5),
+                                borderRadius: z(4),
+                                backgroundColor: outcomeColor(e().outcome),
+                            }}
+                        />
+                        <Text style={{ fontSize: T.meta, color: C().fg3, width: z(64) }}>
+                            {time(e().at)}
+                        </Text>
+                        <View style={{ flex: 1, gap: z(1) }}>
+                            <Text style={{ fontSize: T.meta, color: C().fg, userSelect: 'text' }}>
+                                {e().text}
+                            </Text>
+                            <Text style={{ fontSize: T.meta, color: C().fg2, userSelect: 'text' }}>
+                                {`${e().outcome}${e().result ? ` → ${e().result}` : ''}`}
+                            </Text>
+                        </View>
+                    </View>
+                )}
+            </Each>
+        </View>
+    );
+}
+
+/** The signal whose event log is open (one at a time). */
+export const logFor = signal<string | null>(null);
+/** Whether the open log stopped refreshing. */
+export const logPaused = signal(false);
+/** Asks the open log to send a test event (the button, or the dev command file). */
+export const testRequest = signal(0);
+
 function SignalCard(props: { c: () => ConnectionInfo }) {
     const c = props.c;
-    const events = signal<Verdict[] | null>(null);
+    const showLog = () => logFor() === c().name;
     const output = signal('');
     const text = signal('It is 12:00');
     const run = async <A,>(what: Promise<A>, show: (a: A) => string) => {
@@ -51,13 +161,8 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     }
                 />
                 <Button
-                    label="Recent events"
-                    onPress={() =>
-                        void daemon.call<Verdict[]>('SignalEvents', { name: c().name }).then(
-                            (list) => events.set(list),
-                            (e) => output.set(String(e)),
-                        )
-                    }
+                    label={showLog() ? 'Hide events' : 'Event log'}
+                    onPress={() => logFor.set(showLog() ? null : c().name)}
                 />
             </View>
             <Row label="status" value={c().status} />
@@ -121,17 +226,8 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     {output()}
                 </Text>
             </If>
-            <If when={events()}>
-                <View style={{ gap: 2 }}>
-                    <If when={events()!.length === 0}>
-                        <Muted>No events yet.</Muted>
-                    </If>
-                    <Each of={events()!}>
-                        {(e) => (
-                            <Muted>{`${time(e().at)} · ${e().outcome} · ${e().text}${e().result ? ` → ${e().result}` : ''}`}</Muted>
-                        )}
-                    </Each>
-                </View>
+            <If when={showLog()}>
+                <EventLog name={() => c().name} />
             </If>
         </Card>
     );
