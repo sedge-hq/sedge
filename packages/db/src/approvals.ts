@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import { Database } from './database';
 import { approvals, type Approval } from './schema';
@@ -24,6 +24,8 @@ export class Approvals extends Context.Service<
         readonly consume: (thread: string, inputHash: string) => Effect.Effect<boolean>;
         /** Answers a pending request. Undefined when it was already answered or doesn't exist. */
         readonly decide: (id: string, approved: boolean) => Effect.Effect<Approval | undefined>;
+        /** The requests waiting for an answer, oldest first, for an app to show. */
+        readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
     }
 >()('sedge/db/Approvals') {
     static readonly layer = Layer.effect(
@@ -92,7 +94,15 @@ export class Approvals extends Context.Service<
                         Effect.orDie,
                     );
 
-            return Approvals.of({ request, consume, decide });
+            const pending = db
+                .select()
+                .from(approvals)
+                .where(eq(approvals.status, 'pending'))
+                .orderBy(asc(approvals.createdAt))
+                .limit(200)
+                .pipe(Effect.orDie);
+
+            return Approvals.of({ request, consume, decide, pending });
         }),
     );
 }

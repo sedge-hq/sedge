@@ -192,6 +192,20 @@ export class AgentInfo extends Schema.Class<AgentInfo>('sedge/protocol/AgentInfo
 }) {}
 
 /** One event in the inbox. */
+/** A tool call held for your answer: what it would do, and which conversation asked. */
+export class ApprovalEntry extends Schema.Class<ApprovalEntry>('sedge/protocol/ApprovalEntry')({
+    id: Schema.String,
+    /** The agent whose conversation asked (`main` for the root). */
+    agent: Schema.String,
+    thread: Schema.String,
+    tool: Schema.String,
+    /** What the call would do, as the approval message on a channel says it. */
+    summary: Schema.String,
+    /** Asked by a run woken by outside content (a signal, a web page): read it with care. */
+    untrusted: Schema.Boolean,
+    createdAt: Schema.Number,
+}) {}
+
 export class InboxEntry extends Schema.Class<InboxEntry>('sedge/protocol/InboxEntry')({
     id: Schema.String,
     /** The conversation: `main`, `agent:<name>`, `cli:<dir>`, `dream`. */
@@ -463,6 +477,17 @@ export class SedgeRpcs extends RpcGroup.make(
     /** Deletes a memory file, and the lines of `MEMORY.md` that link to it. */
     Rpc.make('DeleteMemory', {
         payload: { agent: Schema.String, path: Schema.String },
+        error: AgentError,
+    }),
+    /** Tool calls waiting for your answer, oldest first. */
+    Rpc.make('Approvals', { success: Schema.Array(ApprovalEntry) }),
+    /**
+     * Answers a held tool call, as a channel's Approve and Deny buttons do: approved, the agent
+     * makes exactly that call again and it goes through once; denied, it finds another way.
+     * Fails when the request was already answered or doesn't exist.
+     */
+    Rpc.make('Decide', {
+        payload: { id: Schema.String, approve: Schema.Boolean },
         error: AgentError,
     }),
     /** The latest events, newest first: one agent's (by name), or all. */

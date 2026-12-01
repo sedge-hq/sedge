@@ -4,11 +4,12 @@ import { applyChanges, EDITABLE, MODEL_KEYS, ON_RESTART } from './config-edit';
 import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
 import { loadConfig, saveConfig, type SedgePaths, splitModel, VERSION } from '@sedge-hq/core';
-import { Inbox, Outbox, Timers } from '@sedge-hq/db';
+import { Approvals, Inbox, Outbox, Timers } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
 import {
     AgentError,
     AgentInfo,
+    ApprovalEntry,
     AgentRunError,
     DaemonStatus,
     InboxEntry,
@@ -28,12 +29,13 @@ import { Runtime, WorkerWake } from './runtime';
 import { Agents } from './agents';
 import { Connections } from './connections';
 import { keepPosted } from './received';
+import { answerApproval } from './approval-answers';
 import { LiveConfig } from './live-config';
 import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
 import { Limits } from './limits';
 import { State } from './state';
-import { postable, threadOf } from './threads';
+import { agentOf, postable, threadOf } from './threads';
 import { Updater } from './updater';
 
 export interface ShutdownRequest {
@@ -56,6 +58,7 @@ const HandlersLive = SedgeRpcs.toLayer(
         const control = yield* DaemonControl;
         const runtime = yield* Runtime;
         const inbox = yield* Inbox;
+        const approvals = yield* Approvals;
         const timers = yield* Timers;
         const agent = yield* Agent;
         const live = yield* LiveConfig;
@@ -224,6 +227,35 @@ const HandlersLive = SedgeRpcs.toLayer(
                 onMemory(() => memory.write(agent, path, content)),
             RenameMemory: ({ agent, from, to }) => onMemory(() => memory.rename(agent, from, to)),
             DeleteMemory: ({ agent, path }) => onMemory(() => memory.remove(agent, path)),
+            Approvals: () =>
+                approvals.pending.pipe(
+                    Effect.map((rows) =>
+                        rows.map(
+                            (row) =>
+                                new ApprovalEntry({
+                                    id: row.id,
+                                    agent: agentOf(row.thread),
+                                    thread: row.thread,
+                                    tool: row.toolName,
+                                    summary: row.summary,
+                                    untrusted: row.untrusted,
+                                    createdAt: row.createdAt,
+                                }),
+                        ),
+                    ),
+                ),
+            Decide: ({ id, approve }) =>
+                answerApproval(id, approve, workspace).pipe(
+                    Effect.flatMap((decided) =>
+                        decided
+                            ? Effect.void
+                            : Effect.fail(
+                                  new AgentError({
+                                      message: `There's no request #${id} waiting: it was answered already, or never asked.`,
+                                  }),
+                              ),
+                    ),
+                ),
             Inbox: ({ agent, limit }) =>
                 inbox.list({ thread: agent ? threadOf(agent) : undefined, limit }).pipe(
                     Effect.map((items) =>

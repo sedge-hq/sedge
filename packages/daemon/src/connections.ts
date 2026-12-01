@@ -28,6 +28,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { makeAccounts } from './accounts';
+import { answerApproval } from './approval-answers';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
 import { saveReceived } from './received';
@@ -566,20 +567,13 @@ export class Connections extends Context.Service<
                         prompt: `The user picked "${event.value}".`,
                     });
                 }
-                const approved = match[1] === 'approve';
-                const decided = await run(approvals.decide(match[2]!, approved));
-                if (!decided) return;
-                await enqueue({
-                    source: 'approval',
-                    externalId: `${decided.id}:${decided.status}`,
-                    thread: decided.thread,
-                    prompt: approved
-                        ? `The user approved request #${decided.id} (${decided.summary}). Make exactly that call again now.`
-                        : `The user denied request #${decided.id} (${decided.summary}). Do not make that call; find another way or tell them what you need.`,
-                    // Answering doesn't clean what the asking run read: the run it wakes keeps the
-                    // stricter rules.
-                    untrusted: decided.untrusted,
-                });
+                await run(
+                    answerApproval(match[2]!, match[1] === 'approve', workspace).pipe(
+                        Effect.provideService(Approvals, approvals),
+                        Effect.provideService(Inbox, inbox),
+                        Effect.provideService(WorkerWake, worker),
+                    ),
+                );
             };
 
             const start = async (name: string, entry: ConnectionEntry) => {
