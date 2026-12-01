@@ -1,50 +1,142 @@
 ---
 title: Desktop app
-description: An experimental desktop app for macOS, Linux and Windows on the same sedge as the command line, attached to each GitHub release.
+description: How to install, update and uninstall sedge's desktop app (experimental) for macOS, Linux and Windows, what it does, and how it shares one sedge with the command line.
 ---
 
-The desktop app is **experimental**. Each [GitHub release](https://github.com/sedge-hq/sedge/releases)
-carries a build for macOS (a universal `.dmg`), Linux (a `.tar.gz`; no AppImage yet) and Windows
-(a `.zip`), named `sedge-desktop-<version>-<os>-<arch>`. Expect rough edges, and keep the
-[command line](./getting-started.md) for anything that matters.
+The desktop app is **experimental**: a window (and a menu bar icon) on the same sedge as the
+command line, with chats, projects, sedge's own conversations, approvals, notifications and
+settings. Expect rough edges, and keep the [command line](./getting-started.md) for anything that
+matters.
+
+## Install
+
+Each [GitHub release](https://github.com/sedge-hq/sedge/releases) carries the app as
+`sedge-desktop-<version>-<os>-<arch>`, and [sedge.sh](https://sedge.sh) links to the latest one
+for your platform (`sedge.sh/download/macos`, `/linux`, `/windows`). Each file has a `.sha256`
+beside it to check it with (`shasum -a 256 -c sedge-desktop-….sha256`).
+
+### macOS
+
+Open `sedge-desktop-<version>-macos-universal.dmg` (Apple silicon and Intel) and drag Sedge onto
+Applications.
+
+![The disk image: Sedge on the left, Applications on the right](./screenshots/desktop-dmg.png)
+
+The app in a release is signed with sedge's Developer ID and notarized by Apple, and so is the
+disk image and the `sedge` inside it. **Only release downloads are signed.** The builds a pull
+request's checks make are signed ad hoc, and macOS says "Apple could not verify Sedge.app": that's
+expected for those, and right-click › Open lets you run one anyway.
+
+### Linux
+
+Unpack `sedge-desktop-<version>-linux-x64.tar.gz` wherever you keep apps, and run the program in
+the folder it makes:
+
+```sh
+mkdir -p ~/.local/opt && tar -xzf sedge-desktop-*-linux-x64.tar.gz -C ~/.local/opt
+ls ~/.local/opt   # the app's folder: run the Sedge program in it
+```
+
+It needs GTK 4. The folder has a `.desktop` file for your launcher. There's no AppImage yet.
+
+### Windows
+
+Unpack `sedge-desktop-<version>-windows-x64.zip` and run `Sedge.exe`. The app isn't signed on
+Windows yet, so SmartScreen warns about an unrecognized app the first time: More info › Run
+anyway.
 
 ## One sedge
 
-The app is a window on the sedge you already have. It uses `~/.sedge` (its config, memory, agents,
-channels and signals), the same daemon, and pi's own logins and chat sessions, so a chat started in
-the app shows up in `sedge` in the terminal and the other way round. When no daemon is running, the
-app starts the `sedge` it ships with; when one is, from the terminal or at login, it uses that one.
-Quitting the app leaves sedge running unless you turn that off in Settings.
+The app is a window on the sedge you already have, not a second one. It uses `~/.sedge` (its
+config, memory, agents, channels and signals), the same daemon, and pi's own logins and chat
+sessions, so a chat started in the app shows up in `sedge` in the terminal and the other way
+round.
 
-## What works
+When no daemon is running, the app starts the `sedge` it ships with; when one is, from the
+terminal or at login, it uses that one. Quitting the app leaves sedge running unless you turn that
+off in Settings, which can also start sedge at login (macOS and Linux). The sedge inside the app is
+updated with the app: `sedge update` says so instead of updating it.
 
-- Chatting with sedge, with streaming, tool calls, slash commands, `@` file mentions, queued and
-  steered messages, images and PDFs, and per-chat drafts.
-- Projects: a folder per project, its chats, its own skills and prompts, a file and changes panel,
-  and rewinding a chat (and its files) to before a message.
-- sedge's own conversations: each agent's, a signal's, a subagent's; posting into them with files.
-- Approving or denying a held tool call: Activity's Approvals (the sidebar counts them), the
-  conversation that asked, or the menu bar. While the app is running (its window open or only
-  in the menu bar), a background run asks there even with no
-  [channel](./channels-and-signals.md) connected; with neither, a risky call is refused.
-- Activity, memory, channels and signals, MCP servers, extensions, accounts, model providers and
-  settings, each on its own page; starting sedge at login (macOS and Linux).
-- Notifications from the app while it runs (approvals, messages, finished work, goals, problems),
-  in place of sedge's own; pressing one opens what it's about, and the Dock counts the held
-  approvals. Settings › Notifications says which pop up and where.
-- Settings › Accounts: your model providers (signing in and out), and the services your
-  features sign in to (Google, Microsoft, GitHub, Slack, or any OAuth 2.0 service with Custom…).
+## What it does
 
-## Not yet
+- **Chats** with sedge, with streaming, tool calls, slash commands, `@` file mentions, queued and
+  steered messages, images and PDFs, and a draft per chat.
+- **Projects**: a folder per project, its chats, its own skills and prompts, a file and changes
+  panel, and rewinding a chat (and its files) to before a message.
+- **sedge's own conversations**: each agent's, a signal's, a subagent's; posting into them, with
+  files.
+- **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
+  permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
+  none of its own ([Agents](./agents.md#per-agent-settings)).
+- **Activity**, memory, channels and signals, MCP servers and extensions, each on its own page.
 
-- Installing channels, signals and extensions from the app: use `sedge install` and `sedge pi install`.
-- An agent's own notification settings: set them in the settings file (`agents.<name>.notifications`).
-- Windows: no start at login, and the file panel and file snapshots need Git on the `PATH`.
+## Approvals
+
+When an agent wants to run something risky with nobody watching, the call waits for your answer
+([Security](./security.md)). The app shows each held call in Activity › Approvals (the sidebar
+counts them), in the conversation that asked, and in the menu bar, with who asked, the call, and
+an "outside content" tag when a signal or a web page woke the run. Approve and Deny answer it as a
+channel's buttons would.
+
+![Activity › Approvals: two held calls, one from a run outside content woke](./screenshots/desktop-approvals.png)
+
+While the app runs, window open or only in the menu bar, a background run asks there even with no
+[channel](./channels-and-signals.md) connected; with neither, a risky call is refused.
+
+## Notifications
+
+While the app runs, it shows sedge's notifications itself (approvals, messages no channel
+delivered, finished background work, goals, problems), in place of the ones sedge pops up on its
+own; pressing one opens what it's about. The Dock (or taskbar) counts the held approvals. The app
+asks for permission once onboarding is done. Settings › Notifications chooses which kinds pop up
+and from where, and each agent's page can change them for that agent
+([Notifications](./notifications.md)).
+
+![Settings › Notifications](./screenshots/desktop-notifications.png)
+
+## Accounts
+
+Settings › Accounts has two parts:
+
+- **Models**: the model providers sedge and your chats think with, how each is signed in
+  (subscription or API key), and Add a model provider…, which signs in in the app.
+- **Services**: the accounts your features sign in to, with what uses each and what it may do.
+  Add a service account… offers Google, Microsoft, GitHub, Slack and Custom… for any OAuth 2.0
+  service, and shows the redirect address to register for your own app
+  ([Accounts](./accounts.md)).
+
+![Add a service account](./screenshots/desktop-accounts.png)
+
+Telegram, MQTT and other connections use a token you paste when you connect them, in Connectors.
+
+## Updates
+
+The app updates itself and the `sedge` inside it together. It checks the latest release at launch
+and every six hours (Settings › sedge in the background › Check automatically turns that off),
+and Check for Updates… in Settings or the menu bar checks now. When there's a new version, the
+app asks, then installs it now (Install and Relaunch) or when you quit (Install on Quit).
+
+Each release's update is described by a signed manifest (`latest.json`): the app accepts only one
+signed with sedge's update key, and only an archive whose SHA-256 matches it. On macOS the new app
+must also carry a valid signature, or it isn't installed. A sedge the app started, or the login
+service, restarts into the new version once its current run is done; a sedge you started in a
+terminal is left as it is.
+
+## Known limits
+
+- Installing channels, signals and extensions from the app: use `sedge install` and
+  `sedge pi install`.
+- Windows: no start at login, the file panel and file snapshots need Git on the `PATH`, and the
+  app isn't signed.
+- Linux: no AppImage; notifications and the tray depend on your desktop.
 - Choosing a project folder with a dialog works on macOS only; elsewhere, drop the folder on the
   sidebar.
 
-## macOS
+## Uninstall
 
-The `.dmg` is signed with sedge's Developer ID and notarized, like the `sedge` binary inside it.
-Builds made without the signing keys are signed ad hoc: open them with right-click › Open the first
-time.
+Quit the app (menu bar › Quit), then delete it: Sedge in Applications on macOS, the folder you
+unpacked on Linux and Windows. Your sedge stays: its data in `~/.sedge`, and the daemon if it's
+running or starts at login (`sedge stop`; turn off start at login in Settings first, or remove
+sedge itself with `sedge uninstall`). The app keeps its own settings (window, drafts, projects) in
+`~/Library/Application Support/Sedge` on macOS, `%APPDATA%\Sedge` on Windows and
+`~/.local/share/sedge-desktop` on Linux; delete that folder too to remove everything.
