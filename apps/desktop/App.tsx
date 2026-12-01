@@ -42,6 +42,7 @@ import {
     sendComposer,
 } from './src/screens/chat';
 import { fromText } from './src/attachments';
+import { startNotices } from './src/notices';
 import { prefs, setPref } from './src/prefs';
 import { Connections } from './src/screens/connections';
 import { Conversations, post, selected } from './src/screens/conversations';
@@ -83,6 +84,16 @@ import {
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
 startAll();
+// A pressed notification opens what it's about.
+startNotices((target) => {
+    if (target.to === 'approval') {
+        activityTab.set('Approvals');
+        showWindow('activity');
+    } else if (target.to === 'conversation') {
+        selected.set(target.thread);
+        showWindow('conversations');
+    } else showWindow('connections');
+});
 // Use the sedge that's running, or start the one inside the app; the welcome on first run.
 void ensureDaemon().finally(() => pi.start());
 void prefsLoaded.then(() => !prefs().onboarded && onboardingOpen.set(true));
