@@ -37,3 +37,10 @@ export {
 } from './events';
 export { meets, parseCondition } from './conditions';
 export { THINKING_LEVELS, splitModel, type ThinkingLevel } from './model';
+export {
+    formatSedgeHelp,
+    SEDGE_HELP,
+    SEDGE_TABS,
+    type SedgeHelpGroup,
+    type SedgeHelpRow,
+} from './sedge-help';

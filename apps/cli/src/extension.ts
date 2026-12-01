@@ -5,7 +5,7 @@ import type {
     Theme,
 } from '@earendil-works/pi-coding-agent';
 import { Text, truncateToWidth } from '@earendil-works/pi-tui';
-import { loadConfig, LOGO, type SedgePaths, VERSION } from '@sedge-hq/core';
+import { formatSedgeHelp, loadConfig, LOGO, type SedgePaths, VERSION } from '@sedge-hq/core';
 import type { Notice } from '@sedge-hq/protocol';
 import { Effect, Fiber, ManagedRuntime, Schedule, Stream } from 'effect';
 import { Daemon, DaemonLive, waitUntil } from './client';
@@ -66,25 +66,8 @@ const errorText = (error: unknown) =>
         ? String(error.message)
         : String(error);
 
-const HELP = `sedge commands
-
-Look
-  /sedge                      Open the dashboard
-  /sedge <tab> [agent]        Open the dashboard on a tab (agents, inbox, runs, outbox, timers,
-                              memory, logs), for one agent if you name it
-  /sedge status               Show sedge's version and what it's working on
-
-Give work
-  /sedge run <task>           Run a task in the background; you're told when it's done
-  /sedge tell <agent> <task>  Give a task to one agent
-
-Answer requests
-  /sedge approve <id>         Allow an action an agent is waiting on (the id is in its notice)
-  /sedge deny <id>            Refuse an action an agent is waiting on; it tries another way
-
-  /sedge stop                 Stop sedge once its current task finishes
-
-For example: /sedge tell reviewer check my open pull requests`;
+// The help is shared with the desktop app, which draws it as a table (packages/core sedge-help.ts).
+const HELP = formatSedgeHelp();
 
 /**
  * Sedge inside pi: the TUI is pi itself, and this extension is the bridge to the daemon. It shows
