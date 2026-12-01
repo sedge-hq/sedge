@@ -1,0 +1,100 @@
+packages/daemon/src/live-config.ts
+  s_fe732417ee9cdb::t_a3ee47d633974a 1,6-21,24-25,35
+packages/agent/src/durable.ts
+  s_fe732417ee9cdb::t_b8a1a963404512 65-71,134-140,215,221-222,309-313,315-317,324,327-341,350-352,355,380
+packages/daemon/src/agents.ts
+  s_fe732417ee9cdb::t_da26cd5c485e4a 163-164,175-176,182
+  s_fe732417ee9cdb::t_11815880de9a56 1,3-4,15-22,26,31-32,35-36,49-52,57,86-99,109,111,128,153-162,165-174,177
+packages/agent/src/tools.ts
+  s_fe732417ee9cdb::t_992320529ada45 48-52
+packages/daemon/src/limits.ts
+  s_fe732417ee9cdb::t_eb1bded5dc4ae3 2,5-6,22-35,38-40,46-47,49-50,53-57,70-72,74-96,100-101,109,112-119,128-136
+packages/daemon/src/config-edit.test.ts
+  s_fe732417ee9cdb::t_797132bfbae248 38-41
+packages/core/src/config.ts
+  s_fe732417ee9cdb::t_fcc6d76f6667c3 4,10-40,124-154,254
+  s_fe732417ee9cdb::t_008fac0411472a 119
+docs/commands.md
+  s_fe732417ee9cdb::t_31f029e356b812 80-107
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_be546a56e59228 29-30,95-142,259-263,266-274,278-283,298-300,550-553,555-558,590-591,593,603
+  s_fe732417ee9cdb::t_1e29e33466c5bb 275-277
+docs/agents.md
+  s_fe732417ee9cdb::t_e1f1b3e5b8d941 146-196
+docs/security.md
+  s_fe732417ee9cdb::t_e1f1b3e5b8d941 33-41
+  s_fe732417ee9cdb::t_1e29e33466c5bb 17-23
+  s_fe732417ee9cdb::t_7f20ee0b7aa43e 42
+packages/agent/src/sandbox.ts
+  s_fe732417ee9cdb::t_73824e258489df 95-100
+packages/agent/src/durable.test.ts
+  s_fe732417ee9cdb::t_a8734d6e628443 6,12-13,19-21,37-38,66-69,78-82,91-92,115,121,126-140
+  s_fe732417ee9cdb::t_ceb67b4b3e639c 660-687,690-699,704-765
+  s_fe732417ee9cdb::t_e472632595bdd4 688-689,700-703
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_fcc6d76f6667c3 16,18
+apps/cli/src/agent-tools.ts
+  s_fe732417ee9cdb::t_e31739517bd7b3 24-45,48-131,142,151-162,173,183,189-190,198-201,208-211
+  s_fe732417ee9cdb::t_1e29e33466c5bb 46-47
+packages/daemon/src/approval-answers.ts
+  s_fe732417ee9cdb::t_bcc40b898dbfe4 58-59,68-71
+packages/daemon/src/runtime.ts
+  s_fe732417ee9cdb::t_1e29e33466c5bb 601-602
+  s_fe732417ee9cdb::t_bb77d0a55ef8b1 31,191-195,222,226-228,311-312,315-324,327-329,380,382,550,552-557,568-574,591-599,606
+.changeset/per-agent-settings.md
+  s_fe732417ee9cdb::t_3dcf23602748c0 1,3-12
+  s_fe732417ee9cdb::t_1e29e33466c5bb 2
+docs/configuration.md
+  s_fe732417ee9cdb::t_4fe9e62ade0949 8-11,47,84-86,114-116,128-134,146-149
+  s_fe732417ee9cdb::t_1e29e33466c5bb 135-145
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_bcc40b898dbfe4 31,33,322-325,424,426,583
+  s_fe732417ee9cdb::t_1c402e92796a59 485-488,490,500,511
+apps/cli/src/guide.ts
+  s_fe732417ee9cdb::t_206f1eea5127d9 22
+packages/agent/src/index.ts
+  s_fe732417ee9cdb::t_e000267b58ff31 2,62-68,93-96,251
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_6492cbddd81b9c 182-250,261-265,513-517,523
+packages/daemon/src/daemon.ts
+  s_fe732417ee9cdb::t_797132bfbae248 16-18,123,132-141
+packages/daemon/src/pools.ts
+  s_fe732417ee9cdb::t_c8e8df48c1d414 36-37,92-95,102,104-106,108,110,158-159
+  s_fe732417ee9cdb::t_1e29e33466c5bb 98-100,181-183
+packages/daemon/src/runtime.test.ts
+  s_fe732417ee9cdb::t_646068f0b5386f 6,11,32-33,55,61,677-782
+  s_fe732417ee9cdb::t_13d6ec42dbdaef 783
+docs/limits.md
+  s_fe732417ee9cdb::t_e1f1b3e5b8d941 53-63,66
+  s_fe732417ee9cdb::t_1bd25861f942b7 64-65
+packages/core/src/docs.test.ts
+  s_fe732417ee9cdb::t_008fac0411472a 4,36-39
+  s_fe732417ee9cdb::t_2a9d60ed88a9e8 40-41
+packages/daemon/src/agent-settings.ts
+  s_fe732417ee9cdb::t_9d0e0dca4e0e83 1-21,23-38,42-158
+  s_fe732417ee9cdb::t_1e29e33466c5bb 22,39-41
+packages/agent/src/host.ts
+  s_fe732417ee9cdb::t_edde532a369bee 109-113
+packages/daemon/src/host.test.ts
+  s_fe732417ee9cdb::t_1e29e33466c5bb 205-207,275
+  s_fe732417ee9cdb::t_14ff6b8a62ccb1 1-6,8-16,125-204,208-274,276-294
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_0d317d911f70de 11,26-27,52,179,188-192,198-200,203-207,214-216,227,229,232-238,241,245-246,413-416,422,489,492,562-563,595
+  s_fe732417ee9cdb::t_b75d600c89c050 443-448,451
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6affd68408504d620f28cbc5ba443df8fbe74227",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
