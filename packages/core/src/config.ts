@@ -142,6 +142,11 @@ export const SedgeConfig = Schema.Struct({
      */
     triageModel: Schema.optional(Schema.String),
     /**
+     * The small model that names chats from their first message, as `provider/model`. The triage
+     * model when unset.
+     */
+    titleModel: Schema.optional(Schema.String),
+    /**
      * Limits on what the agents may use. Each is off unless set. When one is reached, events from
      * signals, timers and agents wait in the inbox; your own messages still get answers.
      */

@@ -58,3 +58,13 @@ export const agentOf = (thread: string): string => {
 /** Each agent's memory folder: `main`'s is the memory folder itself, the others' are inside it. */
 export const memoryOf = (paths: SedgePaths, agent: string) =>
     agent === MAIN ? paths.memory : join(paths.memory, 'agents', agent);
+
+/**
+ * Whether an app may post the user's message into this conversation: an agent's (`main`,
+ * `agent:<name>` for an agent that exists), a signal's own or one event's, a subagent's. Not
+ * terminal tasks (`cli:…`) or dreaming.
+ */
+export const postable = (thread: string, agents: ReadonlyArray<string>) =>
+    /^(main|agent:[a-z][a-z0-9-]*)(#signal:[a-z][a-z0-9-]*(#event:[\w-]+)?)?(#sub:[\w-]+)?$/.test(
+        thread,
+    ) && [MAIN, ...agents].includes(agentOf(thread));

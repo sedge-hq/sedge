@@ -14,6 +14,7 @@ import type { Triage, TriageEvent } from './triage';
 export type { AgentHost, Outgoing, RunContext, TimerSpec, ToolDecision } from './host';
 export type { Item, ModelChoice, Spent } from './durable';
 export type { Triage, TriageEvent } from './triage';
+export { cleanTitle, fallbackTitle } from './triage';
 export {
     type Sandbox,
     type SandboxPolicy,
@@ -156,6 +157,21 @@ export class Agent extends Context.Service<
             events: ReadonlyArray<TriageEvent>,
             model?: string,
         ) => Effect.Effect<Triage, AgentRunError>;
+        /**
+         * A few-word title for a conversation that starts with `text` (an app's chat list), from
+         * a small model: `model` (`provider/model`), or the cheapest of your provider's.
+         */
+        readonly title: (
+            text: string,
+            model?: string,
+        ) => Effect.Effect<
+            {
+                readonly title: string;
+                readonly model?: string;
+                readonly spent?: { readonly tokens: number; readonly cost: number };
+            },
+            AgentRunError
+        >;
         /** The models you're logged in to, as `provider/model` with their names. */
         readonly models: Effect.Effect<
             ReadonlyArray<{ readonly id: string; readonly name: string }>,
@@ -251,12 +267,18 @@ export class Agent extends Context.Service<
                         catch: (cause) => new AgentRunError({ message: describe(cause) }),
                     });
 
+                const title = (text: string, model?: string) =>
+                    Effect.tryPromise({
+                        try: async () => (await open()).title(text, model),
+                        catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                    });
+
                 const models = Effect.tryPromise({
                     try: async () => (await open()).models(),
                     catch: (cause) => new AgentRunError({ message: describe(cause) }),
                 });
 
-                return Agent.of({ run, triage, models, abort });
+                return Agent.of({ run, triage, title, models, abort });
             }),
         );
 }

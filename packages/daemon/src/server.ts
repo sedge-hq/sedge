@@ -1,5 +1,5 @@
 import { BunSocketServer } from '@effect/platform-bun';
-import { Agent } from '@sedge-hq/agent';
+import { Agent, fallbackTitle } from '@sedge-hq/agent';
 import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
 import { loadConfig, saveConfig, type SedgePaths, splitModel, VERSION } from '@sedge-hq/core';
@@ -30,7 +30,7 @@ import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
 import { Limits } from './limits';
 import { State } from './state';
-import { threadOf } from './threads';
+import { postable, threadOf } from './threads';
 import { Updater } from './updater';
 
 export interface ShutdownRequest {
@@ -56,7 +56,7 @@ const HandlersLive = SedgeRpcs.toLayer(
         const timers = yield* Timers;
         const agent = yield* Agent;
         const live = yield* LiveConfig;
-        const { paths } = yield* Settings;
+        const { paths, workspace } = yield* Settings;
         const updater = yield* Updater;
         const worker = yield* WorkerWake;
         const connections = yield* Connections;
@@ -446,6 +446,34 @@ const HandlersLive = SedgeRpcs.toLayer(
             AddKind: ({ name, code }) => connections.addKind(name, code),
             ReloadKinds: () => connections.reloadKinds,
             Accounts: () => connections.accounts,
+            ChatTitle: ({ text }) =>
+                Effect.gen(function* () {
+                    const config = yield* live.current;
+                    const named = yield* agent
+                        .title(text, config.titleModel ?? config.triageModel)
+                        .pipe(Effect.catch(() => Effect.succeed({ title: fallbackTitle(text) })));
+                    if ('spent' in named && named.spent) yield* limits.spend(named.spent);
+                    return { title: named.title };
+                }),
+            Post: ({ thread, text }) =>
+                Effect.gen(function* () {
+                    const known = Object.keys((yield* live.current).agents ?? {});
+                    if (!postable(thread, known))
+                        return yield* new AgentError({
+                            message: `"${thread}" isn't one of the daemon's conversations.`,
+                        });
+                    if (text.trim() === '')
+                        return yield* new AgentError({ message: 'Nothing to send.' });
+                    const item = yield* inbox.enqueue({
+                        source: 'app',
+                        thread,
+                        prompt: text,
+                        cwd: workspace,
+                    });
+                    if (!item) return yield* new AgentError({ message: 'Not queued.' });
+                    yield* worker.wake;
+                    return { id: item.id };
+                }),
             JudgeGoal: ({ goal, answer }) =>
                 Effect.gen(function* () {
                     const judged = yield* judgeGoal(

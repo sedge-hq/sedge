@@ -24,7 +24,7 @@ import { actionsExtension, searchTools, sedgeExtension, skillsExtension } from '
 import type { PiExtensions } from './pi-extensions';
 import type { ReportLevel } from './report';
 import { type Sandbox, sandboxedEnv } from './sandbox';
-import { type Triage, type TriageEvent, triage, triageModel } from './triage';
+import { fallbackTitle, title, type Triage, type TriageEvent, triage, triageModel } from './triage';
 
 export interface ModelChoice {
     readonly provider: string;
@@ -396,6 +396,17 @@ export const openDurable = async (options: DurableOptions) => {
         return triage(options.models, model, events);
     };
 
+    /** A few-word title for a conversation that starts with `text`, from a small model. */
+    const titleFor = async (text: string, override?: string) => {
+        const model = await triageModel(
+            options.models,
+            await options.model(options.workspace),
+            override,
+        );
+        if (!model) return { title: fallbackTitle(text) };
+        return title(options.models, model, text);
+    };
+
     /** The models you're logged in to, as `provider/model` with their names. */
     const listModels = async () =>
         (await options.models.getAvailable()).map((model) => ({
@@ -407,6 +418,7 @@ export const openDurable = async (options: DurableOptions) => {
         run,
         models: listModels,
         triage: triageEvents,
+        title: titleFor,
         abort: async () => {
             await Promise.all([...active.values()].map((conversation) => conversation.abort(ctx)));
         },

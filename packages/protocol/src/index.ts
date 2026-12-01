@@ -527,6 +527,21 @@ export class SedgeRpcs extends RpcGroup.make(
             reason: Schema.String,
         }),
     }),
+    /** A few-word title for a chat that starts with `text`, from the small `titleModel`. */
+    Rpc.make('ChatTitle', {
+        payload: { text: Schema.String },
+        success: Schema.Struct({ title: Schema.String }),
+    }),
+    /**
+     * Posts the user's message into any of the daemon's conversations: an agent's, a signal's own,
+     * a subagent's. It goes through the inbox like a message from a channel, and the reply goes
+     * where that conversation's replies go.
+     */
+    Rpc.make('Post', {
+        payload: { thread: Schema.String, text: Schema.String },
+        success: Schema.Struct({ id: Schema.String }),
+        error: AgentError,
+    }),
     /** The accounts signed in to, and what uses each. */
     Rpc.make('Accounts', { success: Schema.Array(AccountInfo), error: ConnectionError }),
     /**

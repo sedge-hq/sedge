@@ -34,6 +34,7 @@ applies at once. The rest (`workspace`, `connections`, `permissions`, `sandbox`,
 | `sandbox`                                    | Commands in the OS sandbox: `enabled`, `network`, `writable`, `hidden`. See [Sandbox](./sandbox.md).                                       | off                  |
 | `limits`                                     | What the agents may use: runs, tokens, money, subagents. See [Limits and costs](./limits.md).                                              | unlimited            |
 | `triageModel`                                | The model that triages signals with `triage` on, as `provider/model`.                                                                      | see below            |
+| `titleModel`                                 | The small model that names chats from their first message, as `provider/model`.                                                            | the triage model     |
 | `dreaming`                                   | The nightly memory review. `false` turns it off. See [Memory](./memory.md).                                                                | on                   |
 | `permissions.bash`                           | Shell commands in unwatched runs: `allow`, `ask` or `deny`.                                                                                | `ask`                |
 | `permissions.write`                          | File writes and edits in unwatched runs.                                                                                                   | `allow`              |
