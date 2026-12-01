@@ -21,6 +21,8 @@ import { DREAM_PROMPT } from './memory';
 import { Settings } from './settings';
 import { supervise } from './supervise';
 import { dayOf, fromYou, Limits } from './limits';
+import { join } from 'node:path';
+import { BACKGROUND, check, type Job, prune, report } from './background';
 import { goalKey, judgeGoal, readGoal } from './goals';
 import { LiveConfig, modelFor } from './live-config';
 import { makePools } from './pools';
@@ -586,6 +588,36 @@ export class Runtime extends Context.Service<
                 yield* worker.wait('5 seconds');
             });
 
+            // Background commands, the ones started before a restart too: each that ended (or ran
+            // past its timeout) wakes its conversation once, then its record goes.
+            const backgroundRoot = join(paths.home, 'background');
+            yield* Effect.promise(async () => {
+                const ids = new Set(
+                    (await Effect.runPromise(kv.entries(BACKGROUND))).map((e) =>
+                        e.key.slice(BACKGROUND.length),
+                    ),
+                );
+                await prune(backgroundRoot, ids);
+            });
+            const watchBackground = Effect.gen(function* () {
+                for (const { key, value } of yield* kv.entries(BACKGROUND)) {
+                    const job = JSON.parse(value) as Job;
+                    const ended = yield* Effect.promise(() => check(job));
+                    if (!ended) continue;
+                    yield* inbox.enqueue({
+                        source: 'background',
+                        externalId: `background:${job.id}`,
+                        thread: job.thread,
+                        prompt: report(job, ended),
+                        cwd: job.cwd,
+                        untrusted: job.untrusted,
+                    });
+                    yield* kv.delete(key);
+                    yield* worker.wake;
+                }
+                yield* Effect.sleep('3 seconds');
+            });
+
             const tick = Effect.gen(function* () {
                 const now = Date.now();
                 for (const timer of yield* timers.due(now)) {
@@ -626,6 +658,7 @@ export class Runtime extends Context.Service<
 
             yield* Effect.forkScoped(supervise('Inbox worker', drain));
             yield* Effect.forkScoped(supervise('Scheduler', tick));
+            yield* Effect.forkScoped(supervise('Background commands', watchBackground));
 
             return Runtime.of({
                 bus,

@@ -82,9 +82,11 @@ stuck. In the TUI, `/goal <what done looks like>` does the same for the session 
 
 A long build, a test suite or a download needn't hold a run open: `run_in_background` starts the
 command (behind the same approval as `bash`, in the sandbox when it's on) and the agent ends its
-turn. When the command ends, its exit code and the end of its output wake the conversation. It's
-stopped after its `timeout` (6 hours by default), and one still running when sedge restarts is
-lost.
+turn. When the command ends, its exit code and the end of its output wake the conversation; the
+whole output stays in `~/.sedge/background/<id>/` for a week. It runs apart from the daemon, so
+it keeps going when sedge stops, updates or restarts, and one that ended meanwhile is reported
+when sedge is back. It's stopped, with everything it started, after its `timeout` (6 hours by
+default).
 
 ## See what they're doing
 

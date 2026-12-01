@@ -189,8 +189,9 @@ export const look = async (
     }
     const limit = s.disk ?? 90;
     const full: Record<string, boolean> = {};
-    for (const path of (s.paths?.length ? s.paths : ['~']).map(expand)) {
-        const disk = await m.space(path).catch(() => undefined);
+    // Measured at the full path, but named as the user wrote it (`~`, `/data`) on every system.
+    for (const path of s.paths?.length ? s.paths : ['~']) {
+        const disk = await m.space(expand(path)).catch(() => undefined);
         if (!disk || disk.total <= 0) {
             notes.push(`can't read ${path}`);
             continue;

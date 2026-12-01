@@ -201,7 +201,7 @@ export const actionsExtension = (host: AgentHost, runFor: (conversationId: numbe
             defineTool({
                 name: 'run_in_background',
                 description:
-                    'Run a shell command in the background (a long build, a test suite, a download) and end your turn: when it finishes, you are woken in this conversation with its exit code and the end of its output. `timeout` (like 30m, 2h; default 6h) stops it. Goes through the same approval as bash.',
+                    'Run a shell command in the background (a long build, a test suite, a download) and end your turn: when it finishes, you are woken in this conversation with its exit code and the end of its output (it keeps running if sedge restarts meanwhile). `timeout` (like 30m, 2h; default 6h) stops it. Goes through the same approval as bash.',
                 parameters: obj({ command: str(), name: opt(str()), timeout: opt(str()) }),
                 execute: async (args, api) =>
                     text(await host.runInBackground(runFor(api.conversationId), args)),

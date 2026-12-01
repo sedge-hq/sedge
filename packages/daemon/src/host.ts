@@ -7,7 +7,7 @@ import {
     type TimerSpec,
     type ToolDecision,
 } from '@sedge-hq/agent';
-import { sep } from 'node:path';
+import { join, sep } from 'node:path';
 import { ABOUT, parseDuration, parseMoment, type Policy, type SedgeConfig } from '@sedge-hq/core';
 import { answerManual, manualParts } from '@sedge-hq/core/manual';
 import { Approvals, Inbox, Kv, Outbox, Timers } from '@sedge-hq/db';
@@ -15,7 +15,7 @@ import { Context, Cron, Effect, Result } from 'effect';
 import { createHash } from 'node:crypto';
 import { sandboxedCommand } from '@sedge-hq/agent';
 import { existsSync } from 'node:fs';
-import { type Ended, runInBackground } from './background';
+import { BACKGROUND, type Job, launch } from './background';
 import { DEFAULT_ROUNDS, goalKey } from './goals';
 import { MEMORY_INDEX, readMemoryIndex } from './memory';
 import { makePools } from './pools';
@@ -448,11 +448,10 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
                 return 'Subagents end with their answer; run the command yourself and wait for it.';
             if (current.thread.startsWith('cli:'))
                 return 'Not started: nobody hears a terminal task after it ends. Run it with bash and wait.';
-            const timeout =
-                input.timeout === undefined ? 6 * 3_600_000 : parseDuration(input.timeout);
-            if (timeout === undefined)
-                return `Can't read the timeout "${input.timeout}"; use 30m, 2h.`;
-            let argv: ReadonlyArray<string>;
+            const timeout = input.timeout ?? '6h';
+            const ms = parseDuration(timeout);
+            if (ms === undefined) return `Can't read the timeout "${timeout}"; use 30m, 2h.`;
+            let argv: ReadonlyArray<string> = ['/bin/sh', '-c', input.command];
             if (sandbox) {
                 const wrapped = sandboxedCommand(
                     input.command,
@@ -461,38 +460,35 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
                 );
                 if ('error' in wrapped) return `Not started: ${wrapped.error}.`;
                 argv = wrapped.argv;
-            } else {
-                argv =
-                    process.platform === 'win32'
-                        ? ['powershell', '-NoProfile', '-Command', input.command]
-                        : [existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh', '-c', input.command];
-            }
+            } else if (existsSync('/bin/bash')) argv = ['/bin/bash', '-c', input.command];
             const id = createHash('sha256')
                 .update(`${current.thread}:${input.command}:${Date.now()}`)
                 .digest('hex')
                 .slice(0, 8);
             const label = input.name ? `"${input.name}" (${id})` : id;
-            let ended: Promise<Ended>;
+            const dir = join(settings.paths.home, 'background', id);
+            let pid: number;
             try {
-                ended = runInBackground(argv, current.cwd, timeout);
+                pid = launch({ argv, command: input.command, cwd: current.cwd, dir });
             } catch (error) {
                 return `Not started: ${error instanceof Error ? error.message : String(error)}`;
             }
-            void ended.then(({ code, tail, timedOut, ms }) =>
-                run(
-                    inbox
-                        .enqueue({
-                            source: 'background',
-                            externalId: `background:${id}`,
-                            thread: current.thread,
-                            prompt: `The background command ${label} ${timedOut ? `was stopped after its ${input.timeout ?? '6h'} timeout` : code === 0 ? 'finished' : `failed with exit code ${code}`}, after about ${Math.max(1, Math.round(ms / 60_000))} min:\n\`${input.command}\`\n\nThe end of its output:\n${tail || '(nothing)'}`,
-                            cwd: current.cwd,
-                            untrusted: current.untrusted ?? false,
-                        })
-                        .pipe(Effect.andThen(worker.wake)),
-                ),
-            );
-            return `Started ${label} in the background. You'll be woken here when it ends (it's stopped after ${input.timeout ?? '6h'}); end your turn unless you have more to do now.`;
+            const now = Date.now();
+            const job: Job = {
+                id,
+                thread: current.thread,
+                command: input.command,
+                label,
+                cwd: current.cwd,
+                untrusted: current.untrusted ?? false,
+                dir,
+                pid,
+                startedAt: now,
+                deadline: now + ms,
+                timeout,
+            };
+            await run(kv.set(`${BACKGROUND}${id}`, JSON.stringify(job)));
+            return `Started ${label} in the background. You'll be woken here when it ends, even if sedge restarts meanwhile (it's stopped after ${timeout}); end your turn unless you have more to do now.`;
         },
         getState: async (_current, name) => {
             const show = (v: NamedValue) =>

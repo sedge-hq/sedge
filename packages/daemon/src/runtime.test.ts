@@ -13,6 +13,7 @@ import { LiveConfig } from './live-config';
 import { Runtime, WorkerWake } from './runtime';
 import { Settings } from './settings';
 import { openTelemetry, Telemetry } from './telemetry';
+import { BACKGROUND, type Job, launch } from './background';
 import { goalKey } from './goals';
 import { makePools } from './pools';
 import { subagentThread } from './threads';
@@ -569,4 +570,51 @@ describe('a pool of subagents', () => {
         // One report, not one per subagent.
         expect(items.filter((i) => i.thread === 'main')).toHaveLength(1);
     }, 30_000);
+});
+
+describe.skipIf(process.platform === 'win32')('a background command', () => {
+    it('wakes its conversation when it ends, from its record, so a restarted daemon picks it up too', async () => {
+        const told: Array<string> = [];
+        const { runtime, settled } = await setup(async (input) => {
+            told.push(input.items.map((item) => item.text).join(' | '));
+            return 'Noted.';
+        });
+        const dir = join(await mkdtemp(join(tmpdir(), 'sedge-bg-')), 'job');
+        const pid = launch({
+            argv: ['/bin/sh', '-c', 'echo all 12 tests pass'],
+            command: 'bun test',
+            cwd: tmpdir(),
+            dir,
+        });
+        // The record, as the agent's run_in_background leaves it; this runtime didn't start it.
+        await runtime.runPromise(
+            Effect.gen(function* () {
+                yield* Runtime;
+                const job: Job = {
+                    id: 'feedbeef',
+                    thread: 'main',
+                    command: 'bun test',
+                    label: '"tests" (feedbeef)',
+                    cwd: tmpdir(),
+                    untrusted: false,
+                    dir,
+                    pid,
+                    startedAt: Date.now(),
+                    deadline: Date.now() + 60_000,
+                    timeout: '1m',
+                };
+                yield* (yield* Kv).set(`${BACKGROUND}feedbeef`, JSON.stringify(job));
+            }),
+        );
+        await settled(1);
+        const left = await runtime.runPromise(
+            Effect.gen(function* () {
+                return yield* (yield* Kv).entries(BACKGROUND);
+            }),
+        );
+        await runtime.dispose();
+        expect(told[0]).toContain('The background command "tests" (feedbeef) finished');
+        expect(told[0]).toContain('all 12 tests pass');
+        expect(left).toEqual([]);
+    }, 20_000);
 });

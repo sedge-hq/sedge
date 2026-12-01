@@ -129,6 +129,7 @@ Everything lives in `~/.sedge` (or `SEDGE_HOME`):
 | `daemon.lock`          | Holds the running daemon's process id, so only one runs.                                                    |
 | `memory/`              | `main`'s [memory](./memory.md), with `MEMORY.md` as its index; each agent's is in `memory/agents/<name>/`.  |
 | `workspace/`           | Where unwatched runs work.                                                                                  |
+| `background/`          | The output of [background commands](./agents.md#background-commands), kept a week after they end.           |
 | `sedge.db`             | Inbox, timers, outbox, approvals.                                                                           |
 | `agent/durable.sqlite` | The agent's conversations.                                                                                  |
 | `packages/`            | Installed packages of channels and signals.                                                                 |

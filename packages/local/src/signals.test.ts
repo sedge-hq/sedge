@@ -388,8 +388,9 @@ describe('system', () => {
             { paths: [tmpdir()], battery: 0, seconds: 10 },
             host,
         );
-        await until(() => statuses.length > 0);
+        // PowerShell (Windows) can take seconds to start on a busy machine.
+        await until(() => statuses.length > 0, 2500);
         await running.stop();
         expect(statuses[0]).toMatch(/% full/);
-    });
+    }, 30_000);
 });
