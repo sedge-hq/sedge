@@ -87,12 +87,13 @@ provider and picks sedge's model, and offers a channel to reach you on.
   files.
 - **Signals & channels**: Add one of an installed kind (New signal…, New channel…, or Add… on the
   kind) with a form built from its settings: secrets in hidden fields that go to the keychain, an
-  account picker that offers to sign in, a folder chooser for a path, and for a signal its
-  instruction and filters (match, ignore, when, debounce, throttle, batch, triage and labels).
-  Edit… changes a signal's instruction and filters, Remove… disconnects one after you confirm,
-  and a channel shows its invite link once it's connected. The same options as the agent's
-  connect, update_signal and disconnect tools. Not in the app yet: choosing which agent handles a
-  connection, and setting named values (both need the daemon to accept them first).
+  account picker that offers to sign in, a folder chooser for a path, which agent handles it
+  (sedge or one of its agents), and for a signal its instruction and filters (match, ignore,
+  when, debounce, throttle, batch, triage and labels). Edit… changes a signal's agent,
+  instruction and filters, Remove… disconnects one after you confirm, and a channel shows its
+  invite link once it's connected. Named values (`state.<name>` in conditions) can be set, edited
+  and cleared there too. The same options as the agent's connect, update_signal, disconnect and
+  set_value tools.
 - **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
   none of its own ([Agents](./agents.md#per-agent-settings)).

@@ -6,6 +6,8 @@ import type { ConnectionInfo, FieldInfo, KindInfo } from './store';
 /** What the form holds: each setting by name, and the signal's own options. */
 export type FormValues = {
     name: string;
+    /** The agent that handles it: `main` is sedge itself. */
+    agent: string;
     settings: Record<string, string>;
     instruction: string;
     match: string;
@@ -23,6 +25,7 @@ export const emptyForm = (kind: KindInfo, taken: string[] = []): FormValues => {
     for (let n = 2; taken.includes(name); n++) name = `${kind.name}-${n}`;
     return {
         name,
+        agent: 'main',
         settings: {},
         instruction: '',
         match: '',
@@ -99,6 +102,8 @@ export function connectRequest(kind: KindInfo, values: FormValues) {
     return {
         name: values.name.trim(),
         kind: kind.name,
+        // Left out for sedge itself, as the daemon reads it.
+        ...(values.agent && values.agent !== 'main' ? { agent: values.agent } : {}),
         settings,
         secrets,
         instruction: values.instruction.trim() || null,
@@ -116,6 +121,7 @@ export function connectRequest(kind: KindInfo, values: FormValues) {
 /** The form for an existing signal, filled from what it does now. */
 export const formFrom = (c: ConnectionInfo): FormValues => ({
     name: c.name,
+    agent: c.agent ?? 'main',
     settings: {},
     instruction: c.instruction ?? '',
     match: c.match ?? '',
@@ -147,8 +153,28 @@ export function updateRequest(before: ConnectionInfo, values: FormValues) {
     ] as const)
         text(key);
     if (values.triage !== !!before.triage) change.triage = values.triage;
+    // null gives it back to sedge itself.
+    if (values.agent !== (before.agent ?? 'main'))
+        change.agent = values.agent === 'main' ? null : values.agent;
     const labels = list(values.labels);
     if (labels.join(',') !== (before.labels ?? []).join(','))
         change.labels = labels.length ? labels : null;
     return change;
 }
+
+/** A named value's name, as the daemon takes it. */
+export const validValueName = (name: string) => /^[a-z][a-z0-9_-]{0,63}$/i.test(name);
+
+/** What a named value field holds, as the value to set: JSON when it reads as JSON, else the text. */
+export function parseValue(text: string): unknown {
+    const t = text.trim();
+    try {
+        return JSON.parse(t);
+    } catch {
+        return t;
+    }
+}
+
+/** A named value as its field shows it: a string as itself, anything else as JSON. */
+export const valueText = (value: unknown) =>
+    typeof value === 'string' ? value : JSON.stringify(value);

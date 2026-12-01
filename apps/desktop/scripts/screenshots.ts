@@ -197,6 +197,8 @@ await connect({
     name: 'ci',
     kind: 'github-ci',
     settings: { repo: 'garden-co/garden-app', branch: 'main', api: fake },
+    // The ci agent handles its failures.
+    agent: 'ci',
     secrets: { token: 'demo-token' },
     instruction:
         "Look at the failed run's log, tell me what broke and who pushed it, and suggest a fix.",
@@ -208,6 +210,8 @@ await connect({
     secrets: { token: '1:demo' },
 });
 log('connected garden-notes, ci and telegram');
+await sedge.setValue('mode', 'home');
+await sedge.setValue('frost_risk', true);
 
 // Work in sedge's own conversations: a reply, a brief, a held shell command.
 const prompt = (text: string, agent?: string) => sedge.prompt(text, GARDEN, agent);
@@ -238,6 +242,8 @@ Bun.spawnSync(['swiftc', '-O', '-o', winid, join(here, 'scripts/screenshots/wini
     stdout: 'inherit',
     stderr: 'inherit',
 });
+// A display that sleeps mid-run captures the window empty: keep it awake until this script ends.
+Bun.spawn(['caffeinate', '-d', '-w', String(process.pid)]);
 const appLog = join(HOME, 'app.out');
 const app = Bun.spawn(['nsh', 'run', '.'], {
     cwd: here,
@@ -262,6 +268,7 @@ await init(
     ),
 );
 const taken: string[] = [];
+let previous: Buffer | undefined;
 const shot = async (name: string, cmd: Record<string, unknown>, wait = 4) => {
     await command(cmd, wait);
     const id = Bun.spawnSync([winid, 'sedge-native-macos-host']).stdout.toString().trim();
@@ -269,6 +276,9 @@ const shot = async (name: string, cmd: Record<string, unknown>, wait = 4) => {
     const raw = join(HOME, `${name}.png`);
     Bun.spawnSync(['screencapture', '-x', '-o', '-l', id, raw]);
     const input = readFileSync(raw);
+    // Each shot shows a different screen; the same picture twice is an empty (unpainted) window.
+    if (previous?.equals(input)) throw new Error(`${name}: the same capture as the last one`);
+    previous = input;
     const small = await optimise(
         input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength),
         { level: 3 },
@@ -286,10 +296,21 @@ await command({ project: GARDEN }, 3);
 await command({ draft: 'Why do the tests fail?', send: true }, 12);
 await shot('chat', { screen: 'chat' }, 4);
 await shot('overview', { screen: 'overview' });
-await shot('approval', { screen: 'conversations', thread: 'main' });
+await shot('approval', { screen: 'conversations', thread: 'agent:ci' });
 await shot('approvals', { tab: 'Approvals' });
 await shot('signals', { screen: 'connections', connectForm: { kind: 'files' } }, 4);
 await command({ connectForm: false }, 1);
+// SHOTS_CHECK=1: a look at what the docs don't show (the edit form, Named values), into /tmp only.
+if (process.env.SHOTS_CHECK) {
+    for (const [name, cmd] of [
+        ['check-edit', { connectForm: { edit: 'ci' } }],
+        ['check-values', { connectForm: false, connectionsEnd: true }],
+    ] as const) {
+        await command(cmd, 4);
+        const id = Bun.spawnSync([winid, 'sedge-native-macos-host']).stdout.toString().trim();
+        Bun.spawnSync(['screencapture', '-x', '-o', '-l', id, join(HOME, `${name}.png`)]);
+    }
+}
 await shot('agent', { agentPage: 'ci' });
 await shot('models', { screen: 'models' });
 await shot('notifications', { settings: 'Notifications' });

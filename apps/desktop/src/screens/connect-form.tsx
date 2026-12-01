@@ -19,6 +19,7 @@ import {
 import { chooseFolder } from '../projects';
 import {
     accounts,
+    agents,
     connections,
     daemon,
     kinds,
@@ -228,6 +229,35 @@ function TextOption(props: {
     );
 }
 
+/** Which agent handles it: sedge itself, or one of its agents. */
+function AgentPicker() {
+    const v = () => values()!;
+    return (
+        <View style={{ gap: z(4) }}>
+            <Label text="Handled by" />
+            <Help text="The agent its events and messages go to." />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                <Each
+                    of={[
+                        'main',
+                        ...agents()
+                            .map((a) => a.name)
+                            .filter((n) => n !== 'main'),
+                    ]}
+                >
+                    {(name) => (
+                        <Button
+                            label={name() === 'main' ? 'sedge' : name()}
+                            tone={v().agent === name() ? 'primary' : 'plain'}
+                            onPress={() => set({ agent: name() })}
+                        />
+                    )}
+                </Each>
+            </View>
+        </View>
+    );
+}
+
 /** A signal's own options: what to do, and which events get through. */
 function SignalOptions() {
     const v = () => values()!;
@@ -383,6 +413,9 @@ export function ConnectForm() {
                                 <Each of={kind().fields} key={(f: FieldInfo) => f.name}>
                                     {(f) => <Field field={f()} />}
                                 </Each>
+                            </If>
+                            <If when={!editing() || signalKind()}>
+                                <AgentPicker />
                             </If>
                             <If when={signalKind()}>
                                 <SignalOptions />

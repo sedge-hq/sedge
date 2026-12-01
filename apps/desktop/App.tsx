@@ -109,6 +109,7 @@ import {
     threads,
     windowFocused,
 } from './src/store';
+import { page as connectionsPage } from './src/screens/connections';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
 // Every start-up step is logged (src/log.ts), and one that throws on a platform costs only itself:
@@ -580,6 +581,8 @@ type DemoCmd = {
     modelPicker?: { open?: boolean; down?: number; close?: boolean };
     /** Opens Signals & channels' add form for a kind, or the edit form of a connection; false closes it. */
     connectForm?: { kind?: string; edit?: string } | false;
+    /** DEV: scrolls Signals & channels to its end (Named values). */
+    connectionsEnd?: boolean;
     /** Presses the background card's Start, Stop or Restart. */
     daemonAction?: 'start' | 'stop' | 'restart';
     noBrowser?: boolean;
@@ -720,6 +723,7 @@ async function devCommand() {
         const c = connections().find((x) => x.name === want);
         if (c) openEdit(c);
     }
+    if (cmd.connectionsEnd) setTimeout(() => connectionsPage.ref?.scrollTo({ y: 1e7 }), 300);
     if (cmd.daemonAction === 'start') void startNow();
     if (cmd.daemonAction === 'stop') void stopNow();
     if (cmd.daemonAction === 'restart') void restartNow();

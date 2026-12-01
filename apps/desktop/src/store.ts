@@ -77,6 +77,8 @@ export type ConnectionInfo = {
     labels?: string[];
     thread?: string | null;
     enabled?: boolean;
+    /** The agent that handles it: `main` (sedge itself) or an agent's name. */
+    agent?: string;
 };
 /** A setting a kind takes (the protocol's FieldInfo). */
 export type FieldInfo = {

@@ -2,7 +2,7 @@
 // installed (Kinds) with Add for each, Edit (UpdateSignal) and Remove (Disconnect) on each card
 // (connect-form.tsx), a signal's recent verdicts (SignalEvents), a dry run (TestSignal), a manual
 // event (Emit), on/off (UpdateSignal), a channel's invite (Invite) and the named values (State).
-import { cleanup, effect, Scroll, signal, Text, View } from 'nsh';
+import { cleanup, effect, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
 import { Input } from 'nsh/base';
 import { C, S, T, z } from '../theme';
 import {
@@ -13,9 +13,11 @@ import {
     refresh,
     refreshSettings,
     type ConnectionInfo,
+    type NamedValue,
 } from '../store';
 import { Button, Card, Dot, Empty, Header, Muted, Row, time } from '../ui';
-import { testExample } from '../connect-words';
+import { parseValue, testExample, validValueName, valueText } from '../connect-words';
+import { AlertDialog } from 'nsh/base';
 import { kindChooser, openAdd, openEdit, remove } from './connect-form';
 
 type Verdict = { at: number; text: string; outcome: string; result?: string | null };
@@ -173,6 +175,10 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                 <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
             </View>
             <Row label="status" value={c().status} />
+            <Row
+                label="handled by"
+                value={c().agent && c().agent !== 'main' ? c().agent! : 'sedge'}
+            />
             <Row label="instruction" value={c().instruction ?? '—'} />
             <Row
                 label="filters"
@@ -262,8 +268,135 @@ function ChannelCard(props: { c: () => ConnectionInfo }) {
                 <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
             </View>
             <Row label="status" value={c().status} />
+            <Row
+                label="handled by"
+                value={c().agent && c().agent !== 'main' ? c().agent! : 'sedge'}
+            />
             <If when={invite()}>
                 <Row label="invite" value={invite()} />
+            </If>
+        </Card>
+    );
+}
+
+/** Named values (`state.<name>` in signals' conditions): Set a value…, and Edit and Clear on each. */
+function NamedValues() {
+    const editing = signal<{ name: string; value: string; fixed: boolean } | null>(null);
+    const problem = signal('');
+    const save = async () => {
+        const e = editing();
+        if (!e) return;
+        if (!validValueName(e.name.trim()))
+            return problem.set('A name starts with a letter: letters, digits, - and _.');
+        try {
+            await daemon.call('SetNamedValue', { name: e.name.trim(), value: parseValue(e.value) });
+            editing.set(null);
+            problem.set('');
+            await refresh();
+        } catch (error) {
+            problem.set(String(error).replace(/^Error: /, ''));
+        }
+    };
+    const clear = async (name: string) => {
+        const { action } = await AlertDialog.show({
+            title: `Clear ${name}?`,
+            description: 'Signals whose conditions read it see it as unset.',
+            actions: [
+                { id: 'cancel', label: 'Cancel', role: 'cancel' },
+                { id: 'clear', label: 'Clear', role: 'destructive' },
+            ],
+        });
+        if (action !== 'clear') return;
+        await daemon
+            .call('SetNamedValue', { name, value: null })
+            .catch((e) => problem.set(String(e)));
+        await refresh();
+    };
+    const field = {
+        fontSize: 12,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderWidth: 1,
+        borderRadius: 6,
+    } as const;
+    return (
+        <Card title={`Named values (${namedValues().length})`}>
+            <Muted>
+                Values signals' conditions read as state.name (mode = away): set here, by a signal's
+                remember, or by an agent.
+            </Muted>
+            <If when={namedValues().length === 0 && !editing()}>
+                <Muted>None set.</Muted>
+            </If>
+            <Each of={namedValues()} key={(v: NamedValue) => v.name}>
+                {(v) => (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={{ flex: 1 }}>
+                            <Row
+                                label={v().name}
+                                value={`${valueText(v().value)} · by ${v().by} at ${time(v().at)}`}
+                            />
+                        </View>
+                        <Button
+                            label="Edit…"
+                            onPress={() =>
+                                editing.set({
+                                    name: v().name,
+                                    value: valueText(v().value),
+                                    fixed: true,
+                                })
+                            }
+                        />
+                        <Button label="Clear…" tone="danger" onPress={() => void clear(v().name)} />
+                    </View>
+                )}
+            </Each>
+            <If
+                when={editing()}
+                else={
+                    <View style={{ flexDirection: 'row' }}>
+                        <Button
+                            label="Set a value…"
+                            onPress={() => editing.set({ name: '', value: '', fixed: false })}
+                        />
+                    </View>
+                }
+            >
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    {/* Editing one: its name stays (a new name is a new value). */}
+                    <If
+                        when={editing()?.fixed}
+                        else={
+                            <Input
+                                value={editing()?.name ?? ''}
+                                placeholder="name (mode)"
+                                onChange={({ value }) =>
+                                    editing.set({ ...editing()!, name: value })
+                                }
+                                class="text-foreground border-input"
+                                style={{ ...field, width: 160 }}
+                            />
+                        }
+                    >
+                        <Text class="text-foreground" style={{ fontSize: 12, width: 160 }}>
+                            {editing()?.name ?? ''}
+                        </Text>
+                    </If>
+                    <Input
+                        value={editing()?.value ?? ''}
+                        placeholder="value (away, 3, true, or JSON)"
+                        onChange={({ value }) => editing.set({ ...editing()!, value })}
+                        onSubmit={() => void save()}
+                        submitBehavior="submit"
+                        class="text-foreground border-input"
+                        style={{ ...field, flex: 1 }}
+                    />
+                    <Button label="Cancel" onPress={() => (editing.set(null), problem.set(''))} />
+                    <Button label="Save" tone="primary" onPress={() => void save()} />
+                </View>
+            </If>
+            <If when={problem()}>
+                <Text style={{ fontSize: 12, color: '#e5534b' }}>{problem()}</Text>
             </If>
         </Card>
     );
@@ -281,6 +414,9 @@ function Section(props: { title: string; action: string; onAction: () => void })
     );
 }
 
+/** DEV: the page's scroll view, so the dev command file can show its end (Named values). */
+export const page: { ref?: ScrollRef } = {};
+
 export function Connections() {
     void refreshSettings();
     const of = (type: string) => connections().filter((c) => c.type === type);
@@ -292,7 +428,7 @@ export function Connections() {
                     onPress={() => void daemon.call('ReloadKinds').then(refreshSettings)}
                 />
             </Header>
-            <Scroll style={{ flex: 1 }}>
+            <Scroll ref={(r) => (page.ref = r)} style={{ flex: 1 }}>
                 <View style={{ padding: 12, gap: 12 }}>
                     <Section
                         title={`Signals (${of('signal').length})`}
@@ -334,19 +470,7 @@ export function Connections() {
                             )}
                         </Each>
                     </Card>
-                    <Card title={`Named values (${namedValues().length})`}>
-                        <If when={namedValues().length === 0}>
-                            <Muted>None set.</Muted>
-                        </If>
-                        <Each of={namedValues()}>
-                            {(v) => (
-                                <Row
-                                    label={v().name}
-                                    value={`${JSON.stringify(v().value)} · by ${v().by} at ${time(v().at)}`}
-                                />
-                            )}
-                        </Each>
-                    </Card>
+                    <NamedValues />
                 </View>
             </Scroll>
         </View>

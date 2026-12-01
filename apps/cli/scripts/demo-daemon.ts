@@ -28,6 +28,8 @@ export function demoDaemon(home: string) {
                     .pipe(Stream.runDrain, Effect.timeout('60 seconds'), Effect.ignore),
             ),
         approvals: () => run(({ client }) => client.Approvals()),
+        setValue: (name: string, value: unknown) =>
+            run(({ client }) => client.SetNamedValue({ name, value })),
         stop: () => run(({ client }) => client.Shutdown({ restart: false })),
     };
 }
