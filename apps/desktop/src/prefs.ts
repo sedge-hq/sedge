@@ -24,6 +24,8 @@ export type Prefs = {
     daemonPid?: number;
     /** Quitting the app also stops sedge in the background. */
     quitStopsSedge?: boolean;
+    /** Look for app updates at launch and every six hours (default on). */
+    updateChecks?: boolean;
 };
 
 const file = `${config.appData}/.prefs.json`;

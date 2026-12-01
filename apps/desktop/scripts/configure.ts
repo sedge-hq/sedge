@@ -1,7 +1,7 @@
 /**
  * Picks the build: writes `nsh.json` (from nsh.base.json) and `src/build.gen.ts`.
  *
- *   bun scripts/configure.ts release [--version 0.18.0]
+ *   bun scripts/configure.ts release [--version 0.18.0] [--updater-url … --updater-key …]
  *       your sedge: ~/.sedge, pi's own agent folder, the `sedge` shipped inside the app.
  *   bun scripts/configure.ts dev [--home /tmp/sedge-nsh]
  *       a throwaway sedge home with its own agent folder, sedge from this repo's source, a DEV
@@ -45,6 +45,22 @@ if (profile === 'dev') {
     base.capabilities.fs.write = [appData, join(home, 'memory')];
     await Bun.write(join(appData, '.keep'), '');
 }
+
+// Updates: NSH's updater, from the GitHub release's signed manifest (latest.json), checked with
+// the public key in updater.pub (its secret signs the manifest in the release job). Without the
+// key the app doesn't update itself. `--updater-url` and `--updater-key` point a test build at a
+// fake release.
+const publicKey =
+    flag('updater-key') ??
+    (await Bun.file(join(here, 'updater.pub'))
+        .text()
+        .then((t) => t.trim())
+        .catch(() => undefined));
+if (publicKey)
+    (base as Record<string, unknown>).updater = {
+        ...(flag('updater-url') ? { url: flag('updater-url') } : { github: 'sedge-hq/sedge' }),
+        publicKey,
+    };
 
 await Bun.write(join(here, 'nsh.json'), `${JSON.stringify(base, null, 2)}\n`);
 await Bun.write(

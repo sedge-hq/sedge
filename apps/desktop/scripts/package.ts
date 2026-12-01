@@ -139,4 +139,13 @@ if (os === 'macos') {
     }
 }
 await rm(build, { recursive: true, force: true });
+// Each archive's SHA-256 beside it (`<asset>.sha256`, as `shasum -a 256 -c` reads it): the jobs
+// run per platform, so each writes its own. The app's updater checks the signed manifest instead.
+for (const file of await readdir(out)) {
+    if (file.endsWith('.sha256')) continue;
+    const hash = new Bun.CryptoHasher('sha256')
+        .update(await Bun.file(join(out, file)).arrayBuffer())
+        .digest('hex');
+    await Bun.write(join(out, `${file}.sha256`), `${hash}  ${file}\n`);
+}
 console.log(`\n${(await readdir(out)).map((f) => join(out, f)).join('\n')}`);

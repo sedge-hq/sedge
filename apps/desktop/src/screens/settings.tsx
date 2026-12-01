@@ -30,6 +30,7 @@ import { loadProviders, providers, startSignIn, type ModelProvider } from './mod
 import { originWords, setStartAtLogin } from '../lifecycle';
 import { onboardingOpen, onboardingStep } from '../onboarding';
 import { askPermission, permission } from '../notices';
+import { appVersion, checkForUpdates, updatable, updateState } from '../updates';
 import { openAgent } from './agent';
 
 export const scheme = signal<'system' | 'light' | 'dark'>('system');
@@ -792,6 +793,43 @@ function settings(): Setting[] {
             title: 'Tokens',
             detail: 'Telegram, MQTT and other connections use a token you paste when connecting, in Connectors.',
             keywords: 'telegram mqtt token connection',
+        },
+        {
+            section: 'sedge in the background',
+            group: 'Updates',
+            title: updatable() ? `Sedge ${appVersion()}` : 'Updates',
+            detail: (() => {
+                const u = updateState();
+                if (!updatable())
+                    return "This build doesn't update itself (a development build, or one without an update source).";
+                if (u.at === 'checking') return 'Checking…';
+                if (u.at === 'available') return `Sedge ${u.version} is out.`;
+                if (u.at === 'current')
+                    return `Up to date. The app updates the sedge inside it too.`;
+                if (u.at === 'failed') return `Couldn't check: ${u.message}`;
+                return 'The app updates itself and the sedge inside it.';
+            })(),
+            keywords: 'update version upgrade',
+            control: () => (
+                <Button
+                    label="Check for Updates…"
+                    disabled={!updatable() || updateState().at === 'checking'}
+                    onPress={() => void checkForUpdates(false)}
+                />
+            ),
+        },
+        {
+            section: 'sedge in the background',
+            group: 'Updates',
+            title: 'Check automatically',
+            detail: 'At launch and every six hours. Nothing installs without you saying so.',
+            keywords: 'update automatic check',
+            control: () => (
+                <Switch
+                    on={() => prefs().updateChecks !== false}
+                    onChange={(on) => setPref('updateChecks', on)}
+                />
+            ),
         },
         // Background
         {

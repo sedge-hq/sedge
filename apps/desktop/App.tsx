@@ -43,6 +43,7 @@ import {
 } from './src/screens/chat';
 import { fromText } from './src/attachments';
 import { startNotices } from './src/notices';
+import { checkForUpdates, installUpdateForTest, startUpdates } from './src/updates';
 import { prefs, setPref } from './src/prefs';
 import { Connections } from './src/screens/connections';
 import { Conversations, post, selected } from './src/screens/conversations';
@@ -85,6 +86,7 @@ import {
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
 startAll();
+startUpdates();
 // A pressed notification opens what it's about.
 startNotices((target) => {
     if (target.to === 'approval') {
@@ -138,6 +140,7 @@ effect(() => {
                 : [{ label: 'No approvals waiting', disabled: true }]),
             { type: 'separator' },
             { label: 'Open Sedge', shortcut: 'mod+o', onSelect: () => showWindow() },
+            { label: 'Check for Updates…', onSelect: () => void checkForUpdates(false) },
             { label: 'New Chat', onSelect: () => newChat() },
             { type: 'separator' },
             { role: 'quit' },
@@ -467,6 +470,8 @@ type DemoCmd = {
     pasteLong?: number;
     onboarding?: number | false;
     account?: Parameters<typeof devAccount>[0] & { close?: boolean };
+    /** Runs an update check without NSH's prompt and installs what it finds (a test build). */
+    updateTest?: boolean;
     /** Opens an agent's page. */
     agentPage?: string;
     /** Opens Add a model provider… (Settings › Accounts). */
@@ -589,6 +594,7 @@ async function devCommand() {
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
     if (cmd.agentPage) openAgent(cmd.agentPage);
+    if (cmd.updateTest) await installUpdateForTest(`${config.appData}/update-test.json`);
     if (cmd.onboarding !== undefined)
         cmd.onboarding === false
             ? onboardingOpen.set(false)
