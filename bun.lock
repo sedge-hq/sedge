@@ -20,7 +20,7 @@
     },
     "apps/cli": {
       "name": "@sedge-hq/sedge",
-      "version": "0.16.4",
+      "version": "0.17.0",
       "bin": {
         "sedge": "./bin/sedge.js",
       },
@@ -91,7 +91,7 @@
     },
     "packages/calendar": {
       "name": "@sedge-hq/calendar",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "ical.js": "2.2.1",
@@ -165,7 +165,7 @@
     },
     "packages/github": {
       "name": "@sedge-hq/github",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
       },
@@ -178,7 +178,7 @@
     },
     "packages/kit": {
       "name": "@sedge-hq/kit",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "effect": "4.1.7",
       },
@@ -191,7 +191,7 @@
     },
     "packages/local": {
       "name": "@sedge-hq/local",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
       },
@@ -204,7 +204,7 @@
     },
     "packages/mail": {
       "name": "@sedge-hq/mail",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "@sedge-hq/oauth": "workspace:*",
@@ -226,7 +226,7 @@
     },
     "packages/mqtt": {
       "name": "@sedge-hq/mqtt",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "mqtt": "5.17.0",
@@ -241,7 +241,7 @@
     },
     "packages/oauth": {
       "name": "@sedge-hq/oauth",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
       },
@@ -267,7 +267,7 @@
     },
     "packages/slack": {
       "name": "@sedge-hq/slack",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
       },
@@ -280,7 +280,7 @@
     },
     "packages/telegram": {
       "name": "@sedge-hq/telegram",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
       },
@@ -294,7 +294,7 @@
     },
     "packages/web": {
       "name": "@sedge-hq/web",
-      "version": "0.1.3",
+      "version": "0.2.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
       },

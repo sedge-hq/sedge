@@ -1,5 +1,12 @@
 # @sedge-hq/github
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [[`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24)]:
+  - @sedge-hq/kit@0.5.0
+
 ## 0.1.3
 
 ### Patch Changes

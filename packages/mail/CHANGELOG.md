@@ -1,5 +1,19 @@
 # @sedge-hq/mail
 
+## 0.2.0
+
+### Minor Changes
+
+- [`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The email channel and mailbox signal can sign in with a Google or Microsoft account instead of a
+  password, so Outlook.com and Microsoft 365 work, and Gmail no longer needs an app password. Set
+  `account` to the account's name; the address comes from the sign-in.
+
+### Patch Changes
+
+- Updated dependencies [[`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24), [`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24)]:
+  - @sedge-hq/kit@0.5.0
+  - @sedge-hq/oauth@0.1.0
+
 ## 0.1.0
 
 ### Minor Changes

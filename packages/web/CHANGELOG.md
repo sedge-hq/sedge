@@ -1,5 +1,23 @@
 # @sedge-hq/web
 
+## 0.2.0
+
+### Minor Changes
+
+- [`cb605d3`](https://github.com/sedge-hq/sedge/commit/cb605d3eaf4d0d4bb36ea8dae939bad76244b787) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Two new signals. `web-value` reads one value, or several named `fields`, from a page (a CSS
+  selector, `@attribute` for an attribute) or a JSON API (a path, with `method`, `body`, `headers`
+  and a `token` from the keychain), and reports when it changes, with `value` and `previous`. Text
+  that is plainly a number is read as one (`$1,299.00` is 1299), so `when: value < 500` works. After
+  `failures` failed looks in a row (default 3) it reports the site `down`, and `up` when it's back.
+  `stream` keeps a connection to a server-sent events address or a WebSocket and reports each
+  message, with JSON in `data`; it reconnects with backoff, resumes with `Last-Event-ID`, and can
+  `send` messages on connecting, for ntfy, Gotify and Home Assistant.
+
+### Patch Changes
+
+- Updated dependencies [[`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24)]:
+  - @sedge-hq/kit@0.5.0
+
 ## 0.1.3
 
 ### Patch Changes

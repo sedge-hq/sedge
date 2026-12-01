@@ -1,5 +1,13 @@
 # @sedge-hq/kit
 
+## 0.5.0
+
+### Minor Changes
+
+- [`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `account(description, providers)` is a sign-in setting: the user signs in once to an account with
+  one of the providers, and the kind gets an `Account` whose `token()` is a current access token for
+  the scopes it declared, refreshed by sedge. Kinds never see refresh tokens.
+
 ## 0.4.0
 
 ### Minor Changes

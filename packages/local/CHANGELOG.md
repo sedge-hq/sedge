@@ -1,5 +1,23 @@
 # @sedge-hq/local
 
+## 0.3.0
+
+### Minor Changes
+
+- [`cb605d3`](https://github.com/sedge-hq/sedge/commit/cb605d3eaf4d0d4bb36ea8dae939bad76244b787) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `files` reports a new or changed file once it has held still for `settle` seconds (default 2), so
+  one save or one download is one event, and leaves out swap, backup and temporary files, unfinished
+  downloads, `node_modules` and `.git` unless `skip` says otherwise. Three new signals: `syslog`
+  receives syslog from a NAS, router or server over UDP and TCP (RFC 5424 and 3164) on
+  `127.0.0.1:5514`; `presence` says when a device joins or leaves the local network, by ping and the
+  ARP table, with a grace time before it counts as gone; `system` reports this machine being
+  unplugged or plugged in, a low battery, a disk nearly full, waking from sleep, and optionally the
+  screen locking.
+
+### Patch Changes
+
+- Updated dependencies [[`e7db0f8`](https://github.com/sedge-hq/sedge/commit/e7db0f89b74df463c184aac64b20edc6c30b2f24)]:
+  - @sedge-hq/kit@0.5.0
+
 ## 0.2.2
 
 ### Patch Changes
