@@ -173,7 +173,9 @@ describe('the inbox worker', () => {
             runs.push(input);
             return 'a green pixel';
         });
-        const [kept, gone] = await keepPosted(workspace, [
+        const {
+            images: [kept, gone],
+        } = await keepPosted(workspace, [
             { type: 'image/png', data: png, name: 'leaf.png' },
             { type: 'image/png', data: png, name: 'gone.png' },
         ]);

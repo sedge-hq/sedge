@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PHOTON_WASM } from '../packages/agent/src/images';
 import { CLI_PACKAGE, platformPackage, REPOSITORY } from '../packages/core/src/packages';
 
 /*
@@ -16,6 +17,7 @@ import { CLI_PACKAGE, platformPackage, REPOSITORY } from '../packages/core/src/p
  */
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cli = join(root, 'apps/cli');
+const agent = join(root, 'packages/agent');
 // The real path: pi's own dependencies resolve from its store directory, not the workspace link.
 const pi = await realpath(resolve(cli, 'node_modules/@earendil-works/pi-coding-agent'));
 const out = join(root, 'dist/npm');
@@ -99,6 +101,16 @@ for (const { os, cpu } of targets) {
     await cp(
         resolvePackageFile('@silvia-odwyer/photon-node/photon_rs_bg.wasm'),
         join(bin, 'photon_rs_bg.wasm'),
+    );
+    // pi-durable's Photon (a different build), which resizes images for the daemon's agent.
+    await cp(
+        Bun.resolveSync(
+            '@silvia-odwyer/photon/photon_rs_bg.wasm',
+            dirname(
+                Bun.resolveSync('@earendil-works/pi-durable/images', join(agent, 'package.json')),
+            ),
+        ),
+        join(bin, PHOTON_WASM),
     );
     await writeFile(
         join(bin, 'package.json'),

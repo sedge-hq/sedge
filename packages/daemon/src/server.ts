@@ -26,7 +26,7 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { Runtime, WorkerWake } from './runtime';
 import { Agents } from './agents';
 import { Connections } from './connections';
-import { describeImages, keepPosted } from './received';
+import { keepPosted } from './received';
 import { LiveConfig } from './live-config';
 import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
@@ -503,17 +503,17 @@ const HandlersLive = SedgeRpcs.toLayer(
                     if ('spent' in named && named.spent) yield* limits.spend(named.spent);
                     return { title: named.title };
                 }),
-            Post: ({ thread, text, images = [] }) =>
+            Post: ({ thread, text, files = [] }) =>
                 Effect.gen(function* () {
                     const known = Object.keys((yield* live.current).agents ?? {});
                     if (!postable(thread, known))
                         return yield* new AgentError({
                             message: `"${thread}" isn't one of the daemon's conversations.`,
                         });
-                    if (text.trim() === '' && images.length === 0)
+                    if (text.trim() === '' && files.length === 0)
                         return yield* new AgentError({ message: 'Nothing to send.' });
                     const kept = yield* Effect.tryPromise({
-                        try: () => keepPosted(workspace, images),
+                        try: () => keepPosted(workspace, files),
                         catch: (error) =>
                             new AgentError({
                                 message: error instanceof Error ? error.message : String(error),
@@ -522,9 +522,9 @@ const HandlersLive = SedgeRpcs.toLayer(
                     const item = yield* inbox.enqueue({
                         source: 'app',
                         thread,
-                        prompt: `${text}${describeImages(kept)}`.trim(),
+                        prompt: `${text}${kept.text}`.trim(),
                         cwd: workspace,
-                        ...(kept.length ? { images: kept } : {}),
+                        ...(kept.images.length ? { images: kept.images } : {}),
                     });
                     if (!item) return yield* new AgentError({ message: 'Not queued.' });
                     yield* worker.wake;

@@ -13,11 +13,17 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
-import { createCodingTools } from '@earendil-works/pi-durable/tools';
+import {
+    createCodingTools,
+    DEFAULT_IMAGE_LIMITS,
+    type ImageProcessor,
+} from '@earendil-works/pi-durable/tools';
+import { fitImages } from '@earendil-works/pi-durable/images/fit';
 import type { AgentEvent } from '@sedge-hq/protocol';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AgentHost, RunContext } from './host';
+import { imageProcessor } from './images';
 import { type McpServerState, openMcp } from './mcp';
 import { recallExtension } from './recall';
 import { actionsExtension, searchTools, sedgeExtension, skillsExtension } from './tools';
@@ -61,6 +67,45 @@ export interface Item {
     /** Images the model sees with the text: base64 data and their type (`image/png`). */
     readonly images?: ReadonlyArray<{ readonly data: string; readonly mimeType: string }>;
 }
+
+/**
+ * What the model gets for an item: its text, or its text and images, each fitted to what models
+ * take (without a processor, one over the limit is left out with a note).
+ */
+export const withImages = async (item: Item, images: ImageProcessor | undefined) => {
+    if (!item.images?.length) return item.text;
+    const content = [
+        { type: 'text' as const, text: item.text },
+        ...item.images.map((image) => ({
+            type: 'image' as const,
+            data: image.data,
+            mimeType: image.mimeType,
+        })),
+    ];
+    if (!images) {
+        // A provider refuses an image over its limit, and it would stay in the conversation.
+        const tooBig = content.filter(
+            (part) => part.type === 'image' && part.data.length > DEFAULT_IMAGE_LIMITS.maxBytes,
+        ).length;
+        return tooBig
+            ? [
+                  ...content.filter(
+                      (part) =>
+                          part.type === 'text' || part.data.length <= DEFAULT_IMAGE_LIMITS.maxBytes,
+                  ),
+                  {
+                      type: 'text' as const,
+                      text: `(${tooBig === 1 ? 'An image was' : `${tooBig} images were`} too big to show and couldn't be resized.)`,
+                  },
+              ]
+            : content;
+    }
+    const fitted = await fitImages(content, DEFAULT_IMAGE_LIMITS, images);
+    if (fitted.kind === 'unchanged') return content;
+    return fitted.notes.length
+        ? [...fitted.content, { type: 'text' as const, text: `(${fitted.notes.join(' ')})` }]
+        : fitted.content;
+};
 
 /** Tokens and money a run (or a triage call) used. Cost is what the model's catalog lists. */
 export interface Spent {
@@ -120,8 +165,10 @@ export const openDurable = async (options: DurableOptions) => {
         );
     };
 
+    // Resizes images to what models take: the ones `read` returns and the ones messages bring.
+    const images = await imageProcessor((line) => options.report(line, 'warn'));
     const registry = createRegistry();
-    registry.install(createCodingTools());
+    registry.install(createCodingTools(images ? { images } : {}));
     registry.install(
         searchTools(
             (path) =>
@@ -352,16 +399,7 @@ export const openDurable = async (options: DurableOptions) => {
                     await conversation.submit(
                         {
                             type: 'input',
-                            content: item.images?.length
-                                ? [
-                                      { type: 'text' as const, text: item.text },
-                                      ...item.images.map((image) => ({
-                                          type: 'image' as const,
-                                          data: image.data,
-                                          mimeType: image.mimeType,
-                                      })),
-                                  ]
-                                : item.text,
+                            content: await withImages(item, images),
                             requestId: item.id,
                         },
                         ctx,

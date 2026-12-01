@@ -18,7 +18,8 @@
         "@sedge-hq/kit": "workspace:*",
         "@sedge-hq/oauth": "workspace:*",
         "@sedge-hq/protocol": "workspace:*",
-        "effect": "4.1.7"
+        "effect": "4.1.7",
+        "unpdf": "2.2.1"
     },
     "devDependencies": {
         "@effect/vitest": "4.1.7",
