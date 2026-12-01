@@ -1,0 +1,248 @@
+scripts/install.sh
+  s_fe732417ee9cdb::t_c9a5d06008cb60 58-65,100-112,123
+packages/agent/src/tools.ts
+  s_fe732417ee9cdb::t_0a460278729791 88-90
+  s_fe732417ee9cdb::t_c3edb236da4401 11,22,24,83-87,91-94
+  s_fe732417ee9cdb::t_f8918d7b7bbf14 95
+  s_fe732417ee9cdb::t_3cbf6cc02993de 28-29,175-177,179-208
+  s_fe732417ee9cdb::t_b7118f37db4bcf 226,233
+  s_fe732417ee9cdb::t_e45c05e33ce604 178
+  s_fe732417ee9cdb::t_1579955329e6e2 10
+scripts/build.ts
+  s_fe732417ee9cdb::t_ad625f90d48431 27,153-154,182-183
+apps/cli/src/man.ts
+  s_fe732417ee9cdb::t_01f4207a244caf 2-15,17-23,25-30,54,57-81,83-103,106-108,110-152,154-179,183
+  s_fe732417ee9cdb::t_f8c24621cad655 16,24,49,109
+  s_fe732417ee9cdb::t_4fe564c96fd094 1
+  s_fe732417ee9cdb::t_bd100df0539aca 53,153,180-182
+  s_fe732417ee9cdb::t_9461e64a67e7b9 31-46,50-52
+  s_fe732417ee9cdb::t_0a460278729791 104-105
+  s_fe732417ee9cdb::t_fac7206599539e 47-48,55-56,82
+packages/core/package.json
+  s_fe732417ee9cdb::t_3bff621acbf71b 7-8
+apps/cli/src/guide.ts
+  s_fe732417ee9cdb::t_4b8edd717dd13c 4-6,12,15-19,22,24-30,32-33
+  s_fe732417ee9cdb::t_9f6c4bbd6d3858 31
+docs/getting-started.md
+  s_fe732417ee9cdb::t_671bfb98ff44eb 87-92
+scripts/man.ts
+  s_fe732417ee9cdb::t_2a922a1cb5644e 1-26
+apps/cli/src/extension.ts
+  s_fe732417ee9cdb::t_b57eb599a9128f 16,93
+  s_fe732417ee9cdb::t_63addde63fbeec 14,94
+apps/cli/package.json
+  s_fe732417ee9cdb::t_ad625f90d48431 16-17
+  s_fe732417ee9cdb::t_0a460278729791 11
+apps/cli/src/manual-command.ts
+  s_fe732417ee9cdb::t_0a460278729791 2-8
+  s_fe732417ee9cdb::t_25b1e476e189d7 1,9-57,61-71
+  s_fe732417ee9cdb::t_34d60c802b13b8 58-60
+apps/cli/src/man.test.ts
+  s_fe732417ee9cdb::t_91f042da44a389 1-3,5-13,16,19-29,33-73,75,87-110
+  s_fe732417ee9cdb::t_f8c24621cad655 74
+  s_fe732417ee9cdb::t_6f9e7091ca1b3c 4,14-15,17-18,30-32,76-86
+apps/cli/src/docs.test.ts
+  s_fe732417ee9cdb::t_b57eb599a9128f 8,23
+apps/cli/src/main.ts
+  s_fe732417ee9cdb::t_96d0f2db43545e 14,39,57-59,77-79
+  s_fe732417ee9cdb::t_da9db4cb55dd32 84-94
+  s_fe732417ee9cdb::t_c2f7fda67b2a9d 12,32-33,83,95
+apps/cli/src/completions.ts
+  s_fe732417ee9cdb::t_eb663d447885a8 6,8-14,18-20,30,32,38
+  s_fe732417ee9cdb::t_0a460278729791 7
+packages/core/src/manual-pages.ts
+  s_fe732417ee9cdb::t_8eed67ed2cb0ca 1-24
+docs/commands.md
+  s_fe732417ee9cdb::t_671bfb98ff44eb 31-43,107
+  s_fe732417ee9cdb::t_637d9b1da13bb2 24,122
+  s_fe732417ee9cdb::t_da9db4cb55dd32 8-23,25,111-115,119,121,123-127
+  s_fe732417ee9cdb::t_4d6c00c59eff9e 120
+  s_fe732417ee9cdb::t_e45c05e33ce604 71-72,116-118,130
+packages/core/src/manual.test.ts
+  s_fe732417ee9cdb::t_a9012080208144 1-13,16-22,29-34,38-53,59-63,67-113
+  s_fe732417ee9cdb::t_0a460278729791 14-15,23-28,35-37,54-58,64-66
+packages/agent/src/host.ts
+  s_fe732417ee9cdb::t_c3edb236da4401 95-103
+  s_fe732417ee9cdb::t_b7118f37db4bcf 24-25
+  s_fe732417ee9cdb::t_3cbf6cc02993de 56-76
+.changeset/manual.md
+  s_fe732417ee9cdb::t_d380da0f0ee228 1-10
+apps/cli/src/manual-tool.ts
+  s_fe732417ee9cdb::t_0a460278729791 61-63
+  s_fe732417ee9cdb::t_bf15697fd7e44b 3-9,19,32,34,51,54-59
+  s_fe732417ee9cdb::t_9d194de1625e5f 1-2,10-18,20-31,33,35-50,52-53,60,64-68
+packages/core/src/manual.ts
+  s_fe732417ee9cdb::t_9abf23c6e08875 185,210
+  s_fe732417ee9cdb::t_60b2819031a196 96-98,103,114
+  s_fe732417ee9cdb::t_94d92dd0e28665 261-262,298-301,381,405
+  s_fe732417ee9cdb::t_4fe564c96fd094 80-81
+  s_fe732417ee9cdb::t_0a460278729791 99-102,356-359,433-436,508-512
+  s_fe732417ee9cdb::t_e6217850a0c65b 1-2,295,332,344,403-404
+  s_fe732417ee9cdb::t_a8229d8b045ca9 3-79,82-95,104-113,115-184,186-190,215-260,263-286,290-294,296-297,302-331,333-343,345-355,360-379,382-402,407-429,431-432,437-489,493-507,513-574
+  s_fe732417ee9cdb::t_2bd6d319c24fff 287-289,380,406
+  s_fe732417ee9cdb::t_c139cdc1abc412 430
+  s_fe732417ee9cdb::t_0062ac277e8530 191-209,211-214
+  s_fe732417ee9cdb::t_bf15697fd7e44b 490-492
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_c7f5d6083c73fc 12,345,555-556
+  s_fe732417ee9cdb::t_226a43c51f2a84 496
+  s_fe732417ee9cdb::t_0616ba06642e6c 13,16-17,19,21,39,176-177,412-450,455-456,462-474,476,478-480,495
+  s_fe732417ee9cdb::t_d76fa3a081d336 18,475,477,481-494
+  s_fe732417ee9cdb::t_b7118f37db4bcf 122-129,538-542,550
+  s_fe732417ee9cdb::t_e45c05e33ce604 451-454,457-461
+packages/agent/src/durable.test.ts
+  s_fe732417ee9cdb::t_bbae32e6b12796 32,52-55,110,157-177
+  s_fe732417ee9cdb::t_0315be6ec0f597 178-179
+  s_fe732417ee9cdb::t_692195b53ec19f 44-46
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_1fba92cb68044f 33
+packages/local/package.json
+  s_fe732417ee9cdb::t_226a43c51f2a84 4,8,11-12,50-53
+docs/configuration.md
+  s_fe732417ee9cdb::t_099c5596e80342 55-58
+docs/channels-and-signals.md
+  s_fe732417ee9cdb::t_099c5596e80342 86-88,96-105,122-124
+  s_fe732417ee9cdb::t_226a43c51f2a84 261-280,284-300,319-323,330-361
+  s_fe732417ee9cdb::t_4d6c00c59eff9e 218-220,230-232
+  s_fe732417ee9cdb::t_da9db4cb55dd32 241-246
+packages/web/src/pick.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-118
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_d324d9e0125526 9,422,424-427,665-671,675-684,703,732-762,769,772,774-780,783,908-911,984-987,999,1221-1237,1270-1272
+  s_fe732417ee9cdb::t_da9db4cb55dd32 1355-1357
+  s_fe732417ee9cdb::t_f24fd24440dd7c 81-86,1009-1010,1116-1117
+  s_fe732417ee9cdb::t_d2a476ad726662 16,54-55,285-292,617,820-822,1349-1354,1358-1365
+  s_fe732417ee9cdb::t_22587268455834 37,67,717-719,1280
+  s_fe732417ee9cdb::t_a8ba43eec73af6 428,672-674,1240-1242,1273
+  s_fe732417ee9cdb::t_226a43c51f2a84 1366
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_d2a476ad726662 463-471
+  s_fe732417ee9cdb::t_e8265886ae621c 157-163,402-405,431-434
+  s_fe732417ee9cdb::t_fd4185257d19ef 487-497
+  s_fe732417ee9cdb::t_22587268455834 176,412,441
+packages/web/src/request.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-81
+.changeset/debounce.md
+  s_fe732417ee9cdb::t_a8ba43eec73af6 1-8
+docs/index.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 29-30
+packages/daemon/src/goals.ts
+  s_fe732417ee9cdb::t_e45c05e33ce604 34-38,52-53
+  s_fe732417ee9cdb::t_a67d2e0892b08f 3-33,39-51,54-66
+  s_fe732417ee9cdb::t_0ec9813074df9e 1-2
+packages/local/src/signals.test.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-395
+packages/web/src/value.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-209
+packages/local/README.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 3-4,14-17,20-21,26-90
+docs/use-cases.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 73-98
+docs/agents.md
+  s_fe732417ee9cdb::t_e45c05e33ce604 65-88
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_fd4185257d19ef 3,431-441
+  s_fe732417ee9cdb::t_d2a476ad726662 442-443
+packages/daemon/src/threads.ts
+  s_fe732417ee9cdb::t_22587268455834 29-35,39-42
+.changeset/timers-each-emit.md
+  s_fe732417ee9cdb::t_da9db4cb55dd32 1-8
+packages/local/src/presence.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-196
+.changeset/web-values-streams.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-12
+packages/daemon/src/background.ts
+  s_fe732417ee9cdb::t_d76fa3a081d336 1-24,27-37
+  s_fe732417ee9cdb::t_e45c05e33ce604 25-26
+packages/local/src/system.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-292
+packages/daemon/src/host.test.ts
+  s_fe732417ee9cdb::t_e45c05e33ce604 103-106
+  s_fe732417ee9cdb::t_cb07b943675946 100-102,107-111
+packages/web/package.json
+  s_fe732417ee9cdb::t_226a43c51f2a84 4,10-12,48-50
+packages/daemon/src/background.test.ts
+  s_fe732417ee9cdb::t_d76fa3a081d336 1-25
+packages/local/src/run.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-40
+packages/web/src/value.test.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-215
+packages/web/src/stream.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-273
+packages/local/src/files.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1,7-24,28-29,35-47,49-53,61-62,64,67,89-145,148-167,175,178-204,206
+packages/web/src/stream.test.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-130
+apps/cli/src/commands.ts
+  s_fe732417ee9cdb::t_c2f7fda67b2a9d 493-518,522-524,526-541,545-564,576-587
+  s_fe732417ee9cdb::t_da9db4cb55dd32 519-521,525,542-544
+packages/db/src/timers.ts
+  s_fe732417ee9cdb::t_b7118f37db4bcf 1
+  s_fe732417ee9cdb::t_6fc038cf5796f6 60
+packages/web/README.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 3,5-8,10-17,21-76
+packages/daemon/src/runtime.test.ts
+  s_fe732417ee9cdb::t_ce187714b8be32 4,16-17,439-454,460-464,469-474,478-488,493-496,501-535,541-571
+  s_fe732417ee9cdb::t_e45c05e33ce604 455-459,465-468,475-477,489-492,497-500,536-540
+  s_fe732417ee9cdb::t_226a43c51f2a84 572
+packages/db/src/schema/index.ts
+  s_fe732417ee9cdb::t_6fc038cf5796f6 56-57
+docs/development.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 62-63
+apps/cli/src/help.test.ts
+  s_fe732417ee9cdb::t_b1886840a3bc36 47
+packages/db/src/inbox.ts
+  s_fe732417ee9cdb::t_f7c9f13f433130 265-266
+  s_fe732417ee9cdb::t_1fba92cb68044f 64-67,152,157-163,168-173
+  s_fe732417ee9cdb::t_a8ba43eec73af6 153-156,164-167
+packages/core/src/config.ts
+  s_fe732417ee9cdb::t_1fba92cb68044f 65-72
+  s_fe732417ee9cdb::t_e6045bb787444e 81
+.changeset/guide-new-kinds.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-6
+packages/daemon/src/connections.test.ts
+  s_fe732417ee9cdb::t_da9db4cb55dd32 340-345
+  s_fe732417ee9cdb::t_b4554a5043463a 236-287,289-299,303-308,312,331-333
+  s_fe732417ee9cdb::t_a8ba43eec73af6 300-302,309-311
+  s_fe732417ee9cdb::t_b1886840a3bc36 288
+  s_fe732417ee9cdb::t_5e0a6c36a437fc 13,313-330
+  s_fe732417ee9cdb::t_b926444f5fc10f 334-339,346-350
+apps/cli/src/connection-tools.ts
+  s_fe732417ee9cdb::t_fd0dc073d66e9e 77-83,133-140,143-153,155-156,234-237,257-263,444-447
+  s_fe732417ee9cdb::t_e6045bb787444e 93,194,196,244,249
+  s_fe732417ee9cdb::t_a8ba43eec73af6 141-142,154
+packages/daemon/src/runtime.ts
+  s_fe732417ee9cdb::t_4bd13983655352 3,24,26,114-115,313-315,331-351,357-367
+  s_fe732417ee9cdb::t_b7118f37db4bcf 149-162,612-617
+  s_fe732417ee9cdb::t_e45c05e33ce604 352-356
+packages/local/src/syslog.ts
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-215
+packages/daemon/src/pools.ts
+  s_fe732417ee9cdb::t_2770d769ca137a 1-62,66-100,107-151,156-241
+  s_fe732417ee9cdb::t_e45c05e33ce604 63-65,101-106,152-155
+.changeset/local-network-machine.md
+  s_fe732417ee9cdb::t_226a43c51f2a84 1-12
+.changeset/goals-pools-background.md
+  s_fe732417ee9cdb::t_e45c05e33ce604 1-9
+apps/cli/src/goal.ts
+  s_fe732417ee9cdb::t_b89c035d35c126 1-32,37-102,109-110
+  s_fe732417ee9cdb::t_e45c05e33ce604 33-36,103-108
+packages/core/src/events.ts
+  s_fe732417ee9cdb::t_1fba92cb68044f 49-62,65-78,92,98-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb605d3eaf4d0d4bb36ea8dae939bad76244b787",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
