@@ -31,7 +31,14 @@ runs:
               security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" \
                   -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
               rm "$RUNNER_TEMP/developer-id.p12"
+              # Apple's intermediate for Developer ID certificates made since 2020 (G2): runners
+              # don't always have it, and without it the certificate isn't a valid identity.
+              curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer \
+                  -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+              security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" || true
               security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
               security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+              # The names it can sign as (no secrets): APPLE_SIGNING_IDENTITY must be one of them.
+              security find-identity -v -p codesigning "$keychain"
               printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/notary-key.p8"
               echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary-key.p8" >> "$GITHUB_ENV"

@@ -31,7 +31,8 @@ const run = async (cmd: Array<string>) => {
 };
 
 export const signing = () => {
-    const identity = process.env.APPLE_SIGNING_IDENTITY;
+    // Quotes or a newline pasted with the name would make codesign find no identity.
+    const identity = process.env.APPLE_SIGNING_IDENTITY?.trim().replace(/^"(.*)"$/, '$1');
     const key = process.env.APPLE_API_KEY_PATH;
     const keyId = process.env.APPLE_API_KEY_ID;
     const issuer = process.env.APPLE_API_ISSUER;
