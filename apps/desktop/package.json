@@ -7,6 +7,7 @@
     "scripts": {
         "configure": "bun scripts/configure.ts",
         "check": "nsh check .",
+        "lint": "oxlint --deny-warnings .",
         "dev": "bun scripts/configure.ts dev && nsh run .",
         "package": "bun scripts/package.ts",
         "test": "bun --bun vitest run --passWithNoTests"

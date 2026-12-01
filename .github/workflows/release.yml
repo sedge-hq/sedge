@@ -84,7 +84,7 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - os: macos-14
+                    - os: macos-latest
                       args: --arch universal --sedge ../../bins/sedge-darwin-arm64/bin --sedge-x64 ../../bins/sedge-darwin-x64/bin
                     - os: ubuntu-latest
                       args: --sedge ../../bins/sedge-linux-x64/bin

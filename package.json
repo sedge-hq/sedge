@@ -13,7 +13,7 @@
         "build": "TURBO_TELEMETRY_DISABLED=1 turbo run build",
         "build:all": "bun scripts/build.ts --all",
         "typecheck": "tsc --noEmit && TURBO_TELEMETRY_DISABLED=1 turbo run typecheck",
-        "lint": "oxlint --deny-warnings .",
+        "lint": "oxlint --deny-warnings --ignore-pattern 'apps/desktop/**' .",
         "lint:fix": "oxlint --fix .",
         "format": "oxfmt --write .",
         "format:check": "oxfmt --check .",
