@@ -7,7 +7,7 @@ type Os = 'macos' | 'linux' | 'windows';
 const PLATFORMS: ReadonlyArray<{ os: Os; name: string; file: string }> = [
     { os: 'macos', name: 'macOS', file: '.dmg, Apple silicon and Intel' },
     { os: 'linux', name: 'Linux', file: '.tar.gz, x64' },
-    { os: 'windows', name: 'Windows', file: '.zip, x64' },
+    { os: 'windows', name: 'Windows', file: 'installer, x64' },
 ];
 
 /** The visitor's platform, from what the browser says (null when it doesn't match one). */
@@ -52,6 +52,14 @@ export function DesktopDownload() {
                         </span>
                     </a>
                 ) : null}
+                {mine?.os === 'windows' ? (
+                    <a
+                        href="/download/windows-portable"
+                        className="text-sm text-fd-muted-foreground underline underline-offset-2"
+                    >
+                        portable .zip
+                    </a>
+                ) : null}
                 <span className="text-sm text-fd-muted-foreground">
                     {mine ? 'Also for ' : 'For '}
                     {others.map((p, i) => (
@@ -63,6 +71,18 @@ export function DesktopDownload() {
                             >
                                 {p.name}
                             </a>
+                            {p.os === 'windows' ? (
+                                <>
+                                    {' ('}
+                                    <a
+                                        href="/download/windows-portable"
+                                        className="underline underline-offset-2"
+                                    >
+                                        portable .zip
+                                    </a>
+                                    {')'}
+                                </>
+                            ) : null}
                         </span>
                     ))}
                     .{' '}

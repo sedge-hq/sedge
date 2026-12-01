@@ -9,6 +9,7 @@
         "preview": "bun run build && wrangler dev --var DEV:1",
         "deploy": "bun run build && wrangler deploy",
         "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+        "test": "bun --bun vitest run --passWithNoTests",
         "assets": "rm -rf content && mkdir -p content public/docs && cp -R ../../docs content/docs && cp ../../docs/*.svg public/docs/ && cp ../../docs/*.svg public/"
     },
     "dependencies": {
