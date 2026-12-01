@@ -29,6 +29,9 @@ Quitting the app leaves sedge running unless you turn that off in Settings.
   [channel](./channels-and-signals.md) connected; with neither, a risky call is refused.
 - Activity, memory, channels and signals, MCP servers, extensions, accounts, model providers and
   settings, each on its own page; starting sedge at login (macOS and Linux).
+- Settings › Accounts: your model providers (signing in and out), and the services your
+  features sign in to (Google, Microsoft, or any OAuth 2.0 service with Custom…, using your own
+  app's client ID).
 
 ## Not yet
 

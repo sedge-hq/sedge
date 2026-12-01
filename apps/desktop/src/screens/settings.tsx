@@ -25,8 +25,8 @@ import {
 import { C, R, S, SEDGE, T, z, zoom, ZOOMS } from '../theme';
 import { Button, Header, Muted, time } from '../ui';
 import { setZoom } from '../zoom';
-import { addAccount, mayDo, signOut, signOutMessage } from '../accounts';
-import { loadProviders, providers } from './models';
+import { accountUses, addAccount, permissionPoints, signOut, signOutMessage } from '../accounts';
+import { loadProviders, providers, startSignIn, type ModelProvider } from './models';
 import { originWords, setStartAtLogin } from '../lifecycle';
 import { onboardingOpen, onboardingStep } from '../onboarding';
 
@@ -265,6 +265,69 @@ function modelSetting(
             </View>
         ),
     };
+}
+
+/** How a model provider is signed in: "Subscription", "API key from ANTHROPIC_API_KEY". */
+function howSignedIn(p: ModelProvider): string {
+    const how = p.signedIn!;
+    if (how.type === 'api_key') {
+        if (!how.source) return 'API key';
+        // "configured API key" already says what it is; an environment variable needs saying.
+        return /key/i.test(how.source)
+            ? how.source.charAt(0).toUpperCase() + how.source.slice(1)
+            : `API key from ${how.source}`;
+    }
+    const subscription = p.methods.some((m) => m.type === 'oauth' && m.subscription);
+    return subscription ? 'Subscription' : 'Signed in with your account';
+}
+
+/** Add a model provider…: pick one not signed in, then how (if it has several ways), then sign in. */
+export function addModelProvider() {
+    const open = providers().filter((p) => !p.signedIn);
+    chooseOption(
+        'Add a model provider',
+        open.map((p) => ({
+            value: p.id,
+            label: p.name,
+            detail: p.methods
+                .map((m) =>
+                    m.type === 'api_key' ? 'API key' : m.subscription ? 'Subscription' : 'Sign in',
+                )
+                .join(' or '),
+        })),
+        null,
+        (id) => {
+            const p = open.find((x) => x.id === id);
+            if (!p) return;
+            if (p.methods.length === 1) return startSignIn(p, p.methods[0]!);
+            setTimeout(
+                () =>
+                    chooseOption(
+                        `Sign in to ${p.name}`,
+                        p.methods.map((m) => ({
+                            value: m.name,
+                            label:
+                                m.label ??
+                                (m.type === 'api_key'
+                                    ? 'API key'
+                                    : m.subscription
+                                      ? 'Your subscription'
+                                      : 'Sign in'),
+                            detail:
+                                m.type === 'api_key'
+                                    ? 'Paste a key from the provider'
+                                    : 'Sign in in your browser',
+                        })),
+                        null,
+                        (name) => {
+                            const m = p.methods.find((x) => x.name === name);
+                            if (m) startSignIn(p, m);
+                        },
+                    ),
+                0,
+            );
+        },
+    );
 }
 
 function settings(): Setting[] {
@@ -514,17 +577,16 @@ function settings(): Setting[] {
             detail: `${limits.runsPerHour ? `${limits.runsPerHour} runs an hour` : 'No hourly limit'} · ${limits.subagents ?? 'default'} subagents at once.`,
             control: () => <Button label="Change…" onPress={() => screen.set('configuration')} />,
         },
-        // Accounts: model sign-ins, then the accounts channels and signals use
+        // Accounts: the model providers first (what sedge and the chats think with), then the
+        // services the features sign in to.
         ...providers()
             .filter((p) => p.signedIn)
             .map((p) => ({
                 section: 'Accounts',
                 group: 'Models',
                 title: p.name,
-                detail: p.signedIn?.source
-                    ? `Its key comes from ${p.signedIn.source}.`
-                    : `Signed in${p.signedIn?.type === 'api_key' ? ' with an API key' : ''}. ${p.models} models.`,
-                keywords: 'model provider sign in login key',
+                detail: `${howSignedIn(p)} · ${p.models} model${p.models === 1 ? '' : 's'}`,
+                keywords: 'model provider sign in login key subscription',
                 control: p.signedIn?.source
                     ? undefined
                     : () => (
@@ -542,33 +604,33 @@ function settings(): Setting[] {
             section: 'Accounts',
             group: 'Models',
             title: providers().some((p) => p.signedIn)
-                ? 'Another model provider'
+                ? 'Add a model provider'
                 : 'No model provider yet',
-            detail: 'sedge and your chats think with these. The same logins as sedge in Terminal.',
-            keywords: 'model provider sign in login key',
+            detail: 'sedge and your chats think with these. The same sign-ins as sedge in Terminal.',
+            keywords: 'model provider sign in login key subscription',
             control: () => (
                 <Button
-                    label="Sign in…"
+                    label="Add a model provider…"
                     tone={providers().some((p) => p.signedIn) ? 'plain' : 'primary'}
-                    onPress={() => screen.set('models')}
+                    onPress={addModelProvider}
                 />
             ),
         },
         ...accounts().map((a) => ({
             section: 'Accounts',
-            group: 'Mail and calendar',
-            title: a.address ? `${a.name} · ${a.address}` : a.name,
+            group: 'Services',
+            title: a.address ? `${a.title} · ${a.address}` : `${a.title} · ${a.name}`,
             detail: [
-                `${a.title}. It may ${mayDo(a.scopes)}.`,
-                a.usedBy.length
-                    ? `Used by ${a.usedBy.join(', ')}.`
-                    : "Nothing uses it yet: name it in a channel or signal's sign-in setting.",
-                a.problem ? `${a.problem}` : '',
+                accountUses(a).length
+                    ? `Used by ${accountUses(a).join(', ')}`
+                    : "Not used yet: name it in a channel or signal's sign-in setting",
+                permissionPoints(a.scopes),
+                a.problem ?? '',
                 signOutMessage()[a.name] ? `Not signed out: ${signOutMessage()[a.name]}` : '',
             ]
                 .filter(Boolean)
-                .join(' '),
-            keywords: 'account sign in google microsoft',
+                .join('\n'),
+            keywords: 'account service sign in google microsoft github slack oauth',
             control: () => (
                 <View style={{ flexDirection: 'row', gap: S.sm }}>
                     <Button
@@ -581,17 +643,24 @@ function settings(): Setting[] {
         })),
         {
             section: 'Accounts',
-            group: 'Mail and calendar',
-            title: accounts().length ? 'Add another account' : 'No accounts yet',
-            detail: 'Google, Microsoft and the other providers your channels and signals sign in with. Sign in once; everything that names the account uses it.',
-            keywords: 'add account sign in google microsoft',
+            group: 'Services',
+            title: accounts().length ? 'Add a service account' : 'No service accounts yet',
+            detail: 'Google, Microsoft and any OAuth 2.0 service your mail, calendar and other features sign in to. Sign in once; everything that uses the service shares it.',
+            keywords: 'add account service sign in google microsoft github slack oauth custom',
             control: () => (
                 <Button
-                    label="Add account…"
+                    label="Add a service account…"
                     tone={accounts().length ? 'plain' : 'primary'}
                     onPress={() => addAccount()}
                 />
             ),
+        },
+        {
+            section: 'Accounts',
+            group: 'Services',
+            title: 'Tokens',
+            detail: 'Telegram, MQTT and other connections use a token you paste when connecting, in Connectors.',
+            keywords: 'telegram mqtt token connection',
         },
         // Background
         {
