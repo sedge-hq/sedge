@@ -48,7 +48,7 @@ export function openAgent(name: string) {
 const current = (): AgentInfo | undefined => agents().find((a) => a.name === agentPage());
 
 /** Saves some of its settings; the rest stay. The daemon's refusal shows on the page. */
-async function save(change: Partial<AgentSettings> & { purpose?: string }) {
+export async function save(change: Partial<AgentSettings> & { purpose?: string }) {
     const a = current();
     if (!a) return;
     saving.set(true);
@@ -216,7 +216,9 @@ function rows(a: AgentInfo): Record<string, Setting[]> {
     const triage = shown(a.triageModel, (cfg.triageModel as string | undefined) ?? null);
     const workspace = shown(
         a.workspace,
-        (cfg.workspace as string | undefined) ?? '~/.sedge/workspace',
+        (cfg.workspace as string | undefined) ??
+            (a.workspace ? null : a.folder) ??
+            'sedge’s workspace',
     );
     const policy = (key: 'bash' | 'write' | 'mcp') =>
         shown(
