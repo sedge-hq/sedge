@@ -111,7 +111,7 @@ export const notarize = async (
             );
             throw new Error(`Apple didn't notarize ${file} (${result.status}):\n${log}`);
         }
-        console.log(`  notarized (${result.id})`);
+        console.log(`  notarized ${file} (${result.id})`);
     } finally {
         await rm(dir, { recursive: true, force: true });
     }

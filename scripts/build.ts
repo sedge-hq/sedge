@@ -55,6 +55,8 @@ const resolvePackageFile = (spec: string) => Bun.resolveSync(spec, join(pi, 'pac
 
 // Checked before anything is built: a release that must be signed fails at once, not halfway.
 const signer = targets.some((t) => t.os === 'darwin') ? signing() : undefined;
+/** Signed macOS binaries, sent to Apple together once everything is built. */
+const toNotarize: Array<string> = [];
 
 await rm(out, { recursive: true, force: true });
 
@@ -87,7 +89,7 @@ for (const { os, cpu } of targets) {
         if (signer) {
             await sign(join(bin, 'sedge'), signer.identity);
             console.log(`  signed as ${IDENTIFIER}`);
-            if (signer.notary) await notarize(join(bin, 'sedge'), signer.notary);
+            if (signer.notary) toNotarize.push(join(bin, 'sedge'));
             else console.warn('  not notarized: no App Store Connect API key');
         } else {
             console.warn('  not signed: set APPLE_SIGNING_IDENTITY to sign with a Developer ID');
@@ -216,5 +218,14 @@ await writeFile(
         4,
     )}\n`,
 );
+
+// Apple checks each submission on its own and can take minutes, so they wait side by side.
+if (signer?.notary && toNotarize.length > 0) {
+    const notary = signer.notary;
+    console.log(
+        `\n→ notarizing ${toNotarize.length} macOS binar${toNotarize.length === 1 ? 'y' : 'ies'}`,
+    );
+    await Promise.all(toNotarize.map((file) => notarize(file, notary)));
+}
 
 console.log(`\nBuilt ${targets.length} platform package(s) and the launcher in ${out}`);

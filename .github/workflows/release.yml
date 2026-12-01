@@ -17,7 +17,8 @@ jobs:
     release:
         # macOS, to sign and notarize the macOS binaries; Bun builds the other platforms from here.
         runs-on: macos-latest
-        timeout-minutes: 45
+        # Room for Apple's notary service, which can take a while.
+        timeout-minutes: 90
         env:
             # Signing is on once the Developer ID secrets exist (docs/development.md says which).
             SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
