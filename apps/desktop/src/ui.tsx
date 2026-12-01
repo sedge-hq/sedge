@@ -270,7 +270,11 @@ export function Composer(props: {
     /** Sendable with no text (attachments). */
     canSend?: () => boolean;
 }) {
+    // Files dropped on the conversation above don't arrive (NSH's scroll view doesn't report
+    // them), so the box says it takes them, and lights up while one is dragged over it.
     const focused = signal(false);
+    /** A file is being dragged over the box: it says it takes it. */
+    const dragging = signal(false);
     const height = signal(LINE);
     const empty = () => (!props.value().trim() && !props.canSend?.()) || !!props.disabled?.();
     const send = () => {
@@ -284,7 +288,9 @@ export function Composer(props: {
                 paddingTop: S.sm,
                 alignItems: 'center',
             }}
-            onFileDrop={(e) => props.onDrop?.(e)}
+            onFileDragEnter={() => props.onDrop && dragging.set(true)}
+            onFileDragLeave={() => dragging.set(false)}
+            onFileDrop={(e) => (dragging.set(false), props.onDrop?.(e))}
         >
             <View
                 style={{
@@ -292,7 +298,8 @@ export function Composer(props: {
                     maxWidth: props.maxWidth ?? 9999,
                     backgroundColor: C().raised,
                     borderWidth: 1,
-                    borderColor: focused() ? 'rgba(63,185,80,0.6)' : C().border,
+                    borderColor: dragging() || focused() ? 'rgba(63,185,80,0.6)' : C().border,
+                    borderStyle: dragging() ? 'dashed' : 'solid',
                     borderRadius: z(14),
                     paddingHorizontal: S.md + 2,
                     paddingTop: S.md,

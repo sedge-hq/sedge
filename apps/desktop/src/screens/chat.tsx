@@ -1363,8 +1363,8 @@ export function Chat() {
                                 ? 'Steer the current turn'
                                 : 'Queue a message for after this turn'
                             : project()
-                              ? `Message sedge in ${projectName(project())}  ·  @ for files  ·  / for commands`
-                              : 'Message sedge  ·  / for commands  ·  @ for files'
+                              ? `Message sedge in ${projectName(project())}  ·  @ for files  ·  drop files here`
+                              : 'Message sedge  ·  / for commands  ·  drop files here'
                     }
                     hint={() =>
                         listLength() > 0
