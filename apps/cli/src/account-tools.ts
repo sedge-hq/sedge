@@ -1,0 +1,200 @@
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type { AccountInfo, KindInfo, ProviderInfo } from '@sedge-hq/protocol';
+import { Effect } from 'effect';
+import { Type } from 'typebox';
+import type { Daemon } from './client';
+import { askSecret } from './secret-dialog';
+
+type WithDaemon = <A, E>(use: (daemon: Daemon['Service']) => Effect.Effect<A, E>) => Promise<A>;
+
+const text = (value: string) => ({
+    content: [{ type: 'text' as const, text: value }],
+    details: undefined,
+});
+
+const message = (error: unknown) =>
+    error && typeof error === 'object' && 'message' in error
+        ? String(error.message)
+        : String(error);
+
+/** Opens a page in the default browser; false when there's no way to here. */
+export const openBrowser = (url: string) => {
+    const command =
+        process.platform === 'darwin'
+            ? ['open', url]
+            : process.platform === 'win32'
+              ? ['rundll32', 'url.dll,FileProtocolHandler', url]
+              : ['xdg-open', url];
+    try {
+        Bun.spawn(command, { stdout: 'ignore', stderr: 'ignore' }).unref();
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * The provider to sign in with, as the given kinds (or every installed kind that takes it) need
+ * it: its endpoints, and the scopes they ask for together.
+ */
+export const providerFor = (
+    kinds: ReadonlyArray<KindInfo>,
+    provider: string,
+    forKinds?: ReadonlyArray<string>,
+): { readonly provider: ProviderInfo; readonly kinds: ReadonlyArray<string> } | undefined => {
+    const matches = kinds.flatMap((kind) =>
+        !forKinds || forKinds.includes(kind.name)
+            ? kind.fields.flatMap((field) =>
+                  (field.account ?? [])
+                      .filter((p) => p.name === provider)
+                      .map((p) => ({ kind: kind.name, provider: p })),
+              )
+            : [],
+    );
+    const first = matches[0];
+    if (!first) return undefined;
+    return {
+        provider: {
+            ...first.provider,
+            scopes: [...new Set(matches.flatMap((m) => m.provider.scopes))],
+        },
+        kinds: [...new Set(matches.map((m) => m.kind))],
+    };
+};
+
+const describeAccount = (account: AccountInfo) =>
+    `- ${account.name}: ${account.title}${account.address ? ` (${account.address})` : ''}; used by ${account.usedBy.join(', ') || 'nothing yet'}${account.problem ? `; ${account.problem}` : ''}`;
+
+/**
+ * Accounts in the TUI: signing in to Google, Microsoft and other OAuth providers. The browser does
+ * the signing in; the daemon keeps the refresh token in the keychain, and the conversation never
+ * sees a token. One account serves every connection that names it.
+ */
+export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
+    pi.registerTool({
+        name: 'accounts',
+        label: 'Accounts',
+        description:
+            'The accounts signed in to with OAuth (Google, Microsoft …): their provider, address, and which channels and signals use each. Kinds with a sign-in setting take an account name there.',
+        promptSnippet: 'List the accounts signed in to (Google, Microsoft …)',
+        parameters: Type.Object({}),
+        execute: async () => {
+            const accounts = await withDaemon(({ client }) => client.Accounts());
+            return text(
+                accounts.length > 0
+                    ? accounts.map(describeAccount).join('\n')
+                    : 'No accounts yet. sign_in adds one.',
+            );
+        },
+    });
+
+    pi.registerTool({
+        name: 'sign_in',
+        label: 'Sign in',
+        description:
+            "Sign in to an account with Google, Microsoft or another provider a kind takes, in the user's browser, so channels and signals can use it (by naming the account in their sign-in setting). Signing in to an existing account again adds what new kinds need and fixes one the provider signed out. Pass the kinds it's for, to ask for only what they need. The user confirms first.",
+        promptSnippet: 'Sign in to a Google or Microsoft account for mail, calendars …',
+        promptGuidelines: [
+            'Sign in before connecting a kind whose sign-in setting needs an account, and name that account in the setting.',
+            'Never ask for passwords or tokens in the chat; the browser handles the sign-in, and a client ID and secret are asked for in hidden fields.',
+        ],
+        parameters: Type.Object({
+            name: Type.String({
+                description: 'Name for the account: lowercase, like "google" or "work-microsoft".',
+            }),
+            provider: Type.String({ description: 'The provider: google, microsoft, …' }),
+            for: Type.Optional(
+                Type.Array(Type.String(), {
+                    description:
+                        'The kinds it is for (mailbox, email, …). Default: every installed kind that takes this provider.',
+                }),
+            ),
+        }),
+        execute: async (_id, params, signal, _update, ctx) => {
+            const kinds = await withDaemon(({ client }) => client.Kinds());
+            const found = providerFor(kinds, params.provider, params.for);
+            if (!found) {
+                return text(
+                    `No installed kind${params.for ? ` among ${params.for.join(', ')}` : ''} signs in with "${params.provider}". Those that do: ${[...new Set(kinds.flatMap((k) => k.fields.flatMap((f) => (f.account ?? []).map((p) => p.name))))].join(', ') || 'none'}.`,
+                );
+            }
+            const { provider } = found;
+            const ok = await ctx.ui.confirm(
+                `Sign in to ${provider.title} as the account "${params.name}"?`,
+                [
+                    `For: ${found.kinds.join(', ')}`,
+                    `It may: ${provider.scopes.join(', ')}`,
+                    'Your browser opens for you to sign in. sedge keeps the sign-in in your keychain and never shows the conversation a token.',
+                ].join('\n'),
+            );
+            if (!ok) return text('The user declined; nothing was signed in to.');
+
+            const start = (client?: { clientId: string; clientSecret?: string }) =>
+                withDaemon(({ client: rpc }) =>
+                    rpc.StartSignIn({ name: params.name, provider, ...client }).pipe(Effect.result),
+                );
+            let started = await start();
+            if (started._tag === 'Failure' && message(started.failure).startsWith('No client ID')) {
+                // Until sedge has its own registration with this provider, the user brings one.
+                ctx.ui.notify(message(started.failure), 'info');
+                const clientId = await ctx.ui.input(
+                    `${provider.title} client ID`,
+                    'From your own app registration (see above)',
+                );
+                if (!clientId) return text('The user cancelled; nothing was signed in to.');
+                const clientSecret = await askSecret(
+                    ctx,
+                    `${provider.title} client secret`,
+                    'If the registration has one (Google desktop clients do); esc if not.',
+                );
+                started = await start({
+                    clientId: clientId.trim(),
+                    ...(clientSecret ? { clientSecret } : {}),
+                });
+            }
+            if (started._tag === 'Failure')
+                return text(`Not signed in: ${message(started.failure)}`);
+            const { id, url } = started.success;
+            const opened = openBrowser(url);
+            ctx.ui.notify(
+                opened
+                    ? `Sign in to ${provider.title} in your browser. If it didn't open: ${url}`
+                    : `Open this to sign in to ${provider.title}: ${url}`,
+                'info',
+            );
+            const finished = await withDaemon(({ client }) =>
+                client.FinishSignIn({ id }).pipe(Effect.result),
+            );
+            if (signal?.aborted) return text('Stopped.');
+            if (finished._tag === 'Failure')
+                return text(`Not signed in: ${message(finished.failure)}`);
+            const account = finished.success;
+            return text(
+                `Signed in to ${account.title}${account.address ? ` as ${account.address}` : ''}; the account is "${account.name}".${account.usedBy.length > 0 ? ` Restarted what uses it: ${account.usedBy.join(', ')}.` : ' Name it in a sign-in setting when connecting.'}`,
+            );
+        },
+    });
+
+    pi.registerTool({
+        name: 'sign_out',
+        label: 'Sign out',
+        description:
+            'Forget an account and its sign-in. Disconnect what uses it first. The user confirms first.',
+        parameters: Type.Object({ name: Type.String() }),
+        execute: async (_id, params, _signal, _update, ctx) => {
+            const ok = await ctx.ui.confirm(
+                `Sign out of the account "${params.name}"?`,
+                'sedge forgets it and deletes its sign-in from your keychain.',
+            );
+            if (!ok) return text('The user declined; nothing changed.');
+            const done = await withDaemon(({ client }) =>
+                client.SignOut({ name: params.name }).pipe(Effect.result),
+            );
+            return text(
+                done._tag === 'Failure'
+                    ? `Not signed out: ${message(done.failure)}`
+                    : `Signed out of "${params.name}".`,
+            );
+        },
+    });
+};

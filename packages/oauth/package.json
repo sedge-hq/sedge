@@ -1,0 +1,42 @@
+{
+    "name": "@sedge-hq/oauth",
+    "version": "0.0.0",
+    "description": "OAuth sign-in for sedge: Google, Microsoft and any other provider, for channels and signals to share.",
+    "keywords": [
+        "oauth",
+        "pkce",
+        "sedge",
+        "sedge-kit"
+    ],
+    "homepage": "https://sedge.sh",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sedge-hq/sedge.git",
+        "directory": "packages/oauth"
+    },
+    "files": [
+        "src",
+        "!src/**/*.test.ts"
+    ],
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit",
+        "test": "bun --bun vitest run --passWithNoTests"
+    },
+    "dependencies": {
+        "@sedge-hq/kit": "workspace:*"
+    },
+    "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2"
+    }
+}

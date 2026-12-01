@@ -62,6 +62,7 @@ The scripts run [Turborepo](https://turborepo.dev) with its anonymous telemetry 
 | `packages/web`      | `@sedge-hq/web`: page changes and feeds, published.                         |
 | `packages/local`    | `@sedge-hq/local`: webhook, files and command signals, published.           |
 | `packages/mqtt`     | `@sedge-hq/mqtt`, published.                                                |
+| `packages/oauth`    | `@sedge-hq/oauth`: providers, browser sign-in and token refresh, published. |
 | `packages/mail`     | `@sedge-hq/mail`: the email channel and the mailbox signal, published.      |
 | `packages/calendar` | `@sedge-hq/calendar`: reminders and the day's agenda, published.            |
 | `docs`              | These pages.                                                                |

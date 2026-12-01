@@ -42,6 +42,7 @@ applies at once. The rest (`workspace`, `connections`, `permissions`, `sandbox`,
 | `agents`                                     | Agents besides `main`, by name, each with its `purpose`. See [Agents](./agents.md).                                                        | none                 |
 | `piExtensions`                               | pi extensions to load in the daemon's runs, by name or package. See [Extensions](./mcp-and-skills.md#pi-extensions).                       | none                 |
 | `connections`                                | Channels and signals by name. Written by `connect`; edit with care.                                                                        | none                 |
+| `accounts`                                   | Accounts signed in to with OAuth, by name; their tokens are in the keychain. Written by `sign_in`. See [Accounts](./accounts.md).          | none                 |
 
 Each connection has a `kind`, its `settings` (never secrets), `secrets` (the names of the
 settings kept in the keychain), an optional `instruction` for a signal, an optional `agent` that

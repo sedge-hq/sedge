@@ -4,6 +4,7 @@ import type { ParsedMail } from 'mailparser';
 import { basename } from 'node:path';
 import {
     ACCOUNT,
+    addressOf,
     imapClient,
     isAutomatic,
     ownWords,
@@ -61,9 +62,8 @@ export default defineChannel({
         ),
     },
     connect: async (settings, kit) => {
-        const me = (settings.alias ?? settings.address).toLowerCase();
-        const smtp = smtpTransport(settings);
-        const client: ImapFlow = imapClient(settings);
+        const me = (settings.alias ?? addressOf(settings)).toLowerCase();
+        const client: ImapFlow = await imapClient(settings);
         await client.connect();
         const box = await client.mailboxOpen('INBOX');
 
@@ -107,21 +107,25 @@ export default defineChannel({
                 choices.length > 0
                     ? `${reply.text}\n\nReply with one of:\n${choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n')}`
                     : reply.text;
-            await smtp.sendMail({
-                from: me,
-                to,
-                subject: current ? reSubject(current.subject) : subjectFrom(reply.text),
-                text,
-                ...(current
-                    ? { inReplyTo: current.id, references: [...current.references, current.id] }
-                    : {}),
-                attachments: (reply.files ?? []).map((file) => ({
-                    path: file.path,
-                    filename: basename(file.path),
-                })),
-                // Marks it as sent by a program, so auto-replies to it don't loop back.
-                headers: { 'Auto-Submitted': current ? 'auto-replied' : 'auto-generated' },
-            });
+            // A connection per message: a signed-in account's token may have been renewed since.
+            const smtp = await smtpTransport(settings);
+            await smtp
+                .sendMail({
+                    from: me,
+                    to,
+                    subject: current ? reSubject(current.subject) : subjectFrom(reply.text),
+                    text,
+                    ...(current
+                        ? { inReplyTo: current.id, references: [...current.references, current.id] }
+                        : {}),
+                    attachments: (reply.files ?? []).map((file) => ({
+                        path: file.path,
+                        filename: basename(file.path),
+                    })),
+                    // Marks it as sent by a program, so auto-replies to it don't loop back.
+                    headers: { 'Auto-Submitted': current ? 'auto-replied' : 'auto-generated' },
+                })
+                .finally(() => smtp.close());
             await kit.memo.set(choicesKey(to), JSON.stringify(choices));
         };
 
@@ -271,7 +275,6 @@ export default defineChannel({
             },
             close: async () => {
                 client.close();
-                smtp.close();
             },
         };
     },

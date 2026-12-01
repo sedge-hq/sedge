@@ -61,7 +61,7 @@ afterEach(async () => {
 /** A fake mail provider: IMAP with IDLE, and SMTP that keeps what's sent. */
 const provider = async () => {
     const imap = hoodiecrow({
-        plugins: ['IDLE', 'MOVE', 'SPECIAL-USE', 'UIDPLUS'],
+        plugins: ['IDLE', 'MOVE', 'SPECIAL-USE', 'UIDPLUS', 'SASL-IR', 'XOAUTH2'],
         storage: {
             INBOX: { messages: [] },
             '': {
@@ -72,11 +72,19 @@ const provider = async () => {
     });
     await new Promise<void>((resolve) => imap.listen(0, '127.0.0.1', resolve));
     const sent: Array<ParsedMail> = [];
+    const logins: Array<string> = [];
     const smtp = new SMTPServer({
         authOptional: true,
         disabledCommands: ['STARTTLS'],
         logger: false,
-        onAuth: (_auth, _session, done) => done(null, { user: 'testuser' }),
+        authMethods: ['PLAIN', 'LOGIN', 'XOAUTH2'],
+        onAuth: (auth, _session, done) => {
+            logins.push(auth.method);
+            // A token login must carry a current token.
+            if (auth.method === 'XOAUTH2' && auth.accessToken !== 'testtoken')
+                return done(new Error('bad token'));
+            done(null, { user: 'testuser' });
+        },
         onData: (stream, _session, done) => {
             void simpleParser(stream).then((mail) => {
                 sent.push(mail);
@@ -102,7 +110,7 @@ const provider = async () => {
         (imap.storage.INBOX.messages as Array<{ raw: string; flags: Array<string> }>).find((m) =>
             m.raw.includes(id),
         )?.flags ?? [];
-    return { settings, sent, deliver, imap, flagsOf };
+    return { settings, sent, deliver, imap, flagsOf, logins };
 };
 
 const fakeHost = (claim: (code: string, account: string) => boolean = () => false) => {
@@ -418,5 +426,55 @@ describe('mailbox signal', () => {
         await until(() => sent.length === 2);
         expect(sent[1]).toMatchObject({ subject: 'Lunch', to: { text: 'bob@work.test' } });
         expect(fake.happened).toHaveLength(1);
+    });
+});
+
+describe('signing in with an account', () => {
+    it('logs in to IMAP and SMTP with the account’s token, not a password', async () => {
+        const { settings, sent, deliver, logins } = await provider();
+        const { password: _, address: __, ...rest } = settings;
+        const asked: Array<ReadonlyArray<string>> = [];
+        const fake = fakeHost();
+        const running = mailbox.start(
+            {
+                ...rest,
+                account: { account: 'work', provider: 'microsoft', address: 'sedge@example.com' },
+            },
+            {
+                ...fake.host,
+                accessToken: async (account: string, scopes: ReadonlyArray<string>) => {
+                    expect(account).toBe('work');
+                    asked.push(scopes);
+                    return 'testtoken';
+                },
+            } as never,
+        );
+        cleanup.push(() => running.stop());
+        await until(() => fake.statuses.includes('sedge@example.com · INBOX'));
+        await Bun.sleep(200);
+        deliver(raw({ from: 'ada@work.test', subject: 'Hello', body: 'hi', id: '<h1@work.test>' }));
+        await until(() => fake.happened.length === 1);
+        expect(
+            await running.act!('send', { to: ['bob@work.test'], subject: 'Re', text: 'ok' }),
+        ).toBe('Sent "Re" to bob@work.test.');
+        await until(() => sent.length === 1);
+        expect(sent[0]!.from).toMatchObject({ text: 'sedge@example.com' });
+        expect(logins).toEqual(['XOAUTH2']);
+        // It asked for what its kind declared for Microsoft: mail over IMAP and SMTP.
+        expect(asked[0]).toEqual(
+            expect.arrayContaining([
+                'https://outlook.office.com/IMAP.AccessAsUser.All',
+                'https://outlook.office.com/SMTP.Send',
+            ]),
+        );
+    });
+
+    it('says what to do with neither a password nor an account', async () => {
+        const { settings } = await provider();
+        const { password: _, ...rest } = settings;
+        const fake = fakeHost();
+        const running = mailbox.start(rest, fake.host as never);
+        cleanup.push(() => running.stop());
+        await until(() => fake.statuses.some((s) => s.includes('Give a password, or sign in')));
     });
 });

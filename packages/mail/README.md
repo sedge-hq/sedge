@@ -8,12 +8,14 @@ Email for [sedge](https://sedge.sh), the always-on agent, over IMAP and SMTP:
 
 In `sedge`, say "set up email" or "tell me when Ada writes, and file newsletters away".
 
-**Logging in.** Give the address and an app password: Gmail, iCloud, Yahoo and Fastmail make you
-create one for mail apps, in the account's security settings. The password goes to your keychain.
-sedge knows the servers of Gmail, iCloud, Fastmail, Yahoo, AOL, Zoho and GMX; for others, set
-`imap` and `smtp` as `host:port`. A bridge on your machine (Proton Mail Bridge) works too.
-Outlook.com and Microsoft 365 only let in mail apps that sign in through Microsoft, which this
-doesn't do yet.
+**Logging in.** Sign in with a Google or Microsoft account (Gmail, Google Workspace, Outlook.com,
+Microsoft 365) and set `account` to its name: see
+[Accounts](https://github.com/sedge-hq/sedge/blob/main/docs/accounts.md). Or give the address and
+an app password, for providers that allow one: Gmail, iCloud, Yahoo and Fastmail make you create
+it for mail apps, in the account's security settings. Either way, what logs in stays in your
+keychain. sedge knows the servers of Gmail, Outlook, iCloud, Fastmail, Yahoo, AOL, Zoho and GMX;
+for others, set `imap` and `smtp` as `host:port`. A bridge on your machine (Proton Mail Bridge)
+works too.
 
 **The channel.** Give sedge an address of its own, or share yours through an `alias` such as
 `you+sedge@gmail.com`, so only mail to the alias reaches it and the rest of your mailbox is left

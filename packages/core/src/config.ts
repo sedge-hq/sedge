@@ -84,6 +84,27 @@ const AgentEntry = Schema.Struct({
 });
 export type AgentEntry = typeof AgentEntry.Type;
 
+/**
+ * An account signed in to with OAuth: who it's with and what it may do. Its refresh token (and a
+ * client secret, if the provider wants one) are in the keychain, as `account.<name>`.
+ */
+const AccountEntry = Schema.Struct({
+    provider: Schema.String,
+    title: Schema.String,
+    address: Schema.optional(Schema.String),
+    scopes: Schema.Array(Schema.String),
+    authorize: Schema.String,
+    token: Schema.String,
+    clientId: Schema.String,
+    params: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    loopback: Schema.optional(Schema.Literals(['127.0.0.1', 'localhost'])),
+    pkce: Schema.optional(Schema.Boolean),
+    scopeOnRefresh: Schema.optional(Schema.Boolean),
+    refreshBefore: Schema.optional(Schema.Number),
+    lifetime: Schema.optional(Schema.Number),
+});
+export type AccountEntry = typeof AccountEntry.Type;
+
 export const SedgeConfig = Schema.Struct({
     /**
      * The model for the daemon's runs, as `provider/model` (`main`'s, and any agent's without its
@@ -97,6 +118,11 @@ export const SedgeConfig = Schema.Struct({
      * their values are in the OS keychain.
      */
     connections: Schema.optional(Schema.Record(Schema.String, Connection)),
+    /**
+     * Accounts signed in to with OAuth (Google, Microsoft), by name. Connections name the account
+     * they use in a sign-in setting, so one sign-in serves several. Added by signing in.
+     */
+    accounts: Schema.optional(Schema.Record(Schema.String, AccountEntry)),
     /**
      * Agents besides `main`, by name: each has its own conversation and memory, handles the
      * channels and signals given to it, and talks to the others through the inbox.

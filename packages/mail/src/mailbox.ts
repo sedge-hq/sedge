@@ -4,6 +4,7 @@ import type { ParsedMail } from 'mailparser';
 import {
     ACCOUNT,
     type AccountSettings,
+    addressOf,
     clip,
     display,
     imapClient,
@@ -55,7 +56,7 @@ const withFolder = async <A>(
     folder: string,
     act: (client: ImapFlow) => Promise<A>,
 ): Promise<A> => {
-    const client = imapClient(settings);
+    const client = await imapClient(settings);
     await client.connect();
     try {
         await client.mailboxOpen(folder);
@@ -122,10 +123,10 @@ export default defineSignal({
                 cc: field.optional(field.list('Who to copy, if anyone.')),
             },
             run: async ({ to, subject, text, cc }, settings) => {
-                const smtp = smtpTransport(settings);
+                const smtp = await smtpTransport(settings);
                 try {
                     await smtp.sendMail({
-                        from: settings.address,
+                        from: addressOf(settings),
                         to: [...to],
                         ...(cc?.length ? { cc: [...cc] } : {}),
                         subject,
@@ -161,7 +162,7 @@ export default defineSignal({
                         return parse(message.source);
                     },
                 );
-                const me = settings.address.toLowerCase();
+                const me = addressOf(settings).toLowerCase();
                 const replyTo = original.replyTo ?? original.from;
                 const list = (value: typeof original.to) =>
                     (value === undefined ? [] : [value].flat())
@@ -174,10 +175,10 @@ export default defineSignal({
                       )
                     : [];
                 if (to.length === 0) throw new Error(`${messageId} has no sender to reply to.`);
-                const smtp = smtpTransport(settings);
+                const smtp = await smtpTransport(settings);
                 try {
                     await smtp.sendMail({
-                        from: settings.address,
+                        from: addressOf(settings),
                         to,
                         ...(cc.length > 0 ? { cc } : {}),
                         subject: reSubject(original.subject),
@@ -238,11 +239,11 @@ export default defineSignal({
     },
     watch: async function* (settings, kit) {
         const folder = folderSetting(settings);
-        const client = imapClient(settings);
+        const client = await imapClient(settings);
         await client.connect();
         // Read-only (EXAMINE): looking never marks anything read.
         const box = await client.mailboxOpen(folder, { readOnly: true });
-        kit.status(`${settings.address} · ${folder}`);
+        kit.status(`${addressOf(settings)} · ${folder}`);
 
         type Seen = { readonly validity: string; readonly uid: number };
         const stored = JSON.parse((await kit.memo.get('seen')) ?? 'null') as Seen | null;

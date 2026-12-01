@@ -36,7 +36,7 @@ const describeKind = (kind: KindInfo) =>
         `- ${kind.name} (${kind.origin}): ${kind.summary}`,
         ...kind.fields.map(
             (field) =>
-                `    ${field.name}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
+                `    ${field.name}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.account ? ` (an account's name, signed in to with ${field.account.map((p) => p.name).join(' or ')}: sign_in first)` : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
         ),
         ...(kind.actions ?? []).map(
             (action) =>

@@ -134,6 +134,7 @@
         "@sedge-hq/core": "workspace:*",
         "@sedge-hq/db": "workspace:*",
         "@sedge-hq/kit": "workspace:*",
+        "@sedge-hq/oauth": "workspace:*",
         "@sedge-hq/protocol": "workspace:*",
         "effect": "4.1.7",
       },
@@ -206,6 +207,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
+        "@sedge-hq/oauth": "workspace:*",
         "imapflow": "2.12.2",
         "mailparser": "3.15.1",
         "nodemailer": "10.6.2",
@@ -233,6 +235,19 @@
         "@sedge-hq/config": "workspace:*",
         "@types/bun": "1.4.5",
         "aedes": "1.2.0",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
+    "packages/oauth": {
+      "name": "@sedge-hq/oauth",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sedge-hq/kit": "workspace:*",
+      },
+      "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
         "typescript": "7.0.2",
         "vitest": "5.1.2",
       },
@@ -767,6 +782,8 @@
     "@sedge-hq/mail": ["@sedge-hq/mail@workspace:packages/mail"],
 
     "@sedge-hq/mqtt": ["@sedge-hq/mqtt@workspace:packages/mqtt"],
+
+    "@sedge-hq/oauth": ["@sedge-hq/oauth@workspace:packages/oauth"],
 
     "@sedge-hq/protocol": ["@sedge-hq/protocol@workspace:packages/protocol"],
 

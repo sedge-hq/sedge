@@ -11,6 +11,7 @@ export {
     REPOSITORY,
 } from './packages';
 export {
+    type AccountEntry,
     type AgentEntry,
     type ConnectionEntry,
     loadConfig,

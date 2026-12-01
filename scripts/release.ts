@@ -97,13 +97,14 @@ if (onNpm(CLI_PACKAGE, version) || (process.env.GITHUB_ACTIONS && tagged(`v${ver
 }
 
 /*
- * The kit and the packages built on it (`@sedge-hq/kit`, then telegram, slack, github, web, local, mqtt, mail and calendar) version on their own,
+ * The kit and the packages built on it (`@sedge-hq/kit`, then oauth, telegram, slack, github, web, local, mqtt, mail and calendar) version on their own,
  * kit first since the others depend on it. Each is packed the way bun publishes (workspace
  * references rewritten) and published when its version is new.
  */
 await mkdir(out, { recursive: true });
 for (const dir of [
     'packages/kit',
+    'packages/oauth',
     'packages/telegram',
     'packages/slack',
     'packages/github',

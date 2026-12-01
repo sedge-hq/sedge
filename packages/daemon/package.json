@@ -16,6 +16,7 @@
         "@sedge-hq/core": "workspace:*",
         "@sedge-hq/db": "workspace:*",
         "@sedge-hq/kit": "workspace:*",
+        "@sedge-hq/oauth": "workspace:*",
         "@sedge-hq/protocol": "workspace:*",
         "effect": "4.1.7"
     },

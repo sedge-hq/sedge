@@ -426,6 +426,10 @@ const HandlersLive = SedgeRpcs.toLayer(
             Invite: ({ name }) => connections.invite(name),
             AddKind: ({ name, code }) => connections.addKind(name, code),
             ReloadKinds: () => connections.reloadKinds,
+            Accounts: () => connections.accounts,
+            StartSignIn: (input) => connections.startSignIn(input),
+            FinishSignIn: ({ id }) => connections.finishSignIn(id),
+            SignOut: ({ name }) => connections.signOut(name),
 
             // Answer first, then stop: the reply must leave before the socket closes.
             Shutdown: ({ restart }) =>

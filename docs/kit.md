@@ -162,12 +162,49 @@ mistake goes back to the agent to fix. A call goes through the user's permission
 that changes something: unwatched runs ask first unless they allow it. Actions show in `channels`
 and `signals`, and only those of running connections reach the agent.
 
+## Accounts
+
+A kind that needs someone's Google or Microsoft account (or any OAuth provider's) takes it with
+`account(...)`: the providers it accepts, each with the scopes it needs. The user signs in once
+([Accounts](./accounts.md)) and names the account in the setting; your code gets an `Account` with
+the provider, the address, and `token()`, a current access token the daemon refreshes for you. You
+never see a refresh token, and you only get tokens for the scopes you declared.
+
+```ts
+import { account, defineSignal } from '@sedge-hq/kit';
+import { google, microsoft, SCOPES } from '@sedge-hq/oauth';
+
+export default defineSignal({
+    name: 'unread',
+    summary: 'unread mail',
+    settings: {
+        login: account('Your Google or Microsoft account', [
+            google([SCOPES.gmail]),
+            microsoft([SCOPES.outlookImap]),
+        ]),
+    },
+    every: '5 minutes',
+    check: async ({ login }) => {
+        const token = await login.token();
+        // … call the API with `Bearer ${token}`
+        return [];
+    },
+});
+```
+
+`defineProvider` from `@sedge-hq/oauth` describes any other provider: its endpoints and extra
+sign-in parameters, whether it takes PKCE, the redirect host, how early to refresh (`refreshBefore`,
+in seconds), how long a token lasts when it doesn't say (`lifetime`), and whether a refresh asks
+for the scopes again (`scopeOnRefresh`, which Microsoft needs). Give `clientId` when you've
+registered an app with the provider; otherwise users bring their own.
+
 ## The kit
 
 | Name                                                | What                                                                       |
 | --------------------------------------------------- | -------------------------------------------------------------------------- |
 | `field.text`, `.number`, `.flag`, `.list`, `.oneOf` | Settings, each with a description the user sees.                           |
 | `field.optional(field)`                             | A setting that may be left out; `field.optional(secret(…))` stays secret.  |
+| `account(description, providers)`                   | An account the user signed in to; `.token()` gives a current access token. |
 | `secret(description)`                               | Typed into a hidden field, kept in the keychain, given to you as a string. |
 | `kit.fetchJson(url, init?)`                         | `fetch` that parses JSON and throws on anything but a 2xx.                 |
 | `kit.memo.get(key)`, `.set(key, value)`             | Small values kept across restarts: a cursor, the paired accounts.          |

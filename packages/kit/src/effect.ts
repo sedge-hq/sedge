@@ -39,6 +39,69 @@ export const secret = (description: string) =>
         [SECRET]: true as const,
     });
 
+export const ACCOUNT = Symbol.for('sedge.kit.account');
+
+/**
+ * Where people sign in with OAuth, and how its tokens behave. `@sedge-hq/oauth` has Google's and
+ * Microsoft's, and `defineProvider` for any other.
+ */
+export interface Provider {
+    /** Short and lowercase: `google`, `microsoft`. Accounts are of one provider. */
+    readonly name: string;
+    /** As people know it: `Google`. */
+    readonly title: string;
+    /** The authorization endpoint. */
+    readonly authorize: string;
+    /** The token endpoint. */
+    readonly token: string;
+    /** The scopes this kind needs, with the provider's own (sign-in, offline access). */
+    readonly scopes: ReadonlyArray<string>;
+    /** More query parameters for the sign-in page (Google's `access_type=offline`). */
+    readonly params?: Readonly<Record<string, string>>;
+    /** The host of the address the browser comes back to: `127.0.0.1` unless the provider wants `localhost`. */
+    readonly loopback?: '127.0.0.1' | 'localhost';
+    /** PKCE (RFC 7636). On unless the provider can't take it. */
+    readonly pkce?: boolean;
+    /** Ask for the scopes again on each refresh (Microsoft issues a token per API that way). */
+    readonly scopeOnRefresh?: boolean;
+    /** Refresh this many seconds before a token expires. Default: 300. */
+    readonly refreshBefore?: number;
+    /** How long a token lasts, in seconds, when the provider doesn't say. Default: 3600. */
+    readonly lifetime?: number;
+    /** sedge's own registration with the provider, when it has one; otherwise people bring theirs. */
+    readonly clientId?: string;
+    /** For providers that want a secret even from apps on a computer (Google's “desktop app” clients). */
+    readonly clientSecret?: string;
+    /** How to make a client ID of your own, for when sedge has none. */
+    readonly help?: string;
+}
+
+/** An account someone signed in to, as a kind sees it: never its tokens, only a way to get one. */
+export interface Account {
+    /** The account's name in sedge: `google`, `work-microsoft`. */
+    readonly name: string;
+    /** Which provider it's with. */
+    readonly provider: string;
+    /** The email address it signed in as, when the provider said. */
+    readonly address?: string;
+    /** A current access token for what this kind asked for, refreshed when it's due. */
+    readonly token: () => Promise<string>;
+}
+
+/**
+ * A sign-in setting: the name of an account the user signed in to with one of `providers`, each
+ * carrying the scopes this kind needs. One account can serve several connections; sedge keeps its
+ * refresh token in the keychain and hands the kind current access tokens.
+ */
+export const account = (description: string, providers: ReadonlyArray<Provider>) =>
+    Object.assign(
+        Schema.declare(
+            (u: unknown): u is Account =>
+                typeof u === 'string' || (typeof u === 'object' && u !== null && 'name' in u),
+        ).annotate({ description }),
+        { [ACCOUNT]: providers },
+    );
+
 type Fields = Schema.Struct.Fields;
 export type Settings<F extends Fields> = Schema.Struct<F>['Type'];
 
@@ -167,6 +230,8 @@ export interface Field {
     readonly description: string;
     readonly secret: boolean;
     readonly optional: boolean;
+    /** For a sign-in setting: the providers it can be, with the scopes each needs. */
+    readonly account?: ReadonlyArray<Provider>;
 }
 
 export interface Host {
@@ -178,7 +243,50 @@ export interface Host {
     readonly claim: (code: string, account: string) => Promise<boolean>;
     /** Keeps a file that came in; its path. (Older daemons don't have it: see `saveFile`.) */
     readonly save?: (name: string, data: Uint8Array) => Promise<string>;
+    /** A current access token for a signed-in account, with these scopes. (Newer daemons only.) */
+    readonly accessToken?: (account: string, scopes: ReadonlyArray<string>) => Promise<string>;
 }
+
+/**
+ * Sign-in settings as the kind gets them. The daemon passes each as the account's name, with its
+ * provider and address when it knows them; the kind gets an `Account` whose `token()` asks the
+ * daemon. `named` is the settings with plain names, for decoding; `apply` puts the accounts in.
+ */
+export const withAccounts = (
+    raw: Record<string, unknown>,
+    fields: ReadonlyArray<Field>,
+    host: Host,
+) => {
+    const named: Record<string, unknown> = { ...raw };
+    const accounts: Record<string, Account> = {};
+    for (const field of fields) {
+        const value = raw[field.name];
+        if (!field.account || value === undefined || value === null) continue;
+        const ref =
+            typeof value === 'string'
+                ? { account: value }
+                : (value as { account: string; provider?: string; address?: string });
+        const provider =
+            field.account.find((p) => p.name === ref.provider) ??
+            (field.account.length === 1 ? field.account[0] : undefined);
+        const scopes = provider?.scopes ?? [];
+        accounts[field.name] = {
+            name: ref.account,
+            provider: ref.provider ?? provider?.name ?? '',
+            ...(ref.address ? { address: ref.address } : {}),
+            token: () =>
+                host.accessToken
+                    ? host.accessToken(ref.account, scopes)
+                    : Promise.reject(
+                          new Error(
+                              'This sedge is too old to sign in to accounts: update it (sedge update).',
+                          ),
+                      ),
+        };
+        named[field.name] = ref.account;
+    }
+    return { named, apply: <S>(settings: S): S => ({ ...settings, ...accounts }) };
+};
 
 /**
  * Keeps a file that came in: where the daemon keeps them, or, with a daemon from before it could,
@@ -229,6 +337,9 @@ export const fieldsOf = (settings: Fields): Array<Field> =>
         description: SchemaAST.resolveDescription(schema.ast) ?? '',
         secret: SECRET in schema,
         optional: SchemaAST.isOptional(schema.ast),
+        ...(ACCOUNT in schema
+            ? { account: (schema as unknown as { [ACCOUNT]: ReadonlyArray<Provider> })[ACCOUNT] }
+            : {}),
     }));
 
 /** The settings struct as a plain decoder: settings schemas need no services to decode. */
@@ -348,7 +459,8 @@ export const defineSignal = <F extends Fields, I extends Record<string, Fields> 
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const settings = decode(raw) as Settings<F>;
+            const { named, apply } = withAccounts(raw, fields, host);
+            const settings = apply(decode(named) as Settings<F>);
             const fiber = Effect.runFork(
                 resilient(
                     host,
@@ -382,7 +494,8 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const settings = decode(raw) as Settings<F>;
+            const { named, apply } = withAccounts(raw, fields, host);
+            const settings = apply(decode(named) as Settings<F>);
             const kit: ChannelKit = {
                 ...kitFor(host),
                 claim: (code, account) => Effect.promise(() => host.claim(code, account)),
@@ -450,6 +563,10 @@ export const field = {
         const optional = Schema.optional(schema).annotate({
             description: SchemaAST.resolveDescription(schema.ast) ?? '',
         });
+        if (ACCOUNT in schema)
+            return Object.assign(optional, {
+                [ACCOUNT]: (schema as unknown as { [ACCOUNT]: ReadonlyArray<Provider> })[ACCOUNT],
+            });
         return SECRET in schema ? Object.assign(optional, { [SECRET]: true as const }) : optional;
     },
 };

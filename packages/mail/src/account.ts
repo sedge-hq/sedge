@@ -1,13 +1,24 @@
-import { field, secret } from '@sedge-hq/kit';
+import { type Account, account, field, secret } from '@sedge-hq/kit';
+import { google, microsoft, SCOPES } from '@sedge-hq/oauth';
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 import nodemailer from 'nodemailer';
 
 /** The settings every kind in this package shares: which account, and how to reach it. */
 export const ACCOUNT = {
-    address: field.text('The email address sedge logs in as.'),
-    password: secret(
-        'Its password. Gmail, iCloud, Yahoo and Fastmail want an app password, made in the account’s security settings, not your usual one.',
+    account: field.optional(
+        account(
+            'A Google (Gmail, Google Workspace) or Microsoft (Outlook.com, Microsoft 365) account to sign in with, instead of a password.',
+            [google([SCOPES.gmail]), microsoft([SCOPES.outlookImap, SCOPES.outlookSmtp])],
+        ),
+    ),
+    address: field.optional(
+        field.text('The email address sedge logs in as. Default: the signed-in account’s.'),
+    ),
+    password: field.optional(
+        secret(
+            'Its password, when not signing in with an account. Gmail, iCloud, Yahoo and Fastmail want an app password, made in the account’s security settings, not your usual one.',
+        ),
     ),
     imap: field.optional(
         field.text(
@@ -21,8 +32,9 @@ export const ACCOUNT = {
 };
 
 export interface AccountSettings {
-    readonly address: string;
-    readonly password: string;
+    readonly account?: Account | undefined;
+    readonly address?: string | undefined;
+    readonly password?: string | undefined;
     readonly imap?: string | undefined;
     readonly smtp?: string | undefined;
     readonly username?: string | undefined;
@@ -31,6 +43,13 @@ export interface AccountSettings {
 const GMAIL = { imap: 'imap.gmail.com:993', smtp: 'smtp.gmail.com:465' };
 const ICLOUD = { imap: 'imap.mail.me.com:993', smtp: 'smtp.mail.me.com:587' };
 const FASTMAIL = { imap: 'imap.fastmail.com:993', smtp: 'smtp.fastmail.com:465' };
+
+const OUTLOOK = { imap: 'outlook.office365.com:993', smtp: 'smtp.office365.com:587' };
+/** The servers for an account signed in to with each provider. */
+const SIGNED_IN: Record<string, { readonly imap: string; readonly smtp: string }> = {
+    google: { imap: 'imap.gmail.com:993', smtp: 'smtp.gmail.com:465' },
+    microsoft: OUTLOOK,
+};
 
 /** Servers of providers that let a mail client log in with an (app) password. */
 const PROVIDERS: Record<string, { readonly imap: string; readonly smtp: string }> = {
@@ -55,6 +74,26 @@ export interface Server {
 
 const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1).toLowerCase();
 
+/** The address it logs in and sends as: the one set, or the signed-in account's. */
+export const addressOf = (settings: AccountSettings) => {
+    const address = settings.address ?? settings.account?.address;
+    if (!address)
+        throw new Error(
+            settings.account
+                ? `The account "${settings.account.name}" didn't say its address: set address.`
+                : 'Set address, the email address to log in as.',
+        );
+    return address;
+};
+
+/** How it logs in: with the signed-in account's current token, or the password. */
+const login = async (settings: AccountSettings) => {
+    const user = settings.username ?? addressOf(settings);
+    if (settings.account) return { user, accessToken: await settings.account.token() };
+    if (settings.password) return { user, pass: settings.password };
+    throw new Error('Give a password, or sign in with a Google or Microsoft account (account).');
+};
+
 const parseServer = (text: string, port: number): Server => {
     const match = /^\[?([^\]]+?)\]?(?::(\d+))?$/.exec(text.trim());
     if (!match) throw new Error(`"${text}" isn't a server: give it as host or host:port.`);
@@ -66,10 +105,11 @@ export const serverFor = (settings: AccountSettings, protocol: 'imap' | 'smtp'):
     const set = settings[protocol];
     const fallback = protocol === 'imap' ? 993 : 465;
     if (set) return parseServer(set, fallback);
-    const known = PROVIDERS[domainOf(settings.address)];
+    const domain = domainOf(addressOf(settings));
+    const known = SIGNED_IN[settings.account?.provider ?? ''] ?? PROVIDERS[domain];
     if (!known)
         throw new Error(
-            `sedge doesn't know the mail servers for ${domainOf(settings.address)}: set ${protocol} as host:port.`,
+            `sedge doesn't know the mail servers for ${domain}: set ${protocol} as host:port.`,
         );
     return parseServer(known[protocol], fallback);
 };
@@ -78,8 +118,9 @@ export const serverFor = (settings: AccountSettings, protocol: 'imap' | 'smtp'):
 const isLocal = (host: string) => host === 'localhost' || host === '::1' || host.startsWith('127.');
 
 /** An IMAP client. TLS on 993; elsewhere it must upgrade with STARTTLS, unless it's on this machine. */
-export const imapClient = (settings: AccountSettings) => {
+export const imapClient = async (settings: AccountSettings) => {
     const { host, port } = serverFor(settings, 'imap');
+    const auth = await login(settings);
     const local = isLocal(host);
     return new ImapFlow({
         host,
@@ -87,7 +128,7 @@ export const imapClient = (settings: AccountSettings) => {
         secure: port === 993,
         ...(port !== 993 && !local ? { doSTARTTLS: true } : {}),
         ...(local ? { tls: { rejectUnauthorized: false } } : {}),
-        auth: { user: settings.username ?? settings.address, pass: settings.password },
+        auth,
         logger: false,
         // Starts listening for new mail (IDLE) after a second of quiet, not imapflow's 15.
         autoIdleDelay: 1000,
@@ -95,8 +136,9 @@ export const imapClient = (settings: AccountSettings) => {
 };
 
 /** A connection for sending. TLS on 465; elsewhere STARTTLS is required, unless it's on this machine. */
-export const smtpTransport = (settings: AccountSettings) => {
+export const smtpTransport = async (settings: AccountSettings) => {
     const { host, port } = serverFor(settings, 'smtp');
+    const auth = await login(settings);
     const local = isLocal(host);
     return nodemailer.createTransport({
         host,
@@ -104,7 +146,10 @@ export const smtpTransport = (settings: AccountSettings) => {
         secure: port === 465,
         requireTLS: port !== 465 && !local,
         ...(local ? { tls: { rejectUnauthorized: false } } : {}),
-        auth: { user: settings.username ?? settings.address, pass: settings.password },
+        auth:
+            'accessToken' in auth
+                ? { type: 'OAuth2' as const, user: auth.user, accessToken: auth.accessToken }
+                : auth,
     });
 };
 

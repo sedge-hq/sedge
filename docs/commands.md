@@ -83,6 +83,9 @@ Ask in your own words; these are what it uses.
 | `set_model`     | Set one of those, with a thinking level if you like (you confirm).           |
 | `signal_events` | What became of a signal's last events: why it woke, or didn't.               |
 | `test_signal`   | Try an event against a signal, step by step, without doing anything.         |
+| `accounts`      | The accounts signed in to (Google, Microsoft), and what uses each.           |
+| `sign_in`       | Sign in to an account in your browser, new or again (you confirm).           |
+| `sign_out`      | Forget an account and its tokens (you confirm).                              |
 
 ## Tools the daemon's agent has
 

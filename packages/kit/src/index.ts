@@ -12,6 +12,7 @@ import {
     resilient,
     saveFile,
     struct,
+    withAccounts,
 } from './effect';
 
 /**
@@ -44,8 +45,8 @@ import {
  * ```
  */
 
-export { field, secret } from './effect';
-export type { Field, Plugin, ReceivedFile } from './effect';
+export { account, field, secret } from './effect';
+export type { Account, Field, Plugin, Provider, ReceivedFile } from './effect';
 export { isPlugin } from './effect';
 
 // ── What flows through ─────────────────────────────────────────────────────────────────────────
@@ -292,7 +293,8 @@ export const defineSignal = <F extends Fields, I extends Record<string, Fields> 
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const settings = decode(raw);
+            const { named, apply } = withAccounts(raw, fields, host);
+            const settings = apply(decode(named));
             const controller = new AbortController();
             const kit = kitFor(host, controller.signal);
             const happenings: Stream.Stream<Happening, Error> =
@@ -372,7 +374,8 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const settings = decode(raw);
+            const { named, apply } = withAccounts(raw, fields, host);
+            const settings = apply(decode(named));
             const controller = new AbortController();
             const kit: ChannelKit = {
                 ...kitFor(host, controller.signal),

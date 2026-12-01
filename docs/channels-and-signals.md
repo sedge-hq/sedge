@@ -307,12 +307,17 @@ the basil" can switch the pump.
 
 ## Email
 
-`@sedge-hq/mail` logs in to a mailbox over IMAP and sends through SMTP, with the address and an
-app password (Gmail, iCloud, Yahoo and Fastmail make you create one for mail apps; the password
-goes to the keychain). It knows the servers of Gmail, iCloud, Fastmail, Yahoo, AOL, Zoho and GMX;
-for anything else, set `imap` and `smtp` as `host:port`. Outlook.com and Microsoft 365 only allow
-mail apps that sign in through Microsoft, which it doesn't do yet. A server on this machine, like
-Proton Mail Bridge, works too.
+`@sedge-hq/mail` logs in to a mailbox over IMAP and sends through SMTP, in one of two ways:
+
+- **Signing in with a Google or Microsoft account** ([Accounts](./accounts.md)): Gmail, Google
+  Workspace, Outlook.com and Microsoft 365. Set `account` to the account's name; the address
+  comes from the sign-in.
+- **An app password**, for providers that allow one: Gmail, iCloud, Yahoo and Fastmail make you
+  create it for mail apps, and it goes to the keychain.
+
+It knows the servers of Gmail, Outlook, iCloud, Fastmail, Yahoo, AOL, Zoho and GMX; for anything
+else, set `imap` and `smtp` as `host:port`. A server on this machine, like Proton Mail Bridge,
+works too.
 
 - **`email`** is a channel: write to sedge's address, and it answers by email, in the same thread.
   Give it an address of its own, or share yours with an `alias` such as `you+sedge@gmail.com`, so

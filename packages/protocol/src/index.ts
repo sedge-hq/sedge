@@ -61,12 +61,46 @@ export class UpdateInfo extends Schema.Class<UpdateInfo>('sedge/protocol/UpdateI
     applied: Schema.Boolean,
 }) {}
 
+/** Where people sign in with OAuth, and how its tokens behave (the kit's `Provider`). */
+export const ProviderInfo = Schema.Struct({
+    name: Schema.String,
+    title: Schema.String,
+    authorize: Schema.String,
+    token: Schema.String,
+    scopes: Schema.Array(Schema.String),
+    params: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    loopback: Schema.optional(Schema.Literals(['127.0.0.1', 'localhost'])),
+    pkce: Schema.optional(Schema.Boolean),
+    scopeOnRefresh: Schema.optional(Schema.Boolean),
+    refreshBefore: Schema.optional(Schema.Number),
+    lifetime: Schema.optional(Schema.Number),
+    clientId: Schema.optional(Schema.String),
+    clientSecret: Schema.optional(Schema.String),
+    help: Schema.optional(Schema.String),
+});
+export type ProviderInfo = typeof ProviderInfo.Type;
+
 /** A setting a kind of channel or signal takes. Secrets are typed by the user, never passed. */
 export class FieldInfo extends Schema.Class<FieldInfo>('sedge/protocol/FieldInfo')({
     name: Schema.String,
     description: Schema.String,
     secret: Schema.Boolean,
     optional: Schema.Boolean,
+    /** A sign-in setting: the name of an account with one of these providers. */
+    account: Schema.optional(Schema.Array(ProviderInfo)),
+}) {}
+
+/** An account signed in to with OAuth, shared by the connections that name it. */
+export class AccountInfo extends Schema.Class<AccountInfo>('sedge/protocol/AccountInfo')({
+    name: Schema.String,
+    provider: Schema.String,
+    title: Schema.String,
+    address: Schema.optional(Schema.String),
+    scopes: Schema.Array(Schema.String),
+    /** The connections that use it. */
+    usedBy: Schema.Array(Schema.String),
+    /** Why it can't give tokens now (signed out by the provider), when it can't. */
+    problem: Schema.optional(Schema.String),
 }) {}
 
 /** A kind of channel or signal that is installed and can be connected. */
@@ -426,6 +460,31 @@ export class SedgeRpcs extends RpcGroup.make(
     }),
     /** Picks up packages installed since the daemon started (`sedge install`). */
     Rpc.make('ReloadKinds'),
+    /** The accounts signed in to, and what uses each. */
+    Rpc.make('Accounts', { success: Schema.Array(AccountInfo), error: ConnectionError }),
+    /**
+     * Starts signing in to an account (a new one, or again, adding scopes): the daemon listens on a
+     * loopback address and gives the page to open in the browser. The client ID is the provider's
+     * own when it has one, else this, else the one an account of the same provider already uses.
+     */
+    Rpc.make('StartSignIn', {
+        payload: {
+            name: Schema.String,
+            provider: ProviderInfo,
+            clientId: Schema.optional(Schema.String),
+            clientSecret: Schema.optional(Schema.String),
+        },
+        success: Schema.Struct({ id: Schema.String, url: Schema.String }),
+        error: ConnectionError,
+    }),
+    /** Waits until the browser comes back from a sign-in, and keeps the account. */
+    Rpc.make('FinishSignIn', {
+        payload: { id: Schema.String },
+        success: AccountInfo,
+        error: ConnectionError,
+    }),
+    /** Forgets an account and its tokens. Refused while a connection uses it. */
+    Rpc.make('SignOut', { payload: { name: Schema.String }, error: ConnectionError }),
     Rpc.make('CheckUpdate', { payload: { apply: Schema.Boolean }, success: UpdateInfo }),
     /** Stops the daemon once the current run finishes; `restart` re-launches the current binary. */
     Rpc.make('Shutdown', { payload: { restart: Schema.Boolean } }),

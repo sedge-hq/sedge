@@ -13,12 +13,20 @@ import {
 } from '@sedge-hq/core';
 import { Approvals, Inbox, Kv, Outbox } from '@sedge-hq/db';
 import type { Happening, Message, Picked, ReceivedFile, Running } from '@sedge-hq/kit/effect';
-import { ConnectionError, ConnectionInfo, FieldInfo, KindInfo } from '@sedge-hq/protocol';
+import {
+    AccountInfo,
+    ConnectionError,
+    ConnectionInfo,
+    FieldInfo,
+    KindInfo,
+    type ProviderInfo,
+} from '@sedge-hq/protocol';
 import { Context, Effect, Layer } from 'effect';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { makeAccounts } from './accounts';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
 import { openSecretStore } from './secrets';
@@ -265,6 +273,19 @@ export class Connections extends Context.Service<
             name: string,
             event: { readonly text: string; readonly details?: unknown },
         ) => Effect.Effect<ReadonlyArray<string>, ConnectionError>;
+        /** The accounts signed in to with OAuth, and what uses each. */
+        readonly accounts: Effect.Effect<ReadonlyArray<AccountInfo>, ConnectionError>;
+        /** Starts signing in to an account: the page to open in the browser. */
+        readonly startSignIn: (input: {
+            readonly name: string;
+            readonly provider: ProviderInfo;
+            readonly clientId?: string | undefined;
+            readonly clientSecret?: string | undefined;
+        }) => Effect.Effect<{ readonly id: string; readonly url: string }, ConnectionError>;
+        /** Waits for the browser to come back, keeps the account, and restarts what uses it. */
+        readonly finishSignIn: (id: string) => Effect.Effect<AccountInfo, ConnectionError>;
+        /** Forgets an account; refused while a connection uses it. */
+        readonly signOut: (name: string) => Effect.Effect<void, ConnectionError>;
     }
 >()('sedge/daemon/Connections') {
     static readonly layer = Layer.effect(
@@ -288,6 +309,82 @@ export class Connections extends Context.Service<
                 (level === 'info' ? console.log : console.warn)(`[connections] ${message}`);
             let kinds = yield* Effect.promise(() => discoverKinds(paths, report));
             const live = new Map<string, Live>();
+            /** The connections whose settings name this account. */
+            const usersOf = (account: string) =>
+                [...live.entries()]
+                    .filter(([, state]) =>
+                        (state.kind?.plugin.fields ?? []).some(
+                            (field) =>
+                                field.account && state.entry.settings?.[field.name] === account,
+                        ),
+                    )
+                    .map(([name]) => name);
+            const accounts = makeAccounts(paths, secrets, async (account) => {
+                // Signed in again: what uses it starts over with the new sign-in.
+                for (const name of usersOf(account)) {
+                    const entry = live.get(name)?.entry;
+                    if (!entry) continue;
+                    await stop(name);
+                    await start(name, entry);
+                }
+            });
+            /**
+             * Why the account settings of a kind can't be used as they are, or the accounts with
+             * the scopes the kind may ask each for, and the settings as the kind gets them.
+             */
+            const resolveAccounts = async (
+                fields: ReadonlyArray<{
+                    readonly name: string;
+                    readonly account?: ReadonlyArray<ProviderInfo>;
+                }>,
+                settings: Readonly<Record<string, unknown>>,
+            ) => {
+                const known = await accounts.all();
+                const allowed = new Map<string, ReadonlyArray<string>>();
+                const resolved: Record<string, unknown> = { ...settings };
+                for (const field of fields) {
+                    const value = settings[field.name];
+                    if (!field.account || typeof value !== 'string') continue;
+                    const account = known[value];
+                    if (!account)
+                        return {
+                            problem: `the account "${value}" isn't signed in yet: sign in to it first (sign_in)`,
+                        };
+                    const provider = field.account.find((p) => p.name === account.provider);
+                    if (!provider)
+                        return {
+                            problem: `"${value}" is a ${account.title} account, and ${field.name} takes ${field.account.map((p) => p.title).join(' or ')}`,
+                        };
+                    const missing = provider.scopes.filter(
+                        (scope) => !account.scopes.includes(scope),
+                    );
+                    if (missing.length > 0)
+                        return {
+                            problem: `the account "${value}" needs more access (${missing.join(', ')}): sign in to it again (sign_in)`,
+                        };
+                    resolved[field.name] = {
+                        account: value,
+                        provider: account.provider,
+                        ...(account.address ? { address: account.address } : {}),
+                    };
+                    allowed.set(value, [...(allowed.get(value) ?? []), ...provider.scopes]);
+                }
+                return { resolved, allowed };
+            };
+            const accountInfo = async (name: string) => {
+                const entry = (await accounts.all())[name];
+                if (!entry) throw new Error(`There's no account "${name}".`);
+                const problem = accounts.problem(name);
+                return new AccountInfo({
+                    name,
+                    provider: entry.provider,
+                    title: entry.title,
+                    ...(entry.address ? { address: entry.address } : {}),
+                    scopes: entry.scopes,
+                    usedBy: usersOf(name),
+                    ...(problem ? { problem } : {}),
+                });
+            };
             const invites = new Map<string, { name: string; expires: number }>();
 
             const enqueue = async (event: {
@@ -483,7 +580,12 @@ export class Connections extends Context.Service<
                     await end(name, `until ${entry.until}`);
                     return;
                 }
-                const settings: Record<string, unknown> = { ...entry.settings };
+                const signedIn = await resolveAccounts(kind.plugin.fields, entry.settings ?? {});
+                if ('problem' in signedIn) {
+                    state.status = signedIn.problem ?? 'waiting for an account';
+                    return;
+                }
+                const settings: Record<string, unknown> = { ...signedIn.resolved };
                 for (const field of entry.secrets ?? []) {
                     const value = await secrets.get(`${name}.${field}`);
                     if (value !== undefined) settings[field] = value;
@@ -517,6 +619,15 @@ export class Connections extends Context.Service<
                         },
                         memoGet: (key) => run(kv.get(memo(key))),
                         memoSet: (key, value) => run(kv.set(memo(key), value)),
+                        // Only the accounts its settings name, for the scopes its kind declared.
+                        accessToken: async (account, scopes) => {
+                            const may = signedIn.allowed.get(account);
+                            if (!may || scopes.some((scope) => !may.includes(scope)))
+                                throw new Error(
+                                    `${name} may not use the account "${account}" for ${scopes.join(', ')}.`,
+                                );
+                            return accounts.accessToken(account, scopes);
+                        },
                         happened: async (happening: Happening) => {
                             const { entry } = state;
                             if (state.ending) return;
@@ -771,6 +882,11 @@ export class Connections extends Context.Service<
                 if (missing) return yield* fail(`${missing.name} is needed.`);
                 const problem = kind.plugin.check({ ...input.settings, ...input.secrets });
                 if (problem) return yield* fail(problem);
+                const signedIn = yield* Effect.promise(() =>
+                    resolveAccounts(kind.plugin.fields, input.settings),
+                );
+                if ('problem' in signedIn && signedIn.problem)
+                    return yield* fail(`Not connected: ${signedIn.problem}.`);
                 const options = {
                     ...(input.match ? { match: input.match } : {}),
                     ...(input.ignore ? { ignore: input.ignore } : {}),
@@ -1111,6 +1227,33 @@ export class Connections extends Context.Service<
                         if (thread.startsWith('cli:')) return;
                         const target = await route(thread);
                         await target?.state.running?.working?.(target.to).catch(() => undefined);
+                    }),
+                accounts: Effect.tryPromise({
+                    try: async () =>
+                        Promise.all(Object.keys(await accounts.all()).map(accountInfo)),
+                    catch: (error) => new ConnectionError({ message: describe(error) }),
+                }),
+                startSignIn: (input) =>
+                    Effect.tryPromise({
+                        try: () => accounts.start(input),
+                        catch: (error) => new ConnectionError({ message: describe(error) }),
+                    }),
+                finishSignIn: (id) =>
+                    Effect.tryPromise({
+                        try: async () => accountInfo((await accounts.finish(id)).name),
+                        catch: (error) => new ConnectionError({ message: describe(error) }),
+                    }),
+                signOut: (name) =>
+                    Effect.tryPromise({
+                        try: async () => {
+                            const users = usersOf(name);
+                            if (users.length > 0)
+                                throw new Error(
+                                    `"${name}" is used by ${users.join(', ')}: disconnect ${users.length === 1 ? 'it' : 'them'} first.`,
+                                );
+                            await accounts.remove(name);
+                        },
+                        catch: (error) => new ConnectionError({ message: describe(error) }),
                     }),
                 assign: (connection, agent) =>
                     Effect.tryPromise({

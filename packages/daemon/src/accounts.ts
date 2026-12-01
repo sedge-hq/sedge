@@ -1,0 +1,224 @@
+import { type AccountEntry, loadConfig, saveConfig, type SedgePaths } from '@sedge-hq/core';
+import { type Client, refresh, type SignIn, SignInNeeded, startSignIn } from '@sedge-hq/oauth';
+import type { ProviderInfo } from '@sedge-hq/protocol';
+import { randomUUID } from 'node:crypto';
+import type { SecretStore } from './secrets';
+
+/** What the keychain holds for an account. */
+interface Stored {
+    readonly refreshToken: string;
+    readonly clientSecret?: string;
+}
+
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** A scope given to an API (a URL), which the provider lists when it grants it. */
+const isApiScope = (scope: string) => /^https?:\/\//.test(scope);
+
+/**
+ * Accounts signed in to with OAuth. The config keeps who each is with and what it may do; the
+ * keychain keeps its refresh token as `account.<name>`. Kinds never see either: they ask for a
+ * current access token, which this refreshes when it's due and caches until then.
+ */
+export const makeAccounts = (
+    paths: SedgePaths,
+    secrets: SecretStore,
+    /** Called after an account is signed in to again, so what uses it can start over. */
+    changed: (name: string) => Promise<void>,
+) => {
+    const key = (name: string) => `account.${name}`;
+    const cache = new Map<string, { readonly token: string; readonly expiresAt: number }>();
+    const problems = new Map<string, string>();
+    const signIns = new Map<
+        string,
+        {
+            readonly name: string;
+            readonly provider: ProviderInfo;
+            readonly client: Client;
+            readonly signIn: SignIn;
+        }
+    >();
+    // One refresh at a time per account: a provider that rotates refresh tokens hands out one.
+    const queues = new Map<string, Promise<unknown>>();
+    const serially = <A>(name: string, work: () => Promise<A>): Promise<A> => {
+        const next = (queues.get(name) ?? Promise.resolve()).then(work, work);
+        queues.set(
+            name,
+            next.catch(() => undefined),
+        );
+        return next;
+    };
+
+    const all = async () => (await loadConfig(paths)).accounts ?? {};
+    const stored = async (name: string) =>
+        JSON.parse((await secrets.get(key(name))) ?? 'null') as Stored | null;
+
+    const accessToken = async (name: string, scopes: ReadonlyArray<string>): Promise<string> => {
+        const entry = (await all())[name];
+        if (!entry) throw new Error(`There's no account "${name}": sign in to it first.`);
+        const missing = scopes.filter((scope) => !entry.scopes.includes(scope));
+        if (missing.length > 0)
+            throw new Error(
+                `The account "${name}" wasn't given ${missing.join(', ')}: sign in to it again.`,
+            );
+        const cacheKey = `${name}\n${[...scopes].sort().join(' ')}`;
+        const fresh = () => {
+            const cached = cache.get(cacheKey);
+            return cached && cached.expiresAt - (entry.refreshBefore ?? 300) * 1000 > Date.now()
+                ? cached.token
+                : undefined;
+        };
+        const ready = fresh();
+        if (ready) return ready;
+        return serially(name, async () => {
+            // Another call may have refreshed it while this one waited.
+            const again = fresh();
+            if (again) return again;
+            const saved = await stored(name);
+            if (!saved) throw new Error(`The account "${name}" needs signing in again.`);
+            try {
+                const tokens = await refresh(
+                    entry,
+                    { clientId: entry.clientId, clientSecret: saved.clientSecret },
+                    saved.refreshToken,
+                    scopes,
+                );
+                if (tokens.refreshToken && tokens.refreshToken !== saved.refreshToken)
+                    await secrets.set(
+                        key(name),
+                        JSON.stringify({ ...saved, refreshToken: tokens.refreshToken }),
+                    );
+                cache.set(cacheKey, { token: tokens.accessToken, expiresAt: tokens.expiresAt });
+                problems.delete(name);
+                return tokens.accessToken;
+            } catch (error) {
+                if (error instanceof SignInNeeded) {
+                    problems.set(
+                        name,
+                        `${entry.title} signed it out (${error.message}): sign in again`,
+                    );
+                    throw new Error(
+                        `The account "${name}" needs signing in again: ${entry.title} said ${error.message}`,
+                    );
+                }
+                throw error;
+            }
+        });
+    };
+
+    const start = async (input: {
+        readonly name: string;
+        readonly provider: ProviderInfo;
+        readonly clientId?: string | undefined;
+        readonly clientSecret?: string | undefined;
+    }) => {
+        const { name, provider } = input;
+        if (!NAME.test(name))
+            throw new Error('Account names are lowercase letters, digits and dashes.');
+        const accounts = await all();
+        const existing = accounts[name];
+        if (existing && existing.provider !== provider.name)
+            throw new Error(
+                `"${name}" is a ${existing.title} account; give the ${provider.title} one another name.`,
+            );
+        // The client: the one given, sedge's own, or the one this provider's accounts already use.
+        const sibling = existing
+            ? ([name, existing] as const)
+            : Object.entries(accounts).find(([, entry]) => entry.provider === provider.name);
+        const client: Client | undefined = input.clientId
+            ? { clientId: input.clientId, clientSecret: input.clientSecret }
+            : provider.clientId
+              ? { clientId: provider.clientId, clientSecret: provider.clientSecret }
+              : sibling
+                ? {
+                      clientId: sibling[1].clientId,
+                      clientSecret: (await stored(sibling[0]))?.clientSecret,
+                  }
+                : undefined;
+        if (!client)
+            throw new Error(
+                `No client ID for ${provider.title}: sedge has none of its own yet, so give one of yours. ${provider.help ?? ''}`.trim(),
+            );
+        // Signing in again keeps what it had and adds what's new.
+        const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
+        const signIn = startSignIn({ ...provider, scopes }, client);
+        const id = randomUUID();
+        signIns.set(id, { name, provider: { ...provider, scopes }, client, signIn });
+        // Forgotten if nobody comes for it.
+        signIn.done
+            .catch(() => undefined)
+            .finally(() => setTimeout(() => signIns.delete(id), 60_000));
+        return { id, url: signIn.url };
+    };
+
+    const finish = async (id: string) => {
+        const pending = signIns.get(id);
+        if (!pending) throw new Error('No sign-in is waiting under that id; start again.');
+        const tokens = await pending.signIn.done;
+        signIns.delete(id);
+        const { name, provider, client } = pending;
+        const granted = tokens.scopes;
+        const previous = (await all())[name];
+        const entry: AccountEntry = {
+            provider: provider.name,
+            title: provider.title,
+            ...((tokens.address ?? previous?.address)
+                ? { address: tokens.address ?? previous?.address }
+                : {}),
+            // What was asked for, less an API the person left unticked on the consent page.
+            scopes: provider.scopes.filter(
+                (scope) => !granted || !isApiScope(scope) || granted.includes(scope),
+            ),
+            authorize: provider.authorize,
+            token: provider.token,
+            clientId: client.clientId,
+            ...(provider.params ? { params: provider.params } : {}),
+            ...(provider.loopback ? { loopback: provider.loopback } : {}),
+            ...(provider.pkce === false ? { pkce: false } : {}),
+            ...(provider.scopeOnRefresh ? { scopeOnRefresh: true } : {}),
+            ...(provider.refreshBefore !== undefined
+                ? { refreshBefore: provider.refreshBefore }
+                : {}),
+            ...(provider.lifetime !== undefined ? { lifetime: provider.lifetime } : {}),
+        };
+        await secrets.set(
+            key(name),
+            JSON.stringify({
+                refreshToken: tokens.refreshToken,
+                ...(client.clientSecret ? { clientSecret: client.clientSecret } : {}),
+            } satisfies Stored),
+        );
+        const config = await loadConfig(paths);
+        await saveConfig(paths, { ...config, accounts: { ...config.accounts, [name]: entry } });
+        for (const cached of cache.keys()) if (cached.startsWith(`${name}\n`)) cache.delete(cached);
+        // The token it just got is good for what was asked: no refresh needed right away.
+        cache.set(`${name}\n${[...entry.scopes].sort().join(' ')}`, {
+            token: tokens.accessToken,
+            expiresAt: tokens.expiresAt,
+        });
+        problems.delete(name);
+        await changed(name);
+        return { name, entry };
+    };
+
+    const remove = async (name: string) => {
+        const config = await loadConfig(paths);
+        if (!config.accounts?.[name]) throw new Error(`There's no account "${name}".`);
+        const { [name]: _, ...rest } = config.accounts;
+        await saveConfig(paths, { ...config, accounts: rest });
+        await secrets.delete(key(name)).catch(() => undefined);
+        for (const cached of cache.keys()) if (cached.startsWith(`${name}\n`)) cache.delete(cached);
+        problems.delete(name);
+    };
+
+    return {
+        all,
+        accessToken,
+        start,
+        finish,
+        remove,
+        problem: (name: string) => problems.get(name),
+    };
+};
+
+export type Accounts = ReturnType<typeof makeAccounts>;

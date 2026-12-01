@@ -2,6 +2,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { registerAccountTools } from './account-tools';
 import { registerAgentTools } from './agent-tools';
 import { registerConnectionTools } from './connection-tools';
 
@@ -17,6 +18,7 @@ describe('docs/commands.md', () => {
         const unused = () => Promise.reject(new Error('unused'));
         registerConnectionTools(pi, unused);
         registerAgentTools(pi, unused);
+        registerAccountTools(pi, unused);
         const page = await docs('commands.md');
         expect(names.length).toBeGreaterThan(0);
         for (const name of names) expect(page, name).toContain(`\`${name}\``);

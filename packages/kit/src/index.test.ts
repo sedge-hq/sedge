@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from './effect';
-import { defineChannel, defineSignal, field, type Happening, secret } from './index';
+import {
+    account,
+    defineChannel,
+    defineSignal,
+    field,
+    type Happening,
+    type Provider,
+    secret,
+} from './index';
 
 /** A stand-in for the daemon's side of the plugin boundary. */
 const fakeHost = () => {
@@ -176,5 +184,68 @@ describe('actions', () => {
             /no action "explode"; there are: switch/,
         );
         await running.stop();
+    });
+});
+
+describe('account', () => {
+    const provider: Provider = {
+        name: 'google',
+        title: 'Google',
+        authorize: 'https://accounts.example/auth',
+        token: 'https://accounts.example/token',
+        scopes: ['openid', 'mail'],
+    };
+
+    it('tells sedge the providers and scopes, and gives the kind tokens through the daemon, never the sign-in itself', async () => {
+        let token: (() => Promise<string>) | undefined;
+        const kind = defineSignal({
+            name: 'inbox',
+            summary: 'mail',
+            settings: { login: field.optional(account('Your account', [provider])) },
+            every: '1 minute',
+            check: async ({ login }) => {
+                token = login?.token;
+                return [{ text: `${login?.name} ${login?.provider} ${login?.address}`, key: 'k' }];
+            },
+        });
+        expect(kind.fields).toEqual([
+            {
+                name: 'login',
+                description: 'Your account',
+                secret: false,
+                optional: true,
+                account: [provider],
+            },
+        ]);
+        expect(kind.check({ login: 'work' })).toBeUndefined();
+        const { host, happened } = fakeHost();
+        const asked: Array<unknown> = [];
+        const running = kind.start(
+            { login: { account: 'work', provider: 'google', address: 'me@home.test' } },
+            { ...host, accessToken: async (name, scopes) => (asked.push([name, scopes]), 'tok') },
+        );
+        await until(() => happened.length === 1);
+        await running.stop();
+        expect(happened[0]?.text).toBe('work google me@home.test');
+        expect(await token!()).toBe('tok');
+        expect(asked).toEqual([['work', ['openid', 'mail']]]);
+    });
+
+    it('says to update sedge when the daemon is too old to sign in', async () => {
+        let token: (() => Promise<string>) | undefined;
+        const kind = defineSignal({
+            name: 'inbox',
+            summary: 'mail',
+            settings: { login: account('Your account', [provider]) },
+            every: '1 minute',
+            check: ({ login }) => {
+                token = login.token;
+                return [];
+            },
+        });
+        const running = kind.start({ login: 'work' }, fakeHost().host);
+        await until(() => token !== undefined);
+        await running.stop();
+        await expect(token!()).rejects.toThrow(/too old to sign in/);
     });
 });
