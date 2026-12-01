@@ -53,3 +53,8 @@ To turn dreaming off, set `"dreaming": false` in `~/.sedge/config.json` and rest
 
 It's your folder. Edit any file; sedge reads it fresh on the next run. `/sedge memory` shows each
 agent's index and files, and in the TUI you can ask the agent to change what one remembers.
+
+Apps can do the same through the daemon: list an agent's memory files, read, write, rename and
+delete them. They stay inside that agent's folder, and adding, renaming or deleting a note updates
+its links in `MEMORY.md`, so the index the agent reads every run stays right. `MEMORY.md` itself
+can be edited or emptied, but not deleted.

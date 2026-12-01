@@ -324,6 +324,38 @@ export class SedgeRpcs extends RpcGroup.make(
         error: AgentError,
     }),
     Rpc.make('RemoveAgent', { payload: { name: Schema.String }, error: AgentError }),
+    /**
+     * An agent's memory files (`main`, or another agent's by name), paths relative to its folder,
+     * `MEMORY.md` first. The others are for reading and editing them; a path can't leave the folder.
+     */
+    Rpc.make('MemoryFiles', {
+        payload: { agent: Schema.String },
+        success: Schema.Array(
+            Schema.Struct({ path: Schema.String, size: Schema.Number, modified: Schema.Number }),
+        ),
+        error: AgentError,
+    }),
+    Rpc.make('ReadMemory', {
+        payload: { agent: Schema.String, path: Schema.String },
+        success: Schema.String,
+        error: AgentError,
+    }),
+    /** Creates or replaces a memory file; a new one gets a link in `MEMORY.md`. */
+    Rpc.make('WriteMemory', {
+        payload: { agent: Schema.String, path: Schema.String, content: Schema.String },
+        success: Schema.Struct({ created: Schema.Boolean }),
+        error: AgentError,
+    }),
+    /** Renames (or moves) a memory file, and its links in `MEMORY.md`. */
+    Rpc.make('RenameMemory', {
+        payload: { agent: Schema.String, from: Schema.String, to: Schema.String },
+        error: AgentError,
+    }),
+    /** Deletes a memory file, and the lines of `MEMORY.md` that link to it. */
+    Rpc.make('DeleteMemory', {
+        payload: { agent: Schema.String, path: Schema.String },
+        error: AgentError,
+    }),
     /** The latest events, newest first: one agent's (by name), or all. */
     Rpc.make('Inbox', {
         payload: { agent: Schema.NullOr(Schema.String), limit: Schema.Number },

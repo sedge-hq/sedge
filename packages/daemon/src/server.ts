@@ -1,6 +1,7 @@
 import { BunSocketServer } from '@effect/platform-bun';
 import { Agent } from '@sedge-hq/agent';
 import { judgeGoal } from './goals';
+import { memoryFiles } from './memory-files';
 import { loadConfig, saveConfig, type SedgePaths, splitModel, VERSION } from '@sedge-hq/core';
 import { Inbox, Outbox, Timers } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
@@ -64,6 +65,17 @@ const HandlersLive = SedgeRpcs.toLayer(
         const telemetry = yield* Telemetry;
         const limits = yield* Limits;
         const state = yield* State;
+        const memory = memoryFiles(paths, async () =>
+            Object.keys((await loadConfig(paths)).agents ?? {}),
+        );
+        const onMemory = <A>(work: () => Promise<A>) =>
+            Effect.tryPromise({
+                try: work,
+                catch: (error) =>
+                    new AgentError({
+                        message: error instanceof Error ? error.message : String(error),
+                    }),
+            });
 
         return SedgeRpcs.of({
             Hello: () => Effect.succeed(control.info),
@@ -203,6 +215,12 @@ const HandlersLive = SedgeRpcs.toLayer(
                 agents
                     .remove(name)
                     .pipe(Effect.mapError((error) => new AgentError({ message: error.message }))),
+            MemoryFiles: ({ agent }) => onMemory(() => memory.list(agent)),
+            ReadMemory: ({ agent, path }) => onMemory(() => memory.read(agent, path)),
+            WriteMemory: ({ agent, path, content }) =>
+                onMemory(() => memory.write(agent, path, content)),
+            RenameMemory: ({ agent, from, to }) => onMemory(() => memory.rename(agent, from, to)),
+            DeleteMemory: ({ agent, path }) => onMemory(() => memory.remove(agent, path)),
             Inbox: ({ agent, limit }) =>
                 inbox.list({ thread: agent ? threadOf(agent) : undefined, limit }).pipe(
                     Effect.map((items) =>
