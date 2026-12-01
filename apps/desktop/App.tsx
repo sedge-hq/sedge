@@ -68,7 +68,17 @@ import {
     Sidebar,
     switcherOpen,
 } from './src/sidebar';
-import { approvals, daemon, decide, pi, startAll, status, threadLabel, threads } from './src/store';
+import {
+    approvals,
+    daemon,
+    decide,
+    pi,
+    startAll,
+    status,
+    threadLabel,
+    threads,
+    windowFocused,
+} from './src/store';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
 startAll();
@@ -123,11 +133,11 @@ effect(() => {
     });
 });
 
-function showWindow(to?: Screen) {
+function showWindow(to?: Screen, focus = true) {
     if (to) screen.set(to);
     windowOpen.set(true);
     void Dock.setVisible(true);
-    Window.get('main')?.focus();
+    if (focus) Window.get('main')?.focus();
 }
 
 Application.on('reopen', () => showWindow());
@@ -622,7 +632,8 @@ async function devCommand() {
         await store.write(cmd.note.agent, cmd.note.file, cmd.note.text);
     }
     if (cmd.window === 'close') Window.get('main')?.close();
-    if (cmd.window === 'open') showWindow();
+    // Dev commands never take the keyboard from the app you're typing in.
+    if (cmd.window === 'open') showWindow(undefined, false);
     if (cmd.pick) {
         const held = approvals()[0];
         if (held) await decide(held.id, cmd.pick === 'approve');
@@ -695,6 +706,7 @@ mount(() => (
         backdrop="sidebar"
         restoreBounds
         open={windowOpen()}
+        onFocusChange={({ focused }) => focused && windowFocused()}
         onOpenChange={({ open }) => {
             windowOpen.set(open);
             // Closed: the app stays in the menu bar, out of the Dock and Cmd+Tab.

@@ -9,7 +9,18 @@ export class AnswerGate {
     private quietUntil = 0;
     private shown: ReadonlyArray<string> = [];
 
-    constructor(private readonly quietMs = 800) {}
+    constructor(
+        private readonly quietMs = 800,
+        private readonly focusMs = 1500,
+    ) {}
+
+    /**
+     * The window just took the keyboard focus (it opened, or came to the front). Space and Return
+     * press the focused button, so keys typed for another app a moment ago must not approve.
+     */
+    focused(now: number): void {
+        this.quietUntil = Math.max(this.quietUntil, now + this.focusMs);
+    }
 
     /** Whether an answer may go out now. */
     open(now: number): boolean {
