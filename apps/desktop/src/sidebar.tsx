@@ -23,7 +23,8 @@ import {
     removeProject,
     setProjectInfo,
 } from './projects';
-import { effect, Image, keymap, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
+import { effect, Image, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
+import { bindKeys } from './keys';
 import { AlertDialog, Input } from 'nsh/base';
 import { Menu, titleBar, type MenuItem } from 'nsh/desktop';
 import logo from '../assets/tray-colour.png';
@@ -546,7 +547,7 @@ export function currentChat(): Chat | undefined {
     return undefined;
 }
 
-keymap.bind(
+bindKeys(
     {
         backspace: () => screen() === 'chat' && currentChat() && void deleteChat(currentChat()!),
         'mod+backspace': () => currentChat() && void deleteChat(currentChat()!),
@@ -1216,7 +1217,7 @@ export function ArchivedSheet() {
         const all = chats().flatMap((c) => [c, ...c.branches]);
         return all.filter((c) => meta().archived.includes(c.path));
     };
-    keymap.bind({ escape: () => archivedOpen.set(false) }, { when: 'always' });
+    bindKeys({ escape: () => archivedOpen.set(false) }, { when: 'always' });
     return (
         <View
             style={{

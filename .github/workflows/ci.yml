@@ -86,6 +86,10 @@ jobs:
             - name: Build the app
               working-directory: apps/desktop
               run: bun scripts/package.ts ${{ matrix.args }} --out out
+            # The built app, started for a while, fails on what its log says went wrong: a bundle
+            # that didn't load, a key it can't bind, a file outside its capabilities.
+            - name: Start the app
+              uses: ./.github/actions/desktop-smoke
             - uses: actions/upload-artifact@v4
               with:
                   name: sedge-desktop-${{ matrix.os }}

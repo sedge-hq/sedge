@@ -4,6 +4,7 @@
 // ~/.sedge/memory directly (granted in nsh.json) and keeps MEMORY.md's links in step the same way.
 import fs from 'fs/promises';
 import { config } from './config';
+import { parentOf } from './paths';
 import { daemon } from './store';
 
 export type MemoryFile = { path: string; size: number; modified: number };
@@ -29,12 +30,14 @@ const viaRpc: MemoryStore = {
 // ---- STAND-IN: direct file access, for a daemon without the memory RPCs ----
 const root = config.memory;
 /** memoryOf in packages/daemon/src/threads.ts. */
-const folderOf = (agent: string) => (agent === 'main' ? root : `${root}/agents/${agent}`);
+const folderOf = (agent: string) => (agent === 'main' ? root : config.join(root, 'agents', agent));
 const inside = (path: string) => {
-    if (path.startsWith('/') || path.split('/').includes('..'))
+    if (/^[/\\]|^[a-z]:/i.test(path) || path.split(/[/\\]/).includes('..'))
         throw new Error(`${path} is outside the memory folder`);
     return path;
 };
+/** A note's file: `path` is relative, with `/` (as the daemon names them). */
+const fileOf = (agent: string, path: string) => config.join(folderOf(agent), inside(path));
 
 async function walk(dir: string, prefix = ''): Promise<MemoryFile[]> {
     const entries = (await fs.readdir(dir, { withFileTypes: true })) as unknown as Array<{
@@ -45,9 +48,10 @@ async function walk(dir: string, prefix = ''): Promise<MemoryFile[]> {
     for (const e of entries) {
         // main's folder holds the other agents' folders: those are theirs.
         if (!prefix && dir === root && e.name === 'agents') continue;
-        if (e.isDirectory()) out.push(...(await walk(`${dir}/${e.name}`, `${prefix}${e.name}/`)));
+        if (e.isDirectory())
+            out.push(...(await walk(config.join(dir, e.name), `${prefix}${e.name}/`)));
         else {
-            const stat = await fs.stat(`${dir}/${e.name}`);
+            const stat = await fs.stat(config.join(dir, e.name));
             out.push({ path: `${prefix}${e.name}`, size: stat.size, modified: stat.mtimeMs });
         }
     }
@@ -59,7 +63,7 @@ async function reindex(
     dir: string,
     change: { add?: string; remove?: string; rename?: [string, string] },
 ) {
-    const index = `${dir}/${INDEX}`;
+    const index = config.join(dir, INDEX);
     let text = (await fs.readFile(index, 'utf8').catch(() => '# Memory\n')) as string;
     const link = (f: string) => `](${f})`;
     if (change.remove)
@@ -84,25 +88,23 @@ const direct: MemoryStore = {
             a.path === INDEX ? -1 : b.path === INDEX ? 1 : a.path.localeCompare(b.path),
         );
     },
-    read: async (agent, path) =>
-        (await fs.readFile(`${folderOf(agent)}/${inside(path)}`, 'utf8')) as string,
+    read: async (agent, path) => (await fs.readFile(fileOf(agent, path), 'utf8')) as string,
     async write(agent, path, content) {
-        const file = `${folderOf(agent)}/${inside(path)}`;
+        const file = fileOf(agent, path);
         const created = !(await fs.exists(file));
-        if (path.includes('/'))
-            await fs.mkdir(file.slice(0, file.lastIndexOf('/')), { recursive: true });
+        if (path.includes('/')) await fs.mkdir(parentOf(file), { recursive: true });
         await fs.writeFile(file, content);
         if (created && path !== INDEX) await reindex(folderOf(agent), { add: path });
         return { created };
     },
     async rename(agent, from, to) {
         if (from === INDEX) throw new Error(`${INDEX} can't be renamed`);
-        await fs.rename(`${folderOf(agent)}/${inside(from)}`, `${folderOf(agent)}/${inside(to)}`);
+        await fs.rename(fileOf(agent, from), fileOf(agent, to));
         await reindex(folderOf(agent), { rename: [from, to] });
     },
     async remove(agent, path) {
         if (path === INDEX) throw new Error(`${INDEX} can't be deleted`);
-        await fs.unlink(`${folderOf(agent)}/${inside(path)}`);
+        await fs.unlink(fileOf(agent, path));
         await reindex(folderOf(agent), { remove: path });
     },
 };

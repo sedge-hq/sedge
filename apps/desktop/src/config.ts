@@ -2,13 +2,31 @@
 // says which build: a release uses your sedge (~/.sedge, its socket and workspace, pi's own agent
 // folder for logins and sessions, the `sedge` shipped inside the app); a dev build runs on a
 // throwaway sedge home with its own agent folder, and sedge from the repo's source.
+import process from 'process';
 import { Paths } from 'sedge-native';
 import { BUILD } from './build.gen';
+import { appPaths, joinFor } from './paths';
 
 const os = Paths.os();
-const sep = os === 'windows' ? '\\' : '/';
 const home = Paths.home() ?? '';
-const join = (...parts: string[]) => parts.join(sep);
+const join = joinFor(os);
+
+/**
+ * The app's own folder: NSH's data directory, the one nsh.json's `${dataDir}` grants (on Windows
+ * %APPDATA%\sh.sedge.desktop). Writes anywhere else are refused.
+ */
+function dataDir(): string {
+    try {
+        const dir = (process as unknown as { dataDir?: string | null }).dataDir;
+        if (dir) return dir;
+    } catch {
+        // Reported below.
+    }
+    console.error(
+        'start: data directory failed: the host has none, so prefs, drafts and titles are not kept',
+    );
+    return Paths.data() ?? join(home, '.sedge-desktop');
+}
 
 const sedgeHome = BUILD.dev ? BUILD.sedgeHome : join(home, '.sedge');
 const agentDir = BUILD.dev ? join(BUILD.sedgeHome, 'pi-agent') : join(home, '.pi', 'agent');
@@ -25,21 +43,19 @@ function bundledSedge() {
 const sedge = BUILD.dev
     ? { command: BUILD.bun, prefix: [BUILD.main] }
     : { command: bundledSedge(), prefix: [] as string[] };
-const appData = BUILD.dev ? BUILD.appData : (Paths.data() ?? join(home, '.sedge-desktop'));
+
+const paths = appPaths({
+    os,
+    home,
+    appData: BUILD.dev ? BUILD.appData : dataDir(),
+    sedgeHome,
+    agentDir,
+});
 
 export const config = {
+    ...paths,
     dev: BUILD.dev,
-    os,
-    sep,
-    home,
-    sedgeHome,
     socket: Paths.socket(sedgeHome),
-    workspace: join(sedgeHome, 'workspace'),
-    memory: join(sedgeHome, 'memory'),
-    configFile: join(sedgeHome, 'config.json'),
-    agentDir,
-    /** The app's own files: prefs, drafts, titles, file snapshots. */
-    appData,
     /** How to run sedge: the program and the arguments before a subcommand. */
     sedge,
     /** What every sedge and pi the app starts gets on top of the app's environment: nothing in a release. */
@@ -56,5 +72,4 @@ export const config = {
 };
 
 /** A folder for chats started in `cwd`, as pi names its own (so the app and the terminal share them). */
-export const sessionFolder = (cwd: string) =>
-    join(agentDir, 'sessions', `--${cwd.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`);
+export const sessionFolder = paths.sessionFolder;

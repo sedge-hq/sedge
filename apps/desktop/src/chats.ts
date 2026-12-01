@@ -31,7 +31,7 @@ export type Chat = {
 export const chats = signal<Chat[]>([]);
 
 /** Titles the model wrote, by session file (v2: from ChatTitle). */
-const titlesFile = `${config.appData}/.titles-v2.json`;
+const titlesFile = config.files.titles;
 let titles: Record<string, string> | null = null;
 
 /** A few words: the first line, cut at a word boundary near 40 characters. */

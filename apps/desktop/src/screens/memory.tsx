@@ -1,7 +1,8 @@
 // Each agent's memory: Markdown files with MEMORY.md as the index loaded into every run. List,
 // open, edit, save (Cmd+S), new, rename, delete, all through `memory-store.ts`: the daemon's memory
 // RPCs when it has them, else a direct-file stand-in with the same five operations.
-import { effect, keymap, Scroll, signal, Text, View } from 'nsh';
+import { effect, Scroll, signal, Text, View } from 'nsh';
+import { bindKeys } from '../keys';
 import { AlertDialog, Input } from 'nsh/base';
 import { INDEX, memoryStore, type MemoryFile } from '../memory-store';
 import { agents } from '../store';
@@ -109,7 +110,7 @@ export function Memory() {
             await load();
         });
 
-    keymap.bind({ 'mod+s': () => void save() }, { when: 'always' });
+    bindKeys({ 'mod+s': () => void save() }, { when: 'always' });
     effect(() => {
         agent();
         open.set(null);

@@ -5,13 +5,12 @@
 import fs from 'fs/promises';
 import { signal } from 'nsh';
 import { config, sessionFolder } from './config';
+import { baseName } from './paths';
 import { Paths } from 'sedge-native';
 import { run } from './run';
 import { prefs, setPref } from './prefs';
 import { pi } from './store';
 
-/** The app's own folder (prefs, drafts, titles, session folders). */
-export const appDir = config.appData;
 /** Where chats without a project run: sedge's workspace (the throwaway home's here). */
 export const workspaceDir = config.workspace;
 export const plainSessions = sessionFolder(config.workspace);
@@ -21,7 +20,7 @@ export const project = signal<string | null>(null);
 
 export const projectList = () => prefs().projects ?? [];
 /** The folder's own name. */
-export const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
+export const folderName = (path: string) => baseName(path);
 /** A project's name: the one you gave it, else its folder's. */
 export const projectName = (path: string | null) =>
     path ? (prefs().projectInfo?.[path]?.name ?? folderName(path)) : 'No project';
@@ -57,7 +56,7 @@ export async function relocate(from: string, to: string) {
     for (const f of ((await fs.readdir(newDir).catch(() => [])) as string[]).filter((f) =>
         f.endsWith('.jsonl'),
     )) {
-        const path = `${newDir}/${f}`;
+        const path = config.join(newDir, f);
         const lines = ((await fs.readFile(path, 'utf8')) as string).split('\n');
         const header = JSON.parse(lines[0]!) as Record<string, unknown>;
         header.cwd = to;
@@ -88,7 +87,7 @@ export async function isDir(path: string) {
 }
 
 export function addProject(path: string) {
-    const clean = path.replace(/\/+$/, '');
+    const clean = path.replace(/[/\\]+$/, '');
     setPref('projects', [clean, ...projectList().filter((p) => p !== clean)].slice(0, 20));
     void fs.mkdir(sessionsFor(clean), { recursive: true }).catch(() => undefined);
 }
@@ -158,7 +157,7 @@ export async function moveChat(path: string, to: string | null): Promise<string>
     lines[0] = JSON.stringify(header);
     const dir = sessionsFor(to);
     await fs.mkdir(dir, { recursive: true });
-    const next = `${dir}/${path.split('/').pop()}`;
+    const next = config.join(dir, baseName(path));
     await fs.writeFile(next, lines.join('\n'));
     await fs.unlink(path);
     return next;

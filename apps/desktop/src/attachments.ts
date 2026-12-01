@@ -7,7 +7,6 @@
 import fs from 'fs/promises';
 import { Paths } from 'sedge-native';
 import { config } from './config';
-import { appDir } from './projects';
 import { sedgeRun } from './run';
 
 export type Attachment = {
@@ -58,7 +57,7 @@ export const LIMITS = {
 
 /** Reads a PDF with `sedge read-pdf` (unpdf, as the daemon reads posted PDFs): text per page, scans as PNG. */
 async function readPdf(bytes: Uint8Array): Promise<NonNullable<Attachment['pdf']>> {
-    const tmp = `${appDir}${config.sep}.pdf-${Date.now()}.pdf`;
+    const tmp = config.files.pdf(Date.now());
     await fs.writeFile(tmp, bytes);
     try {
         const r = await sedgeRun(['read-pdf', tmp], 120_000);

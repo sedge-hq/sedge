@@ -1,7 +1,8 @@
 // Popovers over the window. `chooseModel`: a searchable model list (type to filter by name or
 // provider, Return picks the first, Esc closes). `chooseOption`: a short list of choices, each
 // with a sentence saying what it does (permission mode, thinking level).
-import { keymap, signal, Text, View } from 'nsh';
+import { signal, Text, View } from 'nsh';
+import { bindKeys } from './keys';
 import { Input } from 'nsh/base';
 import { C, R, S, SEDGE, T, z } from './theme';
 
@@ -50,7 +51,7 @@ export function closePopovers() {
 
 /** Esc closes, bound only while a popover shows so Esc still stops a run otherwise. */
 function EscapeCloses() {
-    keymap.bind({ escape: closePopovers }, { when: 'always' });
+    bindKeys({ escape: closePopovers }, { when: 'always' });
     return null;
 }
 

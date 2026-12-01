@@ -4,7 +4,8 @@
 // the new chat holds what came before, and the original, with everything after, stays in the
 // sidebar as the chat this one branched from. In a project, the files can go back too, from the
 // snapshot taken before that message (snapshots.ts).
-import { keymap, Scroll, signal, Text, View } from 'nsh';
+import { Scroll, signal, Text, View } from 'nsh';
+import { bindKeys } from './keys';
 import { relative } from './chats';
 import { Icon } from './glyphs';
 import type { Item } from './pi';
@@ -82,7 +83,7 @@ const VERB: Record<Change['status'], string> = {
 
 /** Keys bound while it is mounted (an open popover's arrows and Return). */
 export function Keys(props: { bindings: Record<string, () => unknown> }) {
-    keymap.bind(
+    bindKeys(
         Object.fromEntries(Object.entries(props.bindings).map(([k, f]) => [k, () => void f()])),
         { when: 'always' },
     );
@@ -90,7 +91,7 @@ export function Keys(props: { bindings: Record<string, () => unknown> }) {
 }
 
 function Scrim(props: { onClose: () => void; children: any; width: number }) {
-    keymap.bind({ escape: props.onClose }, { when: 'always' });
+    bindKeys({ escape: props.onClose }, { when: 'always' });
     return (
         <View
             style={{

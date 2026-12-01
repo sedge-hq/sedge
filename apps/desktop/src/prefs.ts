@@ -28,7 +28,7 @@ export type Prefs = {
     updateChecks?: boolean;
 };
 
-const file = `${config.appData}/.prefs.json`;
+const file = config.files.prefs;
 export const prefs = signal<Prefs>({});
 export const prefsLoaded: Promise<void> = fs.readFile(file, 'utf8').then(
     (t) => prefs.set({ ...(JSON.parse(t as string) as Prefs), ...prefs() }),

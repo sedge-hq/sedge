@@ -1,0 +1,20 @@
+name: Start the desktop app
+description: >
+    Starts the app apps/desktop/scripts/package.ts built (in apps/desktop/out) for a while and fails
+    on what its log says went wrong (apps/desktop/scripts/smoke.ts). Linux runs it in Xvfb.
+runs:
+    using: composite
+    steps:
+        - name: A display for Linux
+          if: runner.os == 'Linux'
+          shell: bash
+          run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+        - name: Start the app
+          shell: bash
+          working-directory: apps/desktop
+          run: |
+              if [ "$RUNNER_OS" = Linux ]; then
+                  xvfb-run -a bun scripts/smoke.ts --out out
+              else
+                  bun scripts/smoke.ts --out out
+              fi

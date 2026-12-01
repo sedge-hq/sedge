@@ -157,6 +157,7 @@ Quit the app (menu bar › Quit) first.
 
 Your sedge stays: its data in `~/.sedge`, and the daemon if it's running or starts at login
 (`sedge stop`; turn off start at login in Settings first, or remove sedge itself with
-`sedge uninstall`). The app keeps its own settings (window, drafts, projects) in
-`~/Library/Application Support/Sedge` on macOS, `%APPDATA%\Sedge` on Windows and
-`~/.local/share/sedge-desktop` on Linux; delete that folder too to remove everything.
+`sedge uninstall`). The app keeps its own settings (window, drafts, projects) and its log in a
+folder named `sh.sedge.desktop`: `~/Library/Application Support/sh.sedge.desktop` on macOS,
+`%APPDATA%\sh.sedge.desktop` on Windows and `~/.local/share/sh.sedge.desktop` on Linux; delete
+that folder too to remove everything.

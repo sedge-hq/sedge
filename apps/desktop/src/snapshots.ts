@@ -7,15 +7,16 @@ import fs from 'fs/promises';
 import { signal } from 'nsh';
 import { Paths } from 'sedge-native';
 import { listFiles } from './files';
-import { appDir, sh } from './projects';
+import { config } from './config';
+import { sh } from './projects';
 
-const root = `${appDir}/.snapshots`;
-const indexFile = `${root}/index.json`;
+const root = config.files.snapshots;
+const indexFile = config.join(root, 'index.json');
 /** Above this many files (after .gitignore), a project isn't snapshotted. */
 export const MAX_FILES = 5000;
 
 const slug = (project: string) => project.replace(/^\/+/, '').replace(/[/\\:]/g, '-');
-const gitDir = (project: string) => `${root}/${slug(project)}.git`;
+const gitDir = (project: string) => config.join(root, `${slug(project)}.git`);
 const git = (project: string, args: string[]) =>
     sh(
         [

@@ -2,18 +2,8 @@
 // thinking and tool calls folded into one-line disclosures, message actions as icons on hover,
 // queueing while a run goes (follow-up or steer), stop, and the model, thinking and slash command
 // pickers inside the composer. (Inside, it is a pi session with sedge's extension; never named.)
-import {
-    Clipboard,
-    effect,
-    Image,
-    keymap,
-    Picker,
-    Scroll,
-    signal,
-    Text,
-    View,
-    type ScrollRef,
-} from 'nsh';
+import { Clipboard, effect, Image, Picker, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
+import { bindKeys } from '../keys';
 import { TextView } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { clock, relative } from '../chats';
@@ -881,7 +871,7 @@ export function Chat() {
     effect(() => (draft(), highlight.set(0)));
 
     // Esc: closes an open list, cancels an edit, stops a run; twice on an empty box, rewinds.
-    keymap.bind(
+    bindKeys(
         {
             escape: () => {
                 if (listLength() > 0) return dismissed.set(draft());
@@ -896,7 +886,7 @@ export function Chat() {
         { when: 'always' },
     );
     // ⌘↩ / Ctrl+↩: the other of queue and steer while a run goes; idle, it just sends.
-    keymap.bind({ 'mod+enter': () => void sendComposer(draft(), true) }, { when: 'always' });
+    bindKeys({ 'mod+enter': () => void sendComposer(draft(), true) }, { when: 'always' });
     const queued = () => [
         ...pi.queue().steering.map((t) => ({ t, mode: 'steer' as const, label: 'Steering' })),
         ...pi

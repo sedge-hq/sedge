@@ -9,7 +9,7 @@ import { type Chat, loadChats } from './chats';
 import { config } from './config';
 import { pi } from './store';
 
-const file = `${config.appData}/.chats.json`;
+const file = config.files.chats;
 export const meta = signal<{ pinned: string[]; archived: string[] }>({ pinned: [], archived: [] });
 export const toast = signal<{ text: string; undo?: () => void } | null>(null);
 

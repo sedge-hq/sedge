@@ -23,7 +23,7 @@
         },
         "fs": {
             "read": ["${dataDir}", "${homeDir}/.sedge", "${homeDir}/.pi/agent/sessions"],
-            "write": ["${dataDir}", "${homeDir}/.sedge/memory"]
+            "write": ["${dataDir}", "${homeDir}/.sedge/memory", "${homeDir}/.pi/agent/sessions"]
         },
         "application": true,
         "windows": {

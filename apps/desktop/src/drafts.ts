@@ -9,7 +9,7 @@ import { config } from './config';
 export type Draft = { text: string; cursor?: number; attachments?: Attachment[] };
 const ids = (d?: Draft) => (d?.attachments ?? []).map((a) => a.id).join(',');
 
-const file = `${config.appData}/.drafts.json`;
+const file = config.files.drafts;
 export const drafts = signal<Record<string, Draft>>({});
 const loaded = signal(false);
 void fs

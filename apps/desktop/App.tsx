@@ -2,7 +2,8 @@
 // (hidden title bar, traffic lights in the sidebar, the system sidebar material behind it); the
 // app lives in the menu bar (Tray) and hides its Dock icon while no window is open.
 import fs from 'fs/promises';
-import { effect, keymap, mount, signal, Text, View } from 'nsh';
+import { effect, mount, signal, Text, View } from 'nsh';
+import { bindKeys } from './src/keys';
 import { Input } from 'nsh/base';
 import process from 'process';
 import { Application, Menu, Tray, Window } from 'nsh/desktop';
@@ -186,7 +187,9 @@ step('quit', () =>
 step('appearance', () => applyAppearance());
 
 // The application menu (macOS's menu bar) with the usual shortcuts. On Windows and Linux NSH's
-// window model v2 doesn't show an application menu yet, so the same shortcuts go to `keymap`.
+// window model v2 doesn't show an application menu yet, so the same shortcuts go to `bindKeys`.
+// Quitting is never the app's own key: Command+Q is the menu's Quit role, and Control+Q quits
+// through NSH itself on Windows and Linux (binding it there throws).
 const isMac = process.platform === 'macos';
 const moveThread = (by: number) => {
     const list = threads();
@@ -312,15 +315,14 @@ effect(() => {
         ]),
     );
 });
-keymap.bind({ escape: () => pi.busy() && pi.abort() }, { when: 'always' });
+bindKeys({ escape: () => pi.busy() && pi.abort() }, { when: 'always' });
 if (!isMac) {
-    keymap.bind({
+    bindKeys({
         'mod+,': openSettings,
         'mod+n': newChat,
         'mod+shift+n': newProjectChat,
         'mod+k': () => switcherOpen.set(true),
         'mod+w': () => Window.get('main')?.close(),
-        'mod+q': () => Application.quit(),
         'mod+[': () => moveThread(-1),
         'mod+]': () => moveThread(1),
         'mod+\\': () => sidebarOpen.set(!sidebarOpen()),
@@ -354,7 +356,7 @@ function Switcher() {
         m?.go();
         switcherOpen.set(false);
     };
-    keymap.bind({ escape: () => switcherOpen.set(false) }, { when: 'always' });
+    bindKeys({ escape: () => switcherOpen.set(false) }, { when: 'always' });
     return (
         <View
             style={{
@@ -547,7 +549,7 @@ if (config.dev) setInterval(() => void devCommand(), 1000);
 async function devCommand() {
     // Never in a release: the file could answer held calls and post as you.
     if (!config.dev) return;
-    const file = `${config.appData}/demo-cmd.json`;
+    const file = config.files.devCommand;
     let raw: string;
     try {
         raw = (await fs.readFile(file, 'utf8')) as string;
@@ -570,7 +572,7 @@ async function devCommand() {
                 {
                     pickModel: () => {},
                     pickThinking: () => {},
-                    sessionsDir: `${config.appData}/.sessions`,
+                    sessionsDir: config.files.devSessions,
                 },
                 'followUp',
             ),
@@ -646,7 +648,7 @@ async function devCommand() {
         if (cmd.manual.read) await readPart(cmd.manual.read);
     }
     if (cmd.agentSave) await saveAgent(cmd.agentSave);
-    if (cmd.updateTest) await installUpdateForTest(`${config.appData}/update-test.json`);
+    if (cmd.updateTest) await installUpdateForTest(config.files.devUpdateLog);
     if (cmd.onboarding !== undefined)
         cmd.onboarding === false
             ? onboardingOpen.set(false)
