@@ -1,13 +1,11 @@
-// What every screen reads: the daemon client, the desktop channel, the pi session, and the
+// What every screen reads: the daemon client, the pi session, the held tool calls, and the
 // daemon's state as signals, refreshed on each finished run (Watch) and every few seconds.
 import { signal } from 'nsh';
-import { Channel } from './channel';
 import { config, sessionFolder } from './config';
 import { Daemon } from './daemon';
 import { PiSession } from './pi';
 
 export const daemon = new Daemon(config.socket);
-export const channel = new Channel(config.channel, config.invite);
 // The chat is sedge's own TUI in RPC mode, in sedge's workspace to begin with; projects.ts moves it.
 export const pi = new PiSession(
     {
@@ -105,6 +103,17 @@ export type Account = {
     problem?: string;
 };
 export type NamedValue = { name: string; value: unknown; at: number; by: string };
+/** A tool call the daemon holds for your answer (ApprovalEntry). */
+export type Approval = {
+    id: string;
+    agent: string;
+    thread: string;
+    tool: string;
+    summary: string;
+    /** Asked by a run woken by outside content (a signal, a web page). */
+    untrusted: boolean;
+    createdAt: number;
+};
 
 export const agents = signal<AgentInfo[]>([]);
 export const inbox = signal<InboxEntry[]>([]);
@@ -117,6 +126,51 @@ export const stats = signal<Stats | null>(null);
 export const accounts = signal<Account[]>([]);
 export const namedValues = signal<NamedValue[]>([]);
 export const lastRefreshMs = signal(0);
+/** The held tool calls, oldest first. */
+export const approvals = signal<Approval[]>([]);
+/** The one being answered, so its buttons wait. */
+export const deciding = signal<string | null>(null);
+export const approvalError = signal('');
+
+/** What a failed request says, without the RPC wrapping around it. */
+export const failure = (error: unknown) => {
+    const text = error instanceof Error ? error.message : String(error);
+    try {
+        const parsed = JSON.parse(text) as { message?: string };
+        if (parsed.message) return parsed.message;
+    } catch {
+        // Not JSON: the text as it is.
+    }
+    return text;
+};
+
+export async function refreshApprovals() {
+    if (daemon.status() !== 'connected') return;
+    try {
+        approvals.set(await daemon.call<Approval[]>('Approvals'));
+    } catch (error) {
+        approvalError.set(failure(error));
+    }
+}
+
+/** Answers a held call as a channel's buttons would; the conversation that asked wakes with it. */
+export async function decide(id: string, approve: boolean) {
+    deciding.set(id);
+    approvalError.set('');
+    try {
+        await daemon.call('Decide', { id, approve });
+    } catch (error) {
+        // Answered meanwhile (on a channel, or in another window): the refresh drops it, and the
+        // message goes once it has been read.
+        const message = failure(error);
+        approvalError.set(message);
+        setTimeout(() => approvalError() === message && approvalError.set(''), 8000);
+    } finally {
+        deciding.set(null);
+        await refreshApprovals();
+        void refresh();
+    }
+}
 
 export async function refresh() {
     const started = Date.now();
@@ -156,13 +210,20 @@ export function startAll() {
     daemon.onConnect(() => {
         void refresh();
         void refreshSettings();
-        void daemon.stream('Watch', null, () => void refresh()).catch(() => undefined);
+        void refreshApprovals();
+        void daemon
+            .stream('Watch', null, () => {
+                void refresh();
+                void refreshApprovals();
+            })
+            .catch(() => undefined);
     });
     setInterval(() => {
         if (daemon.status() === 'connected') void refresh();
     }, 5000);
+    // Held calls come from runs that may not finish (the one that asked stops), so poll them too.
+    setInterval(() => void refreshApprovals(), 3000);
     void daemon.start();
-    channel.start();
     // The chat starts once sedge runs (lifecycle.ts): its own start would launch a sedge first.
 }
 

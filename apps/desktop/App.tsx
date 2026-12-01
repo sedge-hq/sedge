@@ -68,7 +68,7 @@ import {
     Sidebar,
     switcherOpen,
 } from './src/sidebar';
-import { channel, daemon, pi, startAll, status, threadLabel, threads } from './src/store';
+import { approvals, daemon, decide, pi, startAll, status, threadLabel, threads } from './src/store';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
 startAll();
@@ -93,7 +93,7 @@ const SCREENS: Array<[Screen, string]> = [
 // The menu bar: status, the approvals waiting (answerable from the menu), open, quit.
 Application.setQuitMode('explicit');
 effect(() => {
-    const pending = channel.pending();
+    const pending = approvals();
     Tray.set({
         icon: trayIcon(),
         tooltip: 'Sedge',
@@ -105,12 +105,12 @@ effect(() => {
             },
             { type: 'separator' },
             ...(pending.length
-                ? pending.map((reply) => ({
-                      label: `Approve? ${reply.text.replace(/\s+/g, ' ').replace('Sedge wants to run: ', '').slice(0, 50)}`,
-                      submenu: reply.choices.map((c) => ({
-                          label: c.label,
-                          onSelect: () => channel.pick(reply, c.value),
-                      })),
+                ? pending.map((held) => ({
+                      label: `${threadLabel(held.thread)}: ${held.summary.replace(/\s+/g, ' ').slice(0, 50)}${held.untrusted ? ' (outside content)' : ''}`,
+                      submenu: [
+                          { label: 'Approve', onSelect: () => void decide(held.id, true) },
+                          { label: 'Deny', onSelect: () => void decide(held.id, false) },
+                      ],
                   }))
                 : [{ label: 'No approvals waiting', disabled: true }]),
             { type: 'separator' },
@@ -418,7 +418,11 @@ function Toast() {
 type DemoCmd = {
     pi?: string;
     say?: string;
+    /** The conversation `say` posts to (default main). */
+    sayTo?: string;
     pick?: 'approve' | 'deny';
+    /** Answers one held call by id, answered or not (to see a stale answer's message). */
+    decide?: { id: string; approve: boolean };
     screen?: Screen;
     thread?: string;
     window?: 'open' | 'close';
@@ -504,7 +508,10 @@ async function devCommand() {
                 'followUp',
             ),
         );
-    if (cmd.say) channel.say(cmd.say);
+    if (cmd.say)
+        await daemon
+            .call('Post', { thread: cmd.sayTo ?? 'main', text: cmd.say })
+            .catch((e) => console.warn(`say: ${String(e)}`));
     if (cmd.draft !== undefined) chatDraft.set(cmd.draft);
     if (cmd.screen) (closePopovers(), screen.set(cmd.screen));
     if (cmd.sidebar !== undefined) sidebarOpen.set(cmd.sidebar);
@@ -615,10 +622,10 @@ async function devCommand() {
     if (cmd.window === 'close') Window.get('main')?.close();
     if (cmd.window === 'open') showWindow();
     if (cmd.pick) {
-        const reply = channel.pending()[0];
-        const choice = reply?.choices.find((c) => c.value.startsWith(`${cmd.pick}:`));
-        if (reply && choice) channel.pick(reply, choice.value);
+        const held = approvals()[0];
+        if (held) await decide(held.id, cmd.pick === 'approve');
     }
+    if (cmd.decide) await decide(cmd.decide.id, cmd.decide.approve);
 }
 
 function App() {

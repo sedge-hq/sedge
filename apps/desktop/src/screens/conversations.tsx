@@ -11,13 +11,13 @@ import { bindDraft } from '../drafts';
 import { problemWith, readDropped, splitSent, toPost, type Attachment } from '../attachments';
 import { AttachmentChip } from './chat';
 import { showToast } from '../chatmeta';
-import type { Reply } from '../channel';
+import { ApprovalList } from '../approvals';
 import { clock, relative } from '../chats';
 import { Icon, type IconName } from '../glyphs';
 import { pickModel, pickThinking, THINKING_LEVELS } from '../pickers';
 import {
     agents,
-    channel,
+    approvals,
     connections,
     daemon,
     inbox,
@@ -339,59 +339,17 @@ function LineView(props: { line: () => Line }) {
     }
 }
 
-function Approvals() {
-    const pending = () => channel.replies().filter((r) => r.choices.length > 0 && !r.picked);
+/** The calls this conversation is waiting on you for, answerable in place. */
+function Approvals(props: { thread: string }) {
+    const mine = () => approvals().filter((a) => a.thread === props.thread);
     return (
-        <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
-            <View style={{ width: '100%', maxWidth: COLUMN, gap: S.sm }}>
-                <Each of={pending()} key={(r: Reply) => r.id}>
-                    {(reply) => (
-                        <View
-                            style={{
-                                borderWidth: 1,
-                                borderColor: 'rgba(210,153,34,0.45)',
-                                borderRadius: R.md,
-                                backgroundColor: C().raised,
-                                padding: S.md,
-                                gap: S.sm,
-                            }}
-                        >
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-                                <Icon name="terminal" size={14} color="#d29922" />
-                                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                                    Sedge wants to run
-                                </Text>
-                            </View>
-                            <Text
-                                style={{
-                                    fontSize: z(12),
-                                    fontFamily: 'monospace',
-                                    color: C().fg,
-                                    userSelect: 'text',
-                                }}
-                            >
-                                {reply().text.replace(/^Sedge wants to run:\s*/, '')}
-                            </Text>
-                            <View style={{ flexDirection: 'row', gap: S.sm }}>
-                                <Each of={reply().choices}>
-                                    {(choice) => (
-                                        <Button
-                                            label={choice().label.replace(/^[^\w]+\s*/, '')}
-                                            tone={
-                                                choice().value.startsWith('approve:')
-                                                    ? 'primary'
-                                                    : 'plain'
-                                            }
-                                            onPress={() => channel.pick(reply(), choice().value)}
-                                        />
-                                    )}
-                                </Each>
-                            </View>
-                        </View>
-                    )}
-                </Each>
+        <If when={mine().length > 0}>
+            <View style={{ alignItems: 'center', paddingHorizontal: S.xl, paddingBottom: S.sm }}>
+                <View style={{ width: '100%', maxWidth: COLUMN }}>
+                    <ApprovalList items={mine} />
+                </View>
             </View>
-        </View>
+        </If>
     );
 }
 
@@ -599,7 +557,7 @@ export function Conversations() {
                     </View>
                 </View>
             </Scroll>
-            <Approvals />
+            <Approvals thread={selected()} />
             <If when={error()}>
                 <Text
                     style={{
