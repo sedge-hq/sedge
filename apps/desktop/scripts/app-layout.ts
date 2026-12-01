@@ -1,10 +1,13 @@
 // Where the app is in what package.ts ships, as `nsh package` lays it out (checked against CI's
-// artifacts):
+// artifacts and a local macOS package):
 //
-//   macOS    <name>.app.zip  →  Sedge.app/Contents/MacOS/<executable>
+//   macOS    <name>.app.zip  →  Sedge.app/Contents/MacOS/Sedge
 //   Linux    <name>.tar.gz   →  Sedge/Sedge (beside nsh/, sedge/, install.sh)
 //   Windows  <name>.zip      →  Sedge.exe (beside nsh\ and sedge\), no folder around it
-import { readdirSync, statSync } from 'node:fs';
+//
+// The program is found by those names, never by permission bits, so the lookup gives the same
+// answer for any target on any host (Windows has no exec bit).
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 type Platform = NodeJS.Platform;
@@ -18,26 +21,29 @@ export function archiveIn(files: string[], platform: Platform): string | undefin
     return shipped.find((f) => f.endsWith('.tar.gz'));
 }
 
-const isExecutable = (path: string) => (statSync(path).mode & 0o111) !== 0;
+/** The app's folders in `dir`: not the ones `nsh package` and package.ts put beside the program. */
+const appFolders = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true }).filter(
+        (e) => e.isDirectory() && e.name !== 'nsh' && e.name !== 'sedge',
+    );
 
 /** The program to start in an unpacked app (the folder the archive was unpacked into). */
 export function executableIn(dir: string, platform: Platform): string {
-    const entries = readdirSync(dir, { withFileTypes: true });
     if (platform === 'darwin') {
-        const app = entries.find((e) => e.isDirectory() && e.name.endsWith('.app'));
+        // Sedge.app/Contents/MacOS/Sedge: the program has the bundle's name.
+        const app = appFolders(dir).find((e) => e.name.endsWith('.app'));
         if (!app) throw new Error(`no .app in ${dir}`);
-        const macos = join(dir, app.name, 'Contents', 'MacOS');
-        const exe = readdirSync(macos).find((f) => isExecutable(join(macos, f)));
-        if (!exe) throw new Error(`no executable in ${macos}`);
-        return join(macos, exe);
+        const exe = join(dir, app.name, 'Contents', 'MacOS', app.name.slice(0, -'.app'.length));
+        if (!existsSync(exe)) throw new Error(`no ${exe}`);
+        return exe;
     }
     if (platform === 'win32') {
-        const exe = entries.find((e) => e.isFile() && e.name.toLowerCase().endsWith('.exe'));
+        const exe = readdirSync(dir, { withFileTypes: true }).find(
+            (e) => e.isFile() && e.name.toLowerCase().endsWith('.exe'),
+        );
         if (exe) return join(dir, exe.name);
         // The same, one folder down (an archive that keeps its folder).
-        for (const e of entries.filter(
-            (e) => e.isDirectory() && e.name !== 'nsh' && e.name !== 'sedge',
-        ))
+        for (const e of appFolders(dir))
             try {
                 return executableIn(join(dir, e.name), platform);
             } catch {
@@ -45,13 +51,10 @@ export function executableIn(dir: string, platform: Platform): string {
             }
         throw new Error(`no .exe in ${dir}`);
     }
-    // Linux: the folder the tarball holds, and in it the executable named as the folder.
-    const folder = entries.find((e) => e.isDirectory() && e.name !== 'nsh' && e.name !== 'sedge');
-    const inside = folder ? join(dir, folder.name) : dir;
-    const files = readdirSync(inside, { withFileTypes: true }).filter(
-        (e) => e.isFile() && isExecutable(join(inside, e.name)) && !e.name.endsWith('.sh'),
-    );
-    const exe = files.find((e) => e.name === folder?.name) ?? files[0];
-    if (!exe) throw new Error(`no executable in ${inside}`);
-    return join(inside, exe.name);
+    // Linux: Sedge/Sedge, the program named as the folder the tarball holds.
+    for (const e of appFolders(dir)) {
+        const exe = join(dir, e.name, e.name);
+        if (existsSync(exe)) return exe;
+    }
+    throw new Error(`no <folder>/<folder> program in ${dir}`);
 }

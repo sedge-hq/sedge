@@ -1,17 +1,19 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { archiveIn, executableIn } from '../scripts/app-layout';
 
-/** A folder holding `files` (relative paths; `*` marks an executable). */
+/**
+ * A folder holding `files` (relative paths), all plain files with no exec bit: the lookup goes by
+ * the layout's names, so it holds on a Windows host for every target.
+ */
 function tree(files: string[]) {
     const root = mkdtempSync(join(tmpdir(), 'sedge-layout-'));
     for (const f of files) {
-        const path = join(root, f.replace(/\*$/, ''));
+        const path = join(root, f);
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, '');
-        if (f.endsWith('*')) chmodSync(path, 0o755);
     }
     return root;
 }
@@ -45,14 +47,14 @@ describe('finding the app in what package.ts ships', () => {
 
     it('finds Sedge in the Linux tarball’s folder, not its install script', () => {
         const root = tree([
-            'Sedge/install.sh*',
-            'Sedge/Sedge*',
+            'Sedge/install.sh',
+            'Sedge/Sedge',
             'Sedge/sedge.png',
             'Sedge/sh.sedge.desktop.desktop',
             'Sedge/nsh/bundle.nshc',
             // The real one has Sedge/sedge/ too, which a case-insensitive disk can't hold beside
             // Sedge/Sedge.
-            'Sedge/other/tool*',
+            'Sedge/other/tool',
         ]);
         expect(executableIn(root, 'linux')).toBe(join(root, 'Sedge', 'Sedge'));
     });
@@ -65,8 +67,8 @@ describe('finding the app in what package.ts ships', () => {
     it('finds the program inside the Mac app', () => {
         const root = tree([
             'Sedge.app/Contents/Info.plist',
-            'Sedge.app/Contents/MacOS/Sedge*',
-            'Sedge.app/Contents/Resources/sedge/sedge*',
+            'Sedge.app/Contents/MacOS/Sedge',
+            'Sedge.app/Contents/Resources/sedge/sedge',
         ]);
         expect(executableIn(root, 'darwin')).toBe(
             join(root, 'Sedge.app', 'Contents', 'MacOS', 'Sedge'),
