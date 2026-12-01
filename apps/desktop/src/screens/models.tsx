@@ -3,8 +3,9 @@
 // in runs in the daemon, as the TUI's /login does (StartModelSignIn streams the steps: a page to
 // open, a device code, a key to type, a choice; AnswerModelSignIn answers them), so the app and
 // the terminal share one set of logins. Sign out is SignOutModel; a key from the environment stays.
-import { Clipboard, Scroll, signal, Text, View } from 'nsh';
+import { Clipboard, Image, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
+import { markSource, providerMark } from '../brand';
 import { Icon } from '../glyphs';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import { openExternal } from '../run';
@@ -192,9 +193,20 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                     flexShrink: 0,
                 }}
             >
-                <Text style={{ fontSize: T.ui, fontWeight: '700', color: C().fg2 }}>
-                    {p().name.slice(0, 1)}
-                </Text>
+                {/* The provider's mark from Simple Icons (brand.ts), else a neutral letter. */}
+                <If
+                    when={providerMark(p().id)}
+                    else={
+                        <Text style={{ fontSize: T.ui, fontWeight: '700', color: C().fg2 }}>
+                            {p().name.slice(0, 1)}
+                        </Text>
+                    }
+                >
+                    <Image
+                        src={markSource(providerMark(p().id)!, C().fg)}
+                        style={{ width: z(16), height: z(16) }}
+                    />
+                </If>
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: z(2) }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>

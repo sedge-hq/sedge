@@ -22,6 +22,7 @@ import {
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import { addAccount } from '../accounts';
+import { kindMark, markSource } from '../brand';
 import { Extensions } from './extensions';
 import { AddServerSheet, McpCard, mcpChecking, mcpList, parseMcpList, type McpServer } from './mcp';
 
@@ -39,25 +40,8 @@ const INTRO: Partial<Record<Tab, string>> = {
 const TABS: Tab[] = ['All', 'Channels', 'Signals', 'MCP servers', 'Extensions', 'Accounts'];
 export const connectorsTab = signal<Tab>('All');
 
-/** Simple monochrome logos, drawn like the app's other icons. */
-const LOGOS: Record<string, string> = {
-    telegram: '<path d="M21 4 3 11l6 2 2 6 3-4 5 4 2-15Z"/><path d="m9 13 8-6"/>',
-    slack: '<rect x="3" y="10" width="8" height="4" rx="2"/><rect x="13" y="10" width="8" height="4" rx="2"/><rect x="10" y="3" width="4" height="8" rx="2"/><rect x="10" y="13" width="4" height="8" rx="2"/>',
-    github: '<path d="M9 19c-4 1.5-4-2-6-2m12 4v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6.2 0C6.6 2.8 5.6 3.1 5.6 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>',
-    web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
-    local: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
-    mqtt: '<path d="M4 20a16 16 0 0 1 16-16"/><path d="M4 14a10 10 0 0 1 10-10"/><path d="M4 8a4 4 0 0 1 4-4"/><circle cx="5" cy="19" r="1"/>',
-    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
-    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-    google: '<path d="M20 12.2c0-.6 0-1.2-.2-1.7H12v3.3h4.5a3.9 3.9 0 0 1-1.7 2.5v2h2.7c1.6-1.4 2.5-3.6 2.5-6.1Z"/><path d="M12 20a8 8 0 0 1-7.1-4.4M4.9 8.4A8 8 0 0 1 17.5 6"/>',
-    microsoft:
-        '<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>',
-    mcp: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>',
-    package:
-        '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m12 12 8-4.5M12 12v9M12 12 4 7.5"/>',
-};
-const logo = (name: string) =>
-    `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${C().fg}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${LOGOS[name] ?? LOGOS.package}</svg>`)}`;
+/** A card's mark: the brand from Simple Icons, Microsoft's squares, or a neutral icon (brand.ts). */
+const logo = (name: string) => markSource(name, C().fg);
 
 type Item = {
     id: string;
@@ -186,8 +170,10 @@ function items(): Item[] {
     const connected = (n: string) => connections().some((c) => c.kind === n && c.running);
     const own: Item[] = FIRST_PARTY.map(([n, kind, line]) => ({
         id: n,
-        name: n[0]!.toUpperCase() + n.slice(1),
-        logo: n,
+        name:
+            ({ github: 'GitHub', mqtt: 'MQTT' } as Record<string, string>)[n] ??
+            n[0]!.toUpperCase() + n.slice(1),
+        logo: kindMark(n),
         line,
         publisher: 'sedge',
         section: 'By sedge',
@@ -258,7 +244,8 @@ function items(): Item[] {
         ...accounts().map((a) => ({
             id: `acc:${a.name}`,
             name: a.title,
-            logo: a.provider.toLowerCase().includes('google') ? 'google' : 'microsoft',
+            // Google's or Microsoft's mark; a custom sign-in (any other OAuth service) a neutral key.
+            logo: /google|microsoft|outlook/i.test(a.provider) ? kindMark(a.provider) : 'key',
             line: a.address ?? a.provider,
             publisher: '',
             section: 'Configured' as const,
