@@ -1,0 +1,37 @@
+apps/desktop/src/screens/overview.tsx
+  s_fe732417ee9cdb::t_7c7b40d40aab7d 26,156
+apps/desktop/src/chats.ts
+  s_fe732417ee9cdb::t_7c7b40d40aab7d 10,85-86
+apps/desktop/src/manual-words.ts
+  s_fe732417ee9cdb::t_7c7b40d40aab7d 5-6,77
+apps/desktop/src/plain.ts
+  s_fe732417ee9cdb::t_0e71ec67915995 1-28
+apps/desktop/src/screens/activity.tsx
+  s_fe732417ee9cdb::t_7c7b40d40aab7d 18,149
+apps/desktop/test/plain.test.ts
+  s_fe732417ee9cdb::t_5216573bfb4d2a 1-36
+apps/desktop/src/config.ts
+  s_fe732417ee9cdb::t_7c7b40d40aab7d 95-98
+apps/desktop/src/notices.ts
+  s_fe732417ee9cdb::t_7c7b40d40aab7d 7,61
+  s_fe732417ee9cdb::t_870e0cddb5a68c 62-63
+apps/desktop/src/screens/agent.tsx
+  s_fe732417ee9cdb::t_7c7b40d40aab7d 35-36,352-353,355,365-367
+  s_fe732417ee9cdb::t_e006bb11dd9d32 368,370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bc5ed40e7ecd3921eeed910bc7759b62b8007a4",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
