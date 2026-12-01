@@ -50,6 +50,7 @@ import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
 import { Activity, activityTab } from './src/screens/activity';
 import {
+    addModelProvider,
     applyAppearance,
     scheme,
     Settings,
@@ -453,14 +454,9 @@ type DemoCmd = {
     openChat?: { project: string | null; path: string };
     pasteLong?: number;
     onboarding?: number | false;
-    account?: {
-        open?: boolean;
-        provider?: string;
-        name?: string;
-        clientId?: string;
-        start?: boolean;
-        close?: boolean;
-    };
+    account?: Parameters<typeof devAccount>[0] & { close?: boolean };
+    /** Opens Add a model provider… (Settings › Accounts). */
+    addModel?: boolean;
     noBrowser?: boolean;
     startAtLogin?: boolean;
     extSearch?: string;
@@ -577,6 +573,7 @@ async function devCommand() {
     if (cmd.startAtLogin !== undefined)
         await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
+    if (cmd.addModel) addModelProvider();
     if (cmd.onboarding !== undefined)
         cmd.onboarding === false
             ? onboardingOpen.set(false)
