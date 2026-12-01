@@ -1,6 +1,7 @@
 // What every screen reads: the daemon client, the pi session, the held tool calls, and the
 // daemon's state as signals, refreshed on each finished run (Watch) and every few seconds.
 import { signal } from 'nsh';
+import type { AgentSettings } from './agent-words';
 import { AnswerGate } from './answer-gate';
 import { config, sessionFolder } from './config';
 import { Daemon } from './daemon';
@@ -25,13 +26,17 @@ export const pi = new PiSession(
 export const sessionsDir = sessionFolder(config.workspace);
 export const sedgeHome = config.sedgeHome;
 
-export type AgentInfo = {
+export type AgentInfo = AgentSettings & {
     name: string;
     purpose: string;
     running: boolean;
     pending: number;
     connections: string[];
     memory: string;
+    /** Where its runs that don't come from a terminal work. */
+    folder?: string;
+    /** What it used today, against its own budget. */
+    today?: { tokens: number; cost: number };
 };
 export type InboxEntry = {
     id: string;

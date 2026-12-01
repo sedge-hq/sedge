@@ -30,6 +30,7 @@ import { loadProviders, providers, startSignIn, type ModelProvider } from './mod
 import { originWords, setStartAtLogin } from '../lifecycle';
 import { onboardingOpen, onboardingStep } from '../onboarding';
 import { askPermission, permission } from '../notices';
+import { openAgent } from './agent';
 
 export const scheme = signal<'system' | 'light' | 'dark'>('system');
 export const accent = signal('sedge');
@@ -71,8 +72,8 @@ const nameOf = (id: string | null) =>
         ? (models()?.available.find((m) => m.id === id)?.name ?? id.split('/').pop()!)
         : "sedge's default";
 
-const config = signal<Record<string, any>>({});
-const loadConfig = () =>
+export const config = signal<Record<string, any>>({});
+export const loadConfig = () =>
     void daemon.call<{ config: Record<string, any> }>('ReadConfig').then(
         (r) => config.set(r.config),
         () => undefined,
@@ -80,7 +81,11 @@ const loadConfig = () =>
 const update = signal('');
 const restarting = signal(false);
 
-function Switch(props: { on: () => boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+export function Switch(props: {
+    on: () => boolean;
+    onChange: (on: boolean) => void;
+    disabled?: boolean;
+}) {
     return (
         <View
             role="switch"
@@ -109,7 +114,7 @@ function Switch(props: { on: () => boolean; onChange: (on: boolean) => void; dis
 }
 
 /** A choice of a few, side by side; the chosen one raised. */
-function Segmented<V extends string>(props: {
+export function Segmented<V extends string>(props: {
     options: Array<[V, string]>;
     value: () => V;
     onChange: (v: V) => void;
@@ -187,7 +192,7 @@ function Radio<V extends string>(props: {
     );
 }
 
-type Setting = {
+export type Setting = {
     section: string;
     group?: string;
     title: string;
@@ -394,16 +399,16 @@ function notificationSettings(): Setting[] {
                     ? () => <Button label="Allow…" onPress={() => void askPermission()} />
                     : undefined,
         },
-        {
-            section: 'Notifications',
-            group: 'Elsewhere',
-            title: 'For one agent',
-            detail: "An agent's own settings override these, key by key: agents.<name>.notifications in the settings file.",
-            keywords: 'notify agent',
-            control: () => (
-                <Button label="Open Configuration" onPress={() => screen.set('configuration')} />
-            ),
-        },
+        ...agents()
+            .filter((a) => a.name !== 'main')
+            .map((a) => ({
+                section: 'Notifications',
+                group: 'Agents',
+                title: a.name,
+                detail: 'Its own settings override these, key by key, on its page.',
+                keywords: `notify agent ${a.name}`,
+                control: () => <Button label="Open…" onPress={() => openAgent(a.name)} />,
+            })),
     ];
 }
 
@@ -918,7 +923,7 @@ function SettingRow(props: { s: () => Setting; first: () => boolean }) {
     );
 }
 
-function Group(props: { title?: string; items: () => Setting[] }) {
+export function Group(props: { title?: string; items: () => Setting[] }) {
     return (
         <View style={{ gap: S.sm }}>
             <If when={props.title}>
