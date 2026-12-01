@@ -24,8 +24,9 @@ Quitting the app leaves sedge running unless you turn that off in Settings.
   and rewinding a chat (and its files) to before a message.
 - sedge's own conversations: each agent's, a signal's, a subagent's; posting into them with files.
 - Approving or denying a held tool call: Activity's Approvals (the sidebar counts them), the
-  conversation that asked, or the menu bar. A background run can only ask while a
-  [channel](./channels-and-signals.md) is connected.
+  conversation that asked, or the menu bar. While the app is running (its window open or only
+  in the menu bar), a background run asks there even with no
+  [channel](./channels-and-signals.md) connected; with neither, a risky call is refused.
 - Activity, memory, channels and signals, MCP servers, extensions, accounts, model providers and
   settings, each on its own page; starting sedge at login (macOS and Linux).
 

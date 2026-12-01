@@ -40,6 +40,15 @@ describe('answering held calls', () => {
         expect(gate.begin(6100)).toBe(true);
     });
 
+    it('ignores an answer pressed just after the window came to the front', () => {
+        const gate = new AnswerGate(800, 1500);
+        gate.showing(['a'], 0);
+        gate.focused(10_000);
+        // Space or Return typed for another app, landing on the focused Approve.
+        expect(gate.begin(10_200)).toBe(false);
+        expect(gate.begin(11_600)).toBe(true);
+    });
+
     it('opens again after a failed answer, once the list settles', () => {
         const gate = new AnswerGate(800);
         expect(gate.begin(0)).toBe(true);

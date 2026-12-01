@@ -1,7 +1,7 @@
 // Activity: what `sedge dash` shows, in the app. Inbox (what woke which agent, from where, how it
 // went), Runs (agent, sources, time, tokens and cost, tools, outcome), Outbox (what was sent and
 // whether it got there), Timers, Approvals, Logs and Usage, each filtered by agent. Daemon RPCs:
-// Inbox, Runs, Outbox, Timers, Approvals and Decide, Logs, Stats, Agents.
+// Inbox, Runs, Outbox, Timers, WatchApprovals and Decide, Logs, Stats, Agents.
 import { effect, Scroll, signal, Text, View } from 'nsh';
 import { ApprovalList } from '../approvals';
 import { clock, relative } from '../chats';

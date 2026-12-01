@@ -157,19 +157,52 @@ export const failure = (error: unknown) => {
     return text;
 };
 
-export async function refreshApprovals() {
-    if (daemon.status() !== 'connected') return;
-    try {
-        const list = await daemon.call<Approval[]>('Approvals');
-        approvals.set(list);
-        gate.showing(
-            list.map((a) => a.id),
-            Date.now(),
-        );
-        syncGate();
-    } catch (error) {
-        approvalError.set(failure(error));
-    }
+/** The window took the keyboard focus: answers wait a moment (answer-gate.ts). */
+export function windowFocused() {
+    gate.focused(Date.now());
+    syncGate();
+}
+
+/** A new list of held calls from the daemon: on screen, and through the gate. */
+const showApprovals = (list: Approval[]) => {
+    approvals.set(list);
+    gate.showing(
+        list.map((a) => a.id),
+        Date.now(),
+    );
+    syncGate();
+};
+
+/** Which WatchApprovals stream is current: an older one that ends late changes nothing. */
+let watching = 0;
+
+/**
+ * The held calls, pushed by the daemon (WatchApprovals): the whole list at once, then again each
+ * time a call is held or answered. One stream for the app's whole life, window open or not (the
+ * menu bar answers them too), opened again after each reconnect. While it's open the daemon holds
+ * risky calls for the app even with no channel connected.
+ */
+function watchApprovals() {
+    const mine = ++watching;
+    void daemon
+        .stream<Approval[]>('WatchApprovals', null, (lists) => {
+            const latest = lists.at(-1);
+            if (mine === watching && latest) showApprovals(latest);
+        })
+        .then(
+            () => undefined,
+            (error: unknown) => {
+                if (mine === watching) approvalError.set(failure(error));
+            },
+        )
+        .finally(() => {
+            if (mine !== watching) return;
+            // Gone with the daemon: nothing can be answered until it's back (onConnect reopens).
+            // Ended while connected: open it again.
+            if (daemon.status() === 'connected')
+                setTimeout(() => mine === watching && watchApprovals(), 1000);
+            else showApprovals([]);
+        });
 }
 
 /**
@@ -184,14 +217,13 @@ export async function decide(id: string, approve: boolean): Promise<boolean> {
     try {
         await daemon.call('Decide', { id, approve });
     } catch (error) {
-        // Answered meanwhile (on a channel, or in another window): the refresh drops it, and the
+        // Answered meanwhile (on a channel, or in another window): the stream drops it, and the
         // message goes once it has been read.
         const message = failure(error);
         approvalError.set(message);
         setTimeout(() => approvalError() === message && approvalError.set(''), 8000);
     } finally {
-        // The card stays (and its buttons wait) until the list without it is on screen.
-        await refreshApprovals();
+        // The stream brings the list without it; the buttons wait until the cards have settled.
         gate.end(Date.now());
         deciding.set(null);
         syncGate();
@@ -238,19 +270,12 @@ export function startAll() {
     daemon.onConnect(() => {
         void refresh();
         void refreshSettings();
-        void refreshApprovals();
-        void daemon
-            .stream('Watch', null, () => {
-                void refresh();
-                void refreshApprovals();
-            })
-            .catch(() => undefined);
+        watchApprovals();
+        void daemon.stream('Watch', null, () => void refresh()).catch(() => undefined);
     });
     setInterval(() => {
         if (daemon.status() === 'connected') void refresh();
     }, 5000);
-    // Held calls come from runs that may not finish (the one that asked stops), so poll them too.
-    setInterval(() => void refreshApprovals(), 3000);
     void daemon.start();
     // The chat starts once sedge runs (lifecycle.ts): its own start would launch a sedge first.
 }
