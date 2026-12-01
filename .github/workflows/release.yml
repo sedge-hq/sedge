@@ -3,6 +3,13 @@ name: Release
 on:
     push:
         branches: [main]
+    # Builds and attaches the desktop app (and its update manifest) for a version already
+    # released, when its desktop jobs didn't run or failed: `gh workflow run release.yml -f version=0.17.3`.
+    workflow_dispatch:
+        inputs:
+            version:
+                description: The released version to build the desktop app for (e.g. 0.17.3)
+                required: true
 
 concurrency:
     group: release
@@ -19,8 +26,10 @@ jobs:
         runs-on: macos-latest
         # Room for Apple's notary service, which can take a while.
         timeout-minutes: 90
+        if: github.event_name == 'push'
         outputs:
-            published: ${{ steps.changesets.outputs.published }}
+            # The version this run released, if it released one (scripts/release.ts says so).
+            version: ${{ steps.released.outputs.version }}
         env:
             # Signing is on once the Developer ID secrets exist (docs/development.md says which).
             SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
@@ -64,20 +73,15 @@ jobs:
                   # Once signing is set up, a release that can't be signed and notarized fails
                   # rather than shipping unsigned.
                   SEDGE_REQUIRE_SIGNING: ${{ env.SIGNED == 'true' && '1' || '0' }}
-            # The desktop app ships these same sedge binaries (signed, on macOS) inside it.
-            - name: Keep the sedge binaries for the desktop app
-              if: steps.changesets.outputs.published == 'true'
-              uses: actions/upload-artifact@v4
-              with:
-                  name: sedge-binaries
-                  path: dist/npm/sedge-*/bin
-                  retention-days: 3
+            - name: Did this run release a version?
+              id: released
+              run: if [ -f dist/released ]; then echo "version=$(cat dist/released)" >> "$GITHUB_OUTPUT"; fi
 
     # The desktop app (experimental), built after sedge is on npm and attached to the same GitHub
     # release. It runs as a job of its own: a failure here never blocks or undoes the publish.
     desktop:
         needs: release
-        if: needs.release.outputs.published == 'true'
+        if: ${{ !cancelled() && (needs.release.outputs.version != '' || github.event_name == 'workflow_dispatch') }}
         continue-on-error: true
         timeout-minutes: 60
         strategy:
@@ -96,16 +100,27 @@ jobs:
                 shell: bash
         env:
             SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+            VERSION: ${{ inputs.version || needs.release.outputs.version }}
         steps:
             - uses: actions/checkout@v5
+              with:
+                  ref: v${{ env.VERSION }}
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version-file: package.json
             - run: bun install --frozen-lockfile
-            - uses: actions/download-artifact@v4
-              with:
-                  name: sedge-binaries
-                  path: bins
+            # The released sedge binaries (signed and notarized, on macOS) go inside the app.
+            - name: The released sedge binaries
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  gh release download "v$VERSION" --dir released \
+                      --pattern 'sedge-darwin-*.tar.gz' --pattern 'sedge-linux-*.tar.gz' \
+                      --pattern 'sedge-windows-*.tar.gz'
+                  for archive in released/*.tar.gz; do
+                      name=$(basename "$archive" .tar.gz)
+                      mkdir -p "bins/$name" && tar -xzf "$archive" -C "bins/$name"
+                  done
             - name: Install Native Shell
               uses: ./.github/actions/install-nsh
             - name: Load the Developer ID
@@ -126,9 +141,7 @@ jobs:
               working-directory: apps/desktop
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-              run: |
-                  version=$(bun -e "console.log(require('../cli/package.json').version)")
-                  gh release upload "v$version" out/sedge-desktop-* --clobber
+              run: gh release upload "v$VERSION" out/sedge-desktop-* --clobber
 
     # The desktop app's update manifest (latest.json, signed with the updater key), from the
     # archives every desktop job attached: the app's updater reads it from the latest release.
@@ -136,14 +149,17 @@ jobs:
     # the app doesn't offer updates.
     desktop-updates:
         needs: [release, desktop]
-        if: always() && needs.release.outputs.published == 'true'
+        if: ${{ !cancelled() && (needs.release.outputs.version != '' || github.event_name == 'workflow_dispatch') }}
         continue-on-error: true
         runs-on: ubuntu-latest
         timeout-minutes: 20
         env:
             NSH_UPDATER_KEY: ${{ secrets.NSH_UPDATER_KEY }}
+            VERSION: ${{ inputs.version || needs.release.outputs.version }}
         steps:
             - uses: actions/checkout@v5
+              with:
+                  ref: v${{ env.VERSION }}
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version-file: package.json
@@ -156,7 +172,7 @@ jobs:
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
-                  version=$(bun -e "console.log(require('../cli/package.json').version)")
+                  version="$VERSION"
                   bun scripts/configure.ts release --version "$version"
                   mkdir -p assets archives manifest
                   gh release download "v$version" --dir assets \

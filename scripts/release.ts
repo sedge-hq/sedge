@@ -92,6 +92,8 @@ if (onNpm(CLI_PACKAGE, version) || (process.env.GITHUB_ACTIONS && tagged(`v${ver
             '--verify-tag',
             ...archives,
         ]);
+        // Tells the workflow this run released a version, so the desktop app is built for it.
+        await Bun.write(join(root, 'dist', 'released'), version);
     }
     console.log(`Released ${CLI_PACKAGE}@${version}`);
 }
