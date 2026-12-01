@@ -49,8 +49,12 @@ export type Item =
           id: string;
           method: string;
           title: string;
+          /** The question's detail, under its title. */
+          detail?: string;
           options: string[];
           answered?: string;
+          /** The tool call that asked (a confirm-then-run tool): its live status shows here. */
+          toolId?: string;
           at: number;
       };
 
@@ -744,7 +748,13 @@ export class PiSession {
                         id: r.id!,
                         method: 'confirm',
                         title: r.title ?? 'Confirm?',
+                        detail: typeof r.message === 'string' ? r.message : undefined,
                         options: ['Yes', 'No'],
+                        // A tool that asks before it runs (install, connect, disconnect…) is
+                        // the running one: its card shows what that tool does next.
+                        toolId: [...this.items()]
+                            .reverse()
+                            .find((i) => i.kind === 'tool' && i.state === 'running')?.id,
                         at: Date.now(),
                     });
                 if (r.method === 'select')

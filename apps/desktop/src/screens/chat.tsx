@@ -2,7 +2,18 @@
 // thinking and tool calls folded into one-line disclosures, message actions as icons on hover,
 // queueing while a run goes (follow-up or steer), stop, and the model, thinking and slash command
 // pickers inside the composer. (Inside, it is a pi session with sedge's extension; never named.)
-import { Clipboard, effect, Image, Picker, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
+import {
+    cleanup,
+    Clipboard,
+    effect,
+    Image,
+    Picker,
+    Scroll,
+    signal,
+    Text,
+    View,
+    type ScrollRef,
+} from 'nsh';
 import { bindKeys } from '../keys';
 import { listScroller } from '../list-scroll';
 import { TextView } from 'nsh/base';
@@ -484,26 +495,115 @@ function ChatItem(props: { item: () => Item }) {
                     }}
                 >
                     <Text style={{ fontSize: T.ui, color: C().fg }}>{it().title}</Text>
-                    <View style={{ flexDirection: 'row', gap: S.sm }}>
-                        <Each of={it().options as string[]}>
-                            {(o, i) => (
-                                <Button
-                                    label={o()}
-                                    tone={i() === 0 ? 'primary' : 'plain'}
-                                    disabled={!!it().answered}
-                                    onPress={() =>
-                                        pi.answer(
-                                            props.item() as Extract<Item, { kind: 'dialog' }>,
-                                            o(),
-                                        )
-                                    }
-                                />
-                            )}
-                        </Each>
-                    </View>
+                    <If when={it().detail}>
+                        <Text style={{ fontSize: T.meta, color: C().fg2, userSelect: 'text' }}>
+                            {it().detail ?? ''}
+                        </Text>
+                    </If>
+                    {/* Before the answer, the choices; after it, the answer and then what the tool
+                        that asked is doing: live, then done or the error with Try again. */}
+                    <If
+                        when={it().answered}
+                        else={
+                            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                <Each of={it().options as string[]}>
+                                    {(o, i) => (
+                                        <Button
+                                            label={o()}
+                                            tone={i() === 0 ? 'primary' : 'plain'}
+                                            onPress={() =>
+                                                pi.answer(
+                                                    props.item() as Extract<
+                                                        Item,
+                                                        { kind: 'dialog' }
+                                                    >,
+                                                    o(),
+                                                )
+                                            }
+                                        />
+                                    )}
+                                </Each>
+                            </View>
+                        }
+                    >
+                        <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                            {answerWords(it().title, it().answered!)}
+                        </Text>
+                        <If when={it().answered === 'Yes' && it().toolId}>
+                            <ToolStatus id={it().toolId!} since={it().at} />
+                        </If>
+                    </If>
                 </View>
             );
     }
+}
+
+/** What was answered, in words: "Yes, install", "No". */
+function answerWords(title: string, answer: string) {
+    if (answer === 'cancelled') return 'Cancelled.';
+    if (answer !== 'Yes') return answer === 'No' ? 'No.' : answer;
+    // "Install @sedge-hq/local?" → "Yes, install".
+    const verb = /^([A-Z][a-z]+)/.exec(title)?.[1]?.toLowerCase();
+    return verb ? `Yes, ${verb}` : 'Yes';
+}
+
+/** A confirmed tool's status under its question: running with the time it has taken, then ✓ or ✗. */
+function ToolStatus(props: { id: string; since: number }) {
+    const tool = () =>
+        pi.items().find((i) => i.kind === 'tool' && i.id === props.id) as
+            | Extract<Item, { kind: 'tool' }>
+            | undefined;
+    const now = signal(Date.now());
+    const timer = setInterval(() => now.set(Date.now()), 1000);
+    cleanup(() => clearInterval(timer));
+    const lines = () =>
+        String(tool()?.output ?? '')
+            .trim()
+            .split('\n')
+            .slice(-6)
+            .join('\n');
+    return (
+        <View style={{ gap: S.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <Text
+                    style={{
+                        fontSize: T.ui,
+                        color:
+                            tool()?.state === 'error'
+                                ? '#e5534b'
+                                : tool()?.state === 'ok'
+                                  ? SEDGE
+                                  : C().fg2,
+                    }}
+                >
+                    {tool()?.state === 'ok'
+                        ? '✓ Done'
+                        : tool()?.state === 'error'
+                          ? '✗ It failed'
+                          : `${['◐', '◓', '◑', '◒'][Math.floor(now() / 400) % 4]} Working… ${Math.round((now() - props.since) / 1000)}s`}
+                </Text>
+                <If when={tool()?.state === 'error' || /failed|gave up/i.test(lines())}>
+                    <Button
+                        label="Try again"
+                        onPress={() => pi.prompt('That failed. Please try it again.')}
+                    />
+                </If>
+            </View>
+            <If when={lines()}>
+                <Text
+                    style={{
+                        fontSize: z(12),
+                        lineHeight: z(18),
+                        fontFamily: 'monospace',
+                        color: C().fg2,
+                        userSelect: 'text',
+                    }}
+                >
+                    {lines()}
+                </Text>
+            </If>
+        </View>
+    );
 }
 
 const tick = signal(0);
