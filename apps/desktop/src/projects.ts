@@ -99,19 +99,27 @@ export function removeProject(path: string) {
     );
 }
 
-/** The system's folder chooser (macOS: AppleScript's; NSH's picker returns files, not folders). */
-export async function chooseFolder(): Promise<string | null> {
-    if (config.os !== 'macos') return null; // NSH's picker chooses files only; folders need each OS's own dialog.
-    const r = await sh(
-        [
-            'osascript',
-            '-e',
-            'POSIX path of (choose folder with prompt "Open a folder as a project")',
-        ],
-        undefined,
-        300_000,
-    ).catch(() => null);
-    return r && r.code === 0 ? r.stdout.trim().replace(/\/+$/, '') : null;
+/**
+ * The system's folder chooser (NSH's picker chooses files only): AppleScript's on macOS, the
+ * folder browser through PowerShell on Windows, zenity on Linux. Null when cancelled or there's none.
+ */
+export async function chooseFolder(prompt = 'Open a folder as a project'): Promise<string | null> {
+    const quoted = prompt.replace(/["'`$]/g, '');
+    const command =
+        config.os === 'macos'
+            ? ['osascript', '-e', `POSIX path of (choose folder with prompt "${quoted}")`]
+            : config.os === 'windows'
+              ? [
+                    'powershell',
+                    '-NoProfile',
+                    '-STA',
+                    '-Command',
+                    `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '${quoted}'; $d.ShowNewFolderButton = $true; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }`,
+                ]
+              : ['zenity', '--file-selection', '--directory', `--title=${quoted}`];
+    const r = await sh(command, undefined, 300_000).catch(() => null);
+    const path = r && r.code === 0 ? r.stdout.trim() : '';
+    return path ? path.replace(/(?<=.)[/\\]+$/, '') : null;
 }
 
 export async function chooseFile(dir: string): Promise<string | null> {

@@ -68,19 +68,34 @@ export type ConnectionInfo = {
     running: boolean;
     instruction: string | null;
     match?: string | null;
+    ignore?: string | null;
+    batch?: string | null;
     when?: string | null;
     throttle?: string | null;
     debounce?: string | null;
     triage?: boolean;
+    labels?: string[];
     thread?: string | null;
     enabled?: boolean;
+};
+/** A setting a kind takes (the protocol's FieldInfo). */
+export type FieldInfo = {
+    name: string;
+    description: string;
+    secret: boolean;
+    optional: boolean;
+    /** A sign-in setting: an account with one of these providers. */
+    account?: Array<{ name: string; title: string }>;
+    anyProvider?: boolean;
+    /** Given instead of this other setting (a token): exactly one is needed. */
+    instead?: string;
 };
 export type KindInfo = {
     name: string;
     type: string;
     summary: string;
     origin: string;
-    fields: Array<{ name: string; description: string; secret: boolean }>;
+    fields: FieldInfo[];
     actions?: Array<{ name: string; description: string }>;
 };
 export type DaemonStatus = {

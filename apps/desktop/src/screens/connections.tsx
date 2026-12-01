@@ -1,5 +1,6 @@
 // Signals and channels: what is connected and how it's doing (Connections), what kinds are
-// installed (Kinds), a signal's recent verdicts (SignalEvents), a dry run (TestSignal), a manual
+// installed (Kinds) with Add for each, Edit (UpdateSignal) and Remove (Disconnect) on each card
+// (connect-form.tsx), a signal's recent verdicts (SignalEvents), a dry run (TestSignal), a manual
 // event (Emit), on/off (UpdateSignal), a channel's invite (Invite) and the named values (State).
 import { cleanup, effect, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
@@ -14,6 +15,8 @@ import {
     type ConnectionInfo,
 } from '../store';
 import { Button, Card, Dot, Empty, Header, Muted, Row, time } from '../ui';
+import { testExample } from '../connect-words';
+import { kindChooser, openAdd, openEdit, remove } from './connect-form';
 
 type Verdict = { at: number; text: string; outcome: string; result?: string | null };
 
@@ -130,7 +133,9 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
     const c = props.c;
     const showLog = () => logFor() === c().name;
     const output = signal('');
-    const text = signal('It is 12:00');
+    const text = signal('');
+    /** The test event: what was typed, else the example the field shows. */
+    const event = () => text() || testExample(c().kind);
     const run = async <A,>(what: Promise<A>, show: (a: A) => string) => {
         try {
             output.set(show(await what));
@@ -164,6 +169,8 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     label={showLog() ? 'Hide events' : 'Event log'}
                     onPress={() => logFor.set(showLog() ? null : c().name)}
                 />
+                <Button label="Edit…" onPress={() => openEdit(c())} />
+                <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
             </View>
             <Row label="status" value={c().status} />
             <Row label="instruction" value={c().instruction ?? '—'} />
@@ -187,6 +194,7 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <Input
                     value={text()}
+                    placeholder={testExample(c().kind)}
                     onChange={({ value }) => text.set(value)}
                     class="text-foreground border-input"
                     style={{
@@ -202,7 +210,7 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     label="Test (dry run)"
                     onPress={() =>
                         void run(
-                            daemon.call<string[]>('TestSignal', { name: c().name, text: text() }),
+                            daemon.call<string[]>('TestSignal', { name: c().name, text: event() }),
                             (steps) => steps.join('\n'),
                         )
                     }
@@ -212,7 +220,7 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     tone="primary"
                     onPress={() =>
                         void run(
-                            daemon.call('Emit', { name: c().name, text: text() }),
+                            daemon.call('Emit', { name: c().name, text: event() }),
                             () => "emitted: it goes through the signal's filters to the agent",
                         )
                     }
@@ -251,12 +259,25 @@ function ChannelCard(props: { c: () => ConnectionInfo }) {
                         )
                     }
                 />
+                <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
             </View>
             <Row label="status" value={c().status} />
             <If when={invite()}>
                 <Row label="invite" value={invite()} />
             </If>
         </Card>
+    );
+}
+
+/** A section's heading, with its action (New signal…, New channel…). */
+function Section(props: { title: string; action: string; onAction: () => void }) {
+    return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text class="text-foreground" style={{ flex: 1, fontSize: 13, fontWeight: '600' }}>
+                {props.title}
+            </Text>
+            <Button label={props.action} onPress={props.onAction} />
+        </View>
     );
 }
 
@@ -273,31 +294,43 @@ export function Connections() {
             </Header>
             <Scroll style={{ flex: 1 }}>
                 <View style={{ padding: 12, gap: 12 }}>
-                    <Text
-                        class="text-foreground"
-                        style={{ fontSize: 13, fontWeight: '600' }}
-                    >{`Signals (${of('signal').length})`}</Text>
+                    <Section
+                        title={`Signals (${of('signal').length})`}
+                        action="New signal…"
+                        onAction={() => kindChooser.set('signal')}
+                    />
                     <Each of={of('signal')} key={(c: ConnectionInfo) => c.name}>
                         {(c) => <SignalCard c={c} />}
                     </Each>
-                    <Text
-                        class="text-foreground"
-                        style={{ fontSize: 13, fontWeight: '600' }}
-                    >{`Channels (${of('channel').length})`}</Text>
+                    <Section
+                        title={`Channels (${of('channel').length})`}
+                        action="New channel…"
+                        onAction={() => kindChooser.set('channel')}
+                    />
                     <Each of={of('channel')} key={(c: ConnectionInfo) => c.name}>
                         {(c) => <ChannelCard c={c} />}
                     </Each>
                     <Card title={`Available types (${kinds().length})`}>
                         <Each of={kinds()}>
                             {(k) => (
-                                <Row
-                                    label={`${k().name} (${k().type})`}
-                                    value={`${k().summary} · from ${k().origin} · settings: ${
-                                        k()
-                                            .fields.map((f) => f.name + (f.secret ? '🔒' : ''))
-                                            .join(', ') || 'none'
-                                    }`}
-                                />
+                                <View
+                                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                                >
+                                    <View style={{ flex: 1 }}>
+                                        <Row
+                                            label={`${k().name} (${k().type})`}
+                                            value={`${k().summary} · from ${k().origin} · settings: ${
+                                                k()
+                                                    .fields.map(
+                                                        (f) =>
+                                                            f.name + (f.secret ? ' (secret)' : ''),
+                                                    )
+                                                    .join(', ') || 'none'
+                                            }`}
+                                        />
+                                    </View>
+                                    <Button label="Add…" onPress={() => openAdd(k())} />
+                                </View>
                             )}
                         </Each>
                     </Card>

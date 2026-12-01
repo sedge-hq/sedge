@@ -38,6 +38,14 @@ import {
     startSignIn,
 } from './src/screens/models';
 import { panelOpen, panelTab } from './src/panel';
+import {
+    ConnectForm,
+    connectForm,
+    KindChooser,
+    kindChooser,
+    openAdd,
+    openEdit,
+} from './src/screens/connect-form';
 import { addProject, openIn, project, setProjectInfo } from './src/projects';
 import { answerRewind, rewindPicker, rewindTo, userMessages } from './src/rewind';
 import { followAppIcon, iconStyle, trayIcon, type IconStyle } from './src/icons';
@@ -90,7 +98,9 @@ import {
 import {
     approvals,
     daemon,
+    connections,
     decide,
+    kinds,
     models,
     pi,
     startAll,
@@ -568,6 +578,8 @@ type DemoCmd = {
     addModel?: boolean;
     /** Opens sedge's model list (`open`), or moves its highlight down `down` rows as ↓ does. */
     modelPicker?: { open?: boolean; down?: number; close?: boolean };
+    /** Opens Signals & channels' add form for a kind, or the edit form of a connection; false closes it. */
+    connectForm?: { kind?: string; edit?: string } | false;
     /** Presses the background card's Start, Stop or Restart. */
     daemonAction?: 'start' | 'stop' | 'restart';
     noBrowser?: boolean;
@@ -698,6 +710,16 @@ async function devCommand() {
         await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
+    if (cmd.connectForm === false) connectForm.set(null);
+    else if (cmd.connectForm?.kind) {
+        const want = cmd.connectForm.kind;
+        const kind = kinds().find((k) => k.name === want);
+        if (kind) openAdd(kind);
+    } else if (cmd.connectForm?.edit) {
+        const want = cmd.connectForm.edit;
+        const c = connections().find((x) => x.name === want);
+        if (c) openEdit(c);
+    }
     if (cmd.daemonAction === 'start') void startNow();
     if (cmd.daemonAction === 'stop') void stopNow();
     if (cmd.daemonAction === 'restart') void restartNow();
@@ -837,6 +859,12 @@ function App() {
             </If>
             <If when={accountSheet()}>
                 <AccountSheet />
+            </If>
+            <If when={kindChooser()}>
+                <KindChooser />
+            </If>
+            <If when={connectForm()}>
+                <ConnectForm />
             </If>
             <If when={onboardingOpen()}>
                 <Onboarding />

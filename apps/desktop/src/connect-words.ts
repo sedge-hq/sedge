@@ -1,0 +1,154 @@
+// The add and edit forms of Signals & channels, as data: which fields a kind asks for, what's
+// missing, and the Connect or UpdateSignal request the form makes. No NSH imports, so the tests
+// can run it.
+import type { ConnectionInfo, FieldInfo, KindInfo } from './store';
+
+/** What the form holds: each setting by name, and the signal's own options. */
+export type FormValues = {
+    name: string;
+    settings: Record<string, string>;
+    instruction: string;
+    match: string;
+    ignore: string;
+    when: string;
+    throttle: string;
+    debounce: string;
+    batch: string;
+    triage: boolean;
+    labels: string;
+};
+
+export const emptyForm = (kind: KindInfo, taken: string[] = []): FormValues => {
+    let name = kind.name;
+    for (let n = 2; taken.includes(name); n++) name = `${kind.name}-${n}`;
+    return {
+        name,
+        settings: {},
+        instruction: '',
+        match: '',
+        ignore: '',
+        when: '',
+        throttle: '',
+        debounce: '',
+        batch: '',
+        triage: false,
+        labels: '',
+    };
+};
+
+/** A setting that names a folder or file on this computer: it gets a Choose… button. */
+export const isPathField = (field: FieldInfo) =>
+    !field.secret &&
+    (/^(path|folder|dir|directory|root|cwd)$/i.test(field.name) ||
+        /^(the|a) (folder|directory)\b/i.test(field.description));
+
+/** Long descriptions are help text under the field; short ones fit as its placeholder. */
+export const isLongHelp = (field: FieldInfo) => field.description.length > 60;
+
+/** A believable test event for a signal of `kind`, or a neutral one. */
+export function testExample(kind: string): string {
+    const examples: Record<string, string> = {
+        files: 'report.pdf was added to the folder',
+        webhook: '{"status":"failed","branch":"main"}',
+        command: "the command's output changed",
+        syslog: 'sshd: Failed password for root from 10.0.0.5',
+        presence: 'the laptop left the network',
+        system: 'disk usage is at 91%',
+        github: 'CI failed on main',
+        web: 'the page changed: new release 2.4.0',
+        mqtt: 'home/door/front: open',
+        mail: 'New mail from billing@example.com: Invoice 1042',
+        calendar: 'Standup starts in 10 minutes',
+        clock: 'It is 12:00',
+    };
+    return examples[kind] ?? 'Text for a test event';
+}
+
+const list = (text: string) =>
+    text
+        .split(',')
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+/** What the form still needs before it can connect, in words; empty when nothing is missing. */
+export function missing(kind: KindInfo, values: FormValues): string[] {
+    const out: string[] = [];
+    if (!/^[a-z0-9][a-z0-9-]*$/i.test(values.name)) out.push('A name: letters, digits and dashes.');
+    const has = (f: string) => !!values.settings[f]?.trim();
+    for (const field of kind.fields) {
+        if (field.optional || has(field.name)) continue;
+        // A sign-in given instead of a token, or the token instead of the sign-in, will do.
+        if (field.instead && has(field.instead)) continue;
+        if (kind.fields.some((g) => g.instead === field.name && has(g.name))) continue;
+        out.push(`${field.name}: ${field.description}`);
+    }
+    return out;
+}
+
+/** The Connect request: settings and secrets apart (secrets go to the keychain), and the options set. */
+export function connectRequest(kind: KindInfo, values: FormValues) {
+    const settings: Record<string, string> = {};
+    const secrets: Record<string, string> = {};
+    for (const field of kind.fields) {
+        const value = values.settings[field.name]?.trim();
+        if (!value) continue;
+        (field.secret ? secrets : settings)[field.name] = value;
+    }
+    const signal = kind.type === 'signal';
+    const opt = (v: string) => (signal && v.trim() ? v.trim() : undefined);
+    return {
+        name: values.name.trim(),
+        kind: kind.name,
+        settings,
+        secrets,
+        instruction: values.instruction.trim() || null,
+        match: opt(values.match),
+        ignore: opt(values.ignore),
+        when: opt(values.when),
+        throttle: opt(values.throttle),
+        debounce: opt(values.debounce),
+        batch: opt(values.batch),
+        triage: signal && values.triage ? true : undefined,
+        labels: signal && list(values.labels).length ? list(values.labels) : undefined,
+    };
+}
+
+/** The form for an existing signal, filled from what it does now. */
+export const formFrom = (c: ConnectionInfo): FormValues => ({
+    name: c.name,
+    settings: {},
+    instruction: c.instruction ?? '',
+    match: c.match ?? '',
+    ignore: c.ignore ?? '',
+    when: c.when ?? '',
+    throttle: c.throttle ?? '',
+    debounce: c.debounce ?? '',
+    batch: c.batch ?? '',
+    triage: !!c.triage,
+    labels: (c.labels ?? []).join(', '),
+});
+
+/** The UpdateSignal request: only what changed, `null` for what was cleared. */
+export function updateRequest(before: ConnectionInfo, values: FormValues) {
+    const change: Record<string, unknown> = { name: before.name };
+    const text = (key: keyof FormValues & keyof ConnectionInfo) => {
+        const now = String(values[key] ?? '').trim();
+        const was = String(before[key] ?? '').trim();
+        if (now !== was) change[key] = now || null;
+    };
+    for (const key of [
+        'instruction',
+        'match',
+        'ignore',
+        'when',
+        'throttle',
+        'debounce',
+        'batch',
+    ] as const)
+        text(key);
+    if (values.triage !== !!before.triage) change.triage = values.triage;
+    const labels = list(values.labels);
+    if (labels.join(',') !== (before.labels ?? []).join(','))
+        change.labels = labels.length ? labels : null;
+    return change;
+}

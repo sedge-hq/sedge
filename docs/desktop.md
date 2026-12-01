@@ -67,7 +67,7 @@ round.
 
 When no daemon is running, the app starts the `sedge` it ships with; when one is, from the
 terminal or at login, it uses that one. Quitting the app leaves sedge running unless you turn that
-off in Settings, which can also start sedge at login (macOS and Linux). The sedge inside the app is
+off in Settings, which can also start sedge at login. The sedge inside the app is
 updated with the app: `sedge update` says so instead of updating it.
 
 ## What it does
@@ -78,6 +78,14 @@ updated with the app: `sedge update` says so instead of updating it.
   panel, and rewinding a chat (and its files) to before a message.
 - **sedge's own conversations**: each agent's, a signal's, a subagent's; posting into them, with
   files.
+- **Signals & channels**: Add one of an installed kind (New signal…, New channel…, or Add… on the
+  kind) with a form built from its settings: secrets in hidden fields that go to the keychain, an
+  account picker that offers to sign in, a folder chooser for a path, and for a signal its
+  instruction and filters (match, ignore, when, debounce, throttle, batch, triage and labels).
+  Edit… changes a signal's instruction and filters, Remove… disconnects one after you confirm,
+  and a channel shows its invite link once it's connected. The same options as the agent's
+  connect, update_signal and disconnect tools. Not in the app yet: choosing which agent handles a
+  connection, and setting named values (both need the daemon to accept them first).
 - **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
   none of its own ([Agents](./agents.md#per-agent-settings)).
@@ -140,12 +148,13 @@ terminal is left as it is.
 
 ## Known limits
 
-- Installing channels and signals from the app: use `sedge install`. Extensions (pi packages)
+- Installing packages of channels and signals: from Connectors, or ask sedge in a chat (it
+  shows the install's progress); `sedge install` in the terminal. Extensions (pi packages)
   install from Connectors › Extensions, after you confirm.
 - Windows: the file panel and file snapshots need Git on the `PATH`, and the app isn't signed.
 - Linux: no AppImage; notifications and the tray depend on your desktop.
-- Choosing a project folder with a dialog works on macOS only; elsewhere, drop the folder on the
-  sidebar.
+- Choosing a folder with a dialog uses the system's own: on Linux that needs `zenity`; without
+  it, drop the folder on the sidebar.
 
 ## Uninstall
 
