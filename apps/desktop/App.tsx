@@ -51,7 +51,7 @@ import { Memory } from './src/screens/memory';
 import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
 import { Activity, activityTab } from './src/screens/activity';
-import { AgentPage, openAgent } from './src/screens/agent';
+import { AgentPage, openAgent, save as saveAgent } from './src/screens/agent';
 import {
     addModelProvider,
     applyAppearance,
@@ -474,6 +474,8 @@ type DemoCmd = {
     updateTest?: boolean;
     /** Opens an agent's page. */
     agentPage?: string;
+    /** Saves settings on the open agent's page, as its controls do. */
+    agentSave?: Record<string, unknown>;
     /** Opens Add a model provider… (Settings › Accounts). */
     addModel?: boolean;
     noBrowser?: boolean;
@@ -594,6 +596,7 @@ async function devCommand() {
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
     if (cmd.agentPage) openAgent(cmd.agentPage);
+    if (cmd.agentSave) await saveAgent(cmd.agentSave);
     if (cmd.updateTest) await installUpdateForTest(`${config.appData}/update-test.json`);
     if (cmd.onboarding !== undefined)
         cmd.onboarding === false
