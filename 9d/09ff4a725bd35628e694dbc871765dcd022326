@@ -1,0 +1,99 @@
+apps/desktop/scripts/smoke.ts
+  s_fe732417ee9cdb::t_138a89f976f6eb 137-138
+  s_fe732417ee9cdb::t_73ed50bfd7fca3 27
+  s_fe732417ee9cdb::t_e35ae3c399624e 126-128
+  s_fe732417ee9cdb::t_2fe9afdfa0e409 1-26,28-125,129-136
+  s_fe732417ee9cdb::t_e0eb738065c4f2 139
+.github/actions/desktop-smoke/action.yml
+  s_fe732417ee9cdb::t_42ed9a649dc3ba 1-20
+docs/desktop.md
+  s_fe732417ee9cdb::t_a6edfa523ddb3f 160-163
+apps/desktop/src/projects.ts
+  s_fe732417ee9cdb::t_6a7b3acbf4deca 23,90
+  s_fe732417ee9cdb::t_41f41e3da98e93 8,59,160
+apps/desktop/src/chatmeta.ts
+  s_fe732417ee9cdb::t_4681068bce2264 12
+apps/desktop/src/chats.ts
+  s_fe732417ee9cdb::t_4681068bce2264 34
+.github/workflows/ci.yml
+  s_fe732417ee9cdb::t_b6195e1c4db3f0 89-92
+apps/desktop/scripts/manifest.ts
+  s_fe732417ee9cdb::t_e225b245e99259 1-41
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_4681068bce2264 552,575,651
+  s_fe732417ee9cdb::t_1875f87467766d 6
+  s_fe732417ee9cdb::t_ed0f9739641003 5,318,320,359
+  s_fe732417ee9cdb::t_fd56d1915ee975 190-192
+apps/desktop/src/screens/memory.tsx
+  s_fe732417ee9cdb::t_ed0f9739641003 4,113
+  s_fe732417ee9cdb::t_01eb2c703a605d 5
+apps/desktop/src/sidebar.tsx
+  s_fe732417ee9cdb::t_ed0f9739641003 26,550,1220
+  s_fe732417ee9cdb::t_01eb2c703a605d 27
+.github/workflows/release.yml
+  s_fe732417ee9cdb::t_b62f5926952c9d 147-149
+.changeset/desktop-windows-start.md
+  s_fe732417ee9cdb::t_80a1f248cd0420 1-8
+apps/desktop/src/modelpicker.tsx
+  s_fe732417ee9cdb::t_ed0f9739641003 4,54
+  s_fe732417ee9cdb::t_01eb2c703a605d 5
+apps/desktop/src/snapshots.ts
+  s_fe732417ee9cdb::t_a666aee593be4a 10-11,13-14,19
+apps/desktop/test/chords.test.ts
+  s_fe732417ee9cdb::t_66dd39b6eac902 1-55
+  s_fe732417ee9cdb::t_b07de2d7d88e69 56-57
+apps/desktop/nsh.base.json
+  s_fe732417ee9cdb::t_cec9d473fe9390 26
+apps/desktop/src/rewind.tsx
+  s_fe732417ee9cdb::t_01eb2c703a605d 8
+  s_fe732417ee9cdb::t_ed0f9739641003 7,86,94
+apps/desktop/src/chords.ts
+  s_fe732417ee9cdb::t_f0a58a3655648e 1-48
+apps/desktop/src/keys.ts
+  s_fe732417ee9cdb::t_625929c9e7b40f 1-3,5-9,12-34
+  s_fe732417ee9cdb::t_a219853557d4d1 4,10-11
+  s_fe732417ee9cdb::t_ddf47e8888ef10 35-36
+apps/desktop/src/prefs.ts
+  s_fe732417ee9cdb::t_4681068bce2264 31
+apps/desktop/src/drafts.ts
+  s_fe732417ee9cdb::t_4681068bce2264 12
+apps/desktop/scripts/configure.ts
+  s_fe732417ee9cdb::t_766b5c68671c2c 2,11,22,26-33,35-40,42,45-46,50,53
+apps/desktop/src/attachments.ts
+  s_fe732417ee9cdb::t_4681068bce2264 60
+apps/desktop/test/paths.test.ts
+  s_fe732417ee9cdb::t_0cdf1a1661d7d4 1-127,129-130
+  s_fe732417ee9cdb::t_66e735986683ca 128,131-136
+apps/desktop/src/paths.ts
+  s_fe732417ee9cdb::t_03a3ad56e6f05c 1-130
+  s_fe732417ee9cdb::t_00124ec0f1bb6f 131-132
+apps/desktop/src/memory-store.ts
+  s_fe732417ee9cdb::t_f3e9b5365e1441 91,93,95
+  s_fe732417ee9cdb::t_32d3b45046e8c9 7
+  s_fe732417ee9cdb::t_41beae2330f609 33,35,39-40
+  s_fe732417ee9cdb::t_af9a4a562cf767 66
+  s_fe732417ee9cdb::t_44b2d8e46b44d9 51-52,54
+  s_fe732417ee9cdb::t_33def76640a035 107
+  s_fe732417ee9cdb::t_18ea62ef09a454 102
+apps/desktop/src/config.ts
+  s_fe732417ee9cdb::t_77d099361d2b57 25-27
+  s_fe732417ee9cdb::t_0eba3ccc292759 5,8,12-24,28-29,47,50,53-58,75
+apps/desktop/src/screens/chat.tsx
+  s_fe732417ee9cdb::t_062c87e31bd240 5-6,874,889
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d09ff4a725bd35628e694dbc871765dcd022326",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
