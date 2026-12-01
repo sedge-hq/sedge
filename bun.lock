@@ -20,7 +20,7 @@
     },
     "apps/cli": {
       "name": "@sedge-hq/sedge",
-      "version": "0.16.3",
+      "version": "0.16.4",
       "bin": {
         "sedge": "./bin/sedge.js",
       },
@@ -91,7 +91,7 @@
     },
     "packages/calendar": {
       "name": "@sedge-hq/calendar",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "ical.js": "2.2.1",
@@ -203,7 +203,7 @@
     },
     "packages/mail": {
       "name": "@sedge-hq/mail",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "imapflow": "2.12.2",
