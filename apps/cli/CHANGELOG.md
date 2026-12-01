@@ -1,5 +1,12 @@
 # sedge
 
+## 0.16.4
+
+### Patch Changes
+
+- [`7e66c04`](https://github.com/sedge-hq/sedge/commit/7e66c043d11cc9cfd1e6f5909fe2743c390d0bb2) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `mail` and `calendar` are now official packages sedge offers to install: email as a channel and a
+  signal, and reminders before calendar events.
+
 ## 0.16.3
 
 ### Patch Changes

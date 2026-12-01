@@ -1,0 +1,11 @@
+# @sedge-hq/mail
+
+## 0.1.0
+
+### Minor Changes
+
+- [`7e66c04`](https://github.com/sedge-hq/sedge/commit/7e66c043d11cc9cfd1e6f5909fe2743c390d0bb2) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - New package for email, over IMAP and SMTP. The `email` channel lets you write to sedge and get its
+  answers by email, in the same thread; it pairs through an emailed code, and then only reads mail
+  your mail server found your own domain vouched for (DMARC or DKIM), so a forged `From` gets no
+  answer. The `mailbox` signal wakes sedge on new mail without marking it read, and its actions send,
+  reply to, move and mark mail.
