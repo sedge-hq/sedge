@@ -29,13 +29,16 @@ Quitting the app leaves sedge running unless you turn that off in Settings.
   [channel](./channels-and-signals.md) connected; with neither, a risky call is refused.
 - Activity, memory, channels and signals, MCP servers, extensions, accounts, model providers and
   settings, each on its own page; starting sedge at login (macOS and Linux).
+- Notifications from the app while it runs (approvals, messages, finished work, goals, problems),
+  in place of sedge's own; pressing one opens what it's about, and the Dock counts the held
+  approvals. Settings › Notifications says which pop up and where.
 - Settings › Accounts: your model providers (signing in and out), and the services your
-  features sign in to (Google, Microsoft, or any OAuth 2.0 service with Custom…, using your own
-  app's client ID).
+  features sign in to (Google, Microsoft, GitHub, Slack, or any OAuth 2.0 service with Custom…).
 
 ## Not yet
 
 - Installing channels, signals and extensions from the app: use `sedge install` and `sedge pi install`.
+- An agent's own notification settings: set them in the settings file (`agents.<name>.notifications`).
 - Windows: no start at login, and the file panel and file snapshots need Git on the `PATH`.
 - Choosing a project folder with a dialog works on macOS only; elsewhere, drop the folder on the
   sidebar.

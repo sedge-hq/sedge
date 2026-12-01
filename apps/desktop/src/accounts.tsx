@@ -13,8 +13,12 @@ import { connectorsTab } from './screens/connectors';
 import { screen } from './shell';
 import { C, R, S, SEDGE, T, z } from './theme';
 import { Button, Muted } from './ui';
+import { BUILT_IN } from './builtin-providers';
 import {
     customProvider,
+    NO_ADVANCED,
+    notUsedYet,
+    type CustomAdvanced,
     featureOf,
     listWords,
     permissionPoints,
@@ -30,10 +34,15 @@ type Found = { provider: Provider; usedBy: string[] };
 /** Every provider sedge can sign in to here: the installed kinds', scopes merged, with what uses each. */
 export function providers(): Found[] {
     const by = new Map<string, Found>();
+    for (const p of BUILT_IN)
+        by.set(p.name, { provider: { ...p, scopes: [...p.scopes] }, usedBy: [] });
     for (const kind of kinds())
         for (const field of kind.fields as Array<{ account?: Provider[] }>)
             for (const p of field.account ?? []) {
                 const found = by.get(p.name) ?? { provider: { ...p, scopes: [] }, usedBy: [] };
+                // What installed kinds say wins over the built-in description.
+                if (found.usedBy.length === 0)
+                    found.provider = { ...p, scopes: found.provider.scopes };
                 found.provider.scopes = [...new Set([...found.provider.scopes, ...p.scopes])];
                 const feature = featureOf(kind.name, kind.summary);
                 if (!found.usedBy.includes(feature)) found.usedBy.push(feature);
@@ -92,7 +101,11 @@ const custom = {
     pkce: signal(true),
     loopback: signal<'127.0.0.1' | 'localhost'>('127.0.0.1'),
     params: signal<Array<{ id: number; key: string; value: string }>>([]),
+    advanced: signal<CustomAdvanced>(NO_ADVANCED),
+    showAdvanced: signal(false),
 };
+const setAdvanced = (change: Partial<CustomAdvanced>) =>
+    custom.advanced.set({ ...custom.advanced(), ...change });
 let attempt = 0;
 let rowId = 0;
 
@@ -112,6 +125,8 @@ function openCustom() {
     custom.pkce.set(true);
     custom.loopback.set('127.0.0.1');
     custom.params.set([]);
+    custom.advanced.set(NO_ADVANCED);
+    custom.showAdvanced.set(false);
     name.set('');
     clientId.set('');
     clientSecret.set('');
@@ -188,7 +203,11 @@ function Problem(props: { message: string }) {
 }
 
 /** The redirect to register, with Copy. */
-function Redirect(props: { host: () => '127.0.0.1' | 'localhost' }) {
+function Redirect(props: {
+    host: () => '127.0.0.1' | 'localhost';
+    port?: () => number | undefined;
+}) {
+    const uri = () => redirectFor(props.host(), props.port?.());
     const copied = signal(false);
     return (
         <View style={{ gap: z(4) }}>
@@ -212,20 +231,24 @@ function Redirect(props: { host: () => '127.0.0.1' | 'localhost' }) {
                             userSelect: 'text',
                         }}
                     >
-                        {redirectFor(props.host())}
+                        {uri()}
                     </Text>
                 </View>
                 <Button
                     label={copied() ? 'Copied' : 'Copy'}
                     icon="copy"
                     onPress={() => {
-                        void Clipboard.writeText(redirectFor(props.host()));
+                        void Clipboard.writeText(uri());
                         copied.set(true);
                         setTimeout(() => copied.set(false), 1500);
                     }}
                 />
             </View>
-            <Muted>Any port: sedge picks a free one each time it signs in.</Muted>
+            <Muted>
+                {props.port?.()
+                    ? 'Exactly this address: sedge comes back on this port.'
+                    : 'Any port: sedge picks a free one each time it signs in.'}
+            </Muted>
         </View>
     );
 }
@@ -266,7 +289,7 @@ function OwnApp(props: { provider: () => Provider; intro: string }) {
                     />
                 </View>
             </If>
-            <Redirect host={() => p().loopback ?? '127.0.0.1'} />
+            <Redirect host={() => p().loopback ?? '127.0.0.1'} port={() => p().port} />
             <Label>Client ID</Label>
             <Input
                 value={clientId()}
@@ -329,9 +352,7 @@ function ProviderChoice(props: { f: () => Found }) {
                     {f().provider.title}
                 </Text>
                 <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                    {used()
-                        ? `Used by ${listWords(f().usedBy)}`
-                        : 'Not used yet. Install Mail, Calendar… to use it.'}
+                    {used() ? `Used by ${listWords(f().usedBy)}` : notUsedYet(f().provider.name)}
                 </Text>
             </View>
             <Icon name="chevronRight" size={12} color={C().fg3} />
@@ -375,6 +396,7 @@ export function AccountSheet() {
             pkce: custom.pkce(),
             loopback: custom.loopback(),
             params: custom.params(),
+            advanced: custom.advanced(),
         });
     return (
         <View
@@ -511,11 +533,19 @@ export function AccountSheet() {
                                             <Muted>
                                                 {f.usedBy.length
                                                     ? `Used by ${listWords(f.usedBy)}.`
-                                                    : 'Not used yet. Install Mail, Calendar… to use it.'}
+                                                    : notUsedYet(f.provider.name)}
                                             </Muted>
                                             <Text style={{ fontSize: T.meta, color: C().fg2 }}>
                                                 {permissionPoints(f.provider.scopes)}
                                             </Text>
+                                            <If when={f.provider.name === 'slack'}>
+                                                <Muted>
+                                                    It signs in as you: sedge reads and posts in
+                                                    Slack under your name, not as a bot. The Slack
+                                                    channel still needs its xapp- token (for Socket
+                                                    Mode), pasted in Connectors.
+                                                </Muted>
+                                            </If>
                                             <If when={s.message}>
                                                 <Problem message={s.message ?? ''} />
                                             </If>
@@ -698,7 +728,15 @@ export function AccountSheet() {
                                                 value={custom.loopback}
                                                 onChange={(v) => custom.loopback.set(v)}
                                             />
-                                            <Redirect host={custom.loopback} />
+                                            <Redirect
+                                                host={custom.loopback}
+                                                port={() => {
+                                                    const n = Number(custom.advanced().port);
+                                                    return Number.isInteger(n) && n > 0
+                                                        ? n
+                                                        : undefined;
+                                                }}
+                                            />
                                             <Label>Extra authorize parameters</Label>
                                             <Each
                                                 of={custom.params()}
@@ -772,6 +810,127 @@ export function AccountSheet() {
                                                     }
                                                 />
                                             </View>
+                                            <View
+                                                role="button"
+                                                onPress={() =>
+                                                    custom.showAdvanced.set(!custom.showAdvanced())
+                                                }
+                                                style={{
+                                                    flexDirection: 'row',
+                                                    alignItems: 'center',
+                                                    gap: z(6),
+                                                    marginTop: S.xs,
+                                                }}
+                                            >
+                                                <Icon
+                                                    name={
+                                                        custom.showAdvanced()
+                                                            ? 'chevronDown'
+                                                            : 'chevronRight'
+                                                    }
+                                                    size={11}
+                                                    color={C().fg2}
+                                                />
+                                                <Text
+                                                    style={{
+                                                        fontSize: T.meta,
+                                                        fontWeight: '600',
+                                                        color: C().fg2,
+                                                    }}
+                                                >
+                                                    Advanced
+                                                </Text>
+                                            </View>
+                                            <If when={custom.showAdvanced()}>
+                                                <Muted>
+                                                    For services that differ from plain OAuth 2.0.
+                                                    Leave them empty for the usual.
+                                                </Muted>
+                                                <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                                    <View style={{ flex: 1, gap: z(4) }}>
+                                                        <Label>Scope parameter</Label>
+                                                        <Input
+                                                            value={custom.advanced().scopeParam}
+                                                            onChange={({ value }) =>
+                                                                setAdvanced({ scopeParam: value })
+                                                            }
+                                                            placeholder="scope"
+                                                            style={field()}
+                                                        />
+                                                    </View>
+                                                    <View style={{ flex: 1, gap: z(4) }}>
+                                                        <Label>Scope separator</Label>
+                                                        <Input
+                                                            value={custom.advanced().scopeSeparator}
+                                                            onChange={({ value }) =>
+                                                                setAdvanced({
+                                                                    scopeSeparator: value,
+                                                                })
+                                                            }
+                                                            placeholder="a space"
+                                                            style={field()}
+                                                        />
+                                                    </View>
+                                                </View>
+                                                <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                                    <View style={{ flex: 1, gap: z(4) }}>
+                                                        <Label>Token path</Label>
+                                                        <Input
+                                                            value={custom.advanced().tokenPath}
+                                                            onChange={({ value }) =>
+                                                                setAdvanced({ tokenPath: value })
+                                                            }
+                                                            placeholder="authed_user"
+                                                            style={field()}
+                                                        />
+                                                    </View>
+                                                    <View style={{ flex: 1, gap: z(4) }}>
+                                                        <Label>Fixed port</Label>
+                                                        <Input
+                                                            value={custom.advanced().port}
+                                                            onChange={({ value }) =>
+                                                                setAdvanced({
+                                                                    port: value.replace(/\D/g, ''),
+                                                                })
+                                                            }
+                                                            placeholder="any"
+                                                            style={field()}
+                                                        />
+                                                    </View>
+                                                </View>
+                                                <Label>Identity URL (who signed in)</Label>
+                                                <Input
+                                                    value={custom.advanced().identityUrl}
+                                                    onChange={({ value }) =>
+                                                        setAdvanced({ identityUrl: value })
+                                                    }
+                                                    placeholder="https://api.example.com/me"
+                                                    style={field()}
+                                                />
+                                                <If when={custom.advanced().identityUrl.trim()}>
+                                                    <Pick
+                                                        options={[
+                                                            ['GET', 'GET'],
+                                                            ['POST', 'POST'],
+                                                        ]}
+                                                        value={() =>
+                                                            custom.advanced().identityMethod
+                                                        }
+                                                        onChange={(v) =>
+                                                            setAdvanced({ identityMethod: v })
+                                                        }
+                                                    />
+                                                    <Label>Address fields</Label>
+                                                    <Input
+                                                        value={custom.advanced().identityAddress}
+                                                        onChange={({ value }) =>
+                                                            setAdvanced({ identityAddress: value })
+                                                        }
+                                                        placeholder="{email}, {login}: the first whose fields are there"
+                                                        style={field()}
+                                                    />
+                                                </If>
+                                            </If>
                                             <Label>Account name</Label>
                                             <Input
                                                 value={name()}
@@ -925,7 +1084,10 @@ export function devAccount(cmd: {
         if (c.loopback) custom.loopback.set(c.loopback);
         if (c.params) custom.params.set(c.params.map((p) => ({ id: ++rowId, ...p })));
     }
-    if (cmd.advanced !== undefined) advanced.set(cmd.advanced);
+    if (cmd.advanced !== undefined) {
+        advanced.set(cmd.advanced);
+        custom.showAdvanced.set(cmd.advanced);
+    }
     if (cmd.name !== undefined) name.set(cmd.name);
     if (cmd.clientId !== undefined) clientId.set(cmd.clientId);
     const s = accountSheet();
@@ -940,6 +1102,7 @@ export function devAccount(cmd: {
             pkce: custom.pkce(),
             loopback: custom.loopback(),
             params: custom.params(),
+            advanced: custom.advanced(),
         });
         if ('provider' in r) void start({ provider: r.provider, usedBy: [] }, name(), true);
     }

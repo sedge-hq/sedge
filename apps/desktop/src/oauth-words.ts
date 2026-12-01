@@ -14,7 +14,47 @@ export type Provider = {
     clientId?: string;
     clientSecret?: string;
     help?: string;
+    scopeOnRefresh?: boolean;
+    refreshBefore?: number;
+    lifetime?: number;
+    /** A fixed loopback port (Slack), else any. */
+    port?: number;
+    scopeParam?: string;
+    scopeSeparator?: string;
+    tokenPath?: string;
+    identity?: { url: string; method?: 'GET' | 'POST'; address: string[] };
 };
+
+/** The Custom… form's Advanced options, as typed. */
+export type CustomAdvanced = {
+    scopeParam: string;
+    scopeSeparator: string;
+    tokenPath: string;
+    identityUrl: string;
+    identityMethod: 'GET' | 'POST';
+    /** Templates over the identity answer, one per line or comma (`{login}`, `{user} ({team})`). */
+    identityAddress: string;
+    port: string;
+};
+export const NO_ADVANCED: CustomAdvanced = {
+    scopeParam: '',
+    scopeSeparator: '',
+    tokenPath: '',
+    identityUrl: '',
+    identityMethod: 'GET',
+    identityAddress: '',
+    port: '',
+};
+
+/** What to install to use a provider nothing uses yet. */
+export const INSTALL_HINT: Record<string, string> = {
+    google: 'Install Mail or Calendar to use it.',
+    microsoft: 'Install Mail or Calendar to use it.',
+    github: 'Install GitHub to use it.',
+    slack: 'Install the Slack channel to use it.',
+};
+export const notUsedYet = (provider: string) =>
+    `Not used yet. ${INSTALL_HINT[provider] ?? 'Install Mail, Calendar… to use it.'}`;
 /**
  * What a kind does, in the words people know it by ("Mail", "Calendar", "GitHub notifications"),
  * never its kind or package name.
@@ -76,7 +116,8 @@ export function permissionPoints(scopes: readonly string[]): string {
  * port it picks each time and comes back to its root (packages/oauth/src/flow.ts), so services
  * that take any port on loopback (Google's desktop apps, Microsoft, GitHub) take this.
  */
-export const redirectFor = (host: '127.0.0.1' | 'localhost' = '127.0.0.1') => `http://${host}/`;
+export const redirectFor = (host: '127.0.0.1' | 'localhost' = '127.0.0.1', port?: number) =>
+    `http://${host}${port ? `:${port}` : ''}/`;
 
 /** An endpoint the daemon may send you to: https, or http on this machine only. */
 export function endpointProblem(url: string, what: string): string | null {
@@ -102,7 +143,9 @@ export function customProvider(form: {
     pkce: boolean;
     loopback: '127.0.0.1' | 'localhost';
     params: Array<{ key: string; value: string }>;
+    advanced?: CustomAdvanced;
 }): { provider: Provider } | { problem: string } {
+    const adv = form.advanced ?? NO_ADVANCED;
     if (!/^[a-z0-9][a-z0-9-]*$/.test(form.name.trim()))
         return {
             problem: 'The name is lowercase letters, digits and dashes (it names the service).',
@@ -112,6 +155,19 @@ export function customProvider(form: {
         endpointProblem(form.authorize, 'authorize URL') ??
         endpointProblem(form.token, 'token URL');
     if (problem) return { problem };
+    const port = adv.port.trim() ? Number(adv.port.trim()) : undefined;
+    if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536))
+        return { problem: 'The port is a whole number from 1 to 65535.' };
+    if (adv.identityUrl.trim()) {
+        const bad = endpointProblem(adv.identityUrl, 'identity URL');
+        if (bad) return { problem: bad };
+    }
+    const address = adv.identityAddress
+        .split(/[\n,]+/)
+        .map((a) => a.trim())
+        .filter(Boolean);
+    if (adv.identityUrl.trim() && !address.length)
+        return { problem: 'Say which fields of the identity answer name you, like {login}.' };
     const params = Object.fromEntries(
         form.params.filter((p) => p.key.trim()).map((p) => [p.key.trim(), p.value]),
     );
@@ -125,6 +181,19 @@ export function customProvider(form: {
             pkce: form.pkce,
             loopback: form.loopback,
             ...(Object.keys(params).length ? { params } : {}),
+            ...(adv.scopeParam.trim() ? { scopeParam: adv.scopeParam.trim() } : {}),
+            ...(adv.scopeSeparator ? { scopeSeparator: adv.scopeSeparator } : {}),
+            ...(adv.tokenPath.trim() ? { tokenPath: adv.tokenPath.trim() } : {}),
+            ...(port ? { port } : {}),
+            ...(adv.identityUrl.trim()
+                ? {
+                      identity: {
+                          url: adv.identityUrl.trim(),
+                          method: adv.identityMethod,
+                          address,
+                      },
+                  }
+                : {}),
         },
     };
 }
