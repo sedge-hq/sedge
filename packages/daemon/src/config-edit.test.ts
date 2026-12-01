@@ -1,0 +1,65 @@
+import type { SedgeConfig } from '@sedge-hq/core';
+import { describe, expect, it } from 'vitest';
+import { applyChanges, mergePatch } from './config-edit';
+
+const config: SedgeConfig = {
+    model: 'anthropic/claude-opus-5-5',
+    limits: { runsPerHour: 30, dailyCost: 5 },
+    permissions: { bash: 'ask', write: 'allow' },
+    connections: { telegram: { kind: 'telegram', settings: {}, secrets: ['token'] } },
+};
+
+describe('changing settings from an app', () => {
+    it('merges changes, removes a setting with null, and keeps the rest', () => {
+        const applied = applyChanges(config, {
+            limits: { dailyCost: 10, runsPerHour: null },
+            dreaming: false,
+        });
+        expect(applied).toMatchObject({
+            next: {
+                model: 'anthropic/claude-opus-5-5',
+                limits: { dailyCost: 10 },
+                dreaming: false,
+            },
+            restart: ['dreaming'],
+        });
+        if ('next' in applied) {
+            expect(applied.next.limits).not.toHaveProperty('runsPerHour');
+            // What it didn't touch stays, connections included.
+            expect(applied.next.connections).toEqual(config.connections);
+        }
+        expect(mergePatch({ a: { b: 1, c: 2 } }, { a: { c: null, d: [1] } })).toEqual({
+            a: { b: 1, d: [1] },
+        });
+    });
+
+    it('says which changes wait for a restart, and only when they changed', () => {
+        expect(
+            applyChanges(config, { permissions: { bash: 'deny' }, model: 'openai/gpt-6' }),
+        ).toMatchObject({ restart: ['permissions'] });
+        expect(applyChanges(config, { permissions: { bash: 'ask' } })).toMatchObject({
+            restart: [],
+        });
+    });
+
+    it('refuses what would break the config, unknown settings, and what has requests of its own', () => {
+        expect(applyChanges(config, { permissions: { bash: 'sometimes' } })).toMatchObject({
+            error: expect.stringMatching(/doesn't fit the config/),
+        });
+        expect(applyChanges(config, { limits: { dailyCost: 'lots' } })).toMatchObject({
+            error: expect.stringMatching(/doesn't fit/),
+        });
+        expect(applyChanges(config, { limits: { dailyCots: 5 } })).toMatchObject({
+            error: expect.stringMatching(/doesn't fit/),
+        });
+        expect(applyChanges(config, { modle: 'x' })).toMatchObject({
+            error: expect.stringMatching(/no setting "modle"/),
+        });
+        expect(applyChanges(config, { connections: {} })).toMatchObject({
+            error: expect.stringMatching(/Connect, UpdateSignal and Disconnect/),
+        });
+        expect(applyChanges(config, { accounts: {} })).toMatchObject({
+            error: expect.stringMatching(/StartSignIn/),
+        });
+    });
+});

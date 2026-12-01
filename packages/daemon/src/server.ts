@@ -1,5 +1,6 @@
 import { BunSocketServer } from '@effect/platform-bun';
 import { Agent, fallbackTitle } from '@sedge-hq/agent';
+import { applyChanges, EDITABLE, MODEL_KEYS, ON_RESTART } from './config-edit';
 import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
 import { loadConfig, saveConfig, type SedgePaths, splitModel, VERSION } from '@sedge-hq/core';
@@ -446,6 +447,52 @@ const HandlersLive = SedgeRpcs.toLayer(
             AddKind: ({ name, code }) => connections.addKind(name, code),
             ReloadKinds: () => connections.reloadKinds,
             Accounts: () => connections.accounts,
+            ReadConfig: () =>
+                Effect.tryPromise({
+                    try: () => loadConfig(paths),
+                    catch: (error) => new AgentError({ message: String(error) }),
+                }).pipe(
+                    Effect.map((config) => ({
+                        config,
+                        editable: [...EDITABLE],
+                        onRestart: [...ON_RESTART],
+                    })),
+                ),
+            UpdateConfig: ({ changes }) =>
+                Effect.gen(function* () {
+                    // A typo in a model would only show up at the next run: refuse it here.
+                    const named = MODEL_KEYS.flatMap((key) =>
+                        typeof changes[key] === 'string' ? [changes[key] as string] : [],
+                    );
+                    if (named.length > 0) {
+                        const available = yield* agent.models.pipe(
+                            Effect.catch(() =>
+                                Effect.succeed([] as ReadonlyArray<{ id: string; name: string }>),
+                            ),
+                        );
+                        const unknown = named.find(
+                            (model) =>
+                                available.length > 0 &&
+                                !available.some((m) => m.id === splitModel(model).id),
+                        );
+                        if (unknown)
+                            return yield* new AgentError({
+                                message: `"${splitModel(unknown).id}" isn't a model you're logged in to.`,
+                            });
+                    }
+                    return yield* Effect.tryPromise({
+                        try: async () => {
+                            const applied = applyChanges(await loadConfig(paths), changes);
+                            if ('error' in applied) throw new Error(applied.error);
+                            await saveConfig(paths, applied.next);
+                            return { restart: [...applied.restart] };
+                        },
+                        catch: (error) =>
+                            new AgentError({
+                                message: error instanceof Error ? error.message : String(error),
+                            }),
+                    });
+                }),
             ChatTitle: ({ text }) =>
                 Effect.gen(function* () {
                     const config = yield* live.current;

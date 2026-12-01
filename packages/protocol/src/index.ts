@@ -527,6 +527,28 @@ export class SedgeRpcs extends RpcGroup.make(
             reason: Schema.String,
         }),
     }),
+    /**
+     * The config (`~/.sedge/config.json`; it names secrets but never holds them), the settings an
+     * app may change with `UpdateConfig`, and the ones that apply only after a restart.
+     */
+    Rpc.make('ReadConfig', {
+        success: Schema.Struct({
+            config: Schema.Unknown,
+            editable: Schema.Array(Schema.String),
+            onRestart: Schema.Array(Schema.String),
+        }),
+        error: AgentError,
+    }),
+    /**
+     * Changes settings, as a JSON Merge Patch (objects merge, `null` removes a setting). The result
+     * must fit the config, models must be ones you're logged in to, and connections, agents and
+     * accounts go through their own requests. Says which changes apply after a restart.
+     */
+    Rpc.make('UpdateConfig', {
+        payload: { changes: Schema.Record(Schema.String, Schema.Unknown) },
+        success: Schema.Struct({ restart: Schema.Array(Schema.String) }),
+        error: AgentError,
+    }),
     /** A few-word title for a chat that starts with `text`, from the small `titleModel`. */
     Rpc.make('ChatTitle', {
         payload: { text: Schema.String },

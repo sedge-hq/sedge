@@ -10,6 +10,10 @@ applies at once. The rest (`workspace`, `connections`, `permissions`, `sandbox`,
 `piExtensions`, `dreaming`) is read when the daemon starts: after editing those, restart it with
 `sedge stop && sedge start`.
 
+Apps (like the desktop app) change settings through the daemon, which checks each change against
+the config before saving it and says which ones wait for a restart. `connections`, `agents` and
+`accounts` are changed by connecting, managing agents and signing in, not as raw settings.
+
 ## config.json
 
 ```json
