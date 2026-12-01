@@ -6,6 +6,7 @@ import {
     manualParts,
     searchManual,
 } from '@sedge-hq/core/manual';
+import { manualPage, manualSearchByPage, manualToc } from '@sedge-hq/core/manual-reader';
 import { manPage } from './man';
 
 const USAGE = `sedge manual [query]: look something up in sedge's manual
@@ -85,13 +86,23 @@ export const runManual = (args: ReadonlyArray<string>) => {
 export const manualJson = (parts: ReturnType<typeof manualParts>, query: string) => {
     const q = query.trim();
     if (!q)
-        return { parts: parts.filter((p) => !p.row).map((p) => ({ id: p.id, title: p.title })) };
+        return {
+            parts: parts.filter((p) => !p.row).map((p) => ({ id: p.id, title: p.title })),
+            // The docs site's groups and pages, for the app's navigation.
+            toc: manualToc(parts),
+        };
     const exact = findPart(parts, q);
-    if (exact) return { part: { id: exact.id, title: exact.title, full: exact.full } };
+    if (exact)
+        return {
+            part: { id: exact.id, title: exact.title, full: exact.full },
+            // The whole page it's on, with its outline, neighbours and sedge.sh address.
+            page: manualPage(parts, exact.id),
+        };
     return {
         hits: searchManual(parts, q, 12).map((hit) => {
             const part = findPart(parts, hit.id)!;
             return { id: part.id, title: part.title, text: part.text };
         }),
+        byPage: manualSearchByPage(parts, q),
     };
 };

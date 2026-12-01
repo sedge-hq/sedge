@@ -22,3 +22,24 @@ export const readPages = (): ReadonlyArray<ManualPage> => {
         .filter((page) => !page.startsWith('---'))
         .map((slug) => ({ slug, text: readFileSync(join(docs, `${slug}.md`), 'utf8') }));
 };
+
+/**
+ * The docs' groups, as docs/meta.json gives them ("---Use it---" starts one): each group's title
+ * (null for the pages before the first) and its pages' slugs, in order. A Bun macro too.
+ */
+export const readGroups = (): ReadonlyArray<{
+    readonly title: string | null;
+    readonly slugs: ReadonlyArray<string>;
+}> => {
+    const docs = join(import.meta.dirname, '../../../docs');
+    const meta = JSON.parse(readFileSync(join(docs, 'meta.json'), 'utf8')) as {
+        readonly pages: ReadonlyArray<string>;
+    };
+    const groups: Array<{ title: string | null; slugs: string[] }> = [{ title: null, slugs: [] }];
+    for (const page of meta.pages) {
+        const heading = /^---(.*)---$/.exec(page);
+        if (heading) groups.push({ title: heading[1]!.trim(), slugs: [] });
+        else groups.at(-1)!.slugs.push(page);
+    }
+    return groups.filter((group) => group.slugs.length > 0);
+};
