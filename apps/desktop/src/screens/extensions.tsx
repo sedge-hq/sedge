@@ -1,14 +1,15 @@
 // Connectors › Extensions: what extends sedge's chats (pi extensions and pi packages), as
 // installed in the agent folder (`pi list` for packages, the extensions folder for loose files),
 // and the pi package registry to find more: npm packages with the `pi-package` keyword (pi has no
-// search of its own; pi.dev/packages lists the same). Installing from the app isn't wired yet.
+// search of its own; pi.dev/packages lists the same). Installing asks first, naming the package
+// and its publisher, since a package runs its code in your chats (`sedge pi install npm:<name>`).
 import { signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { Icon } from '../glyphs';
 import { Paths } from 'sedge-native';
 import { sh } from '../projects';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
-import { Button, Muted, tip } from '../ui';
+import { Button, Muted } from '../ui';
 import { AGENT_DIR, sedge } from './connectors';
 
 type Installed = {
@@ -26,8 +27,28 @@ const suggested = signal<Hit[]>([]);
 const query = signal('');
 const searching = signal(false);
 const removing = signal<string | null>(null);
-const INSTALL_OFF =
-    "Installing from the app isn't ready yet: run sedge pi install npm:<name> in Terminal";
+/** The package the user pressed Install on, waiting for them to confirm. */
+const confirming = signal<string | null>(null);
+const installing = signal<string | null>(null);
+const installError = signal<{ name: string; message: string } | null>(null);
+
+/** Installs a pi package from npm into pi's agent folder (what `sedge pi install` does). */
+export async function install(name: string) {
+    confirming.set(null);
+    installing.set(name);
+    installError.set(null);
+    try {
+        const r = await sedge(['pi', 'install', `npm:${name}`], 300_000);
+        if (r.code !== 0)
+            installError.set({
+                name,
+                message: (r.stderr || r.stdout).trim().split('\n').pop() ?? 'It failed.',
+            });
+        await loadExtensions();
+    } finally {
+        installing.set(null);
+    }
+}
 
 async function npmSearch(text: string, size = 12): Promise<Hit[]> {
     const q = encodeURIComponent(`keywords:pi-package ${text}`.trim());
@@ -126,60 +147,67 @@ function Row(props: {
     meta: string;
     line: string;
     right: any;
+    /** Under the row: a confirmation, or why it failed. */
+    below?: any;
 }) {
     return (
         <View
             style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: S.md,
                 paddingHorizontal: S.lg,
                 paddingVertical: S.md,
+                gap: S.sm,
                 borderTopWidth: props.first ? 0 : 1,
                 borderColor: C().border,
             }}
         >
-            <View
-                style={{
-                    width: z(32),
-                    height: z(32),
-                    borderRadius: R.sm,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: C().sunken,
-                    flexShrink: 0,
-                }}
-            >
-                <Icon name={props.icon === 'file' ? 'file' : 'sliders'} size={15} color={C().fg2} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: z(2) }}>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.sm }}>
-                    <Text
-                        style={{
-                            fontSize: T.ui,
-                            fontWeight: '600',
-                            color: C().fg,
-                            numberOfLines: 1,
-                            textOverflow: 'ellipsis',
-                            flexShrink: 1,
-                        }}
-                    >
-                        {props.title}
-                    </Text>
-                    <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.meta}</Text>
-                </View>
-                <Text
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+                <View
                     style={{
-                        fontSize: T.meta,
-                        color: C().fg2,
-                        numberOfLines: 2,
-                        textOverflow: 'ellipsis',
+                        width: z(32),
+                        height: z(32),
+                        borderRadius: R.sm,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: C().sunken,
+                        flexShrink: 0,
                     }}
                 >
-                    {props.line}
-                </Text>
+                    <Icon
+                        name={props.icon === 'file' ? 'file' : 'sliders'}
+                        size={15}
+                        color={C().fg2}
+                    />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: z(2) }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.sm }}>
+                        <Text
+                            style={{
+                                fontSize: T.ui,
+                                fontWeight: '600',
+                                color: C().fg,
+                                numberOfLines: 1,
+                                textOverflow: 'ellipsis',
+                                flexShrink: 1,
+                            }}
+                        >
+                            {props.title}
+                        </Text>
+                        <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.meta}</Text>
+                    </View>
+                    <Text
+                        style={{
+                            fontSize: T.meta,
+                            color: C().fg2,
+                            numberOfLines: 2,
+                            textOverflow: 'ellipsis',
+                        }}
+                    >
+                        {props.line}
+                    </Text>
+                </View>
+                {props.right}
             </View>
-            {props.right}
+            {props.below}
         </View>
     );
 }
@@ -193,13 +221,49 @@ function HitRow(props: { h: () => Hit; first: () => boolean }) {
             meta={`${props.h().version} · ${props.h().publisher}`}
             line={props.h().description || 'No description.'}
             right={
-                <View tooltip={tip(INSTALL_OFF)}>
-                    <Button label="Install" disabled onPress={() => undefined} />
-                </View>
+                <Button
+                    label={installing() === props.h().name ? 'Installing…' : 'Install'}
+                    disabled={!!installing() || isInstalled(props.h().name)}
+                    onPress={() => confirming.set(props.h().name)}
+                />
+            }
+            below={
+                <>
+                    <If when={confirming() === props.h().name}>
+                        <View
+                            style={{
+                                gap: S.sm,
+                                padding: S.sm + 2,
+                                borderRadius: R.sm,
+                                backgroundColor: C().sunken,
+                            }}
+                        >
+                            <Text style={{ fontSize: T.meta, color: C().fg }}>
+                                {`Install ${props.h().name} ${props.h().version} by ${props.h().publisher}? It runs its own code in your chats, with the access they have. New chats load it.`}
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                <Button
+                                    label="Install"
+                                    tone="primary"
+                                    onPress={() => void install(props.h().name)}
+                                />
+                                <Button label="Cancel" onPress={() => confirming.set(null)} />
+                            </View>
+                        </View>
+                    </If>
+                    <If when={installError()?.name === props.h().name}>
+                        <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                            {`Not installed: ${installError()?.message ?? ''}`}
+                        </Text>
+                    </If>
+                </>
             }
         />
     );
 }
+
+const isInstalled = (name: string) =>
+    (installed() ?? []).some((e) => e.name === name || e.source === `npm:${name}`);
 
 const card = () =>
     ({
@@ -334,6 +398,11 @@ export function Extensions() {
                         <Text style={{ fontSize: T.meta, color: C().fg3 }}>Searching…</Text>
                     </If>
                 </View>
+                <If when={installError() && !hits().some((h) => h.name === installError()!.name)}>
+                    <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                        {`${installError()?.name ?? ''} wasn't installed: ${installError()?.message ?? ''}`}
+                    </Text>
+                </If>
                 <If when={hits().length > 0}>
                     <View style={card()}>
                         <Each of={hits()} key={(h: Hit) => h.name}>
@@ -350,6 +419,13 @@ export function Extensions() {
 }
 
 /** DEV: a search, for the dev command file. */
+/** DEV: shows the confirmation for a package, or installs it, as the buttons do. */
+export function devInstall(cmd: { confirm?: string; install?: string }) {
+    if (cmd.confirm)
+        confirming.set(cmd.confirm === '__first__' ? (hits()[0]?.name ?? null) : cmd.confirm);
+    if (cmd.install) void install(cmd.install);
+}
+
 export function searchFor(text: string) {
     query.set(text);
     void search();

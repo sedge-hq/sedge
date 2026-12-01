@@ -124,8 +124,8 @@ terminal is left as it is.
 
 ## Known limits
 
-- Installing channels, signals and extensions from the app: use `sedge install` and
-  `sedge pi install`.
+- Installing channels and signals from the app: use `sedge install`. Extensions (pi packages)
+  install from Connectors › Extensions, after you confirm.
 - Windows: no start at login, the file panel and file snapshots need Git on the `PATH`, and the
   app isn't signed.
 - Linux: no AppImage; notifications and the tray depend on your desktop.

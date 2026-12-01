@@ -14,7 +14,7 @@ import { config } from './src/config';
 import { Icon } from './src/glyphs';
 import { closePopovers, ModelPicker } from './src/modelpicker';
 import { ensureDaemon, setStartAtLogin } from './src/lifecycle';
-import { searchFor } from './src/screens/extensions';
+import { devInstall, searchFor } from './src/screens/extensions';
 import { AccountSheet, accountSheet, devAccount, openBrowser } from './src/accounts';
 import { Onboarding, onboardingOpen, onboardingStep } from './src/onboarding';
 import { prefsLoaded } from './src/prefs';
@@ -481,6 +481,7 @@ type DemoCmd = {
     noBrowser?: boolean;
     startAtLogin?: boolean;
     extSearch?: string;
+    extInstall?: { confirm?: string; install?: string };
     modelSignIn?: { provider: string; method: 'oauth' | 'api_key' } | false;
     hover?: string | null;
     attachPaths?: string[];
@@ -589,6 +590,7 @@ async function devCommand() {
         const m = p?.methods.find((x) => x.type === (cmd.modelSignIn as { method: string }).method);
         if (p && m) startSignIn(p, m);
     }
+    if (cmd.extInstall) devInstall(cmd.extInstall);
     if (cmd.extSearch !== undefined)
         (connectorsTab.set('Extensions'), screen.set('connectors'), searchFor(cmd.extSearch));
     if (cmd.startAtLogin !== undefined)
