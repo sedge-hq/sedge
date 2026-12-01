@@ -1,5 +1,19 @@
 # sedge
 
+## 0.17.2
+
+### Patch Changes
+
+- [`3c6ef60`](https://github.com/sedge-hq/sedge/commit/3c6ef602127eeb926ab8837fd40ecbf85590081d) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Apps can read the config and change settings (models, limits, permissions, sandbox, dreaming,
+  workspace, pi extensions): each change is checked against the config, models must be ones you're
+  logged in to, and the reply says which changes apply after a restart.
+
+- [`c71e55a`](https://github.com/sedge-hq/sedge/commit/c71e55a0a689ca472751006a347e23dc7e23cedf) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Apps can post images and PDFs into a conversation with the daemon's agents (up to 20 files: images
+  of up to 20 MB, PDFs of up to 50 MB), kept in the workspace's `received` folder. The model sees the
+  images, and reads a PDF's text with the message; pages without text, such as scans, it sees as
+  images. Images are resized to what models take, those that come with a message and those the
+  agent opens with `read` (a photo sent on Telegram), instead of going at full size.
+
 ## 0.17.1
 
 ### Patch Changes
