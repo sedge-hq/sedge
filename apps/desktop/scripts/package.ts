@@ -2,7 +2,8 @@
  * Builds the desktop app for release on this machine's OS, with the `sedge` binary inside it, and
  * names the result for the GitHub release:
  *
- *   bun scripts/package.ts --sedge <dir> [--arch arm64|x64|universal] [--out dist]
+ *   bun scripts/package.ts --sedge <dir> [--arch arm64|x64|universal] [--out dist] [--smoke]
+ *   bun scripts/package.ts --dev [--smoke]      the dev build, packaged, to try on this machine
  *
  * `--sedge` is the folder scripts/build.ts makes for this platform (`dist/npm/sedge-<os>-<cpu>/bin`:
  * the binary and pi's assets beside it). macOS: a universal build takes two such folders,
@@ -23,15 +24,20 @@ const flag = (name: string) => {
     const at = args.indexOf(`--${name}`);
     return at >= 0 ? args[at + 1] : undefined;
 };
+// `--dev`: the dev build (a throwaway home, sedge from this repo's source, its own app id), packaged
+// as a release would be but unsigned, with no disk image or installer, to try the real package
+// on this machine. `--smoke`: then start it with scripts/smoke.ts, as CI does.
+const dev = args.includes('--dev');
+const smoke = args.includes('--smoke');
 const sedgeDir = flag('sedge');
-if (!sedgeDir) throw new Error('--sedge <dir with the sedge binary> is required');
+if (!sedgeDir && !dev) throw new Error('--sedge <dir with the sedge binary> is required');
 const out = resolve(flag('out') ?? join(here, 'out'));
 const os =
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux';
 const arch = flag('arch') ?? (process.arch === 'arm64' ? 'arm64' : 'x64');
 const version = ((await Bun.file(join(here, '../cli/package.json')).json()) as { version: string })
     .version;
-const name = `sedge-desktop-${version}-${os}-${arch}`;
+const name = `sedge-desktop-${version}${dev ? '-dev' : ''}-${os}-${arch}`;
 
 const sh = async (cmd: Array<string>, cwd = here) => {
     console.log(`$ ${cmd.join(' ')}`);
@@ -41,11 +47,15 @@ const sh = async (cmd: Array<string>, cwd = here) => {
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-await sh(['bun', 'scripts/configure.ts', 'release', '--version', version]);
+await sh(['bun', 'scripts/configure.ts', dev ? 'dev' : 'release', '--version', version]);
 // A release never carries the dev build's command file, throwaway paths or DEV badge.
 const { BUILD } = (await import(join(here, 'src', 'build.gen.ts'))) as { BUILD: { dev: boolean } };
-if (BUILD.dev)
-    throw new Error('src/build.gen.ts is a dev build; a release must be configured with dev off.');
+if (BUILD.dev !== dev)
+    throw new Error(
+        dev
+            ? 'src/build.gen.ts is not a dev build.'
+            : 'src/build.gen.ts is a dev build; a release must be configured with dev off.',
+    );
 const nsh = process.env.NSH ?? 'nsh';
 const build = join(out, 'build');
 await sh([
@@ -130,6 +140,8 @@ async function buildDmg(app: string, dmg: string) {
 
 /** Puts the sedge folder where config.ts looks for it. */
 const bundleSedge = async (dest: string) => {
+    // A dev build runs sedge from this repo's source instead.
+    if (!sedgeDir) return;
     await rm(dest, { recursive: true, force: true });
     await mkdir(dest, { recursive: true });
     await cp(sedgeDir, dest, { recursive: true });
@@ -150,7 +162,7 @@ const bundleSedge = async (dest: string) => {
 if (os === 'macos') {
     const app = join(build, 'Sedge.app');
     await bundleSedge(join(app, 'Contents', 'Resources', 'sedge'));
-    const sign = signing();
+    const sign = dev ? null : signing();
     // In order: the sedge inside, then the app around it (no --deep), then the app notarized and
     // stapled, then the disk image around it, signed, notarized and stapled too.
     if (sign) {
@@ -179,7 +191,7 @@ if (os === 'macos') {
     }
     await sh(['ditto', '-c', '-k', '--keepParent', app, join(out, `${name}.app.zip`)]);
     const dmg = join(out, `${name}.dmg`);
-    await buildDmg(app, dmg);
+    if (!dev) await buildDmg(app, dmg);
     if (sign) {
         await sh(['codesign', '--force', '--sign', sign.identity, '--timestamp', dmg]);
         if (sign.notary) {
@@ -203,7 +215,7 @@ if (os === 'macos') {
         ]);
         // The installer beside the zip (the zip stays the portable download and the updater's),
         // when Inno Setup's compiler is here: ISCC names it, as the release job sets it.
-        const iscc = process.env.ISCC;
+        const iscc = dev ? undefined : process.env.ISCC;
         if (iscc) {
             await sh([
                 iscc,
@@ -233,3 +245,4 @@ for (const file of await readdir(out)) {
     await Bun.write(join(out, `${file}.sha256`), `${hash}  ${file}\n`);
 }
 console.log(`\n${(await readdir(out)).map((f) => join(out, f)).join('\n')}`);
+if (smoke) await sh(['bun', 'scripts/smoke.ts', '--out', out]);

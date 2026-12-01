@@ -1,6 +1,7 @@
 /**
- * Starts the app package.ts built, lets it run, and fails on what its log says went wrong: the
- * check a release build gets in CI before anyone downloads it. It opens a window, so it runs on a
+ * Unpacks the app package.ts built (the archive in its output folder, as a user would), starts
+ * it, lets it run, and fails on what its log says went wrong: the check a build gets in CI before
+ * anyone downloads it, and `package.ts --smoke` locally. It opens a window, so it runs on a
  * desktop session (`xvfb-run -a` on Linux).
  *
  *   bun scripts/smoke.ts [--out out] [--seconds 20]
@@ -10,9 +11,10 @@
  * on Windows wrote: a bundle that didn't load, a keystroke that can't be bound, a file outside the
  * capabilities, a start-up step that failed.
  */
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { archiveIn, executableIn } from './app-layout';
 
 const here = resolve(import.meta.dirname, '..');
 const argv = process.argv.slice(2);
@@ -33,26 +35,33 @@ const BAD = [
     /uncaught|unhandled/i,
 ];
 
-function executable(): string {
-    const build = join(out, 'build');
-    if (process.platform === 'darwin') {
-        const macos = join(build, 'Sedge.app', 'Contents', 'MacOS');
-        const exe = readdirSync(macos)[0];
-        if (!exe) throw new Error(`no executable in ${macos}`);
-        return join(macos, exe);
-    }
-    const folder = readdirSync(build, { withFileTypes: true }).find((e) => e.isDirectory());
-    if (!folder) throw new Error(`no app folder in ${build}`);
-    const dir = join(build, folder.name);
-    const exe = readdirSync(dir).find((name) => {
-        const path = join(dir, name);
-        if (!statSync(path).isFile()) return false;
-        if (process.platform === 'win32') return name.toLowerCase().endsWith('.exe');
-        return (statSync(path).mode & 0o111) !== 0 && !/\.(sh|so[.\d]*)$/.test(name);
-    });
-    if (!exe) throw new Error(`no executable in ${dir}`);
-    return join(dir, exe);
+/** The shipped archive, unpacked into a fresh folder as a user would, and the program in it. */
+async function executable(): Promise<string> {
+    const archive = archiveIn(readdirSync(out), process.platform);
+    if (!archive) throw new Error(`no app archive in ${out}`);
+    const into = mkdtempSync(join(tmpdir(), 'sedge-smoke-'));
+    const from = join(out, archive);
+    const cmd =
+        process.platform === 'darwin'
+            ? ['ditto', '-x', '-k', from, into]
+            : process.platform === 'win32'
+              ? [
+                    'powershell',
+                    '-NoProfile',
+                    '-Command',
+                    `Expand-Archive -LiteralPath '${from}' -DestinationPath '${into}'`,
+                ]
+              : ['tar', '-xzf', from, '-C', into];
+    console.log(`unpacking ${archive}`);
+    if ((await Bun.spawn(cmd, { stdout: 'inherit', stderr: 'inherit' }).exited) !== 0)
+        throw new Error(`couldn't unpack ${from}`);
+    return executableIn(into, process.platform);
 }
+
+// The app's own data directory is named for it: its id (or its name) from the nsh.json it was
+// packaged with. Only those folders are read, never another app's.
+const manifest = (await Bun.file(join(here, 'nsh.json')).json()) as { id: string; name: string };
+const ours = (name: string) => name === manifest.id || name === manifest.name;
 
 /** Where NSH may keep an app's data directory, here. */
 function dataRoots(): string[] {
@@ -70,10 +79,10 @@ function dataRoots(): string[] {
     ];
 }
 
-/** The app's logs: app.log in a folder named for it, up to three levels down from a data root. */
+/** The app's logs: app.log in its own folder (at most two levels in), in each data root. */
 function logs(): Map<string, number> {
     const found = new Map<string, number>();
-    const walk = (dir: string, depth: number, ours: boolean) => {
+    const walk = (dir: string, depth: number) => {
         let entries;
         try {
             entries = readdirSync(dir, { withFileTypes: true });
@@ -82,16 +91,19 @@ function logs(): Map<string, number> {
         }
         for (const e of entries) {
             const path = join(dir, e.name);
-            if (e.isDirectory() && depth < 3) walk(path, depth + 1, ours || /sedge/i.test(e.name));
-            else if (ours && e.isFile() && e.name === 'app.log')
-                found.set(path, statSync(path).size);
+            if (e.isDirectory() && depth < 2) walk(path, depth + 1);
+            else if (e.isFile() && e.name === 'app.log') found.set(path, statSync(path).size);
         }
     };
-    for (const root of dataRoots()) if (existsSync(root)) walk(root, 0, false);
+    for (const root of dataRoots()) {
+        if (!existsSync(root)) continue;
+        for (const e of readdirSync(root, { withFileTypes: true }))
+            if (e.isDirectory() && ours(e.name)) walk(join(root, e.name), 0);
+    }
     return found;
 }
 
-const exe = executable();
+const exe = await executable();
 const before = logs();
 console.log(`starting ${exe} for ${seconds}s`);
 const app = Bun.spawn([exe], { stdout: 'pipe', stderr: 'pipe' });

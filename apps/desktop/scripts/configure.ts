@@ -4,8 +4,9 @@
  *   bun scripts/configure.ts release [--version 0.18.0] [--updater-url … --updater-key …]
  *       your sedge: ~/.sedge, pi's own agent folder, the `sedge` shipped inside the app.
  *   bun scripts/configure.ts dev [--home /tmp/sedge-nsh]
- *       a throwaway sedge home with its own agent folder, sedge from this repo's source, a DEV
- *       badge, and the dev command file. Never points at ~/.sedge.
+ *       a throwaway sedge home with its own agent folder (%TEMP%\sedge-nsh on Windows), sedge
+ *       from this repo's source, a DEV badge, the dev command file, and an app id of its own
+ *       (sh.sedge.desktop.dev). Never points at ~/.sedge.
  */
 import { join, resolve } from 'node:path';
 import { type Base, manifest } from './manifest';
@@ -39,15 +40,15 @@ const built = manifest(base, profile, {
     updaterUrl: flag('updater-url'),
 });
 let build: Record<string, unknown> = { dev: false };
-if (profile === 'dev' && built.appData) {
+if (built.dev) {
     build = {
         dev: true,
-        sedgeHome: flag('home') ?? '/tmp/sedge-nsh',
-        appData: built.appData,
+        sedgeHome: built.dev.home,
+        appData: built.dev.appData,
         bun: Bun.which('bun'),
         main: join(repo, 'apps/cli/src/main.ts'),
     };
-    await Bun.write(join(built.appData, '.keep'), '');
+    await Bun.write(join(built.dev.appData, '.keep'), '');
 }
 
 await Bun.write(join(here, 'nsh.json'), `${JSON.stringify(built.manifest, null, 2)}\n`);

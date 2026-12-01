@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type Base, manifest } from '../scripts/manifest';
@@ -6,9 +7,8 @@ import { appPaths, baseName, granted, joinFor, writtenPaths } from '../src/paths
 const here = join(import.meta.dirname, '..');
 const base = (await Bun.file(join(here, 'nsh.base.json')).json()) as Base;
 
-// A release, as packaging builds it (scripts/configure.ts release), and a dev build.
+// A release, as packaging builds it (scripts/configure.ts release).
 const release = manifest(base, 'release', { version: '1.0.0' }).manifest.capabilities.fs;
-const dev = manifest(base, 'dev', { version: '1.0.0', home: '/tmp/sedge-nsh' });
 
 // What NSH's `${dataDir}` and `${homeDir}` are on each desktop, and a project folder there.
 const hosts = [
@@ -81,21 +81,40 @@ describe('where a release writes', () => {
     });
 });
 
+// A dev build is configured on the machine it runs on, so it's checked in this system's own form
+// (on Windows: %TEMP%\sedge-nsh, with backslashes).
 describe('where a dev build writes', () => {
+    const os =
+        process.platform === 'win32'
+            ? 'windows'
+            : process.platform === 'darwin'
+              ? 'macos'
+              : 'linux';
+    const dev = manifest(base, 'dev', { version: '1.0.0' });
+    const home = dev.dev!.home;
+    const joinHere = joinFor(os);
+    const userHome = homedir();
     const paths = appPaths({
-        os: 'macos',
-        home: '/Users/ada',
-        appData: dev.appData!,
-        sedgeHome: '/tmp/sedge-nsh',
-        agentDir: '/tmp/sedge-nsh/pi-agent',
+        os,
+        home: userHome,
+        appData: dev.dev!.appData,
+        sedgeHome: home,
+        agentDir: joinHere(home, 'pi-agent'),
     });
-    const host = { os: 'macos', homeDir: '/Users/ada', dataDir: '/unused' } as const;
+    const host = { os, homeDir: userHome, dataDir: joinHere(userHome, 'unused') };
     const fs = dev.manifest.capabilities.fs;
 
     it('grants every path the app writes, all in the throwaway home', () => {
-        const written = writtenPaths(paths, '/Users/ada/code/site');
+        const written = writtenPaths(paths, joinHere(userHome, 'code', 'site'));
         expect(written.filter((path) => !granted(path, fs.write, host))).toEqual([]);
-        expect(fs.write.every((grant) => grant.startsWith('/tmp/sedge-nsh'))).toBe(true);
+        expect(fs.write.every((grant) => grant.startsWith(home))).toBe(true);
+    });
+
+    it('has an app id of its own, never an installed Sedge’s', () => {
+        expect(dev.manifest.id).toBe('sh.sedge.desktop.dev');
+        expect(manifest(base, 'release', { version: '1.0.0' }).manifest.id).toBe(
+            'sh.sedge.desktop',
+        );
     });
 });
 
