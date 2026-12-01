@@ -1,0 +1,31 @@
+.changeset/config-rpcs.md
+  s_fe732417ee9cdb::t_1e80dff08cb954 1-7
+docs/configuration.md
+  s_fe732417ee9cdb::t_95210364a6c7c9 13-16
+packages/agent/src/triage.ts
+  s_fe732417ee9cdb::t_cad31165f359ff 117,149-155
+packages/daemon/src/config-edit.test.ts
+  s_fe732417ee9cdb::t_c8914d445546f4 1-65
+packages/daemon/src/config-edit.ts
+  s_fe732417ee9cdb::t_65245e59d8b307 1-83
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_048cdd160d40da 3,450-495
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_d4340ca57d7b31 530-551
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c6ef602127eeb926ab8837fd40ecbf85590081d",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "unknown"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
