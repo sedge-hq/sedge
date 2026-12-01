@@ -32,7 +32,7 @@ import {
 } from '../store';
 import { screen } from '../shell';
 import { C, R, S, SEDGE, T, z } from '../theme';
-import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
+import { Button, Chip, Composer, Empty, Header, IconButton, tip } from '../ui';
 
 export const selected = signal('main');
 const COLUMN = 760;
@@ -557,6 +557,21 @@ export function Conversations() {
                                 <Text style={{ fontSize: T.ui, color: C().fg3 }}>
                                     Nothing here yet.
                                 </Text>
+                                <Empty
+                                    text={
+                                        selected() === 'main'
+                                            ? 'Write to sedge below: it works in the background, and answers here and on your channels.'
+                                            : 'Hand it a task below, or let its channels and signals wake it.'
+                                    }
+                                    examples={
+                                        selected() === 'main'
+                                            ? [
+                                                  'Summarize what landed in the repo this week',
+                                                  'Watch CI and tell me when main breaks',
+                                              ]
+                                            : ['Check the last three runs and tell me what failed']
+                                    }
+                                />
                             </View>
                         </If>
                         <Each of={linesOf(selected())} key={(l: Line) => l.id}>

@@ -1,6 +1,6 @@
 // Small pieces every screen uses, on one palette (theme.ts): 8 px grid, 13/14/16 type, quiet
 // neutrals, sedge's green only for primary actions and focus.
-import { signal, Text, View } from 'nsh';
+import { Clipboard, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { titleBar } from 'nsh/desktop';
 import { Icon, type IconName } from './glyphs';
@@ -226,6 +226,69 @@ export function Row(props: { label: string; value: string }) {
 
 export function Muted(props: { children: any }) {
     return <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.children}</Text>;
+}
+
+/**
+ * An empty list or page that says what would fill it and how to start: a line, then examples
+ * to try (a message to send, a command to run), each copied when pressed.
+ */
+export function Empty(props: { title?: string; text?: string; examples?: string[] }) {
+    const copied = signal<string | null>(null);
+    return (
+        <View style={{ gap: S.sm, paddingVertical: S.lg, paddingHorizontal: S.md }}>
+            <If when={props.title}>
+                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                    {props.title!}
+                </Text>
+            </If>
+            <If when={props.text}>
+                <Text style={{ fontSize: T.meta, color: C().fg2 }}>{props.text!}</Text>
+            </If>
+            <If when={props.examples?.length}>
+                <View style={{ gap: z(6), marginTop: z(2) }}>
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>Try</Text>
+                    <Each of={props.examples ?? []}>
+                        {(example) => (
+                            <View
+                                role="button"
+                                accessibilityLabel={`Copy: ${example()}`}
+                                tooltip={tip('Copy')}
+                                onPress={() => {
+                                    void Clipboard.writeText(example());
+                                    copied.set(example());
+                                    setTimeout(() => copied.set(null), 1400);
+                                }}
+                                style={{
+                                    alignSelf: 'flex-start',
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: S.sm,
+                                    paddingHorizontal: S.sm + 2,
+                                    paddingVertical: z(5),
+                                    borderRadius: R.sm,
+                                    backgroundColor: C().sunken,
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        fontSize: z(12),
+                                        fontFamily: 'monospace',
+                                        color: C().fg,
+                                        userSelect: 'text',
+                                    }}
+                                >
+                                    {example()}
+                                </Text>
+                                <Text style={{ fontSize: T.meta, color: C().fg3 }}>
+                                    {copied() === example() ? 'Copied' : ''}
+                                </Text>
+                            </View>
+                        )}
+                    </Each>
+                </View>
+            </If>
+        </View>
+    );
 }
 
 const LINE = 20;

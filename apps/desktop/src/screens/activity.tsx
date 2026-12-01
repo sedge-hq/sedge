@@ -15,7 +15,7 @@ import {
     type Stats,
 } from '../store';
 import { C, R, S, SEDGE, T, z } from '../theme';
-import { Button, Header, Muted } from '../ui';
+import { Button, Empty, Header, Muted } from '../ui';
 
 type Tab = 'Inbox' | 'Runs' | 'Outbox' | 'Timers' | 'Approvals' | 'Logs' | 'Usage';
 const TABS: Tab[] = ['Inbox', 'Runs', 'Outbox', 'Timers', 'Approvals', 'Logs', 'Usage'];
@@ -319,7 +319,17 @@ export function Activity() {
                         {() => {
                             switch (activityTab()) {
                                 case 'Inbox':
-                                    return (
+                                    return d().inbox.length === 0 ? (
+                                        <Empty
+                                            title="Nothing has woken sedge yet"
+                                            text="Each message, signal event, timer and task lands here first, with where it came from and how its run went."
+                                            examples={[
+                                                'Remind me tomorrow at 9 to check the deploy',
+                                                'sedge emit <signal> "the build failed"',
+                                                '/sedge tell main summarize what changed today',
+                                            ]}
+                                        />
+                                    ) : (
                                         <Each of={d().inbox}>
                                             {(e) => (
                                                 <Line
@@ -337,9 +347,27 @@ export function Activity() {
                                         </Each>
                                     );
                                 case 'Runs':
-                                    return <Each of={d().runs}>{(r) => <RunLine run={r} />}</Each>;
+                                    return d().runs.length === 0 ? (
+                                        <Empty
+                                            title="No runs yet"
+                                            text="A run is sedge (or an agent) working on something that woke it: how long it took, its tools, tokens and cost."
+                                            examples={[
+                                                'Watch my CI and tell me only when main breaks',
+                                            ]}
+                                        />
+                                    ) : (
+                                        <Each of={d().runs}>{(r) => <RunLine run={r} />}</Each>
+                                    );
                                 case 'Outbox':
-                                    return (
+                                    return d().outbox.length === 0 ? (
+                                        <Empty
+                                            title="sedge hasn't sent you anything yet"
+                                            text="What it tells you on your channels shows here, and whether it got there."
+                                            examples={[
+                                                'Message me on Telegram when the nightly build fails',
+                                            ]}
+                                        />
+                                    ) : (
                                         <Each of={d().outbox}>
                                             {(m) => (
                                                 <Line
@@ -360,7 +388,14 @@ export function Activity() {
                                     return (
                                         <View>
                                             <If when={d().timers.length === 0}>
-                                                <Muted>No timers.</Muted>
+                                                <Empty
+                                                    title="No timers"
+                                                    text="Follow-ups and schedules the agents set: they wake the agent when they're due."
+                                                    examples={[
+                                                        'Check the deploy every weekday at 9',
+                                                        'Remind me in two hours to call back',
+                                                    ]}
+                                                />
                                             </If>
                                             <Each of={d().timers}>
                                                 {(t) => (
