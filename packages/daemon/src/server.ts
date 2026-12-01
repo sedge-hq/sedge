@@ -1,5 +1,5 @@
 import { BunSocketServer } from '@effect/platform-bun';
-import { Agent, fallbackTitle } from '@sedge-hq/agent';
+import { Agent, fallbackTitle, type SignInStep } from '@sedge-hq/agent';
 import { applyChanges, EDITABLE, MODEL_KEYS, ON_RESTART } from './config-edit';
 import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
@@ -12,6 +12,7 @@ import {
     AgentRunError,
     DaemonStatus,
     InboxEntry,
+    type ModelSignInStep,
     LogEntry,
     OutboxEntry,
     RunInfo,
@@ -21,7 +22,7 @@ import {
     UpdateInfo,
     NamedValueInfo,
 } from '@sedge-hq/protocol';
-import { Context, Deferred, Effect, Layer, PubSub, Ref, Result, Stream } from 'effect';
+import { Context, Deferred, Effect, Layer, PubSub, Queue, Ref, Result, Stream } from 'effect';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { Runtime, WorkerWake } from './runtime';
 import { Agents } from './agents';
@@ -530,6 +531,51 @@ const HandlersLive = SedgeRpcs.toLayer(
                     yield* worker.wake;
                     return { id: item.id };
                 }),
+            ModelProviders: () =>
+                agent.providers.pipe(
+                    Effect.mapError((error) => new AgentError({ message: error.message })),
+                ),
+            // The sign-in runs for as long as the stream is open: closing it cancels the sign-in.
+            StartModelSignIn: ({ provider, method }) =>
+                Stream.callback<ModelSignInStep, AgentError>((queue) =>
+                    agent
+                        .signIn(provider, method, (step) => {
+                            Queue.offerUnsafe(queue, signInStep(step));
+                        })
+                        .pipe(
+                            Effect.matchEffect({
+                                onSuccess: (done) =>
+                                    Effect.sync(() => {
+                                        Queue.offerUnsafe(queue, {
+                                            _tag: 'SignedIn',
+                                            ...done,
+                                        });
+                                        Queue.endUnsafe(queue);
+                                    }),
+                                onFailure: (error) =>
+                                    Queue.fail(queue, new AgentError({ message: error.message })),
+                            }),
+                            Effect.forkScoped,
+                        ),
+                ),
+            AnswerModelSignIn: ({ id, value, cancel }) =>
+                Effect.gen(function* () {
+                    if (!cancel && value === undefined)
+                        return yield* new AgentError({ message: 'Give a value, or cancel.' });
+                    const open = yield* agent
+                        .answerSignIn(id, cancel ? { cancel: true } : { value: value! })
+                        .pipe(
+                            Effect.mapError((error) => new AgentError({ message: error.message })),
+                        );
+                    if (!open)
+                        return yield* new AgentError({
+                            message: "That question isn't open any more.",
+                        });
+                }),
+            SignOutModel: ({ provider }) =>
+                agent
+                    .signOut(provider)
+                    .pipe(Effect.mapError((error) => new AgentError({ message: error.message }))),
             JudgeGoal: ({ goal, answer }) =>
                 Effect.gen(function* () {
                     const judged = yield* judgeGoal(
@@ -557,6 +603,14 @@ const HandlersLive = SedgeRpcs.toLayer(
         });
     }),
 );
+
+/** A sign-in step as the protocol carries it. */
+const signInStep = (step: SignInStep): ModelSignInStep =>
+    step._tag === 'Notify'
+        ? { _tag: 'Notice', notice: step.event }
+        : step._tag === 'Ask'
+          ? { _tag: 'Question', id: step.id, question: step.prompt }
+          : { _tag: 'Withdrawn', id: step.id };
 
 export const ServerLive = (paths: SedgePaths) =>
     RpcServer.layer(SedgeRpcs).pipe(

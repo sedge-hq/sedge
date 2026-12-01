@@ -1,5 +1,5 @@
 import type * as PiModule from '@earendil-works/pi-coding-agent';
-import type { Models } from '@earendil-works/pi-ai';
+import type { AuthType, Models } from '@earendil-works/pi-ai';
 import { VERSION } from '@sedge-hq/core';
 import { AgentRunError, type AgentEvent } from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Semaphore } from 'effect';
@@ -9,11 +9,13 @@ import { reportAt } from './report';
 import type { AgentHost, RunContext } from './host';
 import { loadPiExtensions, type PiExtensions } from './pi-extensions';
 import type { Sandbox } from './sandbox';
+import type { ModelProvider, SignInStep } from './sign-in';
 import type { Triage, TriageEvent } from './triage';
 
 export type { AgentHost, Outgoing, RunContext, TimerSpec, ToolDecision } from './host';
 export type { Item, ModelChoice, Spent } from './durable';
 export type { Triage, TriageEvent } from './triage';
+export type { ModelProvider, SignInMethod, SignInStep } from './sign-in';
 export { cleanTitle, fallbackTitle } from './triage';
 export {
     type Sandbox,
@@ -53,6 +55,7 @@ export interface AgentConfig {
         readonly skills?: (cwd: string) => string | undefined;
         readonly mcp?: { readonly file: string; readonly version: string };
         readonly piExtensions?: PiExtensions | undefined;
+        readonly deviceId?: () => string;
     }>;
     /** pi extensions to load in the daemon's runs, by name or package; none unless listed. */
     readonly piExtensions?: ReadonlyArray<string> | undefined;
@@ -134,6 +137,8 @@ const piModels = async (config: AgentConfig) => {
         skills,
         mcp: { file: join(agentDir, 'mcp.json'), version: VERSION },
         piExtensions,
+        // The same id pi's own `/login` sends, kept in pi's settings.
+        deviceId: () => pi.SettingsManager.create(config.workspace, agentDir).getOrCreateDeviceId(),
     };
 };
 
@@ -177,6 +182,25 @@ export class Agent extends Context.Service<
             ReadonlyArray<{ readonly id: string; readonly name: string }>,
             AgentRunError
         >;
+        /** The model providers pi knows, how to sign in to each, and whether you are. */
+        readonly providers: Effect.Effect<ReadonlyArray<ModelProvider>, AgentRunError>;
+        /**
+         * Signs in to a model provider through pi, as its `/login` does, telling `onStep` what to
+         * show: pages to open, codes to enter, questions (answered with `answerSignIn`). Ends
+         * signed in, or fails with why; interrupting it cancels the sign-in.
+         */
+        readonly signIn: (
+            provider: string,
+            type: AuthType,
+            onStep: (step: SignInStep) => void,
+        ) => Effect.Effect<{ readonly type: AuthType; readonly source?: string }, AgentRunError>;
+        /** Answers (or, with `cancel`, declines) a sign-in's question; false when it's gone. */
+        readonly answerSignIn: (
+            id: string,
+            answer: { readonly value: string } | { readonly cancel: true },
+        ) => Effect.Effect<boolean, AgentRunError>;
+        /** Forgets your stored login or key for a provider. */
+        readonly signOut: (provider: string) => Effect.Effect<void, AgentRunError>;
         readonly abort: Effect.Effect<void>;
     }
 >()('sedge/agent/Agent') {
@@ -199,7 +223,7 @@ export class Agent extends Context.Service<
                 const open = () =>
                     (opening ??= (async () => {
                         const { openDurable } = await import('./durable');
-                        const { models, choose, skills, mcp, piExtensions } = await (
+                        const { models, choose, skills, mcp, piExtensions, deviceId } = await (
                             config.models ?? (() => piModels(config))
                         )();
                         return openDurable({
@@ -213,6 +237,7 @@ export class Agent extends Context.Service<
                             ...(config.sandbox ? { sandbox: config.sandbox } : {}),
                             ...(piExtensions ? { piExtensions } : {}),
                             ...(config.offLimits ? { offLimits: config.offLimits } : {}),
+                            ...(deviceId ? { deviceId } : {}),
                             report: reportAt('agent'),
                         });
                     })().catch((error: unknown) => {
@@ -278,7 +303,50 @@ export class Agent extends Context.Service<
                     catch: (cause) => new AgentRunError({ message: describe(cause) }),
                 });
 
-                return Agent.of({ run, triage, title, models, abort });
+                const attempt = <A>(work: () => Promise<A>) =>
+                    Effect.tryPromise({
+                        try: work,
+                        catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                    });
+
+                const providers = attempt(async () => (await open()).providers());
+
+                const signIn = (
+                    provider: string,
+                    type: AuthType,
+                    onStep: (step: SignInStep) => void,
+                ) =>
+                    Effect.tryPromise({
+                        try: async (signal) =>
+                            (await open()).signIn(provider, type, onStep, signal),
+                        catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                    });
+
+                const answerSignIn = (
+                    id: string,
+                    answer: { readonly value: string } | { readonly cancel: true },
+                ) =>
+                    attempt(async () => {
+                        const durable = await open();
+                        return 'cancel' in answer
+                            ? durable.cancelSignIn(id)
+                            : durable.answerSignIn(id, answer.value);
+                    });
+
+                const signOut = (provider: string) =>
+                    attempt(async () => (await open()).signOut(provider));
+
+                return Agent.of({
+                    run,
+                    triage,
+                    title,
+                    models,
+                    providers,
+                    signIn,
+                    answerSignIn,
+                    signOut,
+                    abort,
+                });
             }),
         );
 }

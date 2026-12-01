@@ -316,6 +316,98 @@ export const PostFile = Schema.Struct({
 });
 export type PostFile = typeof PostFile.Type;
 
+/** One way to sign in to a model provider: an account or subscription (OAuth), or an API key. */
+export const SignInMethod = Schema.Struct({
+    type: Schema.Literals(['oauth', 'api_key']),
+    /** pi's name for it: "Anthropic (Claude Pro/Max)", "Anthropic API key". */
+    name: Schema.String,
+    /** What a button for it says, when the provider gives one. */
+    label: Schema.optional(Schema.String),
+    /** It uses a subscription you pay for rather than per-request billing. */
+    subscription: Schema.optional(Schema.Boolean),
+});
+
+/** A model provider pi knows, how you can sign in to it, and whether you are. */
+export const ModelProvider = Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    /** Empty when it takes keys only from the environment. */
+    methods: Schema.Array(SignInMethod),
+    /** How you're signed in, when you are; `source` says where a key came from (an env var). */
+    signedIn: Schema.optional(
+        Schema.Struct({
+            type: Schema.Literals(['oauth', 'api_key']),
+            source: Schema.optional(Schema.String),
+        }),
+    ),
+    models: Schema.Number,
+});
+export type ModelProvider = typeof ModelProvider.Type;
+
+/** Something a sign-in tells you: news, a page to open, a code to enter elsewhere, progress. */
+export const SignInNotice = Schema.Union([
+    Schema.Struct({
+        type: Schema.Literal('info'),
+        message: Schema.String,
+        links: Schema.optional(
+            Schema.Array(
+                Schema.Struct({ url: Schema.String, label: Schema.optional(Schema.String) }),
+            ),
+        ),
+    }),
+    Schema.Struct({
+        type: Schema.Literal('auth_url'),
+        url: Schema.String,
+        instructions: Schema.optional(Schema.String),
+    }),
+    Schema.Struct({
+        type: Schema.Literal('device_code'),
+        userCode: Schema.String,
+        verificationUri: Schema.String,
+        openBrowserOnConfirm: Schema.optional(Schema.Boolean),
+        copyCodeOnConfirm: Schema.optional(Schema.Boolean),
+        intervalSeconds: Schema.optional(Schema.Number),
+        expiresInSeconds: Schema.optional(Schema.Number),
+    }),
+    Schema.Struct({ type: Schema.Literal('progress'), message: Schema.String }),
+]);
+
+/** A question a sign-in asks: text, a secret (a key: hide what's typed), a pasted code, a choice. */
+export const SignInQuestion = Schema.Union([
+    Schema.Struct({
+        type: Schema.Literals(['text', 'secret', 'manual_code']),
+        message: Schema.String,
+        placeholder: Schema.optional(Schema.String),
+    }),
+    Schema.Struct({
+        type: Schema.Literal('select'),
+        message: Schema.String,
+        options: Schema.Array(
+            Schema.Struct({
+                id: Schema.String,
+                label: Schema.String,
+                description: Schema.optional(Schema.String),
+            }),
+        ),
+    }),
+]);
+
+/**
+ * A step of a model sign-in, as `StartModelSignIn` streams them: something to show, a question to
+ * answer with `AnswerModelSignIn` by its id, a question to stop showing (the flow settled it
+ * itself, as when the browser came back before a pasted code), and last, signed in.
+ */
+export const ModelSignInStep = Schema.Union([
+    Schema.TaggedStruct('Notice', { notice: SignInNotice }),
+    Schema.TaggedStruct('Question', { id: Schema.String, question: SignInQuestion }),
+    Schema.TaggedStruct('Withdrawn', { id: Schema.String }),
+    Schema.TaggedStruct('SignedIn', {
+        type: Schema.Literals(['oauth', 'api_key']),
+        source: Schema.optional(Schema.String),
+    }),
+]);
+export type ModelSignInStep = typeof ModelSignInStep.Type;
+
 export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('Hello', { success: DaemonInfo }),
     Rpc.make('Status', { success: DaemonStatus }),
@@ -587,6 +679,30 @@ export class SedgeRpcs extends RpcGroup.make(
         success: Schema.Struct({ id: Schema.String }),
         error: AgentError,
     }),
+    /** The model providers pi knows (as its `/login` lists them), how to sign in, and whether you are. */
+    Rpc.make('ModelProviders', { success: Schema.Array(ModelProvider), error: AgentError }),
+    /**
+     * Signs in to a model provider through pi, as the TUI's `/login` does, so both share one set of
+     * logins. Streams the steps to show and ends with `SignedIn`, or fails with why. Closing the
+     * stream cancels the sign-in.
+     */
+    Rpc.make('StartModelSignIn', {
+        payload: { provider: Schema.String, method: Schema.Literals(['oauth', 'api_key']) },
+        success: ModelSignInStep,
+        error: AgentError,
+        stream: true,
+    }),
+    /** Answers a sign-in's question by its id, or declines it (which ends that sign-in). */
+    Rpc.make('AnswerModelSignIn', {
+        payload: {
+            id: Schema.String,
+            value: Schema.optional(Schema.String),
+            cancel: Schema.optional(Schema.Boolean),
+        },
+        error: AgentError,
+    }),
+    /** Forgets your stored login or key for a provider; one from the environment stays. */
+    Rpc.make('SignOutModel', { payload: { provider: Schema.String }, error: AgentError }),
     /** The accounts signed in to, and what uses each. */
     Rpc.make('Accounts', { success: Schema.Array(AccountInfo), error: ConnectionError }),
     /**

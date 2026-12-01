@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context';
-import type { Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
+import type { AuthType, Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { splitModel } from '@sedge-hq/core';
 import {
     AssistantEntry,
@@ -24,6 +24,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AgentHost, RunContext } from './host';
 import { imageProcessor } from './images';
+import { makeSignIns, modelProviders, type SignInStep } from './sign-in';
 import { type McpServerState, openMcp } from './mcp';
 import { recallExtension } from './recall';
 import { actionsExtension, searchTools, sedgeExtension, skillsExtension } from './tools';
@@ -59,6 +60,8 @@ export interface DurableOptions {
     readonly piExtensions?: PiExtensions | undefined;
     /** Files no tool may read, sandbox or not: sedge's own. `ls`, `find` and `grep` skip them. */
     readonly offLimits?: ((path: string) => boolean) | undefined;
+    /** This installation's id, which some sign-ins send (OpenAI's): the one pi's own settings keep. */
+    readonly deviceId?: (() => string) | undefined;
 }
 
 export interface Item {
@@ -467,9 +470,32 @@ export const openDurable = async (options: DurableOptions) => {
             name: model.name ?? model.id,
         }));
 
+    const signIns = makeSignIns();
+
     return {
         run,
         models: listModels,
+        /** The model providers pi knows, how to sign in to each, and whether you are. */
+        providers: () => modelProviders(options.models),
+        /** Signs in to a model provider through pi, the way its `/login` does. */
+        signIn: (
+            provider: string,
+            type: AuthType,
+            onStep: (step: SignInStep) => void,
+            signal: AbortSignal,
+        ) =>
+            signIns.start(options.models, provider, type, onStep, {
+                signal,
+                deviceId: options.deviceId,
+            }),
+        answerSignIn: signIns.answer,
+        cancelSignIn: signIns.cancel,
+        /** Forgets your stored login or key for a provider. Keys from the environment stay. */
+        signOut: async (provider: string) => {
+            if (!options.models.getProvider(provider))
+                throw new Error(`pi doesn't know a provider "${provider}".`);
+            await options.models.logout(provider);
+        },
         triage: triageEvents,
         title: titleFor,
         abort: async () => {
