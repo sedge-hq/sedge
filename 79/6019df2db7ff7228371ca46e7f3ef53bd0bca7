@@ -1,0 +1,32 @@
+docs/desktop.md
+  s_fe732417ee9cdb::t_27259c7e78b57d 27-29
+apps/desktop/src/screens/activity.tsx
+  s_fe732417ee9cdb::t_d1d65811f148d2 4
+apps/desktop/src/store.ts
+  s_fe732417ee9cdb::t_d1d65811f148d2 202-203
+  s_fe732417ee9cdb::t_27259c7e78b57d 166-201,204-205,220,226,273-274
+  s_fe732417ee9cdb::t_c9553700e07997 160-165
+apps/desktop/test/answer-gate.test.ts
+  s_fe732417ee9cdb::t_c9553700e07997 43-51
+apps/desktop/src/answer-gate.ts
+  s_fe732417ee9cdb::t_c9553700e07997 12-23
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_eeb8040b2a1f06 71-81,136,140,635-636
+  s_fe732417ee9cdb::t_c9553700e07997 709
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "796019df2db7ff7228371ca46e7f3ef53bd0bca7",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}

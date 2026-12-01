@@ -1,0 +1,31 @@
+.changeset/desktop-app.md
+  s_fe732417ee9cdb::t_144f4bab9a5956 5
+  s_fe732417ee9cdb::t_594cc83201c2d3 6-8
+.github/actions/install-nsh/action.yml
+  s_fe732417ee9cdb::t_bb2549bc05b7be 34-39
+  s_fe732417ee9cdb::t_fc5b07c53a403c 2-4,12,14-21,23-33,40-49
+apps/desktop/scripts/package.ts
+  s_fe732417ee9cdb::t_144f4bab9a5956 13,17
+docs/desktop.md
+  s_fe732417ee9cdb::t_594cc83201c2d3 7-9
+.github/workflows/release.yml
+  s_fe732417ee9cdb::t_dc60f6eb7d1f70 111,113-117
+.github/workflows/ci.yml
+  s_fe732417ee9cdb::t_5936be8ab9088e 66-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a030553832a0d4d8d73f8cc977e2b275013f09fb",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
