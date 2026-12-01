@@ -52,6 +52,7 @@ import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
 import { Activity, activityAgent, activityTab } from './src/screens/activity';
 import { AgentPage, openAgent, save as saveAgent } from './src/screens/agent';
+import { Manual, readPart, searchManual } from './src/screens/manual';
 import {
     addModelProvider,
     applyAppearance,
@@ -112,6 +113,7 @@ const SCREENS: Array<[Screen, string]> = [
     ['connectors', 'Connectors'],
     ['configuration', 'Configuration'],
     ['models', 'Models'],
+    ['manual', 'Manual'],
     ['settings', 'Settings'],
 ];
 
@@ -472,6 +474,8 @@ type DemoCmd = {
     account?: Parameters<typeof devAccount>[0] & { close?: boolean };
     /** Runs an update check without NSH's prompt and installs what it finds (a test build). */
     updateTest?: boolean;
+    /** Opens the Manual: a search, or a part by id. */
+    manual?: { search?: string; read?: string };
     /** Opens an agent's page. */
     agentPage?: string;
     /** Saves settings on the open agent's page, as its controls do. */
@@ -607,6 +611,11 @@ async function devCommand() {
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
     if (cmd.agentPage) openAgent(cmd.agentPage);
+    if (cmd.manual) {
+        screen.set('manual');
+        if (cmd.manual.search !== undefined) await searchManual(cmd.manual.search);
+        if (cmd.manual.read) await readPart(cmd.manual.read);
+    }
     if (cmd.agentSave) await saveAgent(cmd.agentSave);
     if (cmd.updateTest) await installUpdateForTest(`${config.appData}/update-test.json`);
     if (cmd.onboarding !== undefined)
@@ -702,6 +711,8 @@ function App() {
                             return <Models />;
                         case 'agent':
                             return <AgentPage />;
+                        case 'manual':
+                            return <Manual />;
                     }
                 }}
             </View>

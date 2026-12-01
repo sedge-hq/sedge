@@ -13,7 +13,8 @@ const USAGE = `sedge manual [query]: look something up in sedge's manual
   sedge manual                  list the manual's parts
   sedge manual <words>          the parts that best match, best first
   sedge manual <id>             one part in full, by the id the list and searches show
-  sedge manual --roff           print the man page (man sedge shows it)`;
+  sedge manual --roff           print the man page (man sedge shows it)
+  sedge manual --json [query]   the same as JSON, for the desktop app`;
 
 /** Shown in full; the hits after these are listed by id. */
 const SHOWN = 3;
@@ -35,6 +36,12 @@ export const runManual = (args: ReadonlyArray<string>) => {
         return;
     }
     const parts = manualParts();
+    if (args.includes('--json')) {
+        console.log(
+            JSON.stringify(manualJson(parts, args.filter((a) => a !== '--json').join(' '))),
+        );
+        return;
+    }
     const query = args.join(' ').trim();
     if (!query) {
         console.log(listManual(parts));
@@ -68,4 +75,23 @@ export const runManual = (args: ReadonlyArray<string>) => {
             .filter(Boolean)
             .join(`\n\n${dim('─'.repeat(40))}\n\n`),
     );
+};
+
+/**
+ * The manual as data, for the desktop app's Manual page: with no query, every page and section
+ * (`parts`); with a part's id, that part in full (`part`); otherwise the best matches, each with
+ * the text a search quotes (`hits`).
+ */
+export const manualJson = (parts: ReturnType<typeof manualParts>, query: string) => {
+    const q = query.trim();
+    if (!q)
+        return { parts: parts.filter((p) => !p.row).map((p) => ({ id: p.id, title: p.title })) };
+    const exact = findPart(parts, q);
+    if (exact) return { part: { id: exact.id, title: exact.title, full: exact.full } };
+    return {
+        hits: searchManual(parts, q, 12).map((hit) => {
+            const part = findPart(parts, hit.id)!;
+            return { id: part.id, title: part.title, text: part.text };
+        }),
+    };
 };

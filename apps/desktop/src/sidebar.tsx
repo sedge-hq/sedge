@@ -921,6 +921,12 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                         selected={screen() === 'configuration'}
                         onPress={() => screen.set('configuration')}
                     />
+                    <NavItem
+                        icon="file"
+                        label="Manual"
+                        selected={screen() === 'manual'}
+                        onPress={() => screen.set('manual')}
+                    />
                 </If>
             </View>
             {/* Agents: compact, scrolling on its own only when there are many. */}
