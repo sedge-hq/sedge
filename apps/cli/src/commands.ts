@@ -473,6 +473,10 @@ const update = Command.make(
     },
     Effect.fn(function* ({ check }) {
         const info = yield* withDaemon(({ client }) => client.CheckUpdate({ apply: !check }));
+        if (info.installMethod === 'app')
+            return yield* Console.log(
+                `sedge ${info.current} is updated with the desktop app: check for updates there.`,
+            );
         if (!info.latest)
             return yield* Console.log(
                 `sedge ${info.current} is up to date (${info.installMethod}).`,

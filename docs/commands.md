@@ -5,25 +5,25 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 
 ## Command line
 
-| Command                      | What it does                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------ |
-| `sedge [message]`            | Open the TUI; starts the daemon in the background if needed.                               |
-| `sedge -p "<prompt>"`        | Print one reply and exit.                                                                  |
-| `sedge dash [tab] [agent]`   | The dashboard, full screen: agents, inbox, runs, outbox, timers, memory, logs.             |
-| `sedge start`                | Start the daemon. `--service` also starts it at login.                                     |
-| `sedge stop`                 | Stop the daemon now, and remove the login service; a run cut short resumes at next start.  |
-| `sedge update`               | Update now. `--check` only says whether there's a new version.                             |
-| `sedge install <package>`    | Install channels and signals: an official name (`telegram`, …), an npm name, or a folder.  |
-| `sedge uninstall <package>`  | Remove a package you installed. Disconnect what uses it first.                             |
-| `sedge doctor`               | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.   |
-| `sedge emit <signal> <text>` | Hand a signal an event from a script, as if it had reported it; `--details '<json>'`.      |
-| `sedge events <signal>`      | A signal's latest events and what became of each. `-f` keeps printing new ones.            |
-| `sedge uninstall`            | Remove sedge; asks first (`--yes` doesn't). `--keep-data` keeps your data, not the binary. |
-| `sedge pi <command>`         | pi's own commands: `install`, `remove`, `list`, `config`, `mcp`, …                         |
-| `sedge completions <shell>`  | Print tab completion for `bash`, `zsh`, `fish` or `powershell`.                            |
-| `sedge manual [query]`       | Look something up in these docs, which sedge carries. `man sedge` for the man page.        |
-| `sedge read-pdf <file>`      | Print a PDF's text by page as JSON, and the pages that are only pictures as PNGs.          |
-| `sedge --version`, `--help`  |                                                                                            |
+| Command                      | What it does                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------- |
+| `sedge [message]`            | Open the TUI; starts the daemon in the background if needed.                                 |
+| `sedge -p "<prompt>"`        | Print one reply and exit.                                                                    |
+| `sedge dash [tab] [agent]`   | The dashboard, full screen: agents, inbox, runs, outbox, timers, memory, logs.               |
+| `sedge start`                | Start the daemon. `--service` also starts it at login.                                       |
+| `sedge stop`                 | Stop the daemon now, and remove the login service; a run cut short resumes at next start.    |
+| `sedge update`               | Update now. `--check` only says whether there's a new version. The desktop app's updates it. |
+| `sedge install <package>`    | Install channels and signals: an official name (`telegram`, …), an npm name, or a folder.    |
+| `sedge uninstall <package>`  | Remove a package you installed. Disconnect what uses it first.                               |
+| `sedge doctor`               | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.     |
+| `sedge emit <signal> <text>` | Hand a signal an event from a script, as if it had reported it; `--details '<json>'`.        |
+| `sedge events <signal>`      | A signal's latest events and what became of each. `-f` keeps printing new ones.              |
+| `sedge uninstall`            | Remove sedge; asks first (`--yes` doesn't). `--keep-data` keeps your data, not the binary.   |
+| `sedge pi <command>`         | pi's own commands: `install`, `remove`, `list`, `config`, `mcp`, …                           |
+| `sedge completions <shell>`  | Print tab completion for `bash`, `zsh`, `fish` or `powershell`.                              |
+| `sedge manual [query]`       | Look something up in these docs, which sedge carries. `man sedge` for the man page.          |
+| `sedge read-pdf <file>`      | Print a PDF's text by page as JSON, and the pages that are only pictures as PNGs.            |
+| `sedge --version`, `--help`  |                                                                                              |
 
 Every command takes `--help` (`sedge dash --help`, `sedge install --help`). The TUI and `-p` also
 take the agent's options (`--model`, `--continue`, `--resume`, `--thinking`, …); `sedge pi --help`
