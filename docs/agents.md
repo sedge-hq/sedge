@@ -57,7 +57,7 @@ only does its task and answers. When a call needs your approval, the request com
 subagent, and it carries on where it stopped once you answer.
 
 Subagents' events and runs show up in `sedge dash` under the agent that started them
-(`main#sub:3f2a9c1d`). A background task from the TUI (`/sedge bg`) can't start subagents, because
+(`main#sub:3f2a9c1d`). A background task from the TUI (`/sedge run`) can't start subagents, because
 nobody hears what arrives after it ends; a task you hand an agent with `/sedge tell` or
 `tell_agent` runs in that agent's conversation, and can. [`limits.subagents`](./limits.md) caps how many one agent has working at
 once, and `limits.runsPerHour` counts an agent's subagents with it.

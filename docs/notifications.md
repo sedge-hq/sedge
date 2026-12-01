@@ -11,7 +11,7 @@ doesn't tell you about every event: a signal that fires and is handled quietly s
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | message  | An agent sent you a message (`send_message`, a signal's `reaction`).                                                                               | Only when no channel delivered it          |
 | approval | A tool call is held for your answer (see [Security](./security.md#the-permission-policy)).                                                         | Yes                                        |
-| finished | A task you handed over from the terminal (`/sedge bg`, `/sedge tell`), or a timer, finished or failed.                                             | Yes                                        |
+| finished | A task you handed over from the terminal (`/sedge run`, `/sedge tell`), or a timer, finished or failed.                                            | Yes                                        |
 | goal     | A [goal](./agents.md#goals) was met, or is blocked until you do something.                                                                         | Yes                                        |
 | problem  | A channel or signal ended, couldn't start or keeps failing; an [account](./accounts.md) needs signing in again; the [budget](./limits.md) ran out. | Yes, the same problem at most once an hour |
 

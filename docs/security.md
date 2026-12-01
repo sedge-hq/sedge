@@ -7,7 +7,7 @@ sedge runs with your rights on your machine. These are the limits it keeps.
 
 ## Runs you watch, and runs you don't
 
-- **Watched**: anything you start from the terminal (the TUI, `sedge -p`, `/sedge bg`). Tools run
+- **Watched**: anything you start from the terminal (the TUI, `sedge -p`, `/sedge run`). Tools run
   as in any coding agent.
 - **Unwatched**: everything else (a Telegram message, a signal, a timer, a dream). Here the
   permission policy applies.

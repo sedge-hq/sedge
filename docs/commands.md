@@ -61,18 +61,18 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 
 ## In the TUI
 
-| Command                      | What it does                                                                                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `/sedge`                     | The dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).               |
-| `/sedge <tab> [agent]`       | Open the dashboard on a tab (`inbox`, `outbox`, …), or on one agent's share.                            |
-| `/sedge status`              | The daemon's version and what it's doing.                                                               |
-| `/sedge bg <task>`           | Hand a task to the daemon; a note appears when it's done.                                               |
-| `/sedge tell <agent> <task>` | The same, for one agent.                                                                                |
-| `/sedge approve <id>`        | Let a held tool call through, as a channel's Approve button does ([Notifications](./notifications.md)). |
-| `/sedge deny <id>`           | Refuse it; the agent finds another way.                                                                 |
-| `/sedge stop`                | Stop the daemon now; a run cut short resumes at the next start.                                         |
-| `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                    |
-| `/goal stop`                 | Stop working toward the goal.                                                                           |
+| Command                      | What it does                                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/sedge`                     | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                       |
+| `/sedge <tab> [agent]`       | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page. |
+| `/sedge status`              | Show sedge's version and what it's working on.                                                                                                                       |
+| `/sedge run <task>`          | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                   |
+| `/sedge tell <agent> <task>` | Give a task to one agent; you're told when it's done.                                                                                                                |
+| `/sedge approve <id>`        | Allow an action an agent is waiting on (the id is in its notice), as a channel's Approve button does ([Notifications](./notifications.md)).                          |
+| `/sedge deny <id>`           | Refuse an action an agent is waiting on; it tries another way.                                                                                                       |
+| `/sedge stop`                | Stop sedge; a task cut short resumes at the next start.                                                                                                              |
+| `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                 |
+| `/goal stop`                 | Stop working toward the goal.                                                                                                                                        |
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …).
 

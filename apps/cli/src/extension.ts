@@ -66,14 +66,25 @@ const errorText = (error: unknown) =>
         ? String(error.message)
         : String(error);
 
-const HELP = `/sedge                         the dashboard: agents, inbox, runs, outbox, timers, memory, logs
-/sedge <tab> [agent]           open it on a tab, or on one agent's share
-/sedge status                  the daemon's version and what it's doing
-/sedge bg <task>               hand a task to the daemon; a note appears when it's done
-/sedge tell <agent> <task>     the same, for one agent
-/sedge approve <id>            let a held tool call through (its id is in the notice)
-/sedge deny <id>               refuse it; the agent finds another way
-/sedge stop                    stop the daemon after its current run`;
+const HELP = `sedge commands
+
+Look
+  /sedge                      Open the dashboard
+  /sedge <tab> [agent]        Open the dashboard on a tab (agents, inbox, runs, outbox, timers,
+                              memory, logs), for one agent if you name it
+  /sedge status               Show sedge's version and what it's working on
+
+Give work
+  /sedge run <task>           Run a task in the background; you're told when it's done
+  /sedge tell <agent> <task>  Give a task to one agent
+
+Answer requests
+  /sedge approve <id>         Allow an action an agent is waiting on (the id is in its notice)
+  /sedge deny <id>            Refuse an action an agent is waiting on; it tries another way
+
+  /sedge stop                 Stop sedge once its current task finishes
+
+For example: /sedge tell reviewer check my open pull requests`;
 
 /**
  * Sedge inside pi: the TUI is pi itself, and this extension is the bridge to the daemon. It shows
@@ -285,15 +296,20 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
 
         pi.registerCommand('sedge', {
             description:
-                'The daemon: its agents, inbox, runs, outbox, timers, memory and logs; bg, tell, approve, deny, stop',
+                'sedge: its dashboard, status, and tasks for it and its agents (run, tell, approve, deny, stop)',
             getArgumentCompletions: (prefix) =>
-                [...TABS, 'status', 'bg', 'tell', 'approve', 'deny', 'stop']
+                [...TABS, 'status', 'run', 'tell', 'approve', 'deny', 'stop']
                     .filter((value) => value.startsWith(prefix))
                     .map((value) => ({ value, label: value })),
             handler: async (args, ctx) => {
                 const [sub = '', ...rest] = args.trim().split(/\s+/);
                 if (sub === '' || (TABS as ReadonlyArray<string>).includes(sub)) {
-                    if (ctx.mode !== 'tui') return ctx.ui.notify(HELP, 'info');
+                    // The dashboard draws in the terminal; elsewhere (an app's chat) say where it is.
+                    if (ctx.mode !== 'tui')
+                        return ctx.ui.notify(
+                            `The dashboard needs a terminal: run \`sedge dash${sub ? ` ${sub}` : ''}${rest[0] ? ` ${rest[0]}` : ''}\`. In the desktop app it's the Activity page.`,
+                            'info',
+                        );
                     return openDashboard(ctx, withDaemon, (sub || 'agents') as Tab, rest[0]);
                 }
                 if (sub === 'status') {
@@ -308,14 +324,15 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
                         'info',
                     );
                 }
-                if (sub === 'bg' || sub === 'tell') {
+                // `bg` is the old name of `run`, kept so it still works.
+                if (sub === 'run' || sub === 'bg' || sub === 'tell') {
                     const agent = sub === 'tell' ? rest.shift() : undefined;
                     const task = rest.join(' ');
                     if (!task || (sub === 'tell' && !agent)) {
                         return ctx.ui.notify(
                             sub === 'tell'
                                 ? 'Usage: /sedge tell <agent> <task>'
-                                : 'Usage: /sedge bg <task>',
+                                : 'Usage: /sedge run <task>',
                             'warning',
                         );
                     }
@@ -355,7 +372,11 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
                     ctx.ui.setStatus('sedge', 'daemon stopped');
                     return ctx.ui.notify('The daemon stops after its current run.', 'info');
                 }
-                ctx.ui.notify(HELP, 'info');
+                if (sub === 'help') return ctx.ui.notify(HELP, 'info');
+                ctx.ui.notify(
+                    `There's no /sedge command or tab called "${sub}".\n\n${HELP}`,
+                    'warning',
+                );
             },
         });
     },
