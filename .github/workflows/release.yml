@@ -123,6 +123,10 @@ jobs:
                   done
             - name: Install Native Shell
               uses: ./.github/actions/install-nsh
+            # The macOS app is universal: its native module is built for Intel too.
+            - name: Rust for both Mac architectures
+              if: runner.os == 'macOS'
+              run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
             - name: Load the Developer ID
               if: runner.os == 'macOS' && env.SIGNED == 'true'
               uses: ./.github/actions/developer-id
