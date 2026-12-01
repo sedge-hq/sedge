@@ -196,6 +196,7 @@ Model logins, `models.json`, `mcp.json` and skills are pi's, in `~/.pi/agent`.
 | ------------------------ | ----------------------------------------------------------------------------------------- |
 | `SEDGE_HOME`             | Use another folder than `~/.sedge` (a second, separate sedge).                            |
 | `SEDGE_NO_UPDATE`        | Set to `1` to only report updates instead of installing them.                             |
+| `SEDGE_NO_AUTOSTART`     | Set to `1` so `sedge` doesn't start the daemon when none runs (the desktop app does).     |
 | `SEDGE_AGENT_DIR`        | Another pi agent folder for the daemon: logins, models, `mcp.json`, MCP sign-ins, skills. |
 | `SEDGE_CODING_AGENT_DIR` | The agent folder the TUI uses (logins, models, settings, themes); default `~/.pi/agent`.  |
 | `SEDGE_SECRET_STORE`     | `file` keeps secrets in `~/.sedge/secrets.json` (owner-only) instead of the OS keychain.  |

@@ -7,5 +7,6 @@
 starts (its connection to sedge waited on itself: no clicks, no tray, no reopening the window),
 offers start at login there, words things for Windows ("this PC", the notification area, Ctrl
 shortcuts), and logs the display's scale and size and each step of reopening its window. Its
-uninstaller no longer starts the app: it stops the sedge inside it, closes it and removes it, and
-works silently.
+uninstaller no longer starts the app: it closes the app, then stops the sedge inside it, and
+removes it, also silently. `SEDGE_NO_AUTOSTART=1` keeps `sedge` from starting the daemon itself;
+the app's chat process runs with it, so a sedge you stopped stays stopped.

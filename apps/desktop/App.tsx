@@ -218,6 +218,9 @@ step('second launch', () =>
 // "Keep running after you quit" off: quitting the app stops sedge too (its own run finishes first).
 step('quit', () =>
     Application.on('quit', async () => {
+        // The chat process ends with the app, and isn't started again.
+        console.log('quit: ending the chat process');
+        pi.stop();
         if (prefs().quitStopsSedge)
             await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
     }),

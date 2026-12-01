@@ -4,9 +4,10 @@
 ;
 ; Per user, with no administrator prompt: into %LOCALAPPDATA%\Programs\Sedge, where the app's own
 ; updater can replace it. A Start menu shortcut, a desktop one if you tick it, and an uninstaller
-; in Apps & features. Uninstalling never starts the app: it stops the sedge inside the app (asked
-; first, unless silent), closes the app, removes what NSH registered for it and the install folder,
-; and leaves your sedge (~\.sedge) where it is. The app's own settings
+; in Apps & features. Uninstalling never starts the app: it closes the app and its chat processes,
+; then (asked first, unless silent) removes sedge's start at login and stops the sedge inside the
+; app, then removes what NSH registered for the app and the install folder, and leaves your sedge
+; (~\.sedge) where it is. The app's own settings
 ; (%APPDATA%\sh.sedge.desktop) go only when you say so, or with /REMOVESETTINGS when silent.
 ; scripts/installer-check.ts installs and uninstalls it silently in CI.
 
@@ -118,28 +119,38 @@ begin
     mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
-// The sedge inside the app, stopped with its own command (30 seconds at most, then ended).
+// The app itself (only this installation's Sedge.exe, never a sedge.exe of yours): asked to
+// close, then ended after 5 seconds; then its chat processes (this installation's sedge.exe in
+// `--mode rpc`), which would otherwise start sedge again once it's stopped. First, so nothing
+// of the app's is left to bring sedge back.
+procedure CloseApp();
+begin
+  PowerShell('$app = ' + Quoted(ExpandConstant('{app}\Sedge.exe')) + '; ' +
+    '$sedge = ' + Quoted(ExpandConstant('{app}\sedge\sedge.exe')) + '; ' +
+    '$ps = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }); ' +
+    '$ps | ForEach-Object { [void]$_.CloseMainWindow() }; ' +
+    '$ps | ForEach-Object { if (-not $_.WaitForExit(5000)) { $_.Kill() } }; ' +
+    'Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { ' +
+    '$_.ExecutablePath -eq $sedge -and $_.CommandLine -like ''*--mode rpc*'' } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }');
+end;
+
+// The sedge inside the app, stopped with its own command (30 seconds at most), then whatever
+// still runs from the installation ended, twice a couple of seconds apart in case one was on its
+// way up.
 procedure StopBundledSedge();
 var
   Sedge: String;
 begin
   Sedge := ExpandConstant('{app}\sedge\sedge.exe');
-  if not FileExists(Sedge) then
-    Exit;
-  PowerShell('$p = Start-Process -FilePath ' + Quoted(Sedge) + ' -ArgumentList ''stop'' ' +
-    '-WindowStyle Hidden -PassThru; if (-not $p.WaitForExit(30000)) { $p.Kill() }; ' +
-    'Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ' + Quoted(Sedge) +
-    ' } | ForEach-Object { $_.Kill() }');
-end;
-
-// The app itself (only this installation's Sedge.exe, never a sedge.exe of yours): asked to
-// close, then ended after 5 seconds, so its files aren't in use.
-procedure CloseApp();
-begin
-  PowerShell('$app = ' + Quoted(ExpandConstant('{app}\Sedge.exe')) + '; ' +
-    '$ps = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }); ' +
-    '$ps | ForEach-Object { [void]$_.CloseMainWindow() }; ' +
-    '$ps | ForEach-Object { if (-not $_.WaitForExit(5000)) { $_.Kill() } }');
+  if FileExists(Sedge) then
+    PowerShell('$p = Start-Process -FilePath ' + Quoted(Sedge) + ' -ArgumentList ''stop'' ' +
+      '-WindowStyle Hidden -PassThru; if (-not $p.WaitForExit(30000)) { $p.Kill() }');
+  PowerShell('$dir = ' + Quoted(ExpandConstant('{app}') + '\') + '; ' +
+    'foreach ($round in 1..2) { ' +
+    'Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ' +
+    '$_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } | ' +
+    'ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) }; Start-Sleep -Seconds 2 }');
 end;
 
 // What NSH registered for the app: its notifications' AppUserModelID and the COM class a pressed
@@ -181,14 +192,16 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  // In order: the app (nothing left to start sedge again), sign-in's entry (nothing to start it
+  // at the next one), then sedge.
   if CurUninstallStep = usUninstall then
   begin
+    CloseApp();
     if StopSedge then
     begin
-      StopBundledSedge();
       RemoveSedgeLogin();
+      StopBundledSedge();
     end;
-    CloseApp();
     RemoveRegistrations();
   end;
   if (CurUninstallStep = usPostUninstall) and RemoveSettings then

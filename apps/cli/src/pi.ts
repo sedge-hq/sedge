@@ -15,7 +15,9 @@ import { loadPi } from './load-pi';
 export const runSedgeTui = async (paths: SedgePaths, args: Array<string>) => {
     skipPiVersionCheck();
     const piReady = loadPi();
-    if (!(await Effect.runPromise(isListening(paths)))) {
+    // SEDGE_NO_AUTOSTART: whoever started this runs the daemon (the desktop app's chat process),
+    // so a sedge stopped on purpose stays stopped.
+    if (!process.env.SEDGE_NO_AUTOSTART && !(await Effect.runPromise(isListening(paths)))) {
         void Effect.runPromise(spawnDetachedDaemon(paths));
     }
     const { main, SettingsManager, InteractiveMode } = await piReady;
