@@ -12,7 +12,7 @@ import {
 import { canonical } from '@sedge-hq/agent';
 import { Context, Effect, Layer, Schema } from 'effect';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { chmod, cp, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
@@ -20,7 +20,7 @@ import { basename, dirname, join, sep } from 'node:path';
 
 const REGISTRY = process.env.SEDGE_REGISTRY ?? 'https://registry.npmjs.org';
 
-export type InstallMethod = 'npm' | 'bun' | 'pnpm' | 'standalone' | 'source';
+export type InstallMethod = 'npm' | 'bun' | 'pnpm' | 'standalone' | 'app' | 'source';
 
 /**
  * Where the running binary came from decides how it gets replaced. Paths are compared as they
@@ -30,8 +30,18 @@ export const detectInstallMethod = (
     paths: SedgePaths,
     exe: string = process.execPath,
     compiled: boolean = isCompiled(),
+    env: Readonly<Record<string, string | undefined>> = process.env,
 ): InstallMethod => {
     if (!compiled) return 'source';
+    // The desktop app's own sedge (it says so when it starts it, and it sits in the app: macOS's
+    // Sedge.app/Contents/Resources/sedge, a `sedge` folder beside the app's runner elsewhere).
+    // The app updates it, with itself.
+    if (
+        env.SEDGE_INSTALLED_BY === 'desktop' ||
+        /\.app[\\/]Contents[\\/]Resources[\\/]sedge[\\/]/.test(exe) ||
+        besideAppRunner(dirname(dirname(exe)))
+    )
+        return 'app';
     if (exe.includes(`${sep}node_modules${sep}`)) {
         if (exe.includes(`${sep}.bun${sep}`)) return 'bun';
         if (exe.includes(`${sep}pnpm${sep}`)) return 'pnpm';
@@ -40,6 +50,16 @@ export const detectInstallMethod = (
     const bin = canonical(paths.bin);
     const real = canonical(exe);
     return real === bin || real.startsWith(`${bin}${sep}`) ? 'standalone' : 'source';
+};
+
+/** The folder of the desktop app on Linux (its `.desktop` file) or Windows (`Sedge.exe`). */
+const besideAppRunner = (folder: string) => {
+    if (existsSync(join(folder, 'Sedge.exe'))) return true;
+    try {
+        return readdirSync(folder).some((name) => name.endsWith('.desktop'));
+    } catch {
+        return false;
+    }
 };
 
 export class UpdateError extends Schema.TaggedError<UpdateError>()('UpdateError', {
@@ -293,7 +313,8 @@ export class Updater extends Context.Service<
                     )
                     .catch(() => undefined);
             }
-            const canUpdate = !isDevBuild && installMethod !== 'source';
+            // A source checkout doesn't update itself, and the desktop app updates its own sedge.
+            const canUpdate = !isDevBuild && installMethod !== 'source' && installMethod !== 'app';
 
             // A standalone install follows GitHub releases; a package-manager install, npm.
             const latest =
@@ -320,6 +341,11 @@ export class Updater extends Context.Service<
                         return yield* updateWith(installMethod, version, paths);
                     case 'standalone':
                         return yield* replaceStandalone(version);
+                    case 'app':
+                        return yield* new UpdateError({
+                            message:
+                                'This sedge came with the desktop app, which updates it: check for updates in the app.',
+                        });
                     case 'source':
                         return yield* new UpdateError({
                             message: 'Running from source; pull and rebuild instead.',

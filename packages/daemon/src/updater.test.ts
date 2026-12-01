@@ -40,7 +40,32 @@ describe('how sedge was installed', () => {
             ),
         ).toBe('bun');
         expect(detectInstallMethod(paths, join(paths.bin, 'sedge'), false)).toBe('source');
-        expect(detectInstallMethod(paths, at('opt', 'sedge', 'sedge'), true)).toBe('source');
+        expect(detectInstallMethod(paths, at('opt', 'sedge', 'sedge'), true, {})).toBe('source');
+    });
+
+    it('is the desktop app’s, which updates it, when it came inside the app', async () => {
+        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-install-')));
+        const at = (...parts: Array<string>) => join(sep, ...parts);
+        // macOS: inside the app bundle.
+        expect(
+            detectInstallMethod(
+                paths,
+                at('Applications', 'Sedge.app', 'Contents', 'Resources', 'sedge', 'sedge'),
+                true,
+                {},
+            ),
+        ).toBe('app');
+        // Started by the app, wherever it sits.
+        expect(
+            detectInstallMethod(paths, at('opt', 'x', 'sedge'), true, {
+                SEDGE_INSTALLED_BY: 'desktop',
+            }),
+        ).toBe('app');
+        // Linux: the `sedge` folder beside the app's runner and its .desktop file.
+        const linux = await mkdtemp(join(tmpdir(), 'sedge-desktop-'));
+        await writeFile(join(linux, 'sh.sedge.desktop.desktop'), '');
+        await mkdir(join(linux, 'sedge'));
+        expect(detectInstallMethod(paths, join(linux, 'sedge', 'sedge'), true, {})).toBe('app');
     });
 });
 
