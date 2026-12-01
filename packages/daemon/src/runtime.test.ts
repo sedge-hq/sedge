@@ -3,7 +3,7 @@ import { AgentRunError } from '@sedge-hq/protocol';
 import { sedgePaths } from '@sedge-hq/core';
 import { Inbox, type InboxItem, Kv, Outbox, StoresLive } from '@sedge-hq/db';
 import { Effect, Layer, ManagedRuntime } from 'effect';
-import { mkdtemp, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,6 +16,7 @@ import { openTelemetry, Telemetry } from './telemetry';
 import { BACKGROUND, type Job, launch } from './background';
 import { goalKey } from './goals';
 import { makePools } from './pools';
+import { keepPosted } from './received';
 import { subagentThread } from './threads';
 
 /** The runtime over real stores, with `answer` and `triage` standing in for the model. */
@@ -127,7 +128,16 @@ const setup = async (
                 return (yield* (yield* Outbox).list({ limit: 100 })).map((m) => m.text);
             }),
         );
-    return { runtime, enqueue, settled, configure, pending, told, configPath: paths.config };
+    return {
+        runtime,
+        enqueue,
+        settled,
+        configure,
+        pending,
+        told,
+        configPath: paths.config,
+        workspace: paths.workspace,
+    };
 };
 
 describe('the inbox worker', () => {
@@ -154,6 +164,40 @@ describe('the inbox worker', () => {
             new Set(threads.map((thread) => `done ${thread}`)),
         );
     }, 20_000);
+
+    it('shows the agent the images a message from an app carries, after a restart too', async () => {
+        const png =
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+        const runs: Array<RunInput> = [];
+        const { runtime, settled, workspace } = await setup(async (input) => {
+            runs.push(input);
+            return 'a green pixel';
+        });
+        const [kept, gone] = await keepPosted(workspace, [
+            { type: 'image/png', data: png, name: 'leaf.png' },
+            { type: 'image/png', data: png, name: 'gone.png' },
+        ]);
+        await rm(gone!.path);
+        await runtime.runPromise(
+            Effect.gen(function* () {
+                yield* Runtime;
+                yield* (yield* Inbox).enqueue({
+                    source: 'app',
+                    thread: 'main',
+                    prompt: 'what is this?',
+                    cwd: workspace,
+                    images: [kept!, gone!],
+                });
+                yield* (yield* WorkerWake).wake;
+            }),
+        );
+        await settled(1);
+        const [item] = runs[0]!.items;
+        expect(item!.images).toEqual([{ data: png, mimeType: 'image/png' }]);
+        expect(item!.text).toContain('what is this?');
+        expect(item!.text).toContain(`isn't there any more: ${gone!.path}`);
+        await runtime.dispose();
+    });
 
     it('gives a subagent’s answer to the agent that started it', async () => {
         const seen: Array<RunInput> = [];

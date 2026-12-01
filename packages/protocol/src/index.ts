@@ -299,6 +299,14 @@ export class ConnectionError extends Schema.TaggedError<ConnectionError>()('Conn
 
 const Options = Schema.Record(Schema.String, Schema.Unknown);
 
+/** An image posted with a message: its bytes as base64, its type, and a file name to keep it as. */
+export const PostImage = Schema.Struct({
+    type: Schema.Literals(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),
+    data: Schema.String,
+    name: Schema.optional(Schema.String),
+});
+export type PostImage = typeof PostImage.Type;
+
 export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('Hello', { success: DaemonInfo }),
     Rpc.make('Status', { success: DaemonStatus }),
@@ -557,10 +565,15 @@ export class SedgeRpcs extends RpcGroup.make(
     /**
      * Posts the user's message into any of the daemon's conversations: an agent's, a signal's own,
      * a subagent's. It goes through the inbox like a message from a channel, and the reply goes
-     * where that conversation's replies go.
+     * where that conversation's replies go. Images (PNG, JPEG, GIF or WebP, up to 20 of 20 MB
+     * each) are kept in the workspace's `received` folder and shown to the model with the text.
      */
     Rpc.make('Post', {
-        payload: { thread: Schema.String, text: Schema.String },
+        payload: {
+            thread: Schema.String,
+            text: Schema.String,
+            images: Schema.optional(Schema.Array(PostImage)),
+        },
         success: Schema.Struct({ id: Schema.String }),
         error: AgentError,
     }),

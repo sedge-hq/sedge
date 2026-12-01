@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AgentHost, Outgoing } from './host';
 import type { PiExtensions } from './pi-extensions';
-import { Agent } from './index';
+import { Agent, type Item } from './index';
 
 interface Extras {
     readonly skills?: (cwd: string) => string | undefined;
@@ -82,7 +82,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
                 }),
             }),
         );
-    const run = (runtime: ReturnType<typeof open>, items: Array<{ id: string; text: string }>) =>
+    const run = (runtime: ReturnType<typeof open>, items: Array<Item>) =>
         runtime.runPromise(
             Effect.gen(function* () {
                 const agent = yield* Agent;
@@ -122,6 +122,41 @@ describe('the durable agent', () => {
         const second = open();
         expect(await run(second, [{ id: 'event-1', text: 'hi' }])).toBe('hello there');
         await second.dispose();
+    }, 30_000);
+
+    it('shows the model the images an item carries, beside its text', async () => {
+        const { faux, open, run } = await setup();
+        // A 1×1 PNG.
+        const png =
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+        let seen: unknown;
+        faux.setResponses([
+            (context) => {
+                seen = context.messages.at(-1);
+                return fauxAssistantMessage('A single green pixel.');
+            },
+        ]);
+        const runtime = open();
+        expect(
+            await run(runtime, [
+                {
+                    id: 'event-image',
+                    text: 'what is this?',
+                    images: [{ data: png, mimeType: 'image/png' }],
+                },
+            ]),
+        ).toBe('A single green pixel.');
+        await runtime.dispose();
+        expect(seen).toMatchObject({
+            role: 'user',
+            content: expect.arrayContaining([
+                expect.objectContaining({
+                    type: 'text',
+                    text: expect.stringContaining('what is this?'),
+                }),
+                { type: 'image', data: png, mimeType: 'image/png' },
+            ]),
+        });
     }, 30_000);
 
     it('does a connection’s action through act, after the permission check', async () => {

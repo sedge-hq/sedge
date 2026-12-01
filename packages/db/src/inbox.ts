@@ -14,6 +14,8 @@ export interface NewEvent {
     readonly holdUntil?: number | undefined;
     /** From outside, or passed on by a run that was: runs it wakes get the stricter permissions. */
     readonly untrusted?: boolean | undefined;
+    /** Images kept on disk that the agent sees alongside the prompt. */
+    readonly images?: ReadonlyArray<{ readonly path: string; readonly type: string }> | undefined;
 }
 
 /** A waiting event, as `claimBatch`'s `eligible` sees it. */

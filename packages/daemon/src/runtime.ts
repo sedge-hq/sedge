@@ -1,4 +1,4 @@
-import { Agent, type Triage } from '@sedge-hq/agent';
+import { Agent, type Item, type Triage } from '@sedge-hq/agent';
 import { loadConfig, saveConfig, splitModel } from '@sedge-hq/core';
 import { Inbox, Kv, Outbox, Timers, type InboxItem } from '@sedge-hq/db';
 import { type AgentEvent, type AgentRunError, Completion } from '@sedge-hq/protocol';
@@ -26,6 +26,7 @@ import { BACKGROUND, check, type Job, prune, report } from './background';
 import { goalKey, judgeGoal, readGoal } from './goals';
 import { LiveConfig, modelFor } from './live-config';
 import { makePools } from './pools';
+import { loadImages } from './received';
 import { agentOf, subagentOf } from './threads';
 
 /** `/model`, alone or with a name: a channel's command for sedge, not a message for the agent. */
@@ -89,6 +90,22 @@ export const formatItem = (item: InboxItem): string =>
     item.source === 'cli'
         ? item.prompt
         : `[${item.source} · ${time(item.createdAt)}${item.label ? ` · labelled ${item.label}` : ''}] ${item.prompt}`;
+
+/**
+ * An inbox item as the agent gets it: its text, and the images it carries. An image deleted since
+ * it came is named in the text instead, so the agent can say so.
+ */
+export const runItem = async (item: InboxItem): Promise<Item> => {
+    const { loaded, missing } = await loadImages(item.images);
+    const text = formatItem(item);
+    return {
+        id: item.id,
+        text: missing.length
+            ? `${text}\n\n(It came with ${missing.length === 1 ? 'an image' : `${missing.length} images`} that ${missing.length === 1 ? "isn't" : "aren't"} there any more: ${missing.join(', ')}.)`
+            : text,
+        ...(loaded.length ? { images: loaded } : {}),
+    };
+};
 
 /**
  * The always-on loop. One worker drains the inbox, starting a run for every thread with pending
@@ -269,6 +286,9 @@ export class Runtime extends Context.Service<
                                           .working(first.thread)
                                           .pipe(Effect.repeat(Schedule.spaced('4 seconds'))),
                                   );
+                                  const items = yield* Effect.promise(() =>
+                                      Promise.all(labelled.map(runItem)),
+                                  );
                                   return yield* agent
                                       .run(
                                           {
@@ -288,10 +308,7 @@ export class Runtime extends Context.Service<
                                                   used = spent;
                                                   Effect.runForkWith(services)(limits.spend(spent));
                                               },
-                                              items: labelled.map((item) => ({
-                                                  id: item.id,
-                                                  text: formatItem(item),
-                                              })),
+                                              items,
                                           },
                                           (event) => {
                                               timeTools(event);

@@ -37,6 +37,10 @@ export const inbox = sqliteTable(
         untrusted: integer('untrusted', { mode: 'boolean' }).notNull().default(false),
         /** What triage labelled it, for a signal with `labels`. */
         label: text('label'),
+        /** Images that came with it (kept on disk), which the agent sees alongside the prompt. */
+        images: text('images', { mode: 'json' }).$type<
+            ReadonlyArray<{ readonly path: string; readonly type: string }>
+        >(),
     },
     (table) => [
         index('inbox_status_created_idx').on(table.status, table.createdAt),

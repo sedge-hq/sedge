@@ -26,6 +26,7 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { Runtime, WorkerWake } from './runtime';
 import { Agents } from './agents';
 import { Connections } from './connections';
+import { describeImages, keepPosted } from './received';
 import { LiveConfig } from './live-config';
 import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
@@ -502,20 +503,28 @@ const HandlersLive = SedgeRpcs.toLayer(
                     if ('spent' in named && named.spent) yield* limits.spend(named.spent);
                     return { title: named.title };
                 }),
-            Post: ({ thread, text }) =>
+            Post: ({ thread, text, images = [] }) =>
                 Effect.gen(function* () {
                     const known = Object.keys((yield* live.current).agents ?? {});
                     if (!postable(thread, known))
                         return yield* new AgentError({
                             message: `"${thread}" isn't one of the daemon's conversations.`,
                         });
-                    if (text.trim() === '')
+                    if (text.trim() === '' && images.length === 0)
                         return yield* new AgentError({ message: 'Nothing to send.' });
+                    const kept = yield* Effect.tryPromise({
+                        try: () => keepPosted(workspace, images),
+                        catch: (error) =>
+                            new AgentError({
+                                message: error instanceof Error ? error.message : String(error),
+                            }),
+                    });
                     const item = yield* inbox.enqueue({
                         source: 'app',
                         thread,
-                        prompt: text,
+                        prompt: `${text}${describeImages(kept)}`.trim(),
                         cwd: workspace,
+                        ...(kept.length ? { images: kept } : {}),
                     });
                     if (!item) return yield* new AgentError({ message: 'Not queued.' });
                     yield* worker.wake;

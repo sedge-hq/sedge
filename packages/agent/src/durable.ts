@@ -58,6 +58,8 @@ export interface DurableOptions {
 export interface Item {
     readonly id: string;
     readonly text: string;
+    /** Images the model sees with the text: base64 data and their type (`image/png`). */
+    readonly images?: ReadonlyArray<{ readonly data: string; readonly mimeType: string }>;
 }
 
 /** Tokens and money a run (or a triage call) used. Cost is what the model's catalog lists. */
@@ -348,7 +350,20 @@ export const openDurable = async (options: DurableOptions) => {
             for (const item of input.items) {
                 submissions.push(
                     await conversation.submit(
-                        { type: 'input', content: item.text, requestId: item.id },
+                        {
+                            type: 'input',
+                            content: item.images?.length
+                                ? [
+                                      { type: 'text' as const, text: item.text },
+                                      ...item.images.map((image) => ({
+                                          type: 'image' as const,
+                                          data: image.data,
+                                          mimeType: image.mimeType,
+                                      })),
+                                  ]
+                                : item.text,
+                            requestId: item.id,
+                        },
                         ctx,
                     ),
                 );

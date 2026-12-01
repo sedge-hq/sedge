@@ -67,5 +67,14 @@ export const migrations: Array<MigrationMeta> = [
         "folderMillis": 1796057280000,
         "hash": "58df119ec723072e333d6b89e8c8009eb9aa6469e20803d89fa2cae5d90f1b93",
         "name": "20261130164800_timer-until"
+    },
+    {
+        "sql": [
+            "ALTER TABLE `inbox` ADD `images` text;"
+        ],
+        "bps": true,
+        "folderMillis": 1796119598000,
+        "hash": "faaabc402851b070f348a16fe4b8eacc5b009028b392395ec7e9f335a4db37b3",
+        "name": "20261201100638_inbox-images"
     }
 ];

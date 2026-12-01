@@ -26,10 +26,11 @@ import { Context, Effect, Layer } from 'effect';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { makeAccounts } from './accounts';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
+import { saveReceived } from './received';
 import { openSecretStore } from './secrets';
 import { Settings } from './settings';
 import { sedgeSandbox } from './sandbox';
@@ -153,9 +154,6 @@ const checkLabels = (labels?: ReadonlyArray<string>, wakeOn?: ReadonlyArray<stri
         return `wakeOn names labels the signal doesn't have: ${missing.join(', ')}.`;
     return undefined;
 };
-
-/** The most a file that comes in may be: Telegram's bots get 20 MB, so this is room enough. */
-const MOST_RECEIVED = 50 * 1024 * 1024;
 
 /** Files that came with a message or event, as the agent reads them. */
 export const describeFiles = (files?: ReadonlyArray<ReceivedFile>) =>
@@ -616,26 +614,7 @@ export class Connections extends Context.Service<
                 try {
                     const host: Host = {
                         // Files that come in go to the workspace, where runs read them.
-                        save: async (fileName, data) => {
-                            if (data.byteLength > MOST_RECEIVED) {
-                                throw new Error(
-                                    `${fileName} is ${Math.round(data.byteLength / 1048576)} MB; sedge keeps files up to 50 MB.`,
-                                );
-                            }
-                            const dir = join(
-                                workspace,
-                                'received',
-                                new Date().toISOString().slice(0, 10),
-                            );
-                            await mkdir(dir, { recursive: true });
-                            const safe =
-                                basename(fileName)
-                                    .replace(/[^\w.\- ]+/g, '_')
-                                    .slice(-120) || 'file';
-                            const path = join(dir, `${randomBytes(3).toString('hex')}-${safe}`);
-                            await writeFile(path, data, { mode: 0o600 });
-                            return path;
-                        },
+                        save: (fileName, data) => saveReceived(workspace, fileName, data),
                         status: (line) => {
                             state.status = line;
                         },
