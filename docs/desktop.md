@@ -8,6 +8,8 @@ area on Windows) on the same sedge as the command line, with chats, projects, se
 conversations, approvals, notifications and settings. Expect rough edges, and keep the [command line](./getting-started.md) for anything that
 matters.
 
+![The Overview: what sedge is working on and waiting for, each agent's use today, the connections and the latest events](./screenshots/desktop-overview.png)
+
 ## Install
 
 Each [GitHub release](https://github.com/sedge-hq/sedge/releases) carries the app as
@@ -70,6 +72,11 @@ terminal or at login, it uses that one. Quitting the app leaves sedge running un
 off in Settings, which can also start sedge at login. The sedge inside the app is
 updated with the app: `sedge update` says so instead of updating it.
 
+The first time it opens, a short setup asks how sedge should run, signs you in to a model
+provider and picks sedge's model, and offers a channel to reach you on.
+
+![The setup's first step: use the sedge already running or the app's own, start at login, keep running after quitting](./screenshots/desktop-onboarding.png)
+
 ## What it does
 
 - **Chats** with sedge, with streaming, tool calls, slash commands, `@` file mentions, queued and
@@ -97,6 +104,16 @@ updated with the app: `sedge update` says so instead of updating it.
   shows the matches by page. It opens on the page you read last. The same parts sedge's agents
   read with their manual tool and `sedge manual` prints.
 
+![A chat in a project: the tool call it made, its answer, and the composer with the model, thinking and project chips](./screenshots/desktop-chat.png)
+
+![Signals & channels with the form for a new files signal: the folder to watch, its options, and the instruction](./screenshots/desktop-signals.png)
+
+![An agent's page: its purpose, today's use against its budget, its model, workspace and permissions](./screenshots/desktop-agent.png)
+
+![Connectors: the official channels and signals, with their marks, and the Google and Microsoft accounts](./screenshots/desktop-connectors.png)
+
+![The manual: the docs' pages grouped in the sidebar, and the open page with its outline](./screenshots/desktop-manual.png)
+
 ## Approvals
 
 When an agent wants to run something risky with nobody watching, the call waits for your answer
@@ -105,7 +122,9 @@ counts them), in the conversation that asked, and in the menu bar, with who aske
 an "outside content" tag when a signal or a web page woke the run. Approve and Deny answer it as a
 channel's buttons would.
 
-![Activity › Approvals: two held calls, one from a run outside content woke](./screenshots/desktop-approvals.png)
+![A held shell command in the conversation that asked, with Approve and Deny](./screenshots/desktop-approval.png)
+
+![Activity › Approvals: the calls waiting for an answer, from every agent](./screenshots/desktop-approvals.png)
 
 While the app runs, window open or only in the menu bar, a background run asks there even with no
 [channel](./channels-and-signals.md) connected; with neither, a risky call is refused.
@@ -119,7 +138,7 @@ asks for permission once onboarding is done. Settings › Notifications chooses 
 and from where, and each agent's page can change them for that agent
 ([Notifications](./notifications.md)).
 
-![Settings › Notifications](./screenshots/desktop-notifications.png)
+![Settings › Notifications: which kinds pop up, and from where](./screenshots/desktop-notifications.png)
 
 ## Accounts
 
@@ -132,7 +151,7 @@ Settings › Accounts has two parts:
   service, and shows the redirect address to register for your own app
   ([Accounts](./accounts.md)).
 
-![Add a service account](./screenshots/desktop-accounts.png)
+![Models: sedge's default model, the chat's, and the providers, the signed-in ones first](./screenshots/desktop-models.png)
 
 Telegram, MQTT and other connections use a token you paste when you connect them, in Connectors.
 

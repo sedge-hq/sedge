@@ -54,10 +54,17 @@ async function ask<A>(q: string): Promise<A | null> {
     return JSON.parse(r.stdout) as A;
 }
 
+/** A page is being opened (so opening the Manual doesn't also open the last one read). */
+let opening = false;
+
 /** Opens a page, or a section of one (scrolled to); remembered as the page read last. */
+let latest = 0;
 export async function readPart(id: string) {
+    opening = true;
+    // Only the last page asked for opens, however the answers arrive.
+    const mine = ++latest;
     const answer = await ask<{ page: Page | null }>(id);
-    if (!answer?.page) return;
+    if (mine !== latest || !answer?.page) return;
     const same = page()?.id === answer.page.id;
     page.set(answer.page);
     setPref('manualPage', answer.page.id);
@@ -356,7 +363,7 @@ function Reading() {
 
 export function Manual() {
     if (!toc().length) void ask<{ toc: Toc }>('').then((answer) => answer && toc.set(answer.toc));
-    if (!page()) void readPart(prefs().manualPage ?? 'index');
+    if (!page() && !opening) void readPart(prefs().manualPage ?? 'index');
     // Search from anywhere on the page: / or Ctrl/⌘F; in the results ↑↓ and Return, Esc clears.
     bindKeys({ '/': () => reader.search?.focus() }, { when: 'notEditing' });
     bindKeys(

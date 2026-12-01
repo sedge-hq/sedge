@@ -3,7 +3,7 @@
  *
  *   bun scripts/configure.ts release [--version 0.18.0] [--updater-url … --updater-key …]
  *       your sedge: ~/.sedge, pi's own agent folder, the `sedge` shipped inside the app.
- *   bun scripts/configure.ts dev [--home /tmp/sedge-nsh] [--plain-chrome]
+ *   bun scripts/configure.ts dev [--home /tmp/sedge-nsh] [--plain-chrome] [--screenshots]
  *       a throwaway sedge home with its own agent folder (%TEMP%\sedge-nsh on Windows), sedge
  *       from this repo's source, a DEV badge, the dev command file, and an app id of its own
  *       (sh.sedge.desktop.dev). Never points at ~/.sedge.
@@ -50,6 +50,10 @@ if (built.dev) {
         // `--plain-chrome`: the Windows and Linux layout (the system's title bar) on a Mac, to
         // see and screenshot it.
         plainChrome: rest.includes('--plain-chrome'),
+        // `--screenshots`: the docs' screenshots (scripts/screenshots.ts): no DEV badge, a fixed
+        // window size, nothing of a dev build in view.
+        screenshots: rest.includes('--screenshots'),
+        version,
     };
     await Bun.write(join(built.dev.appData, '.keep'), '');
 }
@@ -57,6 +61,6 @@ if (built.dev) {
 await Bun.write(join(here, 'nsh.json'), `${JSON.stringify(built.manifest, null, 2)}\n`);
 await Bun.write(
     join(here, 'src', 'build.gen.ts'),
-    `// Written by scripts/configure.ts (${profile}); not checked in.\nexport const BUILD = ${JSON.stringify(build, null, 2)} as { dev: false } | { dev: true; sedgeHome: string; appData: string; bun: string; main: string; plainChrome?: boolean };\n`,
+    `// Written by scripts/configure.ts (${profile}); not checked in.\nexport const BUILD = ${JSON.stringify(build, null, 2)} as { dev: false } | { dev: true; sedgeHome: string; appData: string; bun: string; main: string; plainChrome?: boolean; screenshots?: boolean; version?: string };\n`,
 );
 console.log(`configured a ${profile} build of Sedge ${version}`);

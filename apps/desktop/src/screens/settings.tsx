@@ -37,6 +37,7 @@ import {
 import { onboardingOpen, onboardingStep } from '../onboarding';
 import { askPermission, permission } from '../notices';
 import { appVersion, checkForUpdates, updatable, updateState } from '../updates';
+import { config as app } from '../config';
 import { openAgent } from './agent';
 
 export const scheme = signal<'system' | 'light' | 'dark'>('system');
@@ -398,7 +399,8 @@ function notificationSettings(): Setting[] {
             group: 'Elsewhere',
             title: words.Computer,
             detail:
-                permission() === 'granted'
+                // The docs' screenshots come from a dev build, which can't notify: they show a release's.
+                permission() === 'granted' || app.screenshots
                     ? 'The app may show notifications.'
                     : permission() === 'denied'
                       ? 'Notifications are off for Sedge in System Settings › Notifications.'

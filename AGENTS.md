@@ -65,6 +65,8 @@
   to regenerate `docs/logo.png` (the README's logo) and `docs/logo.svg`. The README's diagram (`docs/architecture-dark.svg` and `-light.svg`) is
   drawn by `scripts/architecture.ts` in the logo's colours; edit the script, not the SVGs. The
   docs' screenshots come from `bun scripts/screenshots.ts`; rerun it after changing what the TUI
-  or `sedge dash` show.
+  or `sedge dash` show. The desktop app's (`docs/screenshots/desktop-*.png`) come from
+  `bun apps/desktop/scripts/screenshots.ts` (macOS, a demo home under /tmp, a stand-in model);
+  rerun it after changing what the app shows.
 - The release build (`scripts/build.ts`) ships pi's assets beside the binary and a package.json
   naming the app `sedge`. If pi adds an asset or a worker entrypoint, mirror it there.

@@ -5,17 +5,18 @@
 // from the first message (cached), else the first line cut at a word boundary.
 import fs from 'fs/promises';
 import { effect, signal } from 'nsh';
-import { config } from './config';
+import { config, sessionFolder } from './config';
 import { prefs } from './prefs';
 import { daemon, pi, sessionsDir } from './store';
 
-/** The session folders to list: plain chats', then each project's (named as projects.ts names them). */
+/**
+ * The session folders to list: plain chats', then each project's, where projects.ts starts them
+ * (`sessionFolder`, as pi names its own). The project folders were looked for under a folder they
+ * aren't in, so a project's chats never showed in the sidebar.
+ */
 const folders = (): Array<{ dir: string; project: string | null }> => [
     { dir: sessionsDir, project: null },
-    ...(prefs().projects ?? []).map((p) => ({
-        dir: `${sessionsDir}/projects/--${p.replace(/^\/+/, '').replace(/[/\\:]/g, '-')}--`,
-        project: p,
-    })),
+    ...(prefs().projects ?? []).map((p) => ({ dir: sessionFolder(p), project: p })),
 ];
 
 /** `project`: the folder it runs in (null: sedge's workspace, a plain chat). */
@@ -134,7 +135,7 @@ export async function loadChats() {
         for (const f of ((await fs.readdir(dir).catch(() => [])) as string[]).filter((f) =>
             f.endsWith('.jsonl'),
         ))
-            files.push({ path: `${dir}/${f}`, project });
+            files.push({ path: config.join(dir, f), project });
     const all: Chat[] = [];
     const unnamed: Array<{ path: string; first: string }> = [];
     for (const { path, project } of files) {

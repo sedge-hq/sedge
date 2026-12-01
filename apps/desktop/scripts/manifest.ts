@@ -28,7 +28,12 @@ export function manifest(base: Base, profile: 'dev' | 'release', options: Option
     let dev: { home: string; appData: string } | undefined;
     if (profile === 'dev') {
         const home = options.home ?? defaultDevHome();
-        if (/[/\\]\.sedge[/\\]?$/.test(home))
+        // Never ~/.sedge: a home named .sedge only under the temp folder (the screenshots' demo).
+        if (
+            /[/\\]\.sedge[/\\]?$/.test(home) &&
+            !home.startsWith('/tmp/') &&
+            !home.startsWith(tmpdir())
+        )
             throw new Error('A dev build runs on a throwaway home, never ~/.sedge.');
         const appData = join(home, 'desktop');
         dev = { home, appData };

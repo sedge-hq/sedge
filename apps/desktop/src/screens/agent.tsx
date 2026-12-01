@@ -32,6 +32,7 @@ import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import { loadCli } from './connectors';
 import { mcpList } from './mcp';
+import { shortPaths } from '../config';
 import { config, Group, loadConfig, Segmented, Switch, type Setting } from './settings';
 
 /** The agent whose page shows. */
@@ -343,7 +344,9 @@ function rows(a: AgentInfo): Record<string, Setting[]> {
             row(
                 'Workspace',
                 'Where it works',
-                `${describe(workspace, (w) => w ?? '')}. Its runs that don't come from a terminal work in ${a.folder ?? workspace.value}.`,
+                shortPaths(
+                    `${describe(workspace, (w) => w ?? '')}. Its runs that don't come from a terminal work in ${a.folder ?? workspace.value}.`,
+                ),
                 () => {
                     const text = signal(a.workspace ?? '');
                     const commit = () => {

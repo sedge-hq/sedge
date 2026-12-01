@@ -879,8 +879,15 @@ mount(() => (
     <Window
         id="main"
         // A dev build says so in the title bar where the system draws it (macOS: by the logo).
-        title={config.dev && !config.hiddenTitleBar ? 'Sedge (development build)' : 'Sedge'}
-        defaultSize={{ width: z(1280), height: z(820) }}
+        title={
+            config.dev && !config.hiddenTitleBar && !config.screenshots
+                ? 'Sedge (development build)'
+                : 'Sedge'
+        }
+        // The docs' screenshots are all one size (scripts/screenshots.ts).
+        defaultSize={
+            config.screenshots ? { width: 1280, height: 800 } : { width: z(1280), height: z(820) }
+        }
         minSize={{ width: z(720), height: z(480) }}
         // macOS: no separate title bar (the content runs to the top, the traffic lights sit in the
         // sidebar's top bar) and the system's sidebar material behind it. Elsewhere the system's
@@ -893,7 +900,7 @@ mount(() => (
                 : undefined
         }
         backdrop={config.hiddenTitleBar ? 'sidebar' : undefined}
-        restoreBounds
+        restoreBounds={!config.screenshots}
         open={windowOpen()}
         onFocusChange={({ focused }) => focused && windowFocused()}
         onOpenChange={({ open }) => {

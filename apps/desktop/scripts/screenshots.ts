@@ -1,0 +1,312 @@
+/**
+ * The desktop app's screenshots for docs/desktop.md (docs/screenshots/desktop-*.png), as the TUI's
+ * come from scripts/screenshots.ts: macOS only, from the dev app in a release look.
+ *
+ *   bun apps/desktop/scripts/screenshots.ts
+ *
+ * It seeds a fresh throwaway sedge home (/tmp/sedge-shots: never ~/.sedge) with believable demo
+ * data under neutral names (~/projects/garden; agents sedge, ci and research; a files watcher, a
+ * GitHub CI signal and Telegram; memory; a held approval), answers every model call with a scripted
+ * stand-in (scripts/screenshots/fakes.ts, as a local Ollama would serve it) and every Telegram
+ * and GitHub call with a fake, starts the dev app with `--screenshots` (no DEV badge, a 1280x800
+ * window), drives it through its dev command file, captures only its window at 2x, and compresses
+ * each image losslessly with oxipng (pinned in package.json). Rerun it after changing what the
+ * app shows.
+ */
+import { demoDaemon } from '../../cli/scripts/demo-daemon';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import optimise, { init } from '@jsquash/oxipng/optimise.js';
+import { startFakes } from './screenshots/fakes';
+
+if (process.platform !== 'darwin') throw new Error('The desktop screenshots are taken on macOS.');
+const here = resolve(import.meta.dirname, '..');
+const repo = resolve(here, '../..');
+const docs = join(repo, 'docs', 'screenshots');
+const HOME = '/tmp/sedge-shots';
+if (!HOME.startsWith('/tmp/')) throw new Error('A throwaway home only.');
+const USER = join(HOME, 'home');
+// sedge's home inside the demo user's, so paths read ~/.sedge and ~/projects/garden.
+const SEDGE_HOME = join(USER, '.sedge');
+// pi's folder where the dev build looks for it (configure.ts: <sedge home>/pi-agent).
+const AGENT = join(SEDGE_HOME, 'pi-agent');
+const GARDEN = join(USER, 'projects', 'garden');
+const APP_DATA = join(SEDGE_HOME, 'desktop');
+const realHome = process.env.HOME ?? '';
+// Only what the tools need from this shell: none of its keys, tokens or accounts (an HF_TOKEN in
+// it would show up as a signed-in provider).
+const pass = ['PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'TERM', 'USER', 'SHELL'];
+const env: Record<string, string> = {
+    ...Object.fromEntries(
+        pass.filter((k) => process.env[k]).map((k) => [k, process.env[k] as string]),
+    ),
+    SEDGE_HOME: SEDGE_HOME,
+    SEDGE_CODING_AGENT_DIR: AGENT,
+    PI_CODING_AGENT_DIR: AGENT,
+    SEDGE_SECRET_STORE: 'file',
+    SEDGE_NO_UPDATE: '1',
+    // The toolchain the dev app builds its native module with stays the user's.
+    RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(realHome, '.rustup'),
+    CARGO_HOME: process.env.CARGO_HOME ?? join(realHome, '.cargo'),
+    HOME: USER,
+};
+const version = (
+    JSON.parse(readFileSync(join(repo, 'apps/cli/package.json'), 'utf8')) as {
+        version: string;
+    }
+).version;
+const cli = ['bun', '--define', `SEDGE_VERSION="${version}"`, join(repo, 'apps/cli/src/main.ts')];
+const log = (line: string) => console.log(`· ${line}`);
+
+const running = Bun.spawnSync(['pgrep', '-f', 'sedge-native-macos-host']).stdout.toString().trim();
+if (running)
+    throw new Error('A Sedge dev app is running: quit it first (the window is found by name).');
+
+// ── The throwaway home ─────────────────────────────────────────────────────────────────────────
+rmSync(HOME, { recursive: true, force: true });
+const write = (path: string, text: string) => {
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, text);
+};
+write(
+    join(AGENT, 'models.json'),
+    JSON.stringify({
+        providers: {
+            ollama: {
+                name: 'Ollama',
+                baseUrl: 'http://127.0.0.1:4999/v1',
+                api: 'openai-completions',
+                apiKey: 'demo',
+                models: [
+                    { id: 'qwen3-coder:30b', name: 'Qwen3 Coder 30B', reasoning: true },
+                    { id: 'gpt-oss:20b', name: 'GPT OSS 20B', reasoning: true },
+                ],
+            },
+        },
+    }),
+);
+write(
+    join(AGENT, 'settings.json'),
+    JSON.stringify({ defaultProvider: 'ollama', defaultModel: 'qwen3-coder:30b' }),
+);
+write(
+    join(SEDGE_HOME, 'config.json'),
+    JSON.stringify(
+        {
+            model: 'ollama/qwen3-coder:30b',
+            notifications: { system: 'never' },
+            agents: {
+                ci: {
+                    purpose:
+                        'Watches CI and the release branch of garden-app, and fixes what it can.',
+                    permissions: { bash: 'ask' },
+                    limits: { dailyTokens: 400000, dailyCost: 5 },
+                },
+                research: {
+                    purpose: 'Reads up on a question and writes a short brief with its sources.',
+                    permissions: { bash: 'deny' },
+                },
+            },
+        },
+        null,
+        2,
+    ),
+);
+write(
+    join(SEDGE_HOME, 'memory', 'MEMORY.md'),
+    '# Memory\n\n- [Projects](projects.md)\n- [How I like things](preferences.md)\n',
+);
+write(
+    join(SEDGE_HOME, 'memory', 'projects.md'),
+    '# Projects\n\n- **garden**: the garden-app repo, ~/projects/garden. Tests with `bun test`; deploys to staging with `bun run deploy:staging`.\n- Release notes go in CHANGELOG.md, newest first.\n',
+);
+write(
+    join(SEDGE_HOME, 'memory', 'preferences.md'),
+    '# How I like things\n\n- Short answers first, details after.\n- Tell me on Telegram when CI on main breaks; anything else can wait for the morning.\n',
+);
+write(
+    join(SEDGE_HOME, 'memory', 'agents', 'ci', 'MEMORY.md'),
+    '# Memory\n\n- Flaky: `frost.test.ts` times out on cold runners; rerun once before reporting.\n',
+);
+write(
+    join(GARDEN, 'README.md'),
+    '# garden\n\nWatering, frost alerts and a harvest log for the allotment.\n',
+);
+write(
+    join(GARDEN, 'src', 'schedule.ts'),
+    'export const waterings = (rainedMm: number) => (rainedMm > 5 ? 2 : 3);\n',
+);
+write(
+    join(GARDEN, 'logs', 'test.log'),
+    [
+        'bun test v1.2.0',
+        '',
+        'test/watering.test.ts:',
+        '✗ tomato bed gets three waterings a week [2.10ms]',
+        '  Expected: 3',
+        '  Received: 2',
+        '',
+        ' 11 pass',
+        ' 1 fail',
+    ].join('\n'),
+);
+write(join(GARDEN, 'notes', 'harvest.md'), '# Harvest\n\n- 12 Nov: 2 kg leeks\n');
+write(
+    join(APP_DATA, '.prefs.json'),
+    JSON.stringify({
+        onboarded: true,
+        projects: [GARDEN],
+        startAtLogin: false,
+        updateChecks: false,
+    }),
+);
+
+// ── The stand-ins, the daemon, the kinds ───────────────────────────────────────────────────────
+const fakes = startFakes(4999);
+const fake = `http://127.0.0.1:${fakes.port}`;
+log(`stand-in model and services on ${fake}`);
+const daemon = Bun.spawn([...cli, 'start', '--foreground'], {
+    env,
+    stdout: Bun.file(join(HOME, 'daemon.out')),
+    stderr: Bun.file(join(HOME, 'daemon.out')),
+});
+const sedge = demoDaemon(SEDGE_HOME);
+for (let i = 0; ; i++) {
+    if (existsSync(sedge.socket)) break;
+    if (i > 120) throw new Error('the daemon did not start; see /tmp/sedge-shots/daemon.out');
+    await Bun.sleep(500);
+}
+await Bun.sleep(1500);
+log('daemon up');
+
+for (const pkg of ['local', 'github', 'telegram']) {
+    const install = Bun.spawnSync([...cli, 'install', join(repo, 'packages', pkg)], { env });
+    if (install.exitCode !== 0)
+        throw new Error(`installing ${pkg} failed: ${install.stderr.toString()}`);
+    log(`installed @sedge-hq/${pkg}`);
+}
+const connect = sedge.connect;
+await connect({
+    name: 'garden-notes',
+    kind: 'files',
+    settings: { path: join(GARDEN, 'notes') },
+    instruction: 'When a note changes, keep the harvest totals in memory up to date.',
+    debounce: '2m',
+});
+await connect({
+    name: 'ci',
+    kind: 'github-ci',
+    settings: { repo: 'garden-co/garden-app', branch: 'main', api: fake },
+    secrets: { token: 'demo-token' },
+    instruction:
+        "Look at the failed run's log, tell me what broke and who pushed it, and suggest a fix.",
+});
+await connect({
+    name: 'telegram',
+    kind: 'telegram',
+    settings: { api: fake },
+    secrets: { token: '1:demo' },
+});
+log('connected garden-notes, ci and telegram');
+
+// Work in sedge's own conversations: a reply, a brief, a held shell command.
+const prompt = (text: string, agent?: string) => sedge.prompt(text, GARDEN, agent);
+await prompt('Watch CI and tell me when main breaks');
+await prompt('Brief me on soil mixes for raised beds', 'research');
+await prompt('Deploy garden-app to staging when the tests pass', 'ci');
+// A CI failure through the signal: a run nobody watches asks before its shell command.
+Bun.spawnSync(
+    [...cli, 'emit', 'ci', 'CI failed on main of garden-co/garden-app: test (watering schedule)'],
+    { env },
+);
+let held = false;
+for (let i = 0; i < 90 && !held; i++) {
+    held = (await sedge.approvals()).length > 0;
+    if (!held) await Bun.sleep(1000);
+}
+if (!held) throw new Error('no call was held for approval; see /tmp/sedge-shots/daemon.out');
+log('a shell command is waiting for approval');
+
+// ── The app ────────────────────────────────────────────────────────────────────────────────────
+Bun.spawnSync(['bun', 'scripts/configure.ts', 'dev', '--home', SEDGE_HOME, '--screenshots'], {
+    cwd: here,
+    env,
+    stdout: 'inherit',
+});
+const winid = join(HOME, 'winid');
+Bun.spawnSync(['swiftc', '-O', '-o', winid, join(here, 'scripts/screenshots/winid.swift')], {
+    stdout: 'inherit',
+    stderr: 'inherit',
+});
+const appLog = join(HOME, 'app.out');
+const app = Bun.spawn(['nsh', 'run', '.'], {
+    cwd: here,
+    env,
+    stdout: Bun.file(appLog),
+    stderr: Bun.file(appLog),
+});
+for (let i = 0; ; i++) {
+    if (existsSync(appLog) && readFileSync(appLog, 'utf8').includes('daemon: answering')) break;
+    if (i > 240) throw new Error(`the app did not start; see ${appLog}`);
+    await Bun.sleep(500);
+}
+log('app up');
+
+const command = async (cmd: Record<string, unknown>, wait = 3) => {
+    writeFileSync(join(APP_DATA, 'demo-cmd.json'), JSON.stringify(cmd));
+    await Bun.sleep(wait * 1000);
+};
+await init(
+    await WebAssembly.compile(
+        readFileSync(join(here, 'node_modules/@jsquash/oxipng/codec/pkg/squoosh_oxipng_bg.wasm')),
+    ),
+);
+const taken: string[] = [];
+const shot = async (name: string, cmd: Record<string, unknown>, wait = 4) => {
+    await command(cmd, wait);
+    const id = Bun.spawnSync([winid, 'sedge-native-macos-host']).stdout.toString().trim();
+    if (!id) throw new Error('the app window was not found');
+    const raw = join(HOME, `${name}.png`);
+    Bun.spawnSync(['screencapture', '-x', '-o', '-l', id, raw]);
+    const input = readFileSync(raw);
+    const small = await optimise(
+        input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength),
+        { level: 3 },
+    );
+    writeFileSync(join(docs, `desktop-${name}.png`), new Uint8Array(small));
+    taken.push(`desktop-${name}.png`);
+    log(`desktop-${name}.png (${Math.round(small.byteLength / 1024)} KB)`);
+};
+
+await command({ window: 'open', onboarding: false, scheme: 'dark' }, 2);
+// A chat in the garden project with tool calls, then the release notes in another.
+await command({ project: GARDEN }, 3);
+await command({ draft: 'Draft release notes for 0.9', send: true }, 6);
+await command({ project: GARDEN }, 3);
+await command({ draft: 'Why do the tests fail?', send: true }, 12);
+await shot('chat', { screen: 'chat' }, 4);
+await shot('overview', { screen: 'overview' });
+await shot('approval', { screen: 'conversations', thread: 'main' });
+await shot('approvals', { tab: 'Approvals' });
+await shot('signals', { screen: 'connections', connectForm: { kind: 'files' } }, 4);
+await command({ connectForm: false }, 1);
+await shot('agent', { agentPage: 'ci' });
+await shot('models', { screen: 'models' });
+await shot('notifications', { settings: 'Notifications' });
+await shot('connectors', { screen: 'connectors' });
+await shot('manual', { screen: 'manual', manual: { read: 'channels-and-signals' } }, 5);
+await shot('onboarding', { onboarding: 0 }, 3);
+
+// ── Done: tidy up, and the Manual's copies of the screenshots ──────────────────────────────────
+app.kill();
+await sedge.stop().catch(() => undefined);
+daemon.kill();
+void fakes.stop(true);
+Bun.spawnSync(['bun', 'scripts/configure.ts', 'dev'], { cwd: here, stdout: 'ignore' });
+// The old captures this replaces (the disk image's window stays: package.ts's DMG makes it).
+for (const file of readdirSync(docs))
+    if (/^desktop-.*\.png$/.test(file) && !taken.includes(file) && file !== 'desktop-dmg.png')
+        rmSync(join(docs, file));
+Bun.spawnSync(['bun', 'scripts/docs-images.ts'], { cwd: here, stdout: 'inherit' });
+log(`${taken.length} screenshots in docs/screenshots`);
+process.exit(0);

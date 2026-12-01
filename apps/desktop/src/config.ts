@@ -41,7 +41,14 @@ function bundledSedge() {
 }
 
 const sedge = BUILD.dev
-    ? { command: BUILD.bun, prefix: [BUILD.main] }
+    ? {
+          command: BUILD.bun,
+          // The screenshots' build runs sedge from source as the release it shows.
+          prefix:
+              BUILD.screenshots && BUILD.version
+                  ? ['--define', `SEDGE_VERSION="${BUILD.version}"`, BUILD.main]
+                  : [BUILD.main],
+      }
     : { command: bundledSedge(), prefix: [] as string[] };
 
 const paths = appPaths({
@@ -61,6 +68,8 @@ export const config = {
      * system's title bar, and nothing to make room for.
      */
     hiddenTitleBar: os === 'macos' && !(BUILD.dev && BUILD.plainChrome),
+    /** A dev build taking the docs' screenshots: it looks like a release (scripts/screenshots.ts). */
+    screenshots: BUILD.dev && !!BUILD.screenshots,
     socket: Paths.socket(sedgeHome),
     /** How to run sedge: the program and the arguments before a subcommand. */
     sedge,
@@ -79,3 +88,7 @@ export const config = {
 
 /** A folder for chats started in `cwd`, as pi names its own (so the app and the terminal share them). */
 export const sessionFolder = paths.sessionFolder;
+
+/** Paths in `text` under your home folder, written from ~ (as the terminal writes them). */
+export const shortPaths = (text: string) =>
+    config.home ? text.split(config.home + config.sep).join(`~${config.sep}`) : text;

@@ -18,6 +18,7 @@ import {
     threadLabel,
 } from '../store';
 import { C, R, S, SEDGE, T, z } from '../theme';
+import { shortPaths } from '../config';
 import { daemonNow, daemonWords } from '../lifecycle';
 
 /** The daemon's status while it answers; nothing from one that stopped. */
@@ -283,7 +284,7 @@ export function Overview() {
                                               : C().fg3
                                     }
                                     title={`${c().name} · ${c().type}`}
-                                    detail={c().status}
+                                    detail={shortPaths(c().status)}
                                     onPress={() => screen.set('connections')}
                                 />
                             )}

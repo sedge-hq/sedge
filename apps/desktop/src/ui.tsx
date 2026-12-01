@@ -657,7 +657,7 @@ export const time = (at: number) =>
 export function DevBadge() {
     return (
         <>
-            <If when={config.dev}>
+            <If when={config.dev && !config.screenshots}>
                 <View
                     tooltip={tip('Development build: it runs its own sedge, not yours')}
                     style={{

@@ -167,7 +167,14 @@ export async function run(label: string, args: string[]) {
 function items(): Item[] {
     const kindNamed = (n: string) =>
         kinds().find((k) => k.name === n || k.origin === `@sedge-hq/${n}`);
-    const connected = (n: string) => connections().some((c) => c.kind === n && c.running);
+    // A package's kinds can have other names (github's github-ci, local's files): by its origin.
+    const connected = (n: string) =>
+        connections().some(
+            (c) =>
+                c.running &&
+                (c.kind === n ||
+                    kinds().find((k) => k.name === c.kind)?.origin === `@sedge-hq/${n}`),
+        );
     const own: Item[] = FIRST_PARTY.map(([n, kind, line]) => ({
         id: n,
         name:

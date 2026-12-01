@@ -1,0 +1,33 @@
+/**
+ * A daemon client for scripts that stage a demo (apps/desktop/scripts/screenshots.ts): connect,
+ * prompt, read the held calls and stop, against the sedge home given.
+ */
+import { sedgePaths } from '@sedge-hq/core';
+import { Effect, Stream } from 'effect';
+import { Daemon, DaemonLive } from '../src/client';
+
+export function demoDaemon(home: string) {
+    const paths = sedgePaths(home);
+    const run = <A, E>(use: (d: Daemon['Service']) => Effect.Effect<A, E>) =>
+        Effect.runPromise(
+            Effect.gen(function* () {
+                return yield* use(yield* Daemon);
+            }).pipe(Effect.provide(DaemonLive(paths, { autostart: false }))),
+        );
+    return {
+        socket: paths.socket,
+        connect: (request: Record<string, unknown>) =>
+            run(({ client }) =>
+                client.Connect({ secrets: {}, instruction: null, ...request } as never),
+            ),
+        /** Hands `text` to sedge (or `agent`) and waits for the run, a minute at most. */
+        prompt: (text: string, cwd: string, agent?: string) =>
+            run(({ client }) =>
+                client
+                    .Prompt({ text, cwd, ...(agent ? { agent } : {}) })
+                    .pipe(Stream.runDrain, Effect.timeout('60 seconds'), Effect.ignore),
+            ),
+        approvals: () => run(({ client }) => client.Approvals()),
+        stop: () => run(({ client }) => client.Shutdown({ restart: false })),
+    };
+}

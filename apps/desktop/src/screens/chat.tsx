@@ -15,6 +15,7 @@ import {
     type ScrollRef,
 } from 'nsh';
 import { bindKeys } from '../keys';
+import { shortPaths } from '../config';
 import { listScroller } from '../list-scroll';
 import { isAligned } from '../sedge-pages';
 import { SEDGE_HELP } from '../../../../packages/core/src/sedge-help';
@@ -898,9 +899,7 @@ const titleOf = () => {
 
 /** Where the chat works, in words. */
 const whereWords = () =>
-    project()
-        ? `${projectName(project())} (${project()!.replace(/^\/Users\/[^/]+/, '~')})`
-        : "sedge's workspace";
+    project() ? `${projectName(project())} (${shortPaths(project()!)})` : "sedge's workspace";
 
 /**
  * The folder chip: the chat's project. Before the first message it starts the chat over in the
