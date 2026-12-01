@@ -1,0 +1,108 @@
+packages/agent/src/host.ts
+  s_fe732417ee9cdb::t_edde532a369bee 109-113
+docs/security.md
+  s_fe732417ee9cdb::t_e1f1b3e5b8d941 33-41
+  s_fe732417ee9cdb::t_7f20ee0b7aa43e 42
+  s_fe732417ee9cdb::t_1e29e33466c5bb 17-23
+packages/daemon/src/daemon.ts
+  s_fe732417ee9cdb::t_797132bfbae248 19-21,131,140-149
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_1c402e92796a59 511-514,516,526,537
+  s_fe732417ee9cdb::t_bcc40b898dbfe4 39,42,331-334,449,451,609
+apps/cli/src/guide.ts
+  s_fe732417ee9cdb::t_206f1eea5127d9 22
+packages/agent/src/durable.ts
+  s_fe732417ee9cdb::t_b8a1a963404512 65-71,134-140,215,221-222,309-313,315-317,324,327-341,350-352,355,380
+packages/daemon/src/agent-settings.ts
+  s_fe732417ee9cdb::t_9d0e0dca4e0e83 1-21,23-38,42-158
+  s_fe732417ee9cdb::t_1e29e33466c5bb 22,39-41
+packages/agent/src/tools.ts
+  s_fe732417ee9cdb::t_992320529ada45 48-52
+apps/cli/src/agent-tools.ts
+  s_fe732417ee9cdb::t_e31739517bd7b3 24-45,48-131,142,151-162,173,183,189-190,198-201,208-211
+  s_fe732417ee9cdb::t_1e29e33466c5bb 46-47
+packages/daemon/src/runtime.ts
+  s_fe732417ee9cdb::t_1e29e33466c5bb 637-638
+  s_fe732417ee9cdb::t_bb77d0a55ef8b1 32,193-197,224,228-230,313-314,317-326,329-331,382,384,586,588-593,604-610,627-635,642
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_0d317d911f70de 11,27-28,53,181,190-194,200-202,205-209,216-218,229,231,234-240,243,247-248,429-432,438,505,508,578-579,611
+  s_fe732417ee9cdb::t_b75d600c89c050 459-464,467
+packages/daemon/src/limits.ts
+  s_fe732417ee9cdb::t_d795c0d561295f 136-137,140-142
+  s_fe732417ee9cdb::t_eb1bded5dc4ae3 2,6-7,23-36,39-41,47-48,50-51,54-58,75-77,79-101,105-106,114,117-124,148-156
+  s_fe732417ee9cdb::t_b73884ebfa78b9 9
+packages/agent/src/sandbox.ts
+  s_fe732417ee9cdb::t_73824e258489df 95-100
+docs/agents.md
+  s_fe732417ee9cdb::t_e1f1b3e5b8d941 148-198
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_6492cbddd81b9c 254-305,321-335,338-339,350-354,612-616,622
+  s_fe732417ee9cdb::t_ae24c1dbdbba01 306-320,336-337
+.changeset/per-agent-settings.md
+  s_fe732417ee9cdb::t_1e29e33466c5bb 2
+  s_fe732417ee9cdb::t_3dcf23602748c0 1,3-12
+packages/core/src/config.ts
+  s_fe732417ee9cdb::t_008fac0411472a 145
+  s_fe732417ee9cdb::t_fcc6d76f6667c3 4,10-40,152-182,305
+packages/daemon/src/host.test.ts
+  s_fe732417ee9cdb::t_004369e9959d47 14,18,152-155,158
+  s_fe732417ee9cdb::t_14ff6b8a62ccb1 1-6,8-13,15-17,127-151,156-157,159-211,215-281,283-290,294-300,308-310
+  s_fe732417ee9cdb::t_1e29e33466c5bb 212-214,282
+  s_fe732417ee9cdb::t_cc12402dde2b81 291-293,301-307
+packages/daemon/src/approval-answers.ts
+  s_fe732417ee9cdb::t_bcc40b898dbfe4 58-59,68-71
+packages/daemon/src/pools.ts
+  s_fe732417ee9cdb::t_c8e8df48c1d414 36-37,92-95,102,104-106,108,110,158-159
+  s_fe732417ee9cdb::t_1e29e33466c5bb 98-100,181-183
+docs/configuration.md
+  s_fe732417ee9cdb::t_4fe9e62ade0949 48,85-87,134-136,148-154,166-169
+  s_fe732417ee9cdb::t_1e29e33466c5bb 155-165
+  s_fe732417ee9cdb::t_98769d15c13bbb 8-11
+packages/agent/src/durable.test.ts
+  s_fe732417ee9cdb::t_a8734d6e628443 6,12-13,19-21,37-38,66-69,78-82,91-92,115,121,126-140
+  s_fe732417ee9cdb::t_ceb67b4b3e639c 660-687,690-699,704-765
+  s_fe732417ee9cdb::t_e472632595bdd4 688-689,700-703
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_fcc6d76f6667c3 16,18
+docs/commands.md
+  s_fe732417ee9cdb::t_98769d15c13bbb 109-110
+  s_fe732417ee9cdb::t_31f029e356b812 85-108,111-112
+packages/daemon/src/config-edit.test.ts
+  s_fe732417ee9cdb::t_797132bfbae248 38-41
+packages/daemon/src/live-config.ts
+  s_fe732417ee9cdb::t_a3ee47d633974a 1,6-21,24-25,35
+packages/daemon/src/agents.ts
+  s_fe732417ee9cdb::t_da26cd5c485e4a 163-164,175-176,182
+  s_fe732417ee9cdb::t_11815880de9a56 1,3-4,15-22,26,31-32,35-36,49-52,57,86-99,109,111,128,153-162,165-174,177
+packages/daemon/src/runtime.test.ts
+  s_fe732417ee9cdb::t_13d6ec42dbdaef 838
+  s_fe732417ee9cdb::t_646068f0b5386f 6,11,34-35,57,63,732-837
+packages/agent/src/index.ts
+  s_fe732417ee9cdb::t_e000267b58ff31 2,62-68,93-96,251
+packages/core/src/docs.test.ts
+  s_fe732417ee9cdb::t_008fac0411472a 4,36-39
+  s_fe732417ee9cdb::t_2a9d60ed88a9e8 40-41
+docs/limits.md
+  s_fe732417ee9cdb::t_e1f1b3e5b8d941 53-63,66
+  s_fe732417ee9cdb::t_1bd25861f942b7 64-65
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_1e29e33466c5bb 280-282
+  s_fe732417ee9cdb::t_be546a56e59228 29-30,97-140,142-145,264-268,271-279,283-288,303-305,555-558,560-563,595-596,598,608
+  s_fe732417ee9cdb::t_ae24c1dbdbba01 141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48bb75d5b948b73a60a5eb7e99bdc3f7ef4dfb1e",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
