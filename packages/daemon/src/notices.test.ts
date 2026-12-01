@@ -322,8 +322,10 @@ describe('notices', () => {
 });
 
 describe('messages an agent sends', () => {
+    /** Delivers `messages`, then waits for the `expected` message notices they make. */
     const deliver = async (
         messages: ReadonlyArray<Parameters<Outbox['Service']['enqueue']>[0]>,
+        expected = messages.length,
     ) => {
         const env = await setup({}, { dispatcher: true });
         const { runtime } = env;
@@ -347,7 +349,12 @@ describe('messages an agent sends', () => {
             const outbox = await runtime.runPromise(
                 Effect.flatMap(Outbox, (o) => o.list({ limit: 20 })),
             );
-            if (outbox.every((m) => m.attempts > 0 || m.status !== 'pending')) break;
+            // The notice for a message follows its first delivery attempt, so wait for both.
+            if (
+                outbox.every((m) => m.attempts > 0 || m.status !== 'pending') &&
+                notices.filter((n) => n.kind === 'message').length >= expected
+            )
+                break;
             await Bun.sleep(50);
         }
         await runtime.dispose();
@@ -369,14 +376,22 @@ describe('messages an agent sends', () => {
     }, 20_000);
 
     it('makes no message notice of an approval request or a quiet reply', async () => {
-        const { notices, sent } = await deliver([
-            { thread: 'main', kind: 'approval', approvalId: 'a1', text: 'Sedge wants to run: ls' },
-            {
-                thread: 'main',
-                text: 'Messages on telegram now run on Opus.',
-                extra: { quiet: true },
-            },
-        ]);
+        const { notices, sent } = await deliver(
+            [
+                {
+                    thread: 'main',
+                    kind: 'approval',
+                    approvalId: 'a1',
+                    text: 'Sedge wants to run: ls',
+                },
+                {
+                    thread: 'main',
+                    text: 'Messages on telegram now run on Opus.',
+                    extra: { quiet: true },
+                },
+            ],
+            0,
+        );
         expect(sent).toHaveLength(2);
         expect(notices).toEqual([]);
     }, 20_000);
