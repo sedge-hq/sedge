@@ -30,9 +30,10 @@ import logo from '../assets/tray-colour.png';
 import { type Chat, chats, grouped } from './chats';
 import { deleteChat, meta, setArchived, setPinned } from './chatmeta';
 import { Icon, type IconName } from './glyphs';
+import { activityTab } from './screens/activity';
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
-import { agents, channel, daemon, ownerOf, pi, threadLabel, threads } from './store';
+import { agents, approvals, daemon, ownerOf, pi, threadLabel, threads } from './store';
 import { C, R, S, SEDGE, T, z } from './theme';
 import { IconButton, tip } from './ui';
 
@@ -129,6 +130,8 @@ function SideRow(props: {
     /** Inline rename: the field shows instead of the title while this is set. */
     editing?: boolean;
     onRename?: (name: string | null) => void;
+    /** A status dot in the last trailing slot, where other rows have their chevron. */
+    status?: { color: string; label: string };
 }) {
     const hovered = signal(false);
     const hover = () => hovered() || devHover() === props.title;
@@ -304,6 +307,28 @@ function SideRow(props: {
                         onPress={() => props.onChevron?.()}
                     />
                 </If>
+                <If when={props.status}>
+                    <View
+                        accessibilityLabel={props.status!.label}
+                        tooltip={tip(props.status!.label)}
+                        style={{
+                            width: z(ROW.trail),
+                            height: z(ROW.trail),
+                            flexShrink: 0,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                    >
+                        <View
+                            style={{
+                                width: z(8),
+                                height: z(8),
+                                borderRadius: z(4),
+                                backgroundColor: props.status!.color,
+                            }}
+                        />
+                    </View>
+                </If>
             </View>
         </View>
     );
@@ -316,6 +341,7 @@ const NavItem = (props: {
     onPress: () => void;
     trailing?: string;
     badge?: number;
+    status?: { color: string; label: string };
 }) => (
     <SideRow
         icon={props.icon}
@@ -324,6 +350,7 @@ const NavItem = (props: {
         onPress={props.onPress}
         shortcut={props.trailing}
         badge={props.badge}
+        status={props.status}
     />
 );
 
@@ -752,36 +779,13 @@ const showMore = signal(false);
 const workspaceOpen = signal(true);
 const agentsOpen = signal(true);
 
-function StatusDot(props: { onPress: () => void }) {
-    const ok = () =>
-        daemon.status() === 'connected' && pi.state() === 'ready' && channel.status() === 'paired';
-    const down = () => daemon.status() === 'offline' || pi.state() === 'exited';
-    const text = () =>
-        ok() ? "Everything's running" : down() ? "Sedge isn't reachable" : 'Connecting…';
-    return (
-        <View
-            role="button"
-            accessibilityLabel="Status"
-            onPress={props.onPress}
-            tooltip={tip(text())}
-            style={{
-                width: z(26),
-                height: z(26),
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: R.sm,
-            }}
-        >
-            <View
-                style={{
-                    width: z(8),
-                    height: z(8),
-                    borderRadius: z(4),
-                    backgroundColor: ok() ? SEDGE : down() ? '#e5534b' : '#d29922',
-                }}
-            />
-        </View>
-    );
+/** sedge's state, as the dot in the Settings row shows it. */
+function daemonState(): { color: string; label: string } {
+    if (daemon.status() === 'connected' && pi.state() === 'ready')
+        return { color: SEDGE, label: 'sedge is running' };
+    if (daemon.status() === 'offline' || pi.state() === 'exited')
+        return { color: '#e5534b', label: 'sedge is not running' };
+    return { color: '#d29922', label: 'sedge is starting…' };
 }
 
 export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }) {
@@ -824,6 +828,31 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                 }}
             >
                 <Image src={logo} style={{ width: z(14), height: z(14), opacity: 0.9 }} />
+                <If when={config.dev}>
+                    <View
+                        tooltip={tip('Development build: it runs its own sedge, not yours')}
+                        style={{
+                            marginLeft: z(6),
+                            paddingHorizontal: z(4),
+                            height: z(14),
+                            borderRadius: z(3),
+                            justifyContent: 'center',
+                            borderWidth: 1,
+                            borderColor: C().border,
+                        }}
+                    >
+                        <Text
+                            style={{
+                                fontSize: z(9),
+                                fontWeight: '600',
+                                letterSpacing: 0.4,
+                                color: C().fg3,
+                            }}
+                        >
+                            DEV
+                        </Text>
+                    </View>
+                </If>
                 <View style={{ flex: 1 }} />
                 <View tooltip={tip('Hide the sidebar (⌘\\)')}>
                     <IconButton
@@ -851,8 +880,11 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                         icon="inbox"
                         label="Activity"
                         selected={screen() === 'activity'}
-                        badge={channel.pending().length || undefined}
-                        onPress={() => screen.set('activity')}
+                        badge={approvals().length || undefined}
+                        onPress={() => {
+                            if (approvals().length) activityTab.set('Approvals');
+                            screen.set('activity');
+                        }}
                     />
                     <NavItem
                         icon="signal"
@@ -1031,46 +1063,25 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                     </View>
                 </Scroll>
             </View>
-            {/* Fixed footer. */}
+            {/* Fixed footer: Settings, with sedge's state in its trailing column. Same insets as the
+          rows above, so the dot lines up with their chevrons. */}
             <View
                 style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: z(2),
-                    paddingHorizontal: S.sm,
-                    paddingVertical: S.sm,
+                    paddingHorizontal: z(6),
+                    paddingVertical: z(6),
                     borderTopWidth: 1,
                     borderColor: C().border,
                     flexShrink: 0,
                 }}
             >
-                <View style={{ flex: 1 }}>
-                    <NavItem
-                        icon="settings"
-                        label="Settings"
-                        trailing="⌘,"
-                        selected={screen() === 'settings'}
-                        onPress={props.onSettings}
-                    />
-                </View>
-                <If when={config.dev}>
-                    <View
-                        tooltip={tip('Development build: it runs its own sedge, not yours')}
-                        style={{
-                            paddingHorizontal: z(5),
-                            height: z(16),
-                            borderRadius: z(4),
-                            justifyContent: 'center',
-                            borderWidth: 1,
-                            borderColor: 'rgba(210,153,34,0.6)',
-                        }}
-                    >
-                        <Text style={{ fontSize: z(9.5), fontWeight: '700', color: '#d29922' }}>
-                            DEV
-                        </Text>
-                    </View>
-                </If>
-                <StatusDot onPress={props.onSettings} />
+                <NavItem
+                    icon="settings"
+                    label="Settings"
+                    trailing="⌘,"
+                    selected={screen() === 'settings'}
+                    onPress={props.onSettings}
+                    status={daemonState()}
+                />
             </View>
         </View>
     );

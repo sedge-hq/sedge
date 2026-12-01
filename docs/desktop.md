@@ -23,12 +23,14 @@ Quitting the app leaves sedge running unless you turn that off in Settings.
 - Projects: a folder per project, its chats, its own skills and prompts, a file and changes panel,
   and rewinding a chat (and its files) to before a message.
 - sedge's own conversations: each agent's, a signal's, a subagent's; posting into them with files.
+- Approving or denying a held tool call: Activity's Approvals (the sidebar counts them), the
+  conversation that asked, or the menu bar. A background run can only ask while a
+  [channel](./channels-and-signals.md) is connected.
 - Activity, memory, channels and signals, MCP servers, extensions, accounts, model providers and
   settings, each on its own page; starting sedge at login (macOS and Linux).
 
 ## Not yet
 
-- Approving a held tool call from the app: approve on a [channel](./channels-and-signals.md) for now.
 - Installing channels, signals and extensions from the app: use `sedge install` and `sedge pi install`.
 - Windows: no start at login, and the file panel and file snapshots need Git on the `PATH`.
 - Choosing a project folder with a dialog works on macOS only; elsewhere, drop the folder on the

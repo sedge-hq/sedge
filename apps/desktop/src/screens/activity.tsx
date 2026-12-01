@@ -1,12 +1,12 @@
 // Activity: what `sedge dash` shows, in the app. Inbox (what woke which agent, from where, how it
 // went), Runs (agent, sources, time, tokens and cost, tools, outcome), Outbox (what was sent and
 // whether it got there), Timers, Approvals, Logs and Usage, each filtered by agent. Daemon RPCs:
-// Inbox, Runs, Outbox, Timers, Logs, Stats, Agents (and the desktop channel for approvals).
+// Inbox, Runs, Outbox, Timers, Approvals and Decide, Logs, Stats, Agents.
 import { effect, Scroll, signal, Text, View } from 'nsh';
-import type { Reply } from '../channel';
+import { ApprovalList } from '../approvals';
 import { clock, relative } from '../chats';
 import {
-    channel,
+    approvals,
     daemon,
     agents,
     threadLabel,
@@ -244,7 +244,7 @@ export function Activity() {
             void load().catch((e) => console.warn(`activity: ${String(e)}`));
     });
     const d = data;
-    const approvals = (): Reply[] => channel.replies().filter((r) => r.choices.length > 0);
+    const held = () => approvals().filter((a) => !agent() || a.agent === agent());
     return (
         <View style={{ flex: 1 }}>
             <Header title="Activity" />
@@ -290,8 +290,8 @@ export function Activity() {
                                     color: activityTab() === t ? C().fg : C().fg2,
                                 }}
                             >
-                                {t === 'Approvals' && channel.pending().length
-                                    ? `${t} ${channel.pending().length}`
+                                {t === 'Approvals' && approvals().length
+                                    ? `${t} ${approvals().length}`
                                     : t}
                             </Text>
                         </View>
@@ -380,74 +380,11 @@ export function Activity() {
                                     );
                                 case 'Approvals':
                                     return (
-                                        <View>
-                                            <If when={approvals().length === 0}>
-                                                <Muted>No approvals in this session.</Muted>
-                                            </If>
-                                            <Each of={[...approvals()].reverse()}>
-                                                {(r) => (
-                                                    <Line
-                                                        dot={
-                                                            r().picked
-                                                                ? r().picked!.startsWith('approve')
-                                                                    ? SEDGE
-                                                                    : '#e5534b'
-                                                                : '#d29922'
-                                                        }
-                                                        title={r()
-                                                            .text.replace(
-                                                                /^Sedge wants to run:\s*/,
-                                                                '',
-                                                            )
-                                                            .replace(/\s+/g, ' ')}
-                                                        right={
-                                                            r().picked
-                                                                ? r().picked!.startsWith('approve')
-                                                                    ? 'approved'
-                                                                    : 'denied'
-                                                                : 'waiting'
-                                                        }
-                                                        at={r().at}
-                                                        expanded={
-                                                            <If when={!r().picked}>
-                                                                <View
-                                                                    style={{
-                                                                        flexDirection: 'row',
-                                                                        gap: S.sm,
-                                                                        paddingLeft: z(15),
-                                                                        paddingTop: z(4),
-                                                                    }}
-                                                                >
-                                                                    <Each of={r().choices}>
-                                                                        {(c) => (
-                                                                            <Button
-                                                                                label={c().label.replace(
-                                                                                    /^[^\w]+\s*/,
-                                                                                    '',
-                                                                                )}
-                                                                                tone={
-                                                                                    c().value.startsWith(
-                                                                                        'approve',
-                                                                                    )
-                                                                                        ? 'primary'
-                                                                                        : 'plain'
-                                                                                }
-                                                                                onPress={() =>
-                                                                                    channel.pick(
-                                                                                        r(),
-                                                                                        c().value,
-                                                                                    )
-                                                                                }
-                                                                            />
-                                                                        )}
-                                                                    </Each>
-                                                                </View>
-                                                            </If>
-                                                        }
-                                                    />
-                                                )}
-                                            </Each>
-                                        </View>
+                                        <ApprovalList
+                                            items={held}
+                                            showAgent
+                                            empty="Nothing waiting for your answer. When an agent wants to run a command in the background, it waits here (and on your channels) until you approve or deny it."
+                                        />
                                     );
                                 case 'Logs':
                                     return (

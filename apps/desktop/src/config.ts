@@ -52,9 +52,6 @@ export const config = {
               PI_CODING_AGENT_DIR: agentDir,
           }
         : ({} as Record<string, string>),
-    /** DEV: the app's own channel for approvals, until the daemon has approval requests. */
-    channel: BUILD.dev ? BUILD.channel : null,
-    invite: BUILD.dev ? BUILD.invite : null,
 };
 
 /** A folder for chats started in `cwd`, as pi names its own (so the app and the terminal share them). */

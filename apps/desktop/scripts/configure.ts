@@ -3,7 +3,7 @@
  *
  *   bun scripts/configure.ts release [--version 0.18.0]
  *       your sedge: ~/.sedge, pi's own agent folder, the `sedge` shipped inside the app.
- *   bun scripts/configure.ts dev [--home /tmp/sedge-nsh] [--channel ws://… --invite …]
+ *   bun scripts/configure.ts dev [--home /tmp/sedge-nsh]
  *       a throwaway sedge home with its own agent folder, sedge from this repo's source, a DEV
  *       badge, and the dev command file. Never points at ~/.sedge.
  */
@@ -39,8 +39,6 @@ if (profile === 'dev') {
         appData,
         bun: Bun.which('bun'),
         main: join(repo, 'apps/cli/src/main.ts'),
-        channel: flag('channel') ?? null,
-        invite: flag('invite') ?? null,
     };
     // The throwaway home instead of yours.
     base.capabilities.fs.read = [appData, home, join(home, 'pi-agent', 'sessions')];
@@ -51,6 +49,6 @@ if (profile === 'dev') {
 await Bun.write(join(here, 'nsh.json'), `${JSON.stringify(base, null, 2)}\n`);
 await Bun.write(
     join(here, 'src', 'build.gen.ts'),
-    `// Written by scripts/configure.ts (${profile}); not checked in.\nexport const BUILD = ${JSON.stringify(build, null, 2)} as { dev: false } | { dev: true; sedgeHome: string; appData: string; bun: string; main: string; channel: string | null; invite: string | null };\n`,
+    `// Written by scripts/configure.ts (${profile}); not checked in.\nexport const BUILD = ${JSON.stringify(build, null, 2)} as { dev: false } | { dev: true; sedgeHome: string; appData: string; bun: string; main: string };\n`,
 );
 console.log(`configured a ${profile} build of Sedge ${version}`);
