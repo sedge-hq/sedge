@@ -1,0 +1,50 @@
+packages/agent/src/durable.ts
+  s_fe732417ee9cdb::t_ced204a8a5a50a 16-21,26,71-84,103-109,168-169,171,402
+  s_fe732417ee9cdb::t_023400a3235c4e 85-102
+packages/daemon/src/received.test.ts
+  s_fe732417ee9cdb::t_f6974f0ec205ff 11-69,72-73,77,81-100,103,105,108-120,123,127-134,137-139,143-144,146
+packages/daemon/src/runtime.test.ts
+  s_fe732417ee9cdb::t_c2c7c4fe4a5596 176-178
+packages/agent/src/images.test.ts
+  s_fe732417ee9cdb::t_da91ee48ca9495 1-22,26-63
+  s_fe732417ee9cdb::t_5519af321a85c6 23-25
+packages/agent/src/images.ts
+  s_fe732417ee9cdb::t_2a873b15369305 28-29
+  s_fe732417ee9cdb::t_9bde337db2ca26 1-27,30-37
+packages/daemon/src/received.ts
+  s_fe732417ee9cdb::t_9601d47bff6277 194,200
+  s_fe732417ee9cdb::t_2a873b15369305 182-186
+  s_fe732417ee9cdb::t_e147bd3e507980 115
+  s_fe732417ee9cdb::t_f00d378506249c 195-196
+  s_fe732417ee9cdb::t_15cd738c294ad9 78-114,116-118,120-123,127-157,160-181,187-193,197-199,201-218
+scripts/build.ts
+  s_fe732417ee9cdb::t_c6cc2e7f353dc5 105-108,112-114
+  s_fe732417ee9cdb::t_1d936edd4d87a1 4,20
+  s_fe732417ee9cdb::t_2a873b15369305 109-111
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_2a873b15369305 29,506,513,516,525,527
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_2a873b15369305 302-313,317,577-579,585
+.changeset/post-images.md
+  s_fe732417ee9cdb::t_5519af321a85c6 5-9
+bun.lock
+  s_fe732417ee9cdb::t_03934bfd33a681 140,1801-1802
+packages/daemon/package.json
+  s_fe732417ee9cdb::t_f1b7d85b521d6f 21-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3886838505bf8422634fb2bc28918c67d7ee7460",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
