@@ -793,8 +793,90 @@ function daemonState(): { color: string; label: string } {
     return { color: '#d29922', label: 'sedge is starting…' };
 }
 
+/**
+ * The sidebar's filter: words that narrow chats (by title), projects (by name, or a chat in them)
+ * and agents (by name), and which chats to show at all.
+ */
+export const sidebarFilter = signal<{ text: string; only: 'all' | 'drafts' | 'loose' }>({
+    text: '',
+    only: 'all',
+});
+const filtering = () => !!sidebarFilter().text.trim() || sidebarFilter().only !== 'all';
+const fits = (title: string) =>
+    title.toLowerCase().includes(sidebarFilter().text.trim().toLowerCase());
+const chatFits = (c: Chat) =>
+    fits(c.title) &&
+    (sidebarFilter().only !== 'drafts' || hasDraft(c.path)) &&
+    (sidebarFilter().only !== 'loose' || c.project === null);
+
+function FilterRow() {
+    const options: Array<['all' | 'drafts' | 'loose', string]> = [
+        ['all', 'All chats'],
+        ['drafts', 'With a draft'],
+        ['loose', 'Outside projects'],
+    ];
+    return (
+        <View
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: z(4),
+                marginHorizontal: z(ROW.pad - 2),
+                marginVertical: z(4),
+                paddingLeft: z(6),
+                height: z(26),
+                borderRadius: R.sm,
+                backgroundColor: C().sunken,
+            }}
+        >
+            <Icon name="search" size={11} color={C().fg3} />
+            <Input
+                value={sidebarFilter().text}
+                onChange={({ value }) => sidebarFilter.set({ ...sidebarFilter(), text: value })}
+                placeholder="Filter"
+                accessibilityLabel="Filter chats, projects and agents"
+                style={{
+                    flex: 1,
+                    fontSize: T.ui,
+                    padding: 0,
+                    borderWidth: 0,
+                    backgroundColor: 'transparent',
+                    color: C().fg,
+                    placeholderColor: C().fg3,
+                }}
+            />
+            <View tooltip={tip('Which chats to show')}>
+                <Trail
+                    icon="sliders"
+                    size={12}
+                    label="Which chats to show"
+                    color={sidebarFilter().only === 'all' ? undefined : SEDGE}
+                    onPress={() =>
+                        void Menu.popup(
+                            options.map(([value, label]) => ({
+                                label,
+                                checked: sidebarFilter().only === value,
+                                onSelect: () =>
+                                    sidebarFilter.set({ ...sidebarFilter(), only: value }),
+                            })),
+                        )
+                    }
+                />
+            </View>
+            <If when={filtering()}>
+                <Trail
+                    icon="x"
+                    size={11}
+                    label="Clear the filter"
+                    onPress={() => sidebarFilter.set({ text: '', only: 'all' })}
+                />
+            </If>
+        </View>
+    );
+}
+
 export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }) {
-    const live = () => chats().filter((c) => !meta().archived.includes(c.path));
+    const live = () => chats().filter((c) => !meta().archived.includes(c.path) && chatFits(c));
     const pinned = () => live().filter((c) => meta().pinned.includes(c.path));
     // Chats with no project go by day; a project's chats sit under the project.
     const rest = () => live().filter((c) => !meta().pinned.includes(c.path) && c.project === null);
@@ -875,6 +957,7 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                     trailing="⌘K"
                     onPress={() => switcherOpen.set(true)}
                 />
+                <FilterRow />
                 <Section
                     label="Workspace"
                     open={workspaceOpen()}
@@ -946,7 +1029,11 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                 <If when={agentsOpen()}>
                     <Scroll style={{ maxHeight: z(190) }}>
                         <View style={{ gap: z(1) }}>
-                            <Each of={agents().map((a) => a.name)}>
+                            <Each
+                                of={agents()
+                                    .map((a) => a.name)
+                                    .filter((n) => fits(n === 'main' ? 'sedge' : n))}
+                            >
                                 {(name) => <AgentTree name={name} />}
                             </Each>
                         </View>
@@ -992,7 +1079,14 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                                         onPress={() => void openFolder()}
                                     />
                                 </If>
-                                <Each of={projectList()}>
+                                <Each
+                                    of={projectList().filter(
+                                        (p) =>
+                                            !filtering() ||
+                                            (sidebarFilter().only !== 'loose' &&
+                                                (fits(projectName(p)) || inProject(p).length > 0)),
+                                    )}
+                                >
                                     {(p) => <ProjectTree path={p} chats={() => inProject(p())} />}
                                 </Each>
                             </If>
@@ -1013,7 +1107,19 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                                 ]}
                             />
                         </If>
-                        <If when={live().length === 0}>
+                        <If when={live().length === 0 && filtering()}>
+                            <Section label="Chats" />
+                            <Text
+                                style={{
+                                    fontSize: T.meta,
+                                    color: C().fg3,
+                                    paddingLeft: z(ROW.pad),
+                                }}
+                            >
+                                No chats match
+                            </Text>
+                        </If>
+                        <If when={live().length === 0 && !filtering()}>
                             <Section label="Chats" />
                             <Text
                                 style={{

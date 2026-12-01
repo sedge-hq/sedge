@@ -71,6 +71,7 @@ import {
     devHover,
     openFolder,
     Sidebar,
+    sidebarFilter,
     switcherOpen,
 } from './src/sidebar';
 import {
@@ -476,6 +477,8 @@ type DemoCmd = {
     updateTest?: boolean;
     /** Opens the Manual: a search, or a part by id. */
     manual?: { search?: string; read?: string };
+    /** Sets the sidebar's filter. */
+    sidebarFilter?: { text: string; only: 'all' | 'drafts' | 'loose' };
     /** Opens an agent's page. */
     agentPage?: string;
     /** Saves settings on the open agent's page, as its controls do. */
@@ -611,6 +614,7 @@ async function devCommand() {
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
     if (cmd.agentPage) openAgent(cmd.agentPage);
+    if (cmd.sidebarFilter) sidebarFilter.set(cmd.sidebarFilter);
     if (cmd.manual) {
         screen.set('manual');
         if (cmd.manual.search !== undefined) await searchManual(cmd.manual.search);
