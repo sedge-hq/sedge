@@ -1,5 +1,16 @@
 # sedge
 
+## 0.17.1
+
+### Patch Changes
+
+- [`5c2707b`](https://github.com/sedge-hq/sedge/commit/5c2707b5d1bfa02b1f07711896080d74a3e84fc2) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The daemon lets apps list, read, write, rename and delete an agent's memory files, kept inside that
+  agent's folder, with `MEMORY.md`'s links updated when a note is added, renamed or deleted.
+
+- [`2d3c293`](https://github.com/sedge-hq/sedge/commit/2d3c293fc816381ff43f989aca91e340b3520919) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Apps can name chats with a small model (`titleModel` in the config, the triage model by default)
+  and post your message into any of the daemon's conversations: an agent's, a signal's own, a
+  subagent's.
+
 ## 0.17.0
 
 ### Minor Changes
