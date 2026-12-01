@@ -36,28 +36,13 @@ jobs:
                   registry-url: https://registry.npmjs.org
             - run: npm install -g npm@latest
             - run: bun install --frozen-lockfile
-            # The Developer ID certificate goes into a keychain of its own for this run, and the
-            # notary key into a file; both live in the runner's temp folder and go with it.
-            - name: Load the Developer ID certificate
+            - name: Load the Developer ID
               if: env.SIGNED == 'true'
-              env:
-                  APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-                  APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-                  APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-              run: |
-                  keychain="$RUNNER_TEMP/signing.keychain-db"
-                  password="$(openssl rand -hex 24)"
-                  security create-keychain -p "$password" "$keychain"
-                  security set-keychain-settings -lut 21600 "$keychain"
-                  security unlock-keychain -p "$password" "$keychain"
-                  printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
-                  security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" \
-                      -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-                  rm "$RUNNER_TEMP/developer-id.p12"
-                  security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
-                  security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-                  printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/notary-key.p8"
-                  echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary-key.p8" >> "$GITHUB_ENV"
+              uses: ./.github/actions/developer-id
+              with:
+                  certificate: ${{ secrets.APPLE_CERTIFICATE }}
+                  certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+                  api-key: ${{ secrets.APPLE_API_KEY }}
             # With pending changesets this opens or updates the "Version Packages" PR. Once that PR
             # is merged there are none left, so it runs `bun run release`, which publishes the new
             # version (and does nothing when that version is already on npm).

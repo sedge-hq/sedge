@@ -1,0 +1,37 @@
+name: Load the Developer ID
+description: >
+    Puts the Developer ID certificate in a keychain of its own for this run and the notary key in a
+    file, both in the runner's temp folder, and sets APPLE_API_KEY_PATH for scripts/macos-sign.ts.
+inputs:
+    certificate:
+        description: The Developer ID Application certificate and key, as a base64-encoded .p12.
+        required: true
+    certificate-password:
+        description: The .p12's password; empty when it was exported without one.
+        required: false
+        default: ''
+    api-key:
+        description: The App Store Connect API key (.p8 text), for the notary service.
+        required: true
+runs:
+    using: composite
+    steps:
+        - shell: bash
+          env:
+              APPLE_CERTIFICATE: ${{ inputs.certificate }}
+              APPLE_CERTIFICATE_PASSWORD: ${{ inputs.certificate-password }}
+              APPLE_API_KEY: ${{ inputs.api-key }}
+          run: |
+              keychain="$RUNNER_TEMP/signing.keychain-db"
+              password="$(openssl rand -hex 24)"
+              security create-keychain -p "$password" "$keychain"
+              security set-keychain-settings -lut 21600 "$keychain"
+              security unlock-keychain -p "$password" "$keychain"
+              printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+              security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" \
+                  -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+              rm "$RUNNER_TEMP/developer-id.p12"
+              security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+              security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+              printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/notary-key.p8"
+              echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary-key.p8" >> "$GITHUB_ENV"

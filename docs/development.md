@@ -129,6 +129,10 @@ signed and notarized fails instead of shipping unsigned:
 | `APPLE_API_KEY_ID`           | That key's ID.                                                                                                           |
 | `APPLE_API_ISSUER`           | The issuer ID shown above the keys in App Store Connect.                                                                 |
 
+To check the secrets without releasing, run the **Signing check** workflow from the Actions tab
+(`gh workflow run signing-check.yml`): it builds a macOS binary, signs it, has Apple notarize it
+and publishes nothing. Run it again after renewing the certificate or the notary key.
+
 To try it locally, set `APPLE_SIGNING_IDENTITY` (and `APPLE_API_KEY_PATH`, `APPLE_API_KEY_ID`,
 `APPLE_API_ISSUER` to notarize) and run `bun scripts/build.ts`; `APPLE_SIGNING_IDENTITY=-` signs
 ad hoc with the same options, to check the binary runs under the hardened runtime.
