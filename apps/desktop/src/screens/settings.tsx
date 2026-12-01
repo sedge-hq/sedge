@@ -1,0 +1,912 @@
+// Settings, laid out as a desktop app's: its own left nav with "Search settings" on top, and on
+// the right one group per section, each setting a bold title, a plain sentence saying what it
+// does, and its control on the right. Searching shows every match, under its section's name.
+// Reads come from the daemon (Status, Models, Stats, Accounts, ReadConfig); writes go through
+// SetModel and UpdateConfig, or the app's own prefs for what is the app's.
+import { effect, Scroll, setColorScheme, setTheme, signal, Text, View } from 'nsh';
+import { Input } from 'nsh/base';
+import { Icon, type IconName } from '../glyphs';
+import { iconStyle } from '../icons';
+import { chooseOption } from '../modelpicker';
+import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
+import { MOD, prefs, setPref } from '../prefs';
+import { screen } from '../shell';
+import {
+    accounts,
+    agents,
+    connections,
+    daemon,
+    models,
+    pi,
+    refreshSettings,
+    stats,
+    status,
+} from '../store';
+import { C, R, S, SEDGE, T, z, zoom, ZOOMS } from '../theme';
+import { Button, Header, Muted, time } from '../ui';
+import { setZoom } from '../zoom';
+import { addAccount, mayDo, signOut, signOutMessage } from '../accounts';
+import { loadProviders, providers } from './models';
+import { originWords, setStartAtLogin } from '../lifecycle';
+import { onboardingOpen, onboardingStep } from '../onboarding';
+
+export const scheme = signal<'system' | 'light' | 'dark'>('system');
+export const accent = signal('sedge');
+/** The section shown; the dev command file sets it for screenshots. */
+export const settingsSection = signal('Chat');
+export const settingsQuery = signal('');
+const query = settingsQuery;
+
+const ACCENTS: Record<string, { light: string; dark: string }> = {
+    sedge: { light: '#2f9a3f', dark: '#3fb950' },
+    green: { light: '#16a34a', dark: '#22c55e' },
+    blue: { light: '#2563eb', dark: '#3b82f6' },
+    violet: { light: '#7c3aed', dark: '#8b5cf6' },
+    orange: { light: '#ea580c', dark: '#f97316' },
+};
+
+export function applyAppearance() {
+    setColorScheme(scheme());
+    const a = ACCENTS[accent()]!;
+    setTheme({
+        cssVars: {
+            light: { primary: a.light, ring: a.light },
+            dark: { primary: a.dark, ring: a.dark },
+        },
+    });
+}
+
+/** `provider/model:level` → its parts, as the daemon's splitModel reads it. */
+const split = (setting: string | null | undefined) => {
+    if (!setting) return { id: null, level: null };
+    const at = setting.lastIndexOf(':');
+    const level = at > 0 ? setting.slice(at + 1) : '';
+    return ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(level)
+        ? { id: setting.slice(0, at), level }
+        : { id: setting, level: null };
+};
+const nameOf = (id: string | null) =>
+    id
+        ? (models()?.available.find((m) => m.id === id)?.name ?? id.split('/').pop()!)
+        : "sedge's default";
+
+const config = signal<Record<string, any>>({});
+const loadConfig = () =>
+    void daemon.call<{ config: Record<string, any> }>('ReadConfig').then(
+        (r) => config.set(r.config),
+        () => undefined,
+    );
+const update = signal('');
+const restarting = signal(false);
+
+function Switch(props: { on: () => boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+    return (
+        <View
+            role="switch"
+            onPress={() => !props.disabled && props.onChange(!props.on())}
+            style={{
+                width: z(34),
+                height: z(20),
+                borderRadius: z(10),
+                padding: z(2),
+                backgroundColor: props.on() ? SEDGE : C().selected,
+                alignItems: props.on() ? 'flex-end' : 'flex-start',
+                opacity: props.disabled ? 0.45 : 1,
+            }}
+        >
+            <View
+                style={{
+                    width: z(16),
+                    height: z(16),
+                    borderRadius: z(8),
+                    backgroundColor: '#fff',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
+                }}
+            />
+        </View>
+    );
+}
+
+/** A choice of a few, side by side; the chosen one raised. */
+function Segmented<V extends string>(props: {
+    options: Array<[V, string]>;
+    value: () => V;
+    onChange: (v: V) => void;
+}) {
+    return (
+        <View
+            style={{
+                flexDirection: 'row',
+                padding: z(2),
+                borderRadius: R.sm + 1,
+                backgroundColor: C().sunken,
+                borderWidth: 1,
+                borderColor: C().border,
+            }}
+        >
+            {props.options.map(([v, label]) => (
+                <View
+                    role="button"
+                    onPress={() => props.onChange(v)}
+                    style={{
+                        paddingHorizontal: S.sm + 2,
+                        height: z(24),
+                        justifyContent: 'center',
+                        borderRadius: R.sm - 1,
+                        backgroundColor: props.value() === v ? C().raised : 'transparent',
+                        boxShadow: props.value() === v ? '0 1px 2px rgba(0,0,0,0.2)' : 'none',
+                    }}
+                >
+                    <Text
+                        style={{
+                            fontSize: T.meta,
+                            color: props.value() === v ? C().fg : C().fg2,
+                            fontWeight: props.value() === v ? '600' : '400',
+                        }}
+                    >
+                        {label}
+                    </Text>
+                </View>
+            ))}
+        </View>
+    );
+}
+
+/** One of two or three, each with a line saying what happens: for choices that need explaining. */
+function Radio<V extends string>(props: {
+    options: Array<[V, string, string]>;
+    value: () => V;
+    onChange: (v: V) => void;
+}) {
+    return (
+        <View style={{ gap: S.sm, marginTop: S.xs }}>
+            {props.options.map(([v, label, detail]) => (
+                <View
+                    role="radio"
+                    onPress={() => props.onChange(v)}
+                    style={{ flexDirection: 'row', gap: S.sm, alignItems: 'flex-start' }}
+                >
+                    <View
+                        style={{
+                            width: z(16),
+                            height: z(16),
+                            borderRadius: z(8),
+                            marginTop: z(1),
+                            borderWidth: props.value() === v ? z(5) : 1,
+                            borderColor: props.value() === v ? SEDGE : C().fg3,
+                        }}
+                    />
+                    <View style={{ flex: 1, gap: z(1) }}>
+                        <Text style={{ fontSize: T.ui, color: C().fg }}>{label}</Text>
+                        <Text style={{ fontSize: T.meta, color: C().fg2 }}>{detail}</Text>
+                    </View>
+                </View>
+            ))}
+        </View>
+    );
+}
+
+type Setting = {
+    section: string;
+    group?: string;
+    title: string;
+    detail: string;
+    control?: () => any;
+    below?: () => any;
+    keywords?: string;
+};
+
+const SECTIONS: Array<[string, IconName]> = [
+    ['Chat', 'chat'],
+    ['Appearance', 'palette'],
+    ['Models', 'brain'],
+    ['Permissions', 'shield'],
+    ['Usage and limits', 'gauge'],
+    ['Accounts', 'agent'],
+    ['sedge in the background', 'terminal'],
+];
+
+const pickPiModel = () =>
+    pickModel(
+        pi.models().map((m) => `${m.provider}/${m.id}`),
+        pi.model(),
+        (id) => {
+            if (!id) return;
+            const [provider, ...rest] = id.split('/');
+            void pi
+                .setModel(provider!, rest.join('/'))
+                .catch((e) => pi.fail('switch the model', e));
+        },
+    );
+
+function modelSetting(
+    section: string,
+    title: string,
+    detail: string,
+    setting: () => string | null | undefined,
+    target: { agent: string | null; connection: string | null },
+): Setting {
+    const set = (model: string | null) =>
+        void daemon
+            .call('SetModel', { ...target, model })
+            .then(refreshSettings)
+            .catch((e) => daemon.error.set(String(e)));
+    return {
+        section,
+        title,
+        detail,
+        keywords: 'model thinking',
+        control: () => (
+            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                <Button
+                    label={`${nameOf(split(setting()).id)} ▾`}
+                    onPress={() =>
+                        pickModel(
+                            (models()?.available ?? []).map((m) => m.id),
+                            split(setting()).id,
+                            (id) =>
+                                set(
+                                    id
+                                        ? `${id}${split(setting()).level ? `:${split(setting()).level}` : ''}`
+                                        : null,
+                                ),
+                            true,
+                        )
+                    }
+                />
+                <Button
+                    label={`${(THINKING_WORDS[split(setting()).level ?? ''] ?? 'Default thinking').split(':')[0]} ▾`}
+                    onPress={() => {
+                        const { id } = split(setting() ?? models()?.daemon);
+                        if (id)
+                            pickThinking(split(setting()).level, (level) => set(`${id}:${level}`));
+                    }}
+                />
+            </View>
+        ),
+    };
+}
+
+function settings(): Setting[] {
+    const bash = (config().permissions?.bash as string | undefined) ?? 'ask';
+    const limits = (config().limits ?? {}) as Record<string, number | undefined>;
+    const today = stats()?.today;
+    return [
+        // Chat
+        {
+            section: 'Chat',
+            title: 'While sedge is working, Enter…',
+            detail: `What Return does when you send a message mid-answer. ${MOD}↩ does the other one.`,
+            keywords: 'queue steer enter return send busy',
+            below: () => (
+                <Radio
+                    options={[
+                        [
+                            'queue',
+                            'Queues your message for after this turn',
+                            "sedge finishes what it's doing, then reads your message as the next turn.",
+                        ],
+                        [
+                            'steer',
+                            'Steers the current turn',
+                            'sedge reads your message as soon as its current step ends, and changes course.',
+                        ],
+                    ]}
+                    value={() => prefs().enterWhileBusy ?? 'queue'}
+                    onChange={(v) => setPref('enterWhileBusy', v)}
+                />
+            ),
+        },
+        {
+            section: 'Chat',
+            title: 'Model for chats',
+            detail: 'The model new messages in this window use. Change it for one chat from the composer.',
+            keywords: 'model',
+            control: () => <Button label={`${pi.modelName()} ▾`} onPress={pickPiModel} />,
+        },
+        {
+            section: 'Chat',
+            title: 'Thinking',
+            detail: 'How long the model thinks before it answers. Longer is slower and costs more.',
+            control: () => (
+                <Button
+                    label={`${(THINKING_WORDS[pi.thinking()] ?? pi.thinking()).split(':')[0]} ▾`}
+                    onPress={() =>
+                        pickThinking(
+                            pi.thinking(),
+                            (l) =>
+                                void pi
+                                    .setThinking(l)
+                                    .catch((e) => pi.fail('change the thinking level', e)),
+                        )
+                    }
+                />
+            ),
+        },
+        // Appearance
+        {
+            section: 'Appearance',
+            title: 'Theme',
+            detail: 'Light, dark, or whatever your system uses.',
+            keywords: 'dark light mode',
+            control: () => (
+                <Segmented
+                    options={[
+                        ['system', 'System'],
+                        ['light', 'Light'],
+                        ['dark', 'Dark'],
+                    ]}
+                    value={scheme}
+                    onChange={(s) => (scheme.set(s), applyAppearance())}
+                />
+            ),
+        },
+        {
+            section: 'Appearance',
+            title: 'Text size',
+            detail: `Scales the whole window. ${MOD}+ and ${MOD}− step it, ${MOD}0 resets.`,
+            keywords: 'zoom font',
+            control: () => (
+                <Segmented
+                    options={ZOOMS.filter((l) => l >= 0.9 && l <= 1.4).map(
+                        (l) => [String(l), `${Math.round(l * 100)}%`] as [string, string],
+                    )}
+                    value={() => String(zoom())}
+                    onChange={(v) => setZoom(Number(v))}
+                />
+            ),
+        },
+        {
+            section: 'Appearance',
+            title: 'Accent colour',
+            detail: 'Buttons, focus rings and your messages.',
+            control: () => (
+                <View style={{ flexDirection: 'row', gap: S.sm }}>
+                    {Object.keys(ACCENTS).map((a) => (
+                        <View
+                            role="button"
+                            accessibilityLabel={a}
+                            onPress={() => (accent.set(a), applyAppearance())}
+                            style={{
+                                width: z(20),
+                                height: z(20),
+                                borderRadius: z(10),
+                                backgroundColor: ACCENTS[a]!.dark,
+                                borderWidth: accent() === a ? z(2) : 0,
+                                borderColor: C().fg,
+                            }}
+                        />
+                    ))}
+                </View>
+            ),
+        },
+        {
+            section: 'Appearance',
+            title: 'App icon',
+            detail: 'In the Dock and the menu bar. Mono suits a menu bar that changes with the wallpaper.',
+            keywords: 'dock menu bar tray',
+            control: () => (
+                <Segmented
+                    options={[
+                        ['colour', 'Colour'],
+                        ['mono', 'Mono'],
+                        ['theme', 'Light or dark'],
+                    ]}
+                    value={iconStyle}
+                    onChange={(v) => iconStyle.set(v)}
+                />
+            ),
+        },
+        // Models
+        modelSetting(
+            'Models',
+            "sedge's default model",
+            "What sedge's agents use unless one has its own. Signals and channels can have their own too.",
+            () => models()?.daemon,
+            { agent: null, connection: null },
+        ),
+        ...agents()
+            .filter((a) => a.name !== 'main')
+            .map((a) =>
+                modelSetting(
+                    'Models',
+                    a.name,
+                    a.purpose || 'An agent of yours.',
+                    () => models()?.agents[a.name],
+                    { agent: a.name, connection: null },
+                ),
+            ),
+        ...connections().map((c) =>
+            modelSetting(
+                'Models',
+                c.name,
+                `A ${c.type === 'signal' ? 'signal' : 'channel'} (${c.kind}).`,
+                () => models()?.connections[c.name],
+                { agent: null, connection: c.name },
+            ),
+        ),
+        {
+            section: 'Models',
+            title: 'Sign-ins and providers',
+            detail: `${models()?.available.length ?? 0} models available from your sign-ins.`,
+            keywords: 'login api key provider',
+            control: () => <Button label="Open Models" onPress={() => screen.set('models')} />,
+        },
+        // Permissions
+        {
+            section: 'Permissions',
+            title: 'Shell commands',
+            detail: "What happens when sedge wants to run a command on this Mac while you aren't watching.",
+            keywords: 'bash approve ask allow deny',
+            control: () => (
+                <Button
+                    label={`${{ ask: 'Ask first', allow: 'Run freely', deny: 'No shell' }[bash] ?? bash} ▾`}
+                    onPress={() =>
+                        chooseOption(
+                            'When sedge wants to run a shell command',
+                            [
+                                {
+                                    value: 'ask',
+                                    label: 'Ask first',
+                                    detail: 'The command waits until you approve it here or on a paired channel.',
+                                },
+                                {
+                                    value: 'allow',
+                                    label: 'Run freely',
+                                    detail: 'Commands run without asking. Fine for a trusted folder; risky elsewhere.',
+                                },
+                                {
+                                    value: 'deny',
+                                    label: 'No shell',
+                                    detail: "Runs nobody is watching can't use the shell at all.",
+                                },
+                            ],
+                            bash,
+                            (v) =>
+                                void daemon
+                                    .call('UpdateConfig', { changes: { permissions: { bash: v } } })
+                                    .then(loadConfig, (e) => daemon.error.set(String(e))),
+                        )
+                    }
+                />
+            ),
+        },
+        {
+            section: 'Permissions',
+            title: 'Dreaming',
+            detail: "Overnight, sedge tidies its memory: merges notes and drops what's stale.",
+            keywords: 'memory night',
+            control: () => (
+                <Switch
+                    on={() => config().dreaming !== false}
+                    onChange={(on) =>
+                        void daemon
+                            .call('UpdateConfig', { changes: { dreaming: on } })
+                            .then(loadConfig, (e) => daemon.error.set(String(e)))
+                    }
+                />
+            ),
+        },
+        {
+            section: 'Permissions',
+            title: 'Everything else',
+            detail: "Sandbox, folders and the rest of sedge's settings file, one field each.",
+            keywords: 'config sandbox workspace',
+            control: () => (
+                <Button label="Open Configuration" onPress={() => screen.set('configuration')} />
+            ),
+        },
+        // Usage
+        {
+            section: 'Usage and limits',
+            title: 'Today',
+            detail: `${(today?.tokens ?? 0).toLocaleString()} tokens · $${(today?.cost ?? 0).toFixed(2)}${limits.dailyCost ? ` of $${limits.dailyCost} a day` : ', no daily limit'}.`,
+            keywords: 'cost tokens',
+        },
+        {
+            section: 'Usage and limits',
+            title: 'Runs',
+            detail: `${stats()?.runs ?? 0} since sedge started, ${stats()?.failed ?? 0} failed${stats()?.averageSeconds ? `, ${stats()!.averageSeconds!.toFixed(1)} s on average` : ''}.`,
+        },
+        {
+            section: 'Usage and limits',
+            title: 'Limits',
+            detail: `${limits.runsPerHour ? `${limits.runsPerHour} runs an hour` : 'No hourly limit'} · ${limits.subagents ?? 'default'} subagents at once.`,
+            control: () => <Button label="Change…" onPress={() => screen.set('configuration')} />,
+        },
+        // Accounts: model sign-ins, then the accounts channels and signals use
+        ...providers()
+            .filter((p) => p.signedIn)
+            .map((p) => ({
+                section: 'Accounts',
+                group: 'Models',
+                title: p.name,
+                detail: p.signedIn?.source
+                    ? `Its key comes from ${p.signedIn.source}.`
+                    : `Signed in${p.signedIn?.type === 'api_key' ? ' with an API key' : ''}. ${p.models} models.`,
+                keywords: 'model provider sign in login key',
+                control: p.signedIn?.source
+                    ? undefined
+                    : () => (
+                          <Button
+                              label="Sign out"
+                              onPress={() =>
+                                  void daemon
+                                      .call('SignOutModel', { provider: p.id })
+                                      .then(loadProviders, () => undefined)
+                              }
+                          />
+                      ),
+            })),
+        {
+            section: 'Accounts',
+            group: 'Models',
+            title: providers().some((p) => p.signedIn)
+                ? 'Another model provider'
+                : 'No model provider yet',
+            detail: 'sedge and your chats think with these. The same logins as sedge in Terminal.',
+            keywords: 'model provider sign in login key',
+            control: () => (
+                <Button
+                    label="Sign in…"
+                    tone={providers().some((p) => p.signedIn) ? 'plain' : 'primary'}
+                    onPress={() => screen.set('models')}
+                />
+            ),
+        },
+        ...accounts().map((a) => ({
+            section: 'Accounts',
+            group: 'Mail and calendar',
+            title: a.address ? `${a.name} · ${a.address}` : a.name,
+            detail: [
+                `${a.title}. It may ${mayDo(a.scopes)}.`,
+                a.usedBy.length
+                    ? `Used by ${a.usedBy.join(', ')}.`
+                    : "Nothing uses it yet: name it in a channel or signal's sign-in setting.",
+                a.problem ? `${a.problem}` : '',
+                signOutMessage()[a.name] ? `Not signed out: ${signOutMessage()[a.name]}` : '',
+            ]
+                .filter(Boolean)
+                .join(' '),
+            keywords: 'account sign in google microsoft',
+            control: () => (
+                <View style={{ flexDirection: 'row', gap: S.sm }}>
+                    <Button
+                        label="Sign in again"
+                        onPress={() => addAccount({ name: a.name, provider: a.provider })}
+                    />
+                    <Button label="Sign out" tone="danger" onPress={() => void signOut(a)} />
+                </View>
+            ),
+        })),
+        {
+            section: 'Accounts',
+            group: 'Mail and calendar',
+            title: accounts().length ? 'Add another account' : 'No accounts yet',
+            detail: 'Google, Microsoft and the other providers your channels and signals sign in with. Sign in once; everything that names the account uses it.',
+            keywords: 'add account sign in google microsoft',
+            control: () => (
+                <Button
+                    label="Add account…"
+                    tone={accounts().length ? 'plain' : 'primary'}
+                    onPress={() => addAccount()}
+                />
+            ),
+        },
+        // Background
+        {
+            section: 'sedge in the background',
+            title:
+                daemon.status() === 'connected'
+                    ? 'Running'
+                    : daemon.status() === 'connecting'
+                      ? 'Starting…'
+                      : 'Not running',
+            detail: status()
+                ? `Version ${status()!.info.version} · since ${time(status()!.info.startedAt)} · ${status()!.running.length ? `working on ${status()!.running.join(', ')}` : 'idle'} · ${status()!.pending} waiting`
+                : 'sedge answers your channels and signals even when this window is closed.',
+            keywords: 'daemon status version restart',
+            control: () => (
+                <Button
+                    label={restarting() ? 'Restarting…' : 'Restart'}
+                    disabled={restarting() || daemon.status() !== 'connected'}
+                    onPress={() => {
+                        restarting.set(true);
+                        void daemon
+                            .call('Shutdown', { restart: true })
+                            .catch(() => undefined)
+                            .finally(() => setTimeout(() => restarting.set(false), 3000));
+                    }}
+                />
+            ),
+        },
+        {
+            section: 'sedge in the background',
+            title: 'Where it comes from',
+            detail: `${originWords()} The app and the sedge command share it: chats, agents, memory and channels.`,
+            keywords: 'bundled cli terminal daemon',
+        },
+        {
+            section: 'sedge in the background',
+            title: 'Start sedge when you log in',
+            detail: "So it's there after a restart, before you open this app.",
+            keywords: 'login startup launchd',
+            control: () => (
+                <Switch
+                    on={() => !!prefs().startAtLogin}
+                    onChange={(on) => void setStartAtLogin(on).catch(() => undefined)}
+                />
+            ),
+        },
+        {
+            section: 'sedge in the background',
+            title: 'Welcome',
+            detail: 'The first-run steps: sign in, pick a model, connect your phone.',
+            keywords: 'onboarding setup',
+            control: () => (
+                <Button
+                    label="Show again"
+                    onPress={() => (onboardingStep.set(0), onboardingOpen.set(true))}
+                />
+            ),
+        },
+        {
+            section: 'sedge in the background',
+            title: 'Keep running after you quit',
+            detail: 'On: channels, signals and timers keep working when this app is closed. Off: quitting the app stops sedge too.',
+            keywords: 'quit background',
+            control: () => (
+                <Switch
+                    on={() => !prefs().quitStopsSedge}
+                    onChange={(on) => setPref('quitStopsSedge', !on)}
+                />
+            ),
+        },
+        {
+            section: 'sedge in the background',
+            title: 'Updates',
+            detail: update() || 'sedge checks once a day and tells you when one is ready.',
+            control: () => (
+                <Button
+                    label="Check now"
+                    onPress={() =>
+                        void daemon
+                            .call<{ current: string; latest: string | null }>('CheckUpdate', {
+                                apply: false,
+                            })
+                            .then(
+                                (u) =>
+                                    update.set(
+                                        u.latest && u.latest !== u.current
+                                            ? `Version ${u.latest} is ready (you have ${u.current}).`
+                                            : `You have the latest (${u.current}).`,
+                                    ),
+                                () => update.set("Couldn't check just now."),
+                            )
+                    }
+                />
+            ),
+        },
+        {
+            section: 'sedge in the background',
+            title: 'The sedge command',
+            detail: "sedge in Terminal talks to this same sedge: the same agents, memory and channels. Quitting one doesn't stop the other.",
+            keywords: 'cli terminal',
+        },
+    ];
+}
+
+function SettingRow(props: { s: () => Setting; first: () => boolean }) {
+    return (
+        <View
+            style={{
+                paddingVertical: S.md,
+                paddingHorizontal: S.lg,
+                borderTopWidth: props.first() ? 0 : 1,
+                borderColor: C().border,
+                gap: S.xs,
+            }}
+        >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
+                <View style={{ flex: 1, gap: z(2) }}>
+                    <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                        {props.s().title}
+                    </Text>
+                    <Text style={{ fontSize: T.meta, lineHeight: z(16), color: C().fg2 }}>
+                        {props.s().detail}
+                    </Text>
+                </View>
+                <If when={props.s().control}>{() => props.s().control!()}</If>
+            </View>
+            <If when={props.s().below}>{() => props.s().below!()}</If>
+        </View>
+    );
+}
+
+function Group(props: { title?: string; items: () => Setting[] }) {
+    return (
+        <View style={{ gap: S.sm }}>
+            <If when={props.title}>
+                <Text
+                    style={{
+                        fontSize: T.meta,
+                        fontWeight: '600',
+                        color: C().fg3,
+                        marginLeft: S.xs,
+                    }}
+                >
+                    {props.title!}
+                </Text>
+            </If>
+            <View
+                style={{
+                    borderWidth: 1,
+                    borderColor: C().border,
+                    borderRadius: R.md,
+                    backgroundColor: C().raised,
+                }}
+            >
+                <Each of={props.items()} key={(s: Setting) => `${s.section}/${s.title}`}>
+                    {(s, i) => <SettingRow s={s} first={() => i() === 0} />}
+                </Each>
+            </View>
+        </View>
+    );
+}
+
+export function Settings() {
+    void refreshSettings();
+    void loadProviders();
+    loadConfig();
+    effect(() => (daemon.status() === 'connected' ? loadConfig() : undefined));
+    const matches = () => {
+        const q = query().trim().toLowerCase();
+        return q
+            ? settings().filter((s) =>
+                  `${s.section} ${s.title} ${s.detail} ${s.keywords ?? ''}`
+                      .toLowerCase()
+                      .includes(q),
+              )
+            : [];
+    };
+    const sectionsMatching = () =>
+        SECTIONS.map(([name]) => name).filter((name) => matches().some((s) => s.section === name));
+    return (
+        <View style={{ flex: 1 }}>
+            <Header title="Settings" />
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+                <View
+                    style={{
+                        width: z(220),
+                        borderRightWidth: 1,
+                        borderColor: C().border,
+                        padding: S.sm,
+                        gap: z(2),
+                    }}
+                >
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: S.sm,
+                            height: z(30),
+                            paddingHorizontal: S.sm,
+                            borderRadius: R.sm,
+                            backgroundColor: C().sunken,
+                            borderWidth: 1,
+                            borderColor: C().border,
+                            marginBottom: S.sm,
+                        }}
+                    >
+                        <Icon name="search" size={13} color={C().fg3} />
+                        <Input
+                            value={query()}
+                            onChange={({ value }) => query.set(value)}
+                            placeholder="Search settings"
+                            style={{
+                                flex: 1,
+                                fontSize: T.ui,
+                                padding: 0,
+                                borderWidth: 0,
+                                backgroundColor: 'transparent',
+                                color: C().fg,
+                                placeholderColor: C().fg3,
+                            }}
+                        />
+                    </View>
+                    {SECTIONS.map(([name, icon]) => (
+                        <View
+                            role="button"
+                            onPress={() => (query.set(''), settingsSection.set(name))}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: S.sm,
+                                height: z(28),
+                                paddingHorizontal: S.sm,
+                                borderRadius: R.sm,
+                                backgroundColor:
+                                    !query() && settingsSection() === name
+                                        ? C().selected
+                                        : 'transparent',
+                            }}
+                        >
+                            <Icon name={icon} size={14} color={C().fg2} />
+                            <Text
+                                style={{
+                                    fontSize: T.ui,
+                                    color: C().fg,
+                                    numberOfLines: 1,
+                                    textOverflow: 'ellipsis',
+                                    flexShrink: 1,
+                                }}
+                            >
+                                {name.replace(/^sedge/, 'Sedge')}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
+                <Scroll style={{ flex: 1 }}>
+                    <View style={{ alignItems: 'center', padding: S.xl }}>
+                        <View style={{ width: '100%', maxWidth: z(680), gap: S.xl }}>
+                            <If
+                                when={query().trim()}
+                                else={
+                                    <>
+                                        <Text
+                                            style={{
+                                                fontSize: T.title,
+                                                fontWeight: '600',
+                                                color: C().fg,
+                                            }}
+                                        >
+                                            {settingsSection().replace(/^sedge/, 'Sedge')}
+                                        </Text>
+                                        <Each
+                                            of={[
+                                                ...new Set(
+                                                    settings()
+                                                        .filter(
+                                                            (s) => s.section === settingsSection(),
+                                                        )
+                                                        .map((s) => s.group ?? ''),
+                                                ),
+                                            ]}
+                                        >
+                                            {(g) => (
+                                                <Group
+                                                    title={g() || undefined}
+                                                    items={() =>
+                                                        settings().filter(
+                                                            (s) =>
+                                                                s.section === settingsSection() &&
+                                                                (s.group ?? '') === g(),
+                                                        )
+                                                    }
+                                                />
+                                            )}
+                                        </Each>
+                                    </>
+                                }
+                            >
+                                <If when={matches().length === 0}>
+                                    <Muted>{`Nothing matches “${query().trim()}”.`}</Muted>
+                                </If>
+                                <Each of={sectionsMatching()}>
+                                    {(name) => (
+                                        <Group
+                                            title={name().replace(/^sedge/, 'Sedge')}
+                                            items={() =>
+                                                matches().filter((s) => s.section === name())
+                                            }
+                                        />
+                                    )}
+                                </Each>
+                            </If>
+                        </View>
+                    </View>
+                </Scroll>
+            </View>
+        </View>
+    );
+}

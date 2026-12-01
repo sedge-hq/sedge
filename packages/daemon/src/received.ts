@@ -92,7 +92,7 @@ export const MOST_PDF_TEXT = 200_000;
 const SCANNED = 20;
 
 /** A PDF's text by page, and the images of its pages that have none (a scan, a picture). */
-const readPdf = async (data: Uint8Array) => {
+export const readPdf = async (data: Uint8Array) => {
     const { extractImages, extractText, getDocumentProxy, inspectPages } = await import('unpdf');
     const pdf = await getDocumentProxy(new Uint8Array(data));
     try {

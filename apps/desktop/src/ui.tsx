@@ -1,0 +1,541 @@
+// Small pieces every screen uses, on one palette (theme.ts): 8 px grid, 13/14/16 type, quiet
+// neutrals, sedge's green only for primary actions and focus.
+import { signal, Text, View } from 'nsh';
+import { Input } from 'nsh/base';
+import { titleBar } from 'nsh/desktop';
+import { Icon, type IconName } from './glyphs';
+import { BAR, sidebarOpen } from './shell';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z } from './theme';
+
+export { SEDGE } from './theme';
+
+export function Button(props: {
+    label: string;
+    onPress: () => void;
+    tone?: 'primary' | 'danger' | 'plain';
+    disabled?: boolean;
+    icon?: IconName;
+}) {
+    const hover = signal(false);
+    const primary = props.tone === 'primary';
+    const danger = props.tone === 'danger';
+    return (
+        <View
+            role="button"
+            onPress={() => !props.disabled && props.onPress()}
+            onMouseEnter={() => hover.set(true)}
+            onMouseLeave={() => hover.set(false)}
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.xs + 2,
+                height: z(28),
+                paddingHorizontal: S.md - 2,
+                borderRadius: R.sm,
+                borderWidth: primary ? 0 : 1,
+                borderColor: C().border,
+                backgroundColor: primary ? SEDGE : hover() ? C().hover : 'transparent',
+                opacity: props.disabled ? 0.45 : 1,
+            }}
+        >
+            <If when={props.icon}>
+                <Icon
+                    name={props.icon!}
+                    size={14}
+                    color={primary ? C().onAccent : danger ? '#e5534b' : C().fg2}
+                />
+            </If>
+            <Text
+                style={{
+                    fontSize: T.ui,
+                    fontWeight: primary ? '600' : '400',
+                    color: primary ? C().onAccent : danger ? '#e5534b' : C().fg,
+                }}
+            >
+                {props.label}
+            </Text>
+        </View>
+    );
+}
+
+/** A square icon button that shows a hover background, for toolbars and message actions. */
+export function IconButton(props: {
+    name: IconName;
+    onPress: () => void;
+    label: string;
+    size?: number;
+    disabled?: boolean;
+}) {
+    const hover = signal(false);
+    const box = () => z((props.size ?? 14) + 12);
+    return (
+        <View
+            role="button"
+            accessibilityLabel={props.label}
+            onPress={() => !props.disabled && props.onPress()}
+            onMouseEnter={() => hover.set(true)}
+            onMouseLeave={() => hover.set(false)}
+            style={{
+                width: box(),
+                height: box(),
+                flexShrink: 0,
+                borderRadius: R.sm,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: hover() ? C().hover : 'transparent',
+                opacity: props.disabled ? 0.4 : 1,
+            }}
+        >
+            <Icon name={props.name} size={props.size ?? 14} color={hover() ? C().fg : C().fg2} />
+        </View>
+    );
+}
+
+export function Dot(props: { on: boolean; label: string; small?: boolean; warn?: boolean }) {
+    return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+            <View
+                style={{
+                    width: z(7),
+                    height: z(7),
+                    borderRadius: z(4),
+                    backgroundColor: props.on ? SEDGE : props.warn ? '#d29922' : '#e5534b',
+                }}
+            />
+            <Text style={{ fontSize: props.small ? T.meta : T.ui, color: C().fg2 }}>
+                {props.label}
+            </Text>
+        </View>
+    );
+}
+
+/**
+ * A screen's top bar: the window's drag region, the height of the hidden title bar. With the
+ * sidebar closed it makes room for the traffic lights and offers the sidebar toggle.
+ */
+export function Header(props: {
+    title: string;
+    subtitle?: string;
+    summary?: string;
+    children?: any;
+}) {
+    return (
+        <View
+            desktop={{ windowDrag: true }}
+            style={{
+                height: BAR,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.sm,
+                paddingRight: S.lg,
+                overflow: 'hidden',
+                paddingLeft: sidebarOpen() ? S.xl : titleBar().left + S.sm,
+                borderBottomWidth: 1,
+                borderColor: C().border,
+            }}
+        >
+            <If when={!sidebarOpen()}>
+                <IconButton
+                    name="sidebar"
+                    label="Show the sidebar"
+                    onPress={() => sidebarOpen.set(true)}
+                />
+            </If>
+            {/* Title and subtitle stay inside their pane: one line each, truncated; a summary under them. */}
+            <View style={{ flexShrink: 1, minWidth: 0, gap: z(1), overflow: 'hidden' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.sm }}>
+                    <Text
+                        style={{
+                            fontSize: T.ui,
+                            fontWeight: '600',
+                            color: C().fg,
+                            numberOfLines: 1,
+                            textOverflow: 'ellipsis',
+                            flexShrink: 1,
+                        }}
+                    >
+                        {props.title}
+                    </Text>
+                    <If when={props.subtitle}>
+                        <Text
+                            style={{
+                                fontSize: T.meta,
+                                color: C().fg3,
+                                numberOfLines: 1,
+                                textOverflow: 'ellipsis',
+                                flexShrink: 2,
+                            }}
+                        >
+                            {props.subtitle!}
+                        </Text>
+                    </If>
+                </View>
+                <If when={props.summary}>
+                    <Text
+                        style={{
+                            fontSize: T.meta,
+                            color: C().fg3,
+                            numberOfLines: 1,
+                            textOverflow: 'ellipsis',
+                        }}
+                    >
+                        {props.summary!}
+                    </Text>
+                </If>
+            </View>
+            <View style={{ flex: 1 }} />
+            {props.children}
+        </View>
+    );
+}
+
+export function Card(props: { title?: string; children?: any }) {
+    return (
+        <View
+            style={{
+                backgroundColor: C().raised,
+                borderWidth: 1,
+                borderColor: C().border,
+                borderRadius: R.md,
+                padding: S.lg,
+                gap: S.sm,
+            }}
+        >
+            <If when={props.title}>
+                <Text
+                    style={{ fontSize: T.ui, fontWeight: '600', color: C().fg, marginBottom: S.xs }}
+                >
+                    {props.title!}
+                </Text>
+            </If>
+            {props.children}
+        </View>
+    );
+}
+
+export function Row(props: { label: string; value: string }) {
+    return (
+        <View style={{ flexDirection: 'row', gap: S.md, minHeight: z(20) }}>
+            <Text style={{ fontSize: T.ui, width: z(168), color: C().fg2 }}>{props.label}</Text>
+            <Text style={{ fontSize: T.ui, flex: 1, color: C().fg, userSelect: 'text' }}>
+                {props.value}
+            </Text>
+        </View>
+    );
+}
+
+export function Muted(props: { children: any }) {
+    return <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.children}</Text>;
+}
+
+const LINE = 20;
+const MAX_LINES = 8;
+
+/**
+ * A chat composer: one rounded, raised field with the send button inside it at the bottom right.
+ * It grows from one line to eight, its border brightens while it has the focus, and `chips`
+ * (slash command, model, thinking) sit inside it at the bottom left.
+ */
+export function Composer(props: {
+    value: () => string;
+    onChange: (value: string) => void;
+    onSend: (text: string) => void;
+    placeholder: string;
+    disabled?: () => boolean;
+    chips?: any;
+    onKeyPress?: (key: string) => void;
+    /** While a run goes the button is a stop square; Return still sends (the caller queues). */
+    busy?: () => boolean;
+    onStop?: () => void;
+    /** Shown over the field, e.g. "Editing a message · Esc cancels". */
+    banner?: () => string | null;
+    /** The readable column the field lines up with. */
+    maxWidth?: number;
+    /** The quiet key hint beside the chips (default: send / new line, or queue while busy). */
+    hint?: () => string;
+    /** Where to put the caret (a restored draft's), and where the user leaves it. */
+    caretTo?: () => number | null;
+    onCaret?: (at: number, end: number) => void;
+    /** A paste: the app inserts text itself (long text can become an attachment) and takes files. */
+    onPaste?: (e: {
+        text: string;
+        files: File[];
+        uris: string[];
+        tooLarge: Array<{ name: string; size: number }>;
+    }) => void;
+    /** Shown inside the box above the text (attachment chips). */
+    above?: any;
+    /** Files dropped on the box: their bytes where NSH read them, and their `file:` URLs. */
+    onDrop?: (e: DropEvent) => void;
+    /** Sendable with no text (attachments). */
+    canSend?: () => boolean;
+}) {
+    const focused = signal(false);
+    const height = signal(LINE);
+    const empty = () => (!props.value().trim() && !props.canSend?.()) || !!props.disabled?.();
+    const send = () => {
+        if (!empty()) props.onSend(props.value());
+    };
+    return (
+        <View
+            style={{
+                paddingHorizontal: S.xl,
+                paddingBottom: S.lg,
+                paddingTop: S.sm,
+                alignItems: 'center',
+            }}
+            onFileDrop={(e) => props.onDrop?.(e)}
+        >
+            <View
+                style={{
+                    width: '100%',
+                    maxWidth: props.maxWidth ?? 9999,
+                    backgroundColor: C().raised,
+                    borderWidth: 1,
+                    borderColor: focused() ? 'rgba(63,185,80,0.6)' : C().border,
+                    borderRadius: z(14),
+                    paddingHorizontal: S.md + 2,
+                    paddingTop: S.md,
+                    paddingBottom: S.sm + 2,
+                    gap: S.sm,
+                    boxShadow: focused()
+                        ? `0 0 0 3px ${SEDGE_DIM}, 0 4px 16px rgba(0,0,0,0.16)`
+                        : '0 4px 16px rgba(0,0,0,0.12)',
+                }}
+            >
+                <If when={props.banner?.()}>
+                    <Text style={{ fontSize: T.meta, color: SEDGE }}>{props.banner?.() ?? ''}</Text>
+                </If>
+                {props.above}
+                <Input
+                    multiline
+                    value={props.value()}
+                    onChange={({ value }) => props.onChange(value)}
+                    onSubmit={() => send()}
+                    onFocus={() => focused.set(true)}
+                    onBlur={() => focused.set(false)}
+                    onKeyPress={({ key }) => props.onKeyPress?.(key)}
+                    selectedRange={
+                        props.caretTo?.() != null ? { start: props.caretTo!()! } : undefined
+                    }
+                    onSelectionChange={({ start, end }) => props.onCaret?.(start, end)}
+                    pasteBehavior={props.onPaste ? 'report' : 'insert'}
+                    pasteMaxSize={25 * 1024 * 1024}
+                    onPaste={
+                        props.onPaste
+                            ? (e) =>
+                                  props.onPaste!({
+                                      text: e.text,
+                                      files: e.files,
+                                      uris: e.uris,
+                                      tooLarge: e.tooLarge.map((f) => ({
+                                          name: f.name,
+                                          size: f.size,
+                                      })),
+                                  })
+                            : undefined
+                    }
+                    onContentSizeChange={({ size }) =>
+                        height.set(
+                            Math.min(
+                                z(LINE) * MAX_LINES,
+                                Math.max(z(LINE), Math.ceil(size.height)),
+                            ),
+                        )
+                    }
+                    submitBehavior="submit"
+                    scrollbar={false}
+                    placeholder={props.placeholder}
+                    style={{
+                        height: Math.max(height(), z(LINE)),
+                        fontSize: T.body,
+                        lineHeight: z(LINE),
+                        padding: 0,
+                        borderWidth: 0,
+                        backgroundColor: 'transparent',
+                        color: C().fg,
+                        placeholderColor: C().fg3,
+                        caretColor: SEDGE,
+                    }}
+                />
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: S.sm,
+                        minHeight: z(28),
+                    }}
+                >
+                    <View
+                        style={{
+                            flex: 1,
+                            minWidth: 0,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: S.xs + 2,
+                            overflow: 'hidden',
+                        }}
+                    >
+                        {props.chips}
+                        <If when={focused() || props.busy?.()}>
+                            <Text
+                                style={{
+                                    fontSize: z(11),
+                                    color: C().fg3,
+                                    marginLeft: S.xs,
+                                    numberOfLines: 1,
+                                    flexShrink: 1,
+                                }}
+                            >
+                                {props.hint?.() ??
+                                    (props.busy?.()
+                                        ? '↩ queue · esc stops'
+                                        : '↩ send · ⇧↩ new line')}
+                            </Text>
+                        </If>
+                    </View>
+                    <If
+                        when={props.busy?.()}
+                        else={
+                            <View
+                                role="button"
+                                accessibilityLabel="Send"
+                                onPress={send}
+                                style={{
+                                    width: z(28),
+                                    height: z(28),
+                                    borderRadius: z(14),
+                                    flexShrink: 0,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    backgroundColor: empty() ? C().selected : SEDGE,
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        color: empty() ? C().fg3 : C().onAccent,
+                                        fontSize: z(15),
+                                        fontWeight: '700',
+                                        lineHeight: z(17),
+                                    }}
+                                >
+                                    ↑
+                                </Text>
+                            </View>
+                        }
+                    >
+                        <View
+                            role="button"
+                            accessibilityLabel="Stop"
+                            onPress={() => props.onStop?.()}
+                            style={{
+                                width: z(28),
+                                height: z(28),
+                                borderRadius: z(14),
+                                flexShrink: 0,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                backgroundColor: C().fg,
+                            }}
+                        >
+                            <View
+                                style={{
+                                    width: z(9),
+                                    height: z(9),
+                                    borderRadius: z(2),
+                                    backgroundColor: C().bg,
+                                }}
+                            />
+                        </View>
+                    </If>
+                </View>
+            </View>
+        </View>
+    );
+}
+
+/** A small rounded chip for the composer's left side (a picker opens on press). */
+export type DropEvent = {
+    uris: string[];
+    files: Array<{
+        file: File | null;
+        name: string;
+        type: string;
+        size: number;
+        status: 'read' | 'tooLarge';
+    }>;
+};
+
+export function Chip(props: {
+    label: string;
+    onPress: () => void;
+    icon?: IconName;
+    active?: boolean;
+    round?: boolean;
+}) {
+    const hover = signal(false);
+    return (
+        <View
+            role="button"
+            onPress={props.onPress}
+            onMouseEnter={() => hover.set(true)}
+            onMouseLeave={() => hover.set(false)}
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: S.xs,
+                height: z(24),
+                flexShrink: 0,
+                borderRadius: z(12),
+                ...(props.round
+                    ? { width: z(24), paddingHorizontal: 0 }
+                    : { paddingHorizontal: S.sm + 1 }),
+                backgroundColor: props.active ? SEDGE_DIM : hover() ? C().hover : 'transparent',
+                borderWidth: 1,
+                borderColor: props.active ? 'rgba(63,185,80,0.4)' : C().border,
+            }}
+        >
+            <If when={props.icon}>
+                <Icon name={props.icon!} size={12} color={props.active ? SEDGE : C().fg2} />
+            </If>
+            <If when={props.label}>
+                <Text
+                    style={{
+                        fontSize: T.meta,
+                        lineHeight: z(14),
+                        color: props.active ? SEDGE : C().fg2,
+                    }}
+                >
+                    {props.label}
+                </Text>
+            </If>
+        </View>
+    );
+}
+
+/**
+ * A tooltip's look. NSH's `tooltip` prop places the element (after ~0.5 s, above the view, kept
+ * in the window) but draws it as given, so it needs its own opaque, bordered surface.
+ */
+export function tip(text: string) {
+    return (
+        <View
+            style={{
+                maxWidth: z(320),
+                paddingHorizontal: S.sm,
+                paddingVertical: S.xs + 2,
+                borderRadius: R.sm,
+                borderWidth: 1,
+                borderColor: C().border,
+                backgroundColor: C().tooltip,
+                boxShadow: '0 4px 12px rgba(0,0,0,0.22)',
+            }}
+        >
+            <Text style={{ fontSize: T.meta, lineHeight: z(16), color: C().fg }}>{text}</Text>
+        </View>
+    );
+}
+
+export const time = (at: number) =>
+    new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

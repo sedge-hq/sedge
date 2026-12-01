@@ -1,0 +1,1463 @@
+// Chatting with sedge in a window: streaming Markdown in a centred column, a working indicator,
+// thinking and tool calls folded into one-line disclosures, message actions as icons on hover,
+// queueing while a run goes (follow-up or steer), stop, and the model, thinking and slash command
+// pickers inside the composer. (Inside, it is a pi session with sedge's extension; never named.)
+import {
+    Clipboard,
+    effect,
+    Image,
+    keymap,
+    Picker,
+    Scroll,
+    signal,
+    Text,
+    View,
+    type ScrollRef,
+} from 'nsh';
+import { TextView } from 'nsh/base';
+import { Menu, type MenuItem } from 'nsh/desktop';
+import { clock, relative } from '../chats';
+import { Icon, type IconName } from '../glyphs';
+import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
+import type { Item } from '../pi';
+import { suggest, submit, type SlashUi, type Suggestion } from '../slash';
+import { MOD, prefs, setPref } from '../prefs';
+import { fuzzy, listFiles, mention, mentionAt, type Entry } from '../files';
+import { chooseOption } from '../modelpicker';
+import { SidePanel, panelOpen } from '../panel';
+import {
+    addProject,
+    chooseFile,
+    chooseFolder,
+    moveChat,
+    openIn,
+    project,
+    projectList,
+    projectName,
+    workspaceDir,
+} from '../projects';
+import { Keys, rewindPicker, rewindTo, RewindSheets, userMessages } from '../rewind';
+import { screen } from '../shell';
+import { remember, snapshot } from '../snapshots';
+import {
+    fromFile,
+    fromText,
+    LIMITS,
+    problemWith,
+    readDropped,
+    sizeWords,
+    toPrompt,
+    type Attachment,
+} from '../attachments';
+import { showToast } from '../chatmeta';
+import { bindDraft, drafts, saveDraft } from '../drafts';
+import { pi, sessionsDir } from '../store';
+import { C, R, S, SEDGE, T, z } from '../theme';
+import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
+
+/** The readable column. */
+const COLUMN = 760;
+
+const ui: SlashUi = {
+    pickModel: () =>
+        pickModel(
+            pi.models().map((m) => `${m.provider}/${m.id}`),
+            pi.model(),
+            (id) => {
+                if (!id) return;
+                const [provider, ...rest] = id.split('/');
+                void pi
+                    .setModel(provider!, rest.join('/'))
+                    .catch((e) => pi.fail('switch the model', e));
+            },
+        ),
+    pickThinking: () =>
+        pickThinking(
+            pi.thinking(),
+            (level) =>
+                void pi.setThinking(level).catch((e) => pi.fail('change the thinking level', e)),
+        ),
+    sessionsDir,
+};
+
+/** The composer's text, module-wide so the dev command file can type into it. */
+export const chatDraft = signal('');
+/** Which draft the box holds: the session's, or "new" while nothing has been sent in it. */
+export const chatKey = () =>
+    pi.items().some((i) => i.kind === 'user') ? (pi.sessionFile() ?? 'new') : 'new';
+const caret = { at: 0, restore: signal<number | null>(null) };
+/** Files and images going with the next message; kept with the draft. */
+export const chatAttachments = signal<Attachment[]>([]);
+bindDraft(chatKey, chatDraft, caret, chatAttachments);
+/** The image shown full size (a chip's or a sent message's). */
+const previewImage = signal<{ src: string; name: string } | null>(null);
+const dataUri = (i: { data: string; mimeType: string }) => `data:${i.mimeType};base64,${i.data}`;
+
+/** Adds attachments, telling the user about any that can't go. */
+export function attach(list: Attachment[]) {
+    if (!list.length) return;
+    chatAttachments.set([...chatAttachments(), ...list]);
+    const p = problemWith(chatAttachments());
+    if (p) showToast(p);
+}
+
+/** Dropped or pasted files, added to the next message. */
+export async function attachFrom(e: {
+    files?: Array<{ file: File | null; name: string; type: string; size: number; status?: string }>;
+    uris?: string[];
+}) {
+    attach(await readDropped(e));
+}
+/** A message of yours being edited: sending forks before it and sends the new text. */
+export const editing = signal<{ id: string; text: string } | null>(null);
+/** While a run goes, Return does the chosen one (Settings → Chat) and ⌘↩ / Ctrl+↩ the other. */
+export const enterMode = () => prefs().enterWhileBusy ?? 'queue';
+const modeFor = (other: boolean): 'followUp' | 'steer' =>
+    (enterMode() === 'steer') !== other ? 'steer' : 'followUp';
+const busyHint = () => {
+    const [enter, alt] = enterMode() === 'steer' ? ['steer', 'queue'] : ['queue', 'steer'];
+    return `↩ ${enter} · ${MOD}↩ ${alt} · esc stops`;
+};
+/** DEV ONLY: show every message's hover row, for screenshots (no pointer to hover with). */
+export const revealActions = signal(false);
+
+const tryIt = (what: Promise<unknown>, doing: string) => void what.catch((e) => pi.fail(doing, e));
+
+type Action = { icon: IconName; label: string; run: () => void; disabled?: boolean };
+
+/** A message's actions: shown as icons on hover, and as the right-click menu. */
+export function actionsOf(item: Item): Action[] {
+    if (item.kind === 'user')
+        return [
+            { icon: 'copy', label: 'Copy', run: () => void Clipboard.writeText(item.text) },
+            {
+                icon: 'retry',
+                label: 'Rewind to here',
+                disabled: pi.busy() || !item.entryId,
+                run: () => void rewindTo(item, (t) => chatDraft.set(t)),
+            },
+            {
+                icon: 'edit',
+                label: 'Edit and resend',
+                run: () => (
+                    editing.set({ id: item.id, text: item.text }),
+                    chatDraft.set(item.text)
+                ),
+            },
+            {
+                icon: 'branch',
+                label: 'Branch from here',
+                run: () =>
+                    tryIt(
+                        pi.branchFrom(item.id).then((text) => text !== null && chatDraft.set(text)),
+                        'branch the chat',
+                    ),
+            },
+        ];
+    if (item.kind === 'assistant')
+        return [
+            {
+                icon: 'copy',
+                label: 'Copy as Markdown',
+                run: () => void Clipboard.writeText(item.text),
+            },
+            {
+                icon: 'retry',
+                label: 'Retry',
+                disabled: pi.busy(),
+                run: () => tryIt(pi.retry(item.id), 'retry'),
+            },
+            {
+                icon: 'branch',
+                label: 'Branch from here',
+                disabled: pi.busy(),
+                run: () => tryIt(pi.branchFrom(item.id), 'branch the chat'),
+            },
+        ];
+    return [];
+}
+
+export const actionsFor = (item: Item): MenuItem[] =>
+    actionsOf(item).map((a) => ({ label: a.label, disabled: a.disabled, onSelect: a.run }));
+
+/** One row of icons under a message (as the Claude app does): no pills, a tooltip each, then the time. */
+function Actions(props: {
+    item: () => Item;
+    align: 'flex-start' | 'flex-end';
+    visible: () => boolean;
+}) {
+    const more = (e: { pagePosition: { x: number; y: number } }) =>
+        void Menu.popup(actionsFor(props.item()), e.pagePosition);
+    return (
+        <View
+            style={{
+                flexDirection: 'row',
+                gap: z(2),
+                alignItems: 'center',
+                alignSelf: props.align,
+                height: z(28),
+                opacity: props.visible() ? 1 : 0,
+                marginLeft: props.align === 'flex-start' ? -6 : 0,
+            }}
+        >
+            <If when={props.align === 'flex-end'}>
+                <Text style={{ fontSize: T.meta, color: C().fg3, marginRight: S.xs }}>
+                    {relative(props.item().at, clock())}
+                </Text>
+            </If>
+            <Each of={actionsOf(props.item())}>
+                {(a) => (
+                    <View tooltip={tip(a().label)}>
+                        <IconButton
+                            name={a().icon}
+                            label={a().label}
+                            size={15}
+                            disabled={a().disabled}
+                            onPress={a().run}
+                        />
+                    </View>
+                )}
+            </Each>
+            <If when={props.align === 'flex-start'}>
+                <View tooltip={tip('More')} onContextMenu={more}>
+                    <IconButton
+                        name="more"
+                        label="More"
+                        size={15}
+                        onPress={() => void Menu.popup(actionsFor(props.item()))}
+                    />
+                </View>
+                <Text style={{ fontSize: T.meta, color: C().fg3, marginLeft: S.xs }}>
+                    {relative(props.item().at, clock())}
+                </Text>
+            </If>
+        </View>
+    );
+}
+
+/** A one-line disclosure: chevron, icon, label; its body shows when open. */
+function Disclosure(props: {
+    icon: IconName;
+    label: () => string;
+    tone?: () => string;
+    children: any;
+    defaultOpen?: boolean;
+}) {
+    const open = signal(props.defaultOpen ?? false);
+    const hover = signal(false);
+    return (
+        <View style={{ gap: S.xs }}>
+            <View
+                role="button"
+                onPress={() => open.set(!open())}
+                onMouseEnter={() => hover.set(true)}
+                onMouseLeave={() => hover.set(false)}
+                style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: S.xs + 2,
+                    alignSelf: 'flex-start',
+                    height: z(24),
+                    paddingRight: S.sm,
+                    borderRadius: R.sm,
+                }}
+            >
+                <Icon name={open() ? 'chevronDown' : 'chevronRight'} size={12} color={C().fg3} />
+                <Icon name={props.icon} size={13} color={props.tone?.() ?? C().fg3} />
+                <Text
+                    style={{
+                        fontSize: T.ui,
+                        color: hover() ? C().fg2 : C().fg3,
+                        numberOfLines: 1,
+                        textOverflow: 'ellipsis',
+                    }}
+                >
+                    {props.label()}
+                </Text>
+            </View>
+            <If when={open()}>
+                <View
+                    style={{
+                        marginLeft: z(18),
+                        paddingLeft: S.md,
+                        borderLeftWidth: 2,
+                        borderColor: C().border,
+                    }}
+                >
+                    {props.children}
+                </View>
+            </If>
+        </View>
+    );
+}
+
+const seconds = (ms?: number) =>
+    ms === undefined ? '' : ms < 1500 ? ' for a second' : ` for ${Math.round(ms / 1000)}s`;
+
+/** A tool call's one line: what it ran, briefly. */
+function toolLine(name: string, args: string) {
+    try {
+        const a = JSON.parse(args) as Record<string, unknown>;
+        const main = a.command ?? a.path ?? a.pattern ?? a.query ?? a.url ?? Object.values(a)[0];
+        return `${name}  ${(typeof main === 'string' ? main : JSON.stringify(main ?? '')).replace(/\s+/g, ' ')}`;
+    } catch {
+        return `${name}  ${args}`;
+    }
+}
+
+function ChatItem(props: { item: () => Item }) {
+    // A row is kept while its item streams: read the item through the accessor so only the
+    // expressions that show it run again.
+    const kind = props.item().kind;
+    const it = () => props.item() as Item & Record<string, any>;
+    const hover = signal(false);
+    const visible = () => hover() || revealActions();
+    const hoverable = {
+        onMouseEnter: () => hover.set(true),
+        onMouseLeave: () => hover.set(false),
+        onContextMenu: (e: { pagePosition: { x: number; y: number } }) =>
+            void Menu.popup(actionsFor(props.item()), e.pagePosition),
+    };
+    switch (kind) {
+        case 'user':
+            return (
+                <View {...hoverable} style={{ alignItems: 'flex-end', gap: z(2), marginTop: S.sm }}>
+                    <If when={(it() as { midTurn?: boolean }).midTurn}>
+                        <Text style={{ fontSize: T.meta, color: C().fg3 }}>Sent mid-turn</Text>
+                    </If>
+                    <If
+                        when={(it() as UserItem).images?.length || (it() as UserItem).files?.length}
+                    >
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                flexWrap: 'wrap',
+                                justifyContent: 'flex-end',
+                                gap: S.sm,
+                                maxWidth: '82%',
+                            }}
+                        >
+                            <Each of={(it() as UserItem).images ?? []}>
+                                {(img, i) => (
+                                    <View
+                                        role="button"
+                                        accessibilityLabel="Open the image"
+                                        onPress={() =>
+                                            previewImage.set({
+                                                src: dataUri(img()),
+                                                name: `Image ${i() + 1}`,
+                                            })
+                                        }
+                                        style={{
+                                            borderRadius: R.md,
+                                            overflow: 'hidden',
+                                            borderWidth: 1,
+                                            borderColor: C().border,
+                                        }}
+                                    >
+                                        <Image
+                                            src={dataUri(img())}
+                                            style={{
+                                                width: z(160),
+                                                height: z(120),
+                                                objectFit: 'cover',
+                                                objectPosition: 'center',
+                                            }}
+                                        />
+                                    </View>
+                                )}
+                            </Each>
+                            <Each
+                                of={((it() as UserItem).files ?? []).filter(
+                                    (f) =>
+                                        !/\.(png|jpe?g|gif|webp|bmp)$/i.test(f) &&
+                                        !f.startsWith('Image'),
+                                )}
+                            >
+                                {(f) => <FileChip name={f()} />}
+                            </Each>
+                        </View>
+                    </If>
+                    <If when={it().text}>
+                        <View
+                            style={{
+                                maxWidth: '82%',
+                                backgroundColor: SEDGE,
+                                borderRadius: z(12),
+                                paddingHorizontal: S.lg,
+                                paddingVertical: S.sm + 2,
+                            }}
+                        >
+                            <Text
+                                style={{
+                                    color: C().onAccent,
+                                    fontSize: T.body,
+                                    lineHeight: z(21),
+                                    userSelect: 'text',
+                                }}
+                            >
+                                {it().text}
+                            </Text>
+                        </View>
+                    </If>
+                    <Actions item={props.item} align="flex-end" visible={visible} />
+                </View>
+            );
+        case 'assistant':
+            return (
+                <View {...hoverable} style={{ gap: S.sm }}>
+                    <If when={it().thinking}>
+                        <Disclosure
+                            icon="brain"
+                            label={() =>
+                                it().done || it().text
+                                    ? `Thought${seconds(it().thinkMs)}`
+                                    : 'Thinking…'
+                            }
+                        >
+                            <Text
+                                style={{
+                                    fontSize: T.ui,
+                                    lineHeight: z(20),
+                                    color: C().fg2,
+                                    userSelect: 'text',
+                                }}
+                            >
+                                {String(it().thinking)}
+                            </Text>
+                        </Disclosure>
+                    </If>
+                    <If when={it().text}>
+                        <TextView
+                            markdown={it().text}
+                            options={{ streaming: !it().done }}
+                            selectable
+                            codeBlockActions={[{ id: 'copy', label: 'Copy code' }]}
+                            styles={{
+                                root: { fontSize: T.body, lineHeight: z(23), color: C().fg },
+                            }}
+                        />
+                    </If>
+                    <If when={it().stop === 'aborted'}>
+                        <Text style={{ fontSize: T.meta, color: C().fg3 }}>Stopped</Text>
+                    </If>
+                    <If when={it().done && it().text}>
+                        <Actions item={props.item} align="flex-start" visible={visible} />
+                    </If>
+                </View>
+            );
+        case 'tool':
+            return (
+                <Disclosure
+                    icon="terminal"
+                    label={() => toolLine(String(it().name), String(it().args))}
+                    tone={() =>
+                        it().state === 'error'
+                            ? '#e5534b'
+                            : it().state === 'running'
+                              ? SEDGE
+                              : C().fg3
+                    }
+                >
+                    <Text
+                        style={{
+                            fontSize: z(12),
+                            lineHeight: z(18),
+                            fontFamily: 'monospace',
+                            color: C().fg2,
+                            userSelect: 'text',
+                        }}
+                    >
+                        {String(
+                            it().output || (it().state === 'running' ? 'running…' : '(no output)'),
+                        ).slice(-2000)}
+                    </Text>
+                </Disclosure>
+            );
+        case 'notice':
+            return (
+                <Text style={{ fontSize: T.meta, color: C().fg3, userSelect: 'text' }}>
+                    {it().text}
+                </Text>
+            );
+        case 'dialog':
+            return (
+                <View
+                    style={{
+                        gap: S.sm,
+                        borderWidth: 1,
+                        borderColor: C().border,
+                        borderRadius: R.md,
+                        padding: S.md,
+                        backgroundColor: C().raised,
+                    }}
+                >
+                    <Text style={{ fontSize: T.ui, color: C().fg }}>{it().title}</Text>
+                    <View style={{ flexDirection: 'row', gap: S.sm }}>
+                        <Each of={it().options as string[]}>
+                            {(o, i) => (
+                                <Button
+                                    label={o()}
+                                    tone={i() === 0 ? 'primary' : 'plain'}
+                                    disabled={!!it().answered}
+                                    onPress={() =>
+                                        pi.answer(
+                                            props.item() as Extract<Item, { kind: 'dialog' }>,
+                                            o(),
+                                        )
+                                    }
+                                />
+                            )}
+                        </Each>
+                    </View>
+                </View>
+            );
+    }
+}
+
+const tick = signal(0);
+setInterval(() => tick.set((tick() + 1) % 3), 380);
+
+/** Three dots that pulse in turn where the reply will appear. */
+function Typing(props: { label: string }) {
+    return (
+        <View
+            style={{
+                alignSelf: 'flex-start',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.sm,
+                height: z(28),
+            }}
+        >
+            <View style={{ flexDirection: 'row', gap: z(4) }}>
+                {[0, 1, 2].map((i) => (
+                    <View
+                        style={{
+                            width: z(6),
+                            height: z(6),
+                            borderRadius: z(3),
+                            backgroundColor: C().fg2,
+                            opacity: tick() === i ? 0.95 : 0.3,
+                        }}
+                    />
+                ))}
+            </View>
+            <Text style={{ fontSize: T.ui, color: C().fg3 }}>{props.label}</Text>
+        </View>
+    );
+}
+
+/** What the run is doing now, when nothing it streams shows that yet. */
+function working(): string | null {
+    if (!pi.busy()) return null;
+    const last = pi.items().at(-1);
+    if (!last || last.kind === 'user') return 'Working';
+    if (last.kind === 'tool' && last.state !== 'running') return 'Working';
+    if (last.kind === 'assistant' && !last.done && !last.text)
+        return last.thinking ? null : 'Working';
+    if (last.kind === 'assistant' && last.done) return 'Working';
+    return null;
+}
+
+type UserItem = Extract<Item, { kind: 'user' }>;
+
+/** A file that went with a message: its icon and name. */
+function FileChip(props: { name: string }) {
+    return (
+        <View
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.xs + 2,
+                height: z(30),
+                paddingHorizontal: S.sm + 2,
+                borderRadius: R.md,
+                borderWidth: 1,
+                borderColor: C().border,
+                backgroundColor: C().raised,
+            }}
+        >
+            <Icon name="file" size={14} color={C().fg2} />
+            <Text
+                style={{
+                    fontSize: T.ui,
+                    color: C().fg,
+                    numberOfLines: 1,
+                    textOverflow: 'ellipsis',
+                    maxWidth: z(220),
+                }}
+            >
+                {props.name}
+            </Text>
+        </View>
+    );
+}
+
+/** One attachment in the composer: a thumbnail (click to see it) or a file chip, and × to remove. */
+export function AttachmentChip(props: { a: () => Attachment; onRemove: () => void }) {
+    const bad = () => props.a().kind === 'unsupported';
+    return (
+        <View
+            tooltip={tip(props.a().problem ?? `${props.a().name} · ${sizeWords(props.a().size)}`)}
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.sm,
+                height: z(44),
+                paddingLeft: props.a().kind === 'image' ? z(4) : S.sm + 2,
+                paddingRight: z(4),
+                borderRadius: R.md,
+                borderWidth: 1,
+                borderColor: bad() ? 'rgba(229,83,75,0.55)' : C().border,
+                backgroundColor: C().sunken,
+                maxWidth: z(260),
+            }}
+        >
+            <If
+                when={props.a().kind === 'image'}
+                else={<Icon name="file" size={16} color={bad() ? '#e5534b' : C().fg2} />}
+            >
+                <View
+                    role="button"
+                    accessibilityLabel="Preview"
+                    onPress={() =>
+                        previewImage.set({
+                            src: dataUri({ data: props.a().data!, mimeType: props.a().mimeType }),
+                            name: props.a().name,
+                        })
+                    }
+                    style={{
+                        width: z(36),
+                        height: z(36),
+                        borderRadius: z(6),
+                        overflow: 'hidden',
+                        flexShrink: 0,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}
+                >
+                    <Image
+                        src={dataUri({ data: props.a().data!, mimeType: props.a().mimeType })}
+                        style={{
+                            width: z(36),
+                            height: z(36),
+                            objectFit: 'cover',
+                            objectPosition: 'center',
+                        }}
+                    />
+                </View>
+            </If>
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+                <Text
+                    style={{
+                        fontSize: T.meta,
+                        color: C().fg,
+                        numberOfLines: 1,
+                        textOverflow: 'ellipsis',
+                    }}
+                >
+                    {props.a().name}
+                </Text>
+                <Text
+                    style={{
+                        fontSize: z(10.5),
+                        color: bad() ? '#e5534b' : C().fg3,
+                        numberOfLines: 1,
+                        textOverflow: 'ellipsis',
+                    }}
+                >
+                    {bad()
+                        ? props.a().problem!
+                        : props.a().pdf
+                          ? `PDF · ${props.a().pdf!.pages} page${props.a().pdf!.pages === 1 ? '' : 's'}${props.a().pdf!.images.length ? ` · ${props.a().pdf!.images.length} scanned, sent as image${props.a().pdf!.images.length === 1 ? '' : 's'}` : ''}`
+                          : sizeWords(props.a().size)}
+                </Text>
+            </View>
+            <IconButton
+                name="x"
+                label={`Remove ${props.a().name}`}
+                size={10}
+                onPress={props.onRemove}
+            />
+        </View>
+    );
+}
+
+const SOURCE_COLOR: Record<Suggestion['source'], string> = {
+    'built-in': '#58a6ff',
+    extension: SEDGE,
+    prompt: '#bc8cff',
+    skill: '#d29922',
+    missing: '#6e7681',
+};
+
+/** What Return does: resend an edit (forking before it), or send / queue / steer the text. */
+export async function sendComposer(text: string, other = false) {
+    const trimmed = text.trim();
+    const atts = /^[/!]/.test(trimmed)
+        ? []
+        : chatAttachments().filter((a) => a.kind !== 'unsupported');
+    if (!trimmed && !atts.length) return;
+    const problem = problemWith(atts);
+    if (problem) return showToast(problem);
+    chatDraft.set('');
+    if (atts.length || chatAttachments().length) chatAttachments.set([]);
+    const edit = editing();
+    if (edit) {
+        editing.set(null);
+        return tryIt(pi.editAndResend(edit.id, trimmed), 'resend that message');
+    }
+    // A turn that starts from idle in a project: snapshot its files first, for rewinding them.
+    const folder = project();
+    if (folder && !pi.busy() && !/^[/!]/.test(trimmed)) {
+        const n = userMessages().length;
+        const session = pi.sessionFile();
+        const commit = await snapshot(folder).catch(
+            (e) => (console.warn(`snapshot: ${String(e)}`), null),
+        );
+        if (commit && session) await remember(session, n, commit);
+    }
+    if (atts.length) {
+        const { message, images } = toPrompt(trimmed, atts);
+        return pi.prompt(message, modeFor(other), images);
+    }
+    void submit(pi, trimmed, ui, modeFor(other));
+}
+
+const titleOf = () => {
+    const first = pi.items().find((i) => i.kind === 'user') as { text: string } | undefined;
+    const t = pi.sessionName() ?? first?.text ?? 'New chat';
+    return t.length > 60 ? `${t.slice(0, 60)}…` : t;
+};
+
+/** Where the chat works, in words. */
+const whereWords = () =>
+    project()
+        ? `${projectName(project())} (${project()!.replace(/^\/Users\/[^/]+/, '~')})`
+        : "sedge's workspace";
+
+/**
+ * The folder chip: the chat's project. Before the first message it starts the chat over in the
+ * other folder (the draft stays); after, it moves the chat (its session file) there.
+ */
+export function chooseProject() {
+    const started = userMessages().length > 0;
+    chooseOption(
+        started ? 'Move this chat to…' : 'Where this chat works',
+        [
+            {
+                value: '',
+                label: 'No project',
+                detail: "sedge's workspace. No project instructions or project skills.",
+            },
+            ...projectList().map((p) => ({
+                value: p,
+                label: projectName(p),
+                detail: p.replace(/^\/Users\/[^/]+/, '~'),
+            })),
+            {
+                value: '\0open',
+                label: 'Open folder…',
+                detail: 'Choose a folder; it becomes a project in the sidebar.',
+            },
+        ],
+        project() ?? '',
+        (value) =>
+            void (async () => {
+                let to: string | null = value || null;
+                if (value === '\0open') {
+                    to = await chooseFolder();
+                    if (!to) return;
+                    addProject(to);
+                }
+                if (to === project()) return;
+                if (started && pi.sessionFile()) {
+                    const moved = await moveChat(pi.sessionFile()!, to);
+                    await openIn(to, moved);
+                } else await openIn(to);
+                screen.set('chat');
+            })().catch((e) => pi.fail("change the chat's folder", e)),
+    );
+}
+
+type Mention = {
+    key: string;
+    label: string;
+    detail: string;
+    icon: IconName;
+    insert?: string;
+    choose?: boolean;
+};
+
+export function Chat() {
+    const draft = chatDraft;
+    const scroll: { ref?: ScrollRef } = {};
+    effect(() => {
+        pi.items();
+        working();
+        setTimeout(() => scroll.ref?.scrollTo({ y: 1e7 }), 0);
+    });
+    const viewHeight = signal(0);
+    /** The caret, as the field last reported it (for `@` at the caret). */
+    const caretAt = signal(0);
+    /** The text an open list was dismissed for (Esc); it reopens when the text changes. */
+    const dismissed = signal<string | null>(null);
+    const highlight = signal(0);
+    const files = signal<Entry[]>([]);
+    const lastEsc = { at: 0 };
+
+    const at = () => mentionAt(draft(), Math.min(caretAt(), draft().length) || draft().length);
+    effect(() => {
+        if (at() && project()) void listFiles(project()!).then((list) => files.set(list));
+    });
+    const mentions = (): Mention[] | null => {
+        const m = at();
+        if (!m || dismissed() === draft()) return null;
+        if (project())
+            return fuzzy(m.query, files(), 10).map((e) => ({
+                key: e.path,
+                label: e.path.replace(/\/$/, '').split('/').pop()! + (e.dir ? '/' : ''),
+                detail: e.path,
+                icon: e.dir ? 'folder' : 'file',
+                insert: mention(e.path),
+            }));
+        const q = m.query.toLowerCase();
+        return [
+            ...(prefs().recentFiles ?? [])
+                .filter((f) => f.toLowerCase().includes(q))
+                .slice(0, 8)
+                .map((f) => ({
+                    key: f,
+                    label: f.split('/').pop()!,
+                    detail: f.replace(/^\/Users\/[^/]+/, '~'),
+                    icon: 'file' as IconName,
+                    insert: mention(f),
+                })),
+            {
+                key: '\0choose',
+                label: 'Choose a file…',
+                detail: 'This chat has no project, so pick any file',
+                icon: 'folder' as IconName,
+                choose: true,
+            },
+        ];
+    };
+    const slash = () => (dismissed() === draft() ? [] : suggest(pi, draft()));
+    const listLength = () => mentions()?.length ?? slash().length;
+
+    const insertMention = (text: string) => {
+        const m = at();
+        const d = draft();
+        const end = Math.min(caretAt(), d.length) || d.length;
+        const start = m ? m.start : end;
+        const next = `${d.slice(0, start)}${text} ${d.slice(end)}`;
+        draft.set(next);
+        caret.restore.set(start + text.length + 1);
+        setTimeout(() => caret.restore.set(null), 100);
+    };
+    const pickMention = (item: Mention) => {
+        if (item.choose)
+            return void chooseFile(workspaceDir).then((path) => {
+                if (!path) return;
+                setPref(
+                    'recentFiles',
+                    [path, ...(prefs().recentFiles ?? []).filter((f) => f !== path)].slice(0, 20),
+                );
+                insertMention(mention(path));
+            });
+        insertMention(item.insert!);
+    };
+    const complete = (s: Suggestion) => draft.set(`/${s.name} `);
+    /** Return or Tab with a list open: take the highlighted entry. */
+    const takeHighlighted = () => {
+        const m = mentions();
+        if (m?.length) return (pickMention(m[Math.min(highlight(), m.length - 1)]!), true);
+        const s = slash();
+        if (s.length && draft().trim() !== `/${s[0]!.name}`)
+            return (complete(s[Math.min(highlight(), s.length - 1)]!), true);
+        return false;
+    };
+    effect(() => (draft(), highlight.set(0)));
+
+    // Esc: closes an open list, cancels an edit, stops a run; twice on an empty box, rewinds.
+    keymap.bind(
+        {
+            escape: () => {
+                if (listLength() > 0) return dismissed.set(draft());
+                if (editing()) return (editing.set(null), draft.set(''));
+                if (pi.busy()) return pi.abort();
+                if (!draft().trim()) {
+                    if (Date.now() - lastEsc.at < 600) rewindPicker.set(true);
+                    lastEsc.at = Date.now();
+                }
+            },
+        },
+        { when: 'always' },
+    );
+    // ⌘↩ / Ctrl+↩: the other of queue and steer while a run goes; idle, it just sends.
+    keymap.bind({ 'mod+enter': () => void sendComposer(draft(), true) }, { when: 'always' });
+    const queued = () => [
+        ...pi.queue().steering.map((t) => ({ t, mode: 'steer' as const, label: 'Steering' })),
+        ...pi
+            .queue()
+            .followUp.map((t) => ({ t, mode: 'followUp' as const, label: 'After this turn' })),
+    ];
+    const insertAtCaret = (text: string) => {
+        const d = draft();
+        const pos = Math.min(caretAt(), d.length) || d.length;
+        const pad = pos > 0 && !/\s$/.test(d.slice(0, pos)) ? ' ' : '';
+        draft.set(`${d.slice(0, pos)}${pad}${text} ${d.slice(pos)}`);
+    };
+    const selection = { start: 0, end: 0 };
+    const plusMenu = () =>
+        void Menu.popup([
+            {
+                label: 'Attach files or images…',
+                onSelect: () =>
+                    void Picker.pickFiles({ multiple: true, limit: LIMITS.images })
+                        .then(async (picked) =>
+                            attach(
+                                await Promise.all(
+                                    picked.map((p) =>
+                                        p.file && p.status === 'read'
+                                            ? fromFile(p.file)
+                                            : Promise.resolve({
+                                                  id: `big${p.name}`,
+                                                  name: p.name,
+                                                  size: p.size,
+                                                  mimeType: p.type,
+                                                  kind: 'unsupported' as const,
+                                                  problem: `Too big to send (${sizeWords(p.size)}).`,
+                                              }),
+                                    ),
+                                ),
+                            ),
+                        )
+                        .catch((e) => pi.fail('attach those files', e)),
+            },
+            ...(project()
+                ? [{ label: 'Mention a project file (@)', onSelect: () => insertAtCaret('@') }]
+                : [
+                      {
+                          label: 'Mention a file by path…',
+                          onSelect: () =>
+                              pickMention({
+                                  key: '',
+                                  label: '',
+                                  detail: '',
+                                  icon: 'file' as IconName,
+                                  choose: true,
+                              }),
+                      },
+                  ]),
+        ]);
+
+    return (
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+            <View style={{ flex: 1 }} onFileDrop={(e) => void attachFrom(e)}>
+                <Header
+                    title={titleOf()}
+                    summary={`${pi.modelName()} · ${THINKING_WORDS[pi.thinking()] ?? pi.thinking()} · works in ${whereWords()}`}
+                >
+                    <If when={project()}>
+                        <View
+                            tooltip={tip('Files, changes, output and a terminal for this project')}
+                        >
+                            <IconButton
+                                name="panel"
+                                label="Side panel"
+                                onPress={() => panelOpen.set(!panelOpen())}
+                            />
+                        </View>
+                    </If>
+                    <View
+                        tooltip={tip(
+                            project()
+                                ? `New chat in ${projectName(project())} (⇧⌘N)`
+                                : 'New chat (⌘N)',
+                        )}
+                    >
+                        <IconButton
+                            name="newChat"
+                            label="New chat"
+                            onPress={() =>
+                                void openIn(project()).catch((e) => pi.fail('start a new chat', e))
+                            }
+                        />
+                    </View>
+                </Header>
+                <Scroll
+                    ref={(r) => (scroll.ref = r)}
+                    style={{ flex: 1 }}
+                    onLayout={(e) => viewHeight.set(e.bounds.size.height)}
+                >
+                    {/* A scroll view doesn't take drops, so its content does, at least as tall as the view. */}
+                    <View
+                        onFileDrop={(e) => void attachFrom(e)}
+                        style={{
+                            minHeight: viewHeight(),
+                            alignItems: 'center',
+                            paddingHorizontal: S.xl,
+                            paddingTop: S.xl,
+                            paddingBottom: S.lg,
+                        }}
+                    >
+                        <View style={{ width: '100%', maxWidth: COLUMN, gap: S.md }}>
+                            <If when={pi.items().length === 0}>
+                                <View
+                                    style={{ alignItems: 'center', paddingTop: z(120), gap: S.sm }}
+                                >
+                                    <Text
+                                        style={{
+                                            fontSize: z(22),
+                                            fontWeight: '600',
+                                            color: C().fg,
+                                        }}
+                                    >
+                                        {project()
+                                            ? `What shall we do in ${projectName(project())}?`
+                                            : 'What can sedge do for you?'}
+                                    </Text>
+                                    <Text style={{ fontSize: T.ui, color: C().fg3 }}>
+                                        Type / for commands, @ to mention a file, ! to run a shell
+                                        command.
+                                    </Text>
+                                </View>
+                            </If>
+                            <Each of={pi.items()} key={(i: Item) => i.id}>
+                                {(item) => <ChatItem item={item} />}
+                            </Each>
+                            <If when={working()}>
+                                <Typing label={working() ?? ''} />
+                            </If>
+                        </View>
+                    </View>
+                </Scroll>
+                <If when={queued().length > 0}>
+                    <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
+                        <View style={{ width: '100%', maxWidth: COLUMN, gap: S.xs }}>
+                            <Each of={queued()}>
+                                {(q) => (
+                                    <View
+                                        style={{
+                                            flexDirection: 'row',
+                                            gap: S.sm,
+                                            alignItems: 'center',
+                                            borderWidth: 1,
+                                            borderColor: C().border,
+                                            borderRadius: R.md,
+                                            paddingLeft: S.md,
+                                            paddingRight: S.xs,
+                                            height: z(32),
+                                            backgroundColor: C().raised,
+                                        }}
+                                    >
+                                        <Text style={{ fontSize: T.meta, color: SEDGE }}>
+                                            {q().label}
+                                        </Text>
+                                        <Text
+                                            style={{
+                                                fontSize: T.ui,
+                                                color: C().fg,
+                                                flex: 1,
+                                                numberOfLines: 1,
+                                                textOverflow: 'ellipsis',
+                                            }}
+                                        >
+                                            {q().t}
+                                        </Text>
+                                        <View
+                                            tooltip={tip(
+                                                'Edit: takes it out of the queue and into the box',
+                                            )}
+                                        >
+                                            <IconButton
+                                                name="edit"
+                                                label="Edit"
+                                                size={12}
+                                                onPress={() =>
+                                                    tryIt(
+                                                        pi
+                                                            .unqueue(q().mode, q().t)
+                                                            .then(() => draft.set(q().t)),
+                                                        'edit that message',
+                                                    )
+                                                }
+                                            />
+                                        </View>
+                                        <View tooltip={tip('Remove from the queue')}>
+                                            <IconButton
+                                                name="x"
+                                                label="Remove"
+                                                size={12}
+                                                onPress={() =>
+                                                    tryIt(
+                                                        pi.unqueue(q().mode, q().t),
+                                                        'remove that message',
+                                                    )
+                                                }
+                                            />
+                                        </View>
+                                    </View>
+                                )}
+                            </Each>
+                            <View style={{ alignSelf: 'flex-end' }}>
+                                <Button
+                                    label="Clear queue"
+                                    onPress={() => tryIt(pi.clearQueue(), 'clear the queue')}
+                                />
+                            </View>
+                        </View>
+                    </View>
+                </If>
+                <If when={listLength() > 0}>
+                    <Keys
+                        bindings={{
+                            up: () => highlight.set(Math.max(0, highlight() - 1)),
+                            down: () => highlight.set(Math.min(listLength() - 1, highlight() + 1)),
+                        }}
+                    />
+                    <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
+                        <View
+                            style={{
+                                width: '100%',
+                                maxWidth: COLUMN,
+                                borderWidth: 1,
+                                borderColor: C().border,
+                                borderRadius: R.md,
+                                backgroundColor: C().raised,
+                                paddingVertical: S.xs,
+                                boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
+                            }}
+                        >
+                            <If
+                                when={mentions()}
+                                else={
+                                    <Each of={slash()} key={(s: Suggestion) => s.name}>
+                                        {(s, index) => (
+                                            <View>
+                                                <If
+                                                    when={
+                                                        s().group &&
+                                                        (index() === 0 ||
+                                                            slash()[index() - 1]?.group !==
+                                                                s().group)
+                                                    }
+                                                >
+                                                    <Text
+                                                        style={{
+                                                            fontSize: z(11),
+                                                            fontWeight: '600',
+                                                            color: C().fg3,
+                                                            paddingHorizontal: S.md + S.xs,
+                                                            paddingTop: index() === 0 ? z(2) : S.sm,
+                                                            paddingBottom: z(2),
+                                                        }}
+                                                    >
+                                                        {s().group!}
+                                                    </Text>
+                                                </If>
+                                                <View
+                                                    role="button"
+                                                    onPress={() => complete(s())}
+                                                    style={{
+                                                        flexDirection: 'row',
+                                                        gap: S.md,
+                                                        alignItems: 'center',
+                                                        paddingHorizontal: S.md,
+                                                        height: z(30),
+                                                        marginHorizontal: S.xs,
+                                                        borderRadius: R.sm,
+                                                        backgroundColor:
+                                                            index() === highlight()
+                                                                ? C().selected
+                                                                : 'transparent',
+                                                    }}
+                                                >
+                                                    <Text
+                                                        style={{
+                                                            fontSize: T.ui,
+                                                            fontFamily: 'monospace',
+                                                            width: z(300),
+                                                            color: C().fg,
+                                                            numberOfLines: 1,
+                                                            textOverflow: 'ellipsis',
+                                                        }}
+                                                    >
+                                                        {`/${s().name}`}
+                                                        <Text style={{ color: C().fg3 }}>
+                                                            {s().args ? ` ${s().args}` : ''}
+                                                        </Text>
+                                                    </Text>
+                                                    <Text
+                                                        style={{
+                                                            fontSize: T.ui,
+                                                            color: C().fg2,
+                                                            flex: 1,
+                                                            numberOfLines: 1,
+                                                            textOverflow: 'ellipsis',
+                                                        }}
+                                                    >
+                                                        {s().hint}
+                                                    </Text>
+                                                    <Text
+                                                        style={{
+                                                            fontSize: z(11),
+                                                            color: SOURCE_COLOR[s().source],
+                                                        }}
+                                                    >
+                                                        {s().source === 'missing'
+                                                            ? 'terminal only'
+                                                            : s().source}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                        )}
+                                    </Each>
+                                }
+                            >
+                                <Text
+                                    style={{
+                                        fontSize: z(11),
+                                        fontWeight: '600',
+                                        color: C().fg3,
+                                        paddingHorizontal: S.md + S.xs,
+                                        paddingTop: z(2),
+                                        paddingBottom: z(2),
+                                    }}
+                                >
+                                    {project()
+                                        ? `Files in ${projectName(project())}`
+                                        : 'Recent files'}
+                                </Text>
+                                <Each of={mentions() ?? []} key={(m: Mention) => m.key}>
+                                    {(m, index) => (
+                                        <View
+                                            role="button"
+                                            onPress={() => pickMention(m())}
+                                            style={{
+                                                flexDirection: 'row',
+                                                gap: S.sm,
+                                                alignItems: 'center',
+                                                paddingHorizontal: S.md,
+                                                height: z(30),
+                                                marginHorizontal: S.xs,
+                                                borderRadius: R.sm,
+                                                backgroundColor:
+                                                    index() === highlight()
+                                                        ? C().selected
+                                                        : 'transparent',
+                                            }}
+                                        >
+                                            <Icon
+                                                name={m().icon}
+                                                size={14}
+                                                color={m().icon === 'folder' ? SEDGE : C().fg2}
+                                            />
+                                            <Text
+                                                style={{
+                                                    fontSize: T.ui,
+                                                    color: C().fg,
+                                                    numberOfLines: 1,
+                                                    textOverflow: 'ellipsis',
+                                                    flexShrink: 0,
+                                                    maxWidth: z(260),
+                                                }}
+                                            >
+                                                {m().label}
+                                            </Text>
+                                            <Text
+                                                style={{
+                                                    fontSize: T.meta,
+                                                    color: C().fg3,
+                                                    flex: 1,
+                                                    numberOfLines: 1,
+                                                    textOverflow: 'ellipsis',
+                                                }}
+                                            >
+                                                {m().detail}
+                                            </Text>
+                                        </View>
+                                    )}
+                                </Each>
+                                <If when={(mentions() ?? []).length === 0}>
+                                    <Text
+                                        style={{
+                                            fontSize: T.ui,
+                                            color: C().fg3,
+                                            paddingHorizontal: S.md + S.xs,
+                                            paddingVertical: S.xs,
+                                        }}
+                                    >
+                                        No file matches.
+                                    </Text>
+                                </If>
+                            </If>
+                        </View>
+                    </View>
+                </If>
+                <Composer
+                    value={draft}
+                    onChange={(v) => draft.set(v)}
+                    canSend={() => chatAttachments().some((a) => a.kind !== 'unsupported')}
+                    above={
+                        <If when={chatAttachments().length > 0}>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                                <Each of={chatAttachments()} key={(a: Attachment) => a.id}>
+                                    {(a) => (
+                                        <AttachmentChip
+                                            a={a}
+                                            onRemove={() =>
+                                                chatAttachments.set(
+                                                    chatAttachments().filter(
+                                                        (x) => x.id !== a().id,
+                                                    ),
+                                                )
+                                            }
+                                        />
+                                    )}
+                                </Each>
+                            </View>
+                        </If>
+                    }
+                    onPaste={(e) => {
+                        if (e.files.length || e.uris.length)
+                            return void attachFrom({
+                                files: e.files.map((f) => ({
+                                    file: f,
+                                    name: f.name,
+                                    type: f.type,
+                                    size: f.size,
+                                })),
+                                uris: e.uris,
+                            });
+                        if (e.tooLarge.length)
+                            showToast(
+                                `${e.tooLarge[0]!.name} is too big to paste (${sizeWords(e.tooLarge[0]!.size)}).`,
+                            );
+                        if (!e.text) return;
+                        // Very long text becomes an attachment, so the box stays readable; the rest goes in at the caret.
+                        if (e.text.length > LIMITS.pasteAsFile) return attach([fromText(e.text)]);
+                        const d = draft();
+                        const [from, to] = [
+                            Math.min(selection.start, d.length),
+                            Math.min(selection.end, d.length),
+                        ];
+                        draft.set(d.slice(0, from) + e.text + d.slice(to));
+                        caret.restore.set(from + e.text.length);
+                        setTimeout(() => caret.restore.set(null), 100);
+                    }}
+                    onSend={(t) => takeHighlighted() || void sendComposer(t)}
+                    busy={pi.busy}
+                    onStop={() => pi.abort()}
+                    maxWidth={COLUMN}
+                    banner={() =>
+                        editing()
+                            ? 'Editing: sending starts a branch from this message · Esc cancels'
+                            : null
+                    }
+                    placeholder={
+                        pi.busy()
+                            ? enterMode() === 'steer'
+                                ? 'Steer the current turn'
+                                : 'Queue a message for after this turn'
+                            : project()
+                              ? `Message sedge in ${projectName(project())}  ·  @ for files  ·  / for commands`
+                              : 'Message sedge  ·  / for commands  ·  @ for files'
+                    }
+                    hint={() =>
+                        listLength() > 0
+                            ? '↑↓ choose · ↩ or tab picks · esc closes'
+                            : pi.busy()
+                              ? busyHint()
+                              : '↩ send · ⇧↩ new line'
+                    }
+                    caretTo={caret.restore}
+                    onCaret={(where, end) => {
+                        caret.at = where;
+                        selection.start = where;
+                        selection.end = end;
+                        caretAt.set(where);
+                        // Out of the field's update, so saving doesn't run inside it.
+                        setTimeout(
+                            () =>
+                                saveDraft(chatKey(), {
+                                    ...drafts()[chatKey()],
+                                    text: draft(),
+                                    cursor: where,
+                                }),
+                            0,
+                        );
+                    }}
+                    onDrop={(e) => void attachFrom(e)}
+                    onKeyPress={(key) => {
+                        if (key === '\t') takeHighlighted();
+                    }}
+                    chips={
+                        <>
+                            <View tooltip={tip('Attach files or images (or drop or paste them)')}>
+                                <Chip round icon="plus" label="" onPress={plusMenu} />
+                            </View>
+                            <Chip icon="slash" label="Commands" onPress={() => draft.set('/')} />
+                            <Chip label={`${pi.modelName()} ▾`} onPress={ui.pickModel} />
+                            <Chip
+                                icon="brain"
+                                label={`${pi.thinking()} ▾`}
+                                onPress={ui.pickThinking}
+                            />
+                            <View
+                                tooltip={tip(
+                                    project()
+                                        ? `Works in ${project()}`
+                                        : `No project: works in ${workspaceDir}`,
+                                )}
+                            >
+                                <Chip
+                                    icon="folder"
+                                    label={`${projectName(project())} ▾`}
+                                    active={!!project()}
+                                    onPress={chooseProject}
+                                />
+                            </View>
+                        </>
+                    }
+                />
+            </View>
+            <If when={project() && panelOpen()}>
+                <SidePanel root={project()!} onMention={insertAtCaret} />
+            </If>
+            <RewindSheets setDraft={(t) => draft.set(t)} />
+            <If when={previewImage()}>
+                <View
+                    style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: 'rgba(0,0,0,0.7)',
+                        padding: S.xxl,
+                    }}
+                    onPress={() => previewImage.set(null)}
+                >
+                    <Keys bindings={{ escape: () => previewImage.set(null) }} />
+                    <Image
+                        src={previewImage()!.src}
+                        style={{
+                            maxWidth: '100%',
+                            maxHeight: '100%',
+                            objectFit: 'contain',
+                            borderRadius: R.md,
+                        }}
+                    />
+                    <Text
+                        style={{ marginTop: S.sm, fontSize: T.meta, color: '#ddd' }}
+                    >{`${previewImage()!.name} · click or Esc to close`}</Text>
+                </View>
+            </If>
+        </View>
+    );
+}

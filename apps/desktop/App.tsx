@@ -1,0 +1,697 @@
+// Sedge's desktop app (experimental), on Native Shell. One window with the content running to the top
+// (hidden title bar, traffic lights in the sidebar, the system sidebar material behind it); the
+// app lives in the menu bar (Tray) and hides its Dock icon while no window is open.
+import fs from 'fs/promises';
+import { effect, keymap, mount, signal, Text, View } from 'nsh';
+import { Input } from 'nsh/base';
+import process from 'process';
+import { Application, Menu, Tray, Window } from 'nsh/desktop';
+import { Dock } from 'sedge-native';
+import { chats } from './src/chats';
+import { toast } from './src/chatmeta';
+import { setZoom, stepZoom } from './src/zoom';
+import { config } from './src/config';
+import { Icon } from './src/glyphs';
+import { closePopovers, ModelPicker } from './src/modelpicker';
+import { ensureDaemon, setStartAtLogin } from './src/lifecycle';
+import { searchFor } from './src/screens/extensions';
+import { AccountSheet, accountSheet, devAccount, openBrowser } from './src/accounts';
+import { Onboarding, onboardingOpen, onboardingStep } from './src/onboarding';
+import { prefsLoaded } from './src/prefs';
+import {
+    closeSignIn,
+    flow,
+    Models,
+    providers,
+    SignInSheet,
+    startSignIn,
+} from './src/screens/models';
+import { panelOpen, panelTab } from './src/panel';
+import { addProject, openIn, project, setProjectInfo } from './src/projects';
+import { answerRewind, rewindPicker, rewindTo, userMessages } from './src/rewind';
+import { followAppIcon, iconStyle, trayIcon, type IconStyle } from './src/icons';
+import { memoryStore } from './src/memory-store';
+import {
+    actionsFor,
+    attach,
+    attachFrom,
+    Chat,
+    chatAttachments,
+    chatDraft,
+    revealActions,
+    sendComposer,
+} from './src/screens/chat';
+import { fromText } from './src/attachments';
+import { prefs, setPref } from './src/prefs';
+import { Connections } from './src/screens/connections';
+import { Conversations, post, selected } from './src/screens/conversations';
+import { Memory } from './src/screens/memory';
+import { Configuration } from './src/screens/configuration';
+import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
+import { Activity, activityTab } from './src/screens/activity';
+import {
+    applyAppearance,
+    scheme,
+    Settings,
+    settingsQuery,
+    settingsSection,
+} from './src/screens/settings';
+import { BAR, screen, sidebarOpen, type Screen } from './src/shell';
+import {
+    ArchivedSheet,
+    archivedOpen,
+    chatMenu,
+    chatScroller,
+    currentChat,
+    devHover,
+    openFolder,
+    Sidebar,
+    switcherOpen,
+} from './src/sidebar';
+import { channel, daemon, pi, startAll, status, threadLabel, threads } from './src/store';
+import { C, R, S, SEDGE, T, z } from './src/theme';
+
+startAll();
+// Use the sedge that's running, or start the one inside the app; the welcome on first run.
+void ensureDaemon().finally(() => pi.start());
+void prefsLoaded.then(() => !prefs().onboarded && onboardingOpen.set(true));
+followAppIcon();
+
+const windowOpen = signal(true);
+
+const SCREENS: Array<[Screen, string]> = [
+    ['chat', 'Chat'],
+    ['activity', 'Activity'],
+    ['connections', 'Signals & channels'],
+    ['memory', 'Memory'],
+    ['connectors', 'Connectors'],
+    ['configuration', 'Configuration'],
+    ['models', 'Models'],
+    ['settings', 'Settings'],
+];
+
+// The menu bar: status, the approvals waiting (answerable from the menu), open, quit.
+Application.setQuitMode('explicit');
+effect(() => {
+    const pending = channel.pending();
+    Tray.set({
+        icon: trayIcon(),
+        tooltip: 'Sedge',
+        title: pending.length ? [{ text: ` ${pending.length}` }] : [],
+        menu: [
+            {
+                label: `Sedge: ${daemon.status() === 'connected' ? (status()?.running.length ? 'working' : 'idle') : daemon.status()}`,
+                disabled: true,
+            },
+            { type: 'separator' },
+            ...(pending.length
+                ? pending.map((reply) => ({
+                      label: `Approve? ${reply.text.replace(/\s+/g, ' ').replace('Sedge wants to run: ', '').slice(0, 50)}`,
+                      submenu: reply.choices.map((c) => ({
+                          label: c.label,
+                          onSelect: () => channel.pick(reply, c.value),
+                      })),
+                  }))
+                : [{ label: 'No approvals waiting', disabled: true }]),
+            { type: 'separator' },
+            { label: 'Open Sedge', shortcut: 'mod+o', onSelect: () => showWindow() },
+            { label: 'New Chat', onSelect: () => newChat() },
+            { type: 'separator' },
+            { role: 'quit' },
+        ],
+        onClick: () => showWindow(),
+    });
+});
+
+function showWindow(to?: Screen) {
+    if (to) screen.set(to);
+    windowOpen.set(true);
+    void Dock.setVisible(true);
+    Window.get('main')?.focus();
+}
+
+Application.on('reopen', () => showWindow());
+// "Keep running after you quit" off: quitting the app stops sedge too (its own run finishes first).
+Application.on('quit', async () => {
+    if (prefs().quitStopsSedge)
+        await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
+});
+applyAppearance();
+
+// The application menu (macOS's menu bar) with the usual shortcuts. On Windows and Linux NSH's
+// window model v2 doesn't show an application menu yet, so the same shortcuts go to `keymap`.
+const isMac = process.platform === 'macos';
+const moveThread = (by: number) => {
+    const list = threads();
+    const at = list.indexOf(selected());
+    selected.set(list[(at + by + list.length) % list.length] ?? 'main');
+    screen.set('conversations');
+};
+/** ⌘N: a plain chat (sedge's workspace); ⇧⌘N: a new chat in the open chat's project. */
+const newChat = () => (
+    void openIn(null).catch((e) => pi.fail('start a new chat', e)),
+    showWindow('chat')
+);
+const newProjectChat = () => (
+    void openIn(project()).catch((e) => pi.fail('start a new chat', e)),
+    showWindow('chat')
+);
+const openSettings = () => showWindow('settings');
+effect(() => {
+    const go = SCREENS.map(([id, label], i) => ({
+        label,
+        shortcut: `mod+${i + 1}`,
+        checked: screen() === id,
+        onSelect: () => showWindow(id),
+    }));
+    const chat = currentChat();
+    Menu.setApplicationMenu([
+        {
+            label: 'Sedge',
+            submenu: [
+                { role: 'about' },
+                { type: 'separator' },
+                { label: 'Settings…', shortcut: 'mod+,', onSelect: openSettings },
+                { type: 'separator' },
+                { role: 'hide' },
+                { role: 'hideOthers' },
+                { role: 'showAll' },
+                { type: 'separator' },
+                { role: 'quit' },
+            ],
+        },
+        {
+            label: 'File',
+            submenu: [
+                { label: 'New Chat', shortcut: 'mod+n', onSelect: newChat },
+                {
+                    label: 'New Chat in Project',
+                    shortcut: 'mod+shift+n',
+                    disabled: !project(),
+                    onSelect: newProjectChat,
+                },
+                {
+                    label: 'Open Folder as Project…',
+                    shortcut: 'mod+o',
+                    onSelect: () => void openFolder(),
+                },
+                {
+                    label: 'Search…',
+                    shortcut: 'mod+k',
+                    onSelect: () => (showWindow(), switcherOpen.set(true)),
+                },
+                { type: 'separator' },
+                ...(chat ? [{ label: 'Chat', submenu: chatMenu(chat) }] : []),
+                { label: 'Archived Chats…', onSelect: () => archivedOpen.set(true) },
+                { type: 'separator' },
+                {
+                    label: 'Close Window',
+                    shortcut: 'mod+w',
+                    onSelect: () => Window.get('main')?.close(),
+                },
+            ],
+        },
+        {
+            label: 'Edit',
+            submenu: [
+                { role: 'undo' },
+                { role: 'redo' },
+                { type: 'separator' },
+                { role: 'cut' },
+                { role: 'copy' },
+                { role: 'paste' },
+                { role: 'selectAll' },
+            ],
+        },
+        {
+            label: 'View',
+            submenu: [
+                ...go,
+                { type: 'separator' },
+                {
+                    label: sidebarOpen() ? 'Hide Sidebar' : 'Show Sidebar',
+                    shortcut: 'mod+\\',
+                    onSelect: () => sidebarOpen.set(!sidebarOpen()),
+                },
+                { type: 'separator' },
+                { label: 'Zoom In', shortcut: 'mod+=', onSelect: () => stepZoom(1) },
+                { label: 'Zoom Out', shortcut: 'mod+minus', onSelect: () => stepZoom(-1) },
+                { label: 'Actual Size', shortcut: 'mod+0', onSelect: () => setZoom(1) },
+                { type: 'separator' },
+                {
+                    label: 'Previous Conversation',
+                    shortcut: 'mod+[',
+                    onSelect: () => moveThread(-1),
+                },
+                { label: 'Next Conversation', shortcut: 'mod+]', onSelect: () => moveThread(1) },
+                { type: 'separator' },
+                {
+                    label: 'Stop',
+                    shortcut: 'escape',
+                    when: 'notEditing',
+                    disabled: !pi.busy(),
+                    onSelect: () => pi.abort(),
+                },
+                { role: 'toggleFullScreen' },
+            ],
+        },
+        { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
+    ]);
+});
+keymap.bind({ escape: () => pi.busy() && pi.abort() }, { when: 'always' });
+if (!isMac) {
+    keymap.bind({
+        'mod+,': openSettings,
+        'mod+n': newChat,
+        'mod+shift+n': newProjectChat,
+        'mod+k': () => switcherOpen.set(true),
+        'mod+w': () => Window.get('main')?.close(),
+        'mod+q': () => Application.quit(),
+        'mod+[': () => moveThread(-1),
+        'mod+]': () => moveThread(1),
+        'mod+\\': () => sidebarOpen.set(!sidebarOpen()),
+        'mod+=': () => stepZoom(1),
+        'mod+shift+=': () => stepZoom(1),
+        'mod+minus': () => stepZoom(-1),
+        'mod+0': () => setZoom(1),
+    });
+}
+
+/** ⌘K: jump to a chat or a conversation by typing part of its name. */
+function Switcher() {
+    const query = signal('');
+    const q = () => query().toLowerCase();
+    const matches = () =>
+        [
+            ...chats().map((c) => ({
+                label: c.title,
+                kind: 'Chat',
+                go: () => (screen.set('chat'), void pi.openSession(c.path)),
+            })),
+            ...threads().map((t) => ({
+                label: threadLabel(t),
+                kind: 'Conversation',
+                go: () => (selected.set(t), screen.set('conversations')),
+            })),
+        ]
+            .filter((m) => m.label.toLowerCase().includes(q()))
+            .slice(0, 9);
+    const pick = (m: { go: () => void } | undefined) => {
+        m?.go();
+        switcherOpen.set(false);
+    };
+    keymap.bind({ escape: () => switcherOpen.set(false) }, { when: 'always' });
+    return (
+        <View
+            style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                alignItems: 'center',
+                paddingTop: z(96),
+                backgroundColor: 'rgba(0,0,0,0.28)',
+            }}
+            onPress={() => switcherOpen.set(false)}
+        >
+            <View
+                style={{
+                    width: z(520),
+                    borderRadius: z(12),
+                    borderWidth: 1,
+                    borderColor: C().border,
+                    backgroundColor: C().raised,
+                    padding: S.sm,
+                    gap: z(2),
+                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
+                }}
+                onPress={() => {}}
+            >
+                <Input
+                    autoFocus
+                    value={query()}
+                    onChange={({ value }) => query.set(value)}
+                    onSubmit={() => pick(matches()[0])}
+                    submitBehavior="submit"
+                    placeholder="Search chats and conversations"
+                    style={{
+                        fontSize: T.title,
+                        paddingHorizontal: S.md,
+                        paddingVertical: S.sm + 2,
+                        borderWidth: 0,
+                        backgroundColor: 'transparent',
+                        color: C().fg,
+                        placeholderColor: C().fg3,
+                    }}
+                />
+                <View style={{ height: z(1), backgroundColor: C().border, marginVertical: S.xs }} />
+                <Each of={matches()}>
+                    {(m, i) => (
+                        <View
+                            role="button"
+                            onPress={() => pick(m())}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: S.sm,
+                                paddingHorizontal: S.md,
+                                height: z(32),
+                                borderRadius: R.sm,
+                                backgroundColor: i() === 0 ? C().selected : 'transparent',
+                            }}
+                        >
+                            <Icon name={m().kind === 'Chat' ? 'chat' : 'thread'} size={14} />
+                            <Text
+                                style={{
+                                    fontSize: T.ui,
+                                    color: C().fg,
+                                    flex: 1,
+                                    numberOfLines: 1,
+                                    textOverflow: 'ellipsis',
+                                }}
+                            >
+                                {m().label}
+                            </Text>
+                            <Text style={{ fontSize: T.meta, color: C().fg3 }}>{m().kind}</Text>
+                        </View>
+                    )}
+                </Each>
+            </View>
+        </View>
+    );
+}
+
+/** "Archived “…” · Undo", for a few seconds. */
+function Toast() {
+    return (
+        <View
+            style={{ position: 'absolute', bottom: z(96), left: 0, right: 0, alignItems: 'center' }}
+        >
+            <View
+                style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: S.md,
+                    paddingHorizontal: S.lg,
+                    height: z(36),
+                    borderRadius: z(18),
+                    backgroundColor: C().fg,
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
+                }}
+            >
+                <Text style={{ fontSize: T.ui, color: C().bg }}>{toast()?.text ?? ''}</Text>
+                <If when={toast()?.undo}>
+                    <View role="button" onPress={() => (toast()?.undo?.(), toast.set(null))}>
+                        <Text style={{ fontSize: T.ui, fontWeight: '600', color: SEDGE }}>
+                            Undo
+                        </Text>
+                    </View>
+                </If>
+            </View>
+        </View>
+    );
+}
+
+// DEV ONLY: the NSH dev host isn't an app bundle, so UI automation can't reach it. A command
+// file in the app data folder (dev builds only) drives the same handlers the buttons, inputs and tray menu call.
+type DemoCmd = {
+    pi?: string;
+    say?: string;
+    pick?: 'approve' | 'deny';
+    screen?: Screen;
+    thread?: string;
+    window?: 'open' | 'close';
+    scheme?: 'light' | 'dark' | 'system';
+    draft?: string;
+    post?: string;
+    icon?: IconStyle;
+    mode?: 'followUp' | 'steer';
+    reveal?: boolean;
+    abort?: boolean;
+    send?: boolean | 'other';
+    settings?: string;
+    project?: string | null;
+    addProject?: string;
+    panel?: 'Files' | 'Changes' | 'Output' | 'Terminal' | false;
+    rewind?: boolean;
+    rewindAt?: number;
+    openChat?: { project: string | null; path: string };
+    pasteLong?: number;
+    onboarding?: number | false;
+    account?: {
+        open?: boolean;
+        provider?: string;
+        name?: string;
+        clientId?: string;
+        start?: boolean;
+        close?: boolean;
+    };
+    noBrowser?: boolean;
+    startAtLogin?: boolean;
+    extSearch?: string;
+    modelSignIn?: { provider: string; method: 'oauth' | 'api_key' } | false;
+    hover?: string | null;
+    attachPaths?: string[];
+    clearAttachments?: boolean;
+    projectInfo?: { path: string; name?: string; emoji?: string; color?: string };
+    rewindAnswer?: 'files' | 'chat' | 'cancel';
+    caret?: number;
+    choose?: 'permission' | 'thinking';
+    settingsQuery?: string;
+    sidebar?: boolean;
+    switcher?: boolean;
+    archived?: boolean;
+    chatScroll?: number;
+    ctab?: string;
+    mcpAdd?: { name: string; cmd: string[] };
+    mcpRemove?: string;
+    models?: string;
+    tab?: 'Inbox' | 'Runs' | 'Outbox' | 'Timers' | 'Approvals' | 'Logs' | 'Usage';
+    zoom?: number;
+    chatMenu?: boolean;
+    act?: { on: 'user' | 'assistant'; label: string };
+    note?: { agent: string; file: string; text: string };
+};
+if (config.dev) setInterval(() => void devCommand(), 1000);
+
+async function devCommand() {
+    const file = `${config.appData}/demo-cmd.json`;
+    let raw: string;
+    try {
+        raw = (await fs.readFile(file, 'utf8')) as string;
+    } catch {
+        return;
+    }
+    if (
+        !(await fs.unlink(file).then(
+            () => true,
+            () => false,
+        ))
+    )
+        return;
+    const cmd = JSON.parse(raw) as DemoCmd;
+    if (cmd.pi)
+        void import('./src/slash').then(({ submit }) =>
+            submit(
+                pi,
+                cmd.pi!,
+                {
+                    pickModel: () => {},
+                    pickThinking: () => {},
+                    sessionsDir: `${config.appData}/.sessions`,
+                },
+                'followUp',
+            ),
+        );
+    if (cmd.say) channel.say(cmd.say);
+    if (cmd.draft !== undefined) chatDraft.set(cmd.draft);
+    if (cmd.screen) (closePopovers(), screen.set(cmd.screen));
+    if (cmd.sidebar !== undefined) sidebarOpen.set(cmd.sidebar);
+    if (cmd.switcher !== undefined) switcherOpen.set(cmd.switcher);
+    if (cmd.archived !== undefined) archivedOpen.set(cmd.archived);
+    if (cmd.chatScroll !== undefined) chatScroller.ref?.scrollTo({ y: cmd.chatScroll });
+    if (cmd.tab) (activityTab.set(cmd.tab), screen.set('activity'));
+    if (cmd.models !== undefined)
+        void import('./src/pickers').then(({ pickModel }) =>
+            pickModel(
+                pi.models().map((m) => `${m.provider}/${m.id}`),
+                pi.model(),
+                () => {},
+            ),
+        );
+    if (cmd.mcpAdd)
+        void runCli(`Adding ${cmd.mcpAdd.name}`, [
+            'pi',
+            'mcp',
+            'add',
+            cmd.mcpAdd.name,
+            '--',
+            ...cmd.mcpAdd.cmd,
+        ]);
+    if (cmd.mcpRemove)
+        void runCli(`Removing ${cmd.mcpRemove}`, ['pi', 'mcp', 'remove', cmd.mcpRemove]);
+    if (cmd.ctab) (connectorsTab.set(cmd.ctab as never), screen.set('connectors'));
+    if (cmd.zoom !== undefined) setZoom(cmd.zoom);
+    if (cmd.choose === 'permission')
+        void import('./src/screens/conversations').then((m) => m.choosePermission());
+    if (cmd.choose === 'thinking')
+        void import('./src/pickers').then((m) => m.pickThinking(pi.thinking(), () => {}));
+    if (cmd.addProject) addProject(cmd.addProject);
+    if (cmd.project !== undefined) await openIn(cmd.project);
+    if (cmd.panel !== undefined)
+        cmd.panel ? (panelTab.set(cmd.panel), panelOpen.set(true)) : panelOpen.set(false);
+    if (cmd.rewind) rewindPicker.set(true);
+    if (cmd.openChat) (await openIn(cmd.openChat.project, cmd.openChat.path), screen.set('chat'));
+    if (cmd.rewindAnswer) answerRewind(cmd.rewindAnswer);
+    if (cmd.noBrowser !== undefined) openBrowser.set(!cmd.noBrowser);
+    if (cmd.modelSignIn === false) closeSignIn();
+    if (cmd.modelSignIn) {
+        const p = providers().find(
+            (x) => x.id === (cmd.modelSignIn as { provider: string }).provider,
+        );
+        const m = p?.methods.find((x) => x.type === (cmd.modelSignIn as { method: string }).method);
+        if (p && m) startSignIn(p, m);
+    }
+    if (cmd.extSearch !== undefined)
+        (connectorsTab.set('Extensions'), screen.set('connectors'), searchFor(cmd.extSearch));
+    if (cmd.startAtLogin !== undefined)
+        await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
+    if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
+    if (cmd.onboarding !== undefined)
+        cmd.onboarding === false
+            ? onboardingOpen.set(false)
+            : (onboardingStep.set(cmd.onboarding), onboardingOpen.set(true));
+    if (cmd.pasteLong)
+        attach([
+            fromText(
+                Array.from(
+                    { length: cmd.pasteLong },
+                    (_, i) =>
+                        `Line ${i + 1}: a long pasted test line about watering the sedge bed.`,
+                ).join('\n') + '\n',
+            ),
+        ]);
+    if (cmd.hover !== undefined) devHover.set(cmd.hover);
+    if (cmd.clearAttachments) chatAttachments.set([]);
+    if (cmd.attachPaths) await attachFrom({ uris: cmd.attachPaths.map((p) => `file://${p}`) });
+    if (cmd.projectInfo) {
+        const { path, ...info } = cmd.projectInfo;
+        setProjectInfo(path, info);
+    }
+    if (cmd.rewindAt !== undefined) {
+        const last = userMessages()[cmd.rewindAt];
+        if (last) void rewindTo(last, (t) => chatDraft.set(t));
+    }
+    if (cmd.settings) (settingsSection.set(cmd.settings), screen.set('settings'));
+    if (cmd.settingsQuery !== undefined)
+        (settingsQuery.set(cmd.settingsQuery), screen.set('settings'));
+    if (cmd.chatMenu && currentChat())
+        void Menu.popup(chatMenu(currentChat()!), { x: 140, y: 420 });
+    if (cmd.thread) selected.set(cmd.thread);
+    if (cmd.thread && cmd.post) void post(cmd.thread, cmd.post);
+    if (cmd.scheme) (scheme.set(cmd.scheme), applyAppearance());
+    if (cmd.icon) iconStyle.set(cmd.icon);
+    if (cmd.mode) setPref('enterWhileBusy', cmd.mode === 'steer' ? 'steer' : 'queue');
+    if (cmd.reveal !== undefined) revealActions.set(cmd.reveal);
+    if (cmd.abort) pi.abort();
+    if (cmd.send) void sendComposer(chatDraft(), cmd.send === 'other');
+    if (cmd.act) {
+        const item = pi
+            .items()
+            .filter((i) => i.kind === cmd.act!.on)
+            .at(-1);
+        const action =
+            item &&
+            (actionsFor(item).find((a) => 'label' in a && a.label === cmd.act!.label) as
+                | { onSelect?: () => void }
+                | undefined);
+        action?.onSelect?.();
+    }
+    if (cmd.note) {
+        const { store } = await memoryStore();
+        await store.write(cmd.note.agent, cmd.note.file, cmd.note.text);
+    }
+    if (cmd.window === 'close') Window.get('main')?.close();
+    if (cmd.window === 'open') showWindow();
+    if (cmd.pick) {
+        const reply = channel.pending()[0];
+        const choice = reply?.choices.find((c) => c.value.startsWith(`${cmd.pick}:`));
+        if (reply && choice) channel.pick(reply, choice.value);
+    }
+}
+
+function App() {
+    return (
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+            <If when={sidebarOpen()}>
+                <Sidebar onNewChat={newChat} onSettings={openSettings} />
+            </If>
+            <View style={{ flex: 1, backgroundColor: C().bg }}>
+                {() => {
+                    switch (screen()) {
+                        case 'conversations':
+                            return <Conversations />;
+                        case 'chat':
+                            return <Chat />;
+                        case 'connections':
+                            return <Connections />;
+                        case 'memory':
+                            return <Memory />;
+                        case 'settings':
+                            return <Settings />;
+                        case 'activity':
+                            return <Activity />;
+                        case 'connectors':
+                            return <Connectors />;
+                        case 'configuration':
+                            return <Configuration />;
+                        case 'models':
+                            return <Models />;
+                    }
+                }}
+            </View>
+            <If when={switcherOpen()}>
+                <Switcher />
+            </If>
+            <If when={archivedOpen()}>
+                <ArchivedSheet />
+            </If>
+            <If when={toast()}>
+                <Toast />
+            </If>
+            <ModelPicker />
+            <If when={flow()}>
+                <SignInSheet />
+            </If>
+            <If when={accountSheet()}>
+                <AccountSheet />
+            </If>
+            <If when={onboardingOpen()}>
+                <Onboarding />
+            </If>
+        </View>
+    );
+}
+
+mount(() => (
+    <Window
+        id="main"
+        title="Sedge"
+        defaultSize={{ width: z(1280), height: z(820) }}
+        minSize={{ width: z(720), height: z(480) }}
+        // No separate title bar: the content runs to the top, the traffic lights sit in the
+        // sidebar's top bar, and the sidebar shows the system's sidebar material through it.
+        titleBar={{ style: 'hidden', height: BAR, controlsOffset: { x: 18, y: 18 } }}
+        backdrop="sidebar"
+        restoreBounds
+        open={windowOpen()}
+        onOpenChange={({ open }) => {
+            windowOpen.set(open);
+            // Closed: the app stays in the menu bar, out of the Dock and Cmd+Tab.
+            if (!open) void Dock.setVisible(false);
+        }}
+    >
+        {App}
+    </Window>
+));

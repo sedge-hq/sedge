@@ -1,0 +1,17 @@
+[package]
+name = "sedge-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.7.2"
+# The daemon's named pipe on Windows is named from a SHA-256 of the sedge home (packages/core paths).
+sha2 = "0.10"
+
+# The Dock icon on and off at run time (NSApplication.setActivationPolicy): NSH only sets the
+# activation policy at launch (`macos.activationPolicy`). Same objc2 as nsh-platform-macos.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"

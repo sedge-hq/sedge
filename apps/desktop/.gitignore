@@ -1,0 +1,6 @@
+nsh.json
+src/build.gen.ts
+.nsh/
+target/
+out/
+sedge-bin/

@@ -1,0 +1,798 @@
+// A real pi session, as the TUI runs it: sedge's CLI (pi's main() with the Sedge extension) in
+// pi's RPC mode, JSONL over the child's stdin/stdout. NSH's `process.spawn` does the piping.
+//
+// pi RPC commands used: prompt (with streamingBehavior followUp / steer while a run goes), abort,
+// clear_queue, get_state, get_commands, get_available_models, set_model, set_thinking_level,
+// new_session, get_messages (rebuilds the transcript), get_fork_messages (user entry ids), fork,
+// clone, bash, and the extension UI responses. Events: message_*, tool_execution_*, queue_update,
+// agent_start / agent_settled, bash_execution_update, extension_ui_request.
+import { signal } from 'nsh';
+import { splitSent } from './attachments';
+import { Child } from './run';
+
+export type Item =
+    /** `entryId`: the session entry pi forks from (get_fork_messages), once known. */
+    /** `images` and `files`: what went with it (files are the `<file name>` blocks, split out of the text). */
+    | {
+          kind: 'user';
+          id: string;
+          text: string;
+          at: number;
+          entryId?: string;
+          midTurn?: boolean;
+          images?: Image[];
+          files?: string[];
+      }
+    | {
+          kind: 'assistant';
+          id: string;
+          text: string;
+          thinking: string;
+          done: boolean;
+          at: number;
+          stop?: string;
+          thinkStart?: number;
+          thinkMs?: number;
+      }
+    | {
+          kind: 'tool';
+          id: string;
+          name: string;
+          args: string;
+          output: string;
+          state: 'running' | 'ok' | 'error';
+          at: number;
+      }
+    | { kind: 'notice'; id: string; text: string; at: number }
+    | {
+          kind: 'dialog';
+          id: string;
+          method: string;
+          title: string;
+          options: string[];
+          answered?: string;
+          at: number;
+      };
+
+/** `sourceInfo.scope` "project": it comes from the folder's .pi (skills, prompts, extensions). */
+export type Image = { type: 'image'; data: string; mimeType: string };
+
+/** A user message as the transcript shows it: typed text, attached files' names, images. */
+function userItem(
+    content: string | Block[] | undefined,
+    at: number,
+    extra: Record<string, unknown> = {},
+): Item {
+    const { text, files } = splitSent(textOf(content));
+    const images = Array.isArray(content)
+        ? (content.filter((c) => c.type === 'image') as unknown as Image[])
+        : [];
+    return {
+        kind: 'user',
+        id: nextId(),
+        text,
+        at,
+        ...(files.length ? { files } : {}),
+        ...(images.length ? { images } : {}),
+        ...extra,
+    } as Item;
+}
+
+export type PiCommand = {
+    name: string;
+    description?: string;
+    source: string;
+    sourceInfo?: { path?: string; scope?: 'user' | 'project' | 'temporary' };
+};
+export type PiModel = { id: string; provider: string; name: string; reasoning?: boolean };
+export type PiConfig = { command: string; args: string[]; cwd: string };
+
+type Block = {
+    type: string;
+    text?: string;
+    thinking?: string;
+    id?: string;
+    name?: string;
+    arguments?: unknown;
+};
+type Message = {
+    role: string;
+    content?: string | Block[];
+    timestamp?: number;
+    toolCallId?: string;
+    toolName?: string;
+    isError?: boolean;
+    stopReason?: string;
+};
+type PiRecord = {
+    type: string;
+    id?: string;
+    command?: string;
+    success?: boolean;
+    error?: string;
+    data?: { model?: PiModel } & Record<string, unknown>;
+    message?: Message | string;
+    assistantMessageEvent?: { type: string; delta?: string };
+    toolCallId?: string;
+    toolName?: string;
+    args?: unknown;
+    partialResult?: { content?: Block[] };
+    result?: { content?: Block[] };
+    isError?: boolean;
+    method?: string;
+    title?: string;
+    options?: string[];
+    delta?: string;
+    steering?: string[];
+    followUp?: string[];
+};
+
+const textOf = (content?: string | Block[]) =>
+    typeof content === 'string'
+        ? content
+        : (content ?? [])
+              .filter((c) => c.type === 'text')
+              .map((c) => c.text ?? '')
+              .join('');
+
+let seq = 0;
+const nextId = () => `i${++seq}`;
+
+export class PiSession {
+    readonly items = signal<Item[]>([]);
+    readonly busy = signal(false);
+    /** What's queued while a run goes (queue_update): steering first, then follow-ups. */
+    readonly queue = signal<{ steering: string[]; followUp: string[] }>({
+        steering: [],
+        followUp: [],
+    });
+    readonly model = signal('…');
+    readonly thinking = signal('off');
+    readonly state = signal<'starting' | 'ready' | 'exited'>('starting');
+    readonly commands = signal<PiCommand[]>([]);
+    readonly models = signal<PiModel[]>([]);
+    readonly stderr = signal('');
+    /** The session file pi writes (get_state), and its name. */
+    readonly sessionFile = signal<string | null>(null);
+    readonly sessionName = signal<string | null>(null);
+    /** Bumped when a run settles or the session changes, for lists of sessions to reload. */
+    readonly sessionsChanged = signal(0);
+    private child: Child | null = null;
+    private current: string | null = null;
+    /** The user message this app just sent and already shows (so its message_start isn't doubled). */
+    private shownUser: string | null = null;
+    private requests = 0;
+    private waiting = new Map<
+        string,
+        { resolve: (data: unknown) => void; reject: (e: Error) => void }
+    >();
+
+    constructor(
+        private config: PiConfig,
+        private readonly env: Record<string, string>,
+    ) {}
+
+    private stopping = false;
+    private restarts = 0;
+    private idleCheck: ReturnType<typeof setInterval> | undefined;
+
+    /**
+     * Busy follows pi's run: set by agent_start, cleared by agent_settled. As a safety net, while
+     * busy, ask pi every few seconds (get_state) and clear it when pi says nothing streams.
+     */
+    private setBusy(on: boolean) {
+        this.busy.set(on);
+        clearInterval(this.idleCheck);
+        if (!on) return;
+        this.idleCheck = setInterval(() => {
+            void this.request('get_state')
+                .then((data) => {
+                    const state = data as {
+                        isStreaming?: boolean;
+                        isCompacting?: boolean;
+                        pendingMessageCount?: number;
+                    };
+                    if (
+                        !state.isStreaming &&
+                        !state.isCompacting &&
+                        !state.pendingMessageCount &&
+                        this.busy()
+                    ) {
+                        console.warn('chat: pi is idle but the app thought it was busy; cleared');
+                        this.setBusy(false);
+                        this.current = null;
+                        this.shownUser = null;
+                    }
+                })
+                .catch(() => undefined);
+        }, 3000);
+    }
+
+    /** The model's friendly name ("Claude Haiku 5.5"), or its id. */
+    modelName() {
+        const id = this.model();
+        return (
+            this.models().find((m) => `${m.provider}/${m.id}` === id)?.name ??
+            id.split('/').pop() ??
+            id
+        );
+    }
+
+    /** Starts the session process; with `resume`, on that session file (after it went away). */
+    start(resume?: string) {
+        // Started through the native module: in any folder, with the build's environment (a dev
+        // build's throwaway sedge home and agent folder; nothing extra in a release).
+        const args = [...this.config.args, ...(resume ? ['--session', resume] : [])];
+        const child = Child.spawn(this.config.command, args, {
+            cwd: this.config.cwd,
+            env: this.env,
+        });
+        this.child = child;
+        child.on('stdout', (line) => this.onLine(line));
+        child.on('stderr', (line) => this.stderr.set((this.stderr() + line + '\n').slice(-4000)));
+        child.on('exit', (result) => {
+            if (this.child !== child) return;
+            this.setBusy(false);
+            // The details go to the log, never into the conversation.
+            console.warn(
+                `chat session process ended: ${JSON.stringify(result)}; stderr tail: ${this.stderr().slice(-400)}`,
+            );
+            if (this.stopping) return;
+            // It went away on its own: start it again on the same session, quietly.
+            const file = this.sessionFile();
+            if (this.restarts++ < 3) {
+                this.state.set('starting');
+                setTimeout(() => this.start(file ?? undefined), 500 * this.restarts);
+            } else {
+                this.state.set('exited');
+                this.note("The chat stopped and couldn't start again. Start a new chat to go on.");
+            }
+        });
+        void this.refreshMeta()
+            .then(async () => {
+                if (resume) await this.reload();
+                // A session that stayed up a minute counts as healthy again.
+                setTimeout(() => this.child === child && (this.restarts = 0), 60_000);
+            })
+            .catch((e) => console.warn(`chat session: ${String(e)}`));
+    }
+
+    stop() {
+        this.stopping = true;
+        this.child?.end();
+    }
+
+    /** The folder the session runs in. */
+    get cwd() {
+        return this.config.cwd;
+    }
+
+    /**
+     * Starts the session process again in another folder, with its sessions in `sessionDir`: on
+     * `session` if given, else a new session. pi fixes a session's folder at start, so this is how
+     * a chat moves between projects.
+     */
+    async relaunch(cwd: string, sessionDir: string, session?: string) {
+        const args = [...this.config.args];
+        const at = args.indexOf('--session-dir');
+        if (at >= 0) args[at + 1] = sessionDir;
+        else args.push('--session-dir', sessionDir);
+        this.config = { ...this.config, cwd, args };
+        const old = this.child;
+        this.child = null;
+        for (const w of this.waiting.values())
+            w.reject(new Error('the chat moved to another folder'));
+        this.waiting.clear();
+        old?.end();
+        this.setBusy(false);
+        this.current = null;
+        this.shownUser = null;
+        this.items.set([]);
+        this.queue.set({ steering: [], followUp: [] });
+        this.sessionFile.set(null);
+        this.state.set('starting');
+        this.restarts = 0;
+        this.start(session);
+        if (session) return;
+        await new Promise<void>((resolve) => {
+            const check = setInterval(
+                () => this.state() !== 'starting' && (clearInterval(check), resolve()),
+                100,
+            );
+        });
+    }
+
+    /** The model, thinking level, commands and models pi offers now. */
+    async refreshMeta() {
+        await this.refreshSession();
+        this.state.set('ready');
+        this.commands.set(
+            ((await this.request('get_commands')) as { commands: PiCommand[] }).commands,
+        );
+        this.models.set(
+            ((await this.request('get_available_models')) as { models: PiModel[] }).models,
+        );
+    }
+
+    /** The model, thinking level and session file now (get_state). */
+    async refreshSession() {
+        const state = (await this.request('get_state')) as {
+            model?: PiModel;
+            thinkingLevel?: string;
+            sessionFile?: string;
+            sessionName?: string;
+        };
+        if (state.model) this.model.set(`${state.model.provider}/${state.model.id}`);
+        if (state.thinkingLevel) this.thinking.set(state.thinkingLevel);
+        this.sessionFile.set(state.sessionFile ?? null);
+        this.sessionName.set(state.sessionName ?? null);
+        this.sessionsChanged.set(this.sessionsChanged() + 1);
+    }
+
+    /** Opens a saved session (switch_session) and shows its transcript. */
+    async openSession(path: string) {
+        await this.request('switch_session', { sessionPath: path });
+        await this.reload();
+    }
+
+    /** One RPC command: its `data`, or a rejection with pi's error. */
+    request(type: string, fields: Record<string, unknown> = {}): Promise<unknown> {
+        const id = this.send({ type, ...fields });
+        return new Promise((resolve, reject) => this.waiting.set(id, { resolve, reject }));
+    }
+
+    private send(command: Record<string, unknown>) {
+        const id = `r${++this.requests}`;
+        this.child?.write(`${JSON.stringify({ id, ...command })}`);
+        return id;
+    }
+
+    /** A short line for the user; what went wrong in detail goes to the log. */
+    fail(what: string, error: unknown) {
+        console.warn(`${what}: ${String(error)}`);
+        this.note(`Couldn't ${what}.`);
+    }
+
+    note(text: string) {
+        this.push({ kind: 'notice', id: nextId(), text, at: Date.now() });
+    }
+
+    /**
+     * Sends `text`. Idle, it starts a run and shows at once; while a run goes it is queued, as a
+     * follow-up (after the run) or a steer (after the current tool calls), and shows when pi takes it.
+     */
+    prompt(text: string, whileBusy: 'followUp' | 'steer' = 'followUp', images: Image[] = []) {
+        const withImages = images.length ? { images } : {};
+        if (this.busy()) {
+            if (whileBusy === 'steer') this.steered.add(text);
+            void this.request('prompt', {
+                message: text,
+                streamingBehavior: whileBusy,
+                ...withImages,
+            }).catch((e) => this.fail('queue that message', e));
+            return;
+        }
+        this.push(
+            userItem(
+                images.length ? [{ type: 'text', text }, ...(images as unknown as Block[])] : text,
+                Date.now(),
+            ),
+        );
+        this.shownUser = text;
+        this.setBusy(true);
+        this.request('prompt', { message: text, ...withImages })
+            .then((data) => {
+                // An extension command (/sedge, /goal) is handled without a run.
+                if ((data as { disposition?: string } | null)?.disposition === 'handled')
+                    (this.setBusy(false), (this.shownUser = null));
+            })
+            .catch((e) => (this.setBusy(false), this.fail('send that message', e)));
+    }
+
+    abort() {
+        void this.request('abort');
+    }
+
+    /** Drops what's queued; pi gives the texts back. */
+    async clearQueue() {
+        await this.request('clear_queue');
+    }
+
+    /** Messages sent to steer the current turn: shown "sent mid-turn" when pi takes them. */
+    readonly steered = new Set<string>();
+
+    /**
+     * Takes one queued message back out (to remove it, or to edit it in the composer): pi has no
+     * per-message removal, so it clears the queue and queues the others again, in order.
+     */
+    async unqueue(mode: 'steer' | 'followUp', text: string) {
+        const q = this.queue();
+        await this.request('clear_queue');
+        let taken = false;
+        for (const [m, list] of [
+            ['steer', q.steering],
+            ['followUp', q.followUp],
+        ] as const)
+            for (const t of list) {
+                if (!taken && m === mode && t === text) taken = true;
+                else this.prompt(t, m);
+            }
+        if (mode === 'steer') this.steered.delete(text);
+    }
+
+    async setModel(provider: string, modelId: string) {
+        const model = (await this.request('set_model', { provider, modelId })) as PiModel;
+        this.model.set(`${model.provider}/${model.id}`);
+    }
+
+    async setThinking(level: string) {
+        await this.request('set_thinking_level', { level });
+        this.thinking.set(level);
+    }
+
+    async newSession() {
+        await this.request('new_session');
+        this.items.set([]);
+        await this.refreshSession();
+    }
+
+    /** The transcript again from pi (get_messages), with the user messages' entry ids. */
+    async reload() {
+        const { messages } = (await this.request('get_messages')) as { messages: Message[] };
+        const items: Item[] = [];
+        for (const m of messages) {
+            const at = m.timestamp ?? Date.now();
+            if (m.role === 'user') items.push(userItem(m.content, at));
+            if (m.role === 'assistant' && Array.isArray(m.content)) {
+                const thinking = m.content
+                    .filter((c) => c.type === 'thinking')
+                    .map((c) => c.thinking ?? '')
+                    .join('');
+                const text = textOf(m.content);
+                if (text || thinking)
+                    items.push({
+                        kind: 'assistant',
+                        id: nextId(),
+                        text,
+                        thinking,
+                        done: true,
+                        at,
+                        stop: m.stopReason,
+                    });
+                for (const call of m.content.filter((c) => c.type === 'toolCall'))
+                    items.push({
+                        kind: 'tool',
+                        id: call.id!,
+                        name: call.name ?? 'tool',
+                        args: JSON.stringify(call.arguments ?? {}),
+                        output: '',
+                        state: 'running',
+                        at,
+                    });
+            }
+            if (m.role === 'toolResult')
+                for (const [i, item] of items.entries())
+                    if (item.id === m.toolCallId)
+                        items[i] = {
+                            ...item,
+                            output: textOf(m.content),
+                            state: m.isError ? 'error' : 'ok',
+                        } as Item;
+        }
+        this.items.set(items);
+        await this.syncEntryIds();
+        await this.refreshSession();
+    }
+
+    /** The user messages on the active branch get the entry ids pi forks from, in order. */
+    async syncEntryIds() {
+        const { messages } = (await this.request('get_fork_messages')) as {
+            messages: Array<{ entryId: string; text: string }>;
+        };
+        let at = 0;
+        this.items.set(
+            this.items().map((item) => {
+                if (item.kind !== 'user') return item;
+                const match = messages[at];
+                if (!match) return item;
+                at++;
+                return { ...item, entryId: match.entryId };
+            }),
+        );
+    }
+
+    /**
+     * Forks a new session at a user message: pi keeps the history before it, and the old session
+     * stays as it was (resume it from /resume). The transcript reloads.
+     */
+    async forkAt(entryId: string) {
+        const result = (await this.request('fork', { entryId })) as {
+            text?: string;
+            cancelled?: boolean;
+        };
+        if (result.cancelled) throw new Error('an extension cancelled the fork');
+        await this.reload();
+        return result.text ?? '';
+    }
+
+    /** The user message an item answers, or follows. */
+    private userBefore(id: string) {
+        const list = this.items();
+        const at = list.findIndex((i) => i.id === id);
+        for (let i = at; i >= 0; i--)
+            if (list[i]!.kind === 'user') return list[i] as Extract<Item, { kind: 'user' }>;
+        return undefined;
+    }
+
+    private userAfter(id: string) {
+        const list = this.items();
+        const at = list.findIndex((i) => i.id === id);
+        return list.slice(at + 1).find((i) => i.kind === 'user') as
+            | Extract<Item, { kind: 'user' }>
+            | undefined;
+    }
+
+    /** Retry an answer: fork before the message it answers and send that message again. */
+    async retry(itemId: string) {
+        const user = this.userBefore(itemId);
+        if (!user?.entryId) throw new Error('no message to retry from yet');
+        const text = await this.forkAt(user.entryId);
+        this.prompt(text || user.text);
+    }
+
+    /** Edit & resend a message of yours: fork before it and send the new text. */
+    async editAndResend(itemId: string, text: string) {
+        const user = this.items().find((i) => i.id === itemId) as
+            | Extract<Item, { kind: 'user' }>
+            | undefined;
+        if (!user?.entryId) throw new Error('that message has no entry id yet');
+        await this.forkAt(user.entryId);
+        this.prompt(text);
+    }
+
+    /**
+     * Branch from here: a new session holding the conversation up to and with this item. pi forks
+     * only before a user message, so: before the next one, or `clone` when this is the last turn.
+     * Returns the text of a user message branched at, for the composer.
+     */
+    async branchFrom(itemId: string): Promise<string | null> {
+        const item = this.items().find((i) => i.id === itemId);
+        if (item?.kind === 'user' && item.entryId) return this.forkAt(item.entryId);
+        const next = this.userAfter(itemId);
+        if (next?.entryId) {
+            await this.forkAt(next.entryId);
+            return null;
+        }
+        const result = (await this.request('clone')) as { cancelled?: boolean };
+        if (result.cancelled) throw new Error('an extension cancelled the clone');
+        await this.reload();
+        return null;
+    }
+
+    answer(item: Extract<Item, { kind: 'dialog' }>, value: string | null) {
+        const response =
+            value === null
+                ? { cancelled: true }
+                : item.method === 'confirm'
+                  ? { confirmed: value === 'Yes' }
+                  : { value };
+        this.child?.write(
+            `${JSON.stringify({ type: 'extension_ui_response', id: item.id, ...response })}`,
+        );
+        this.update(item.id, (i) => ({ ...i, answered: value ?? 'cancelled' }) as Item);
+    }
+
+    private push(item: Item) {
+        this.items.set([...this.items(), item]);
+    }
+
+    private update(id: string, f: (item: Item) => Item) {
+        this.items.set(this.items().map((i) => (i.id === id ? f(i) : i)));
+    }
+
+    private onLine(line: string) {
+        let r: PiRecord;
+        try {
+            r = JSON.parse(line) as PiRecord;
+        } catch {
+            return;
+        }
+        switch (r.type) {
+            case 'response': {
+                const waiter = r.id ? this.waiting.get(r.id) : undefined;
+                if (waiter && r.id) {
+                    this.waiting.delete(r.id);
+                    if (r.success === false) waiter.reject(new Error(`${r.command}: ${r.error}`));
+                    else waiter.resolve(r.data ?? null);
+                }
+                if (r.command === 'cycle_model' && r.data?.model)
+                    this.model.set(`${r.data.model.provider}/${r.data.model.id}`);
+                return;
+            }
+            case 'agent_start':
+                this.setBusy(true);
+                return;
+            case 'message_start': {
+                const m = typeof r.message === 'object' ? r.message : undefined;
+                if (m?.role === 'user') {
+                    // A queued message pi took now; the one this app just sent already shows.
+                    const text = textOf(m.content);
+                    // pi may add notes to it (an image it scaled down), so the start is what matches.
+                    if (this.shownUser !== null && text.startsWith(this.shownUser))
+                        this.shownUser = null;
+                    else
+                        this.push(
+                            userItem(m.content, m.timestamp ?? Date.now(), {
+                                midTurn: this.steered.delete(text),
+                            }),
+                        );
+                }
+                if (m?.role === 'assistant') {
+                    this.current = nextId();
+                    this.push({
+                        kind: 'assistant',
+                        id: this.current,
+                        text: '',
+                        thinking: '',
+                        done: false,
+                        at: Date.now(),
+                    });
+                }
+                return;
+            }
+            case 'message_update': {
+                const e = r.assistantMessageEvent;
+                const at = this.current;
+                if (!e || !at) return;
+                const now = Date.now();
+                // How long it thought: from its first thinking to its first text.
+                const thought = (i: Extract<Item, { kind: 'assistant' }>) =>
+                    i.thinkStart && !i.thinkMs ? { thinkMs: now - i.thinkStart } : {};
+                if (e.type === 'text_delta')
+                    this.update(
+                        at,
+                        (i) =>
+                            ({
+                                ...i,
+                                ...thought(i as Extract<Item, { kind: 'assistant' }>),
+                                text: (i as { text: string }).text + (e.delta ?? ''),
+                            }) as Item,
+                    );
+                if (e.type === 'thinking_delta')
+                    this.update(
+                        at,
+                        (i) =>
+                            ({
+                                ...i,
+                                thinkStart: (i as { thinkStart?: number }).thinkStart ?? now,
+                                thinking: (i as { thinking: string }).thinking + (e.delta ?? ''),
+                            }) as Item,
+                    );
+                return;
+            }
+            case 'message_end': {
+                const m = typeof r.message === 'object' ? r.message : undefined;
+                if (this.current && m?.role === 'assistant')
+                    this.update(this.current, (i) => {
+                        const a = i as Extract<Item, { kind: 'assistant' }>;
+                        return {
+                            ...a,
+                            done: true,
+                            stop: m.stopReason,
+                            ...(a.thinkStart && !a.thinkMs
+                                ? { thinkMs: Date.now() - a.thinkStart }
+                                : {}),
+                        };
+                    });
+                return;
+            }
+            case 'tool_execution_start':
+                this.push({
+                    kind: 'tool',
+                    id: r.toolCallId!,
+                    name: r.toolName ?? 'tool',
+                    args: JSON.stringify(r.args ?? {}),
+                    output: '',
+                    state: 'running',
+                    at: Date.now(),
+                });
+                return;
+            case 'tool_execution_update':
+                this.update(
+                    r.toolCallId!,
+                    (i) => ({ ...i, output: textOf(r.partialResult?.content) }) as Item,
+                );
+                return;
+            case 'tool_execution_end':
+                this.update(
+                    r.toolCallId!,
+                    (i) =>
+                        ({
+                            ...i,
+                            output: textOf(r.result?.content),
+                            state: r.isError ? 'error' : 'ok',
+                        }) as Item,
+                );
+                return;
+            case 'queue_update':
+                this.queue.set({ steering: r.steering ?? [], followUp: r.followUp ?? [] });
+                return;
+            case 'bash_execution_update':
+                if (r.id)
+                    this.update(
+                        r.id,
+                        (i) =>
+                            ({
+                                ...i,
+                                output: (i as { output: string }).output + (r.delta ?? ''),
+                            }) as Item,
+                    );
+                return;
+            case 'agent_settled':
+                this.setBusy(false);
+                this.current = null;
+                this.shownUser = null;
+                void this.syncEntryIds().catch(() => undefined);
+                void this.refreshSession().catch(() => undefined);
+                return;
+            case 'extension_ui_request':
+                if (r.method === 'notify')
+                    this.note(typeof r.message === 'string' ? r.message : (r.title ?? ''));
+                if (r.method === 'confirm')
+                    this.push({
+                        kind: 'dialog',
+                        id: r.id!,
+                        method: 'confirm',
+                        title: r.title ?? 'Confirm?',
+                        options: ['Yes', 'No'],
+                        at: Date.now(),
+                    });
+                if (r.method === 'select')
+                    this.push({
+                        kind: 'dialog',
+                        id: r.id!,
+                        method: 'select',
+                        title: r.title ?? 'Pick one',
+                        options: r.options ?? [],
+                        at: Date.now(),
+                    });
+                // Free text dialogs aren't built yet: decline, so pi doesn't wait.
+                if (r.method === 'input' || r.method === 'editor')
+                    this.child?.write(
+                        `${JSON.stringify({ type: 'extension_ui_response', id: r.id, cancelled: true })}`,
+                    );
+                return;
+        }
+    }
+
+    /** `!cmd`: pi's own shell, streamed into a tool card. */
+    async bash(command: string) {
+        const id = `r${this.requests + 1}`;
+        this.push({
+            kind: 'tool',
+            id,
+            name: '!',
+            args: command,
+            output: '',
+            state: 'running',
+            at: Date.now(),
+        });
+        try {
+            const result = (await this.request('bash', { command })) as {
+                output?: string;
+                exitCode?: number;
+            };
+            this.update(
+                id,
+                (i) =>
+                    ({
+                        ...i,
+                        output: result.output ?? (i as { output: string }).output,
+                        state: result.exitCode ? 'error' : 'ok',
+                    }) as Item,
+            );
+        } catch (error) {
+            this.update(id, (i) => ({ ...i, output: String(error), state: 'error' }) as Item);
+        }
+    }
+}

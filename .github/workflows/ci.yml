@@ -35,3 +35,37 @@ jobs:
             # Compiles this runner's binary and checks that it starts.
             - run: bun scripts/build.ts
             - run: ./dist/npm/sedge-*/bin/sedge* --version
+
+    # The desktop app (experimental) on all three systems, unsigned, so a release finds no surprises.
+    desktop:
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 45
+        continue-on-error: true
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [macos-14, ubuntu-latest, windows-latest]
+        defaults:
+            run:
+                shell: bash
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - run: bun install --frozen-lockfile
+            - name: Install Native Shell
+              uses: ./.github/actions/install-nsh
+            # This runner's sedge, to go inside the app.
+            - run: bun scripts/build.ts
+            - name: Check the app
+              working-directory: apps/desktop
+              run: bun scripts/configure.ts release && nsh check .
+            - name: Build the app
+              working-directory: apps/desktop
+              run: bun scripts/package.ts --sedge "$(ls -d ../../dist/npm/sedge-*-*/bin | head -1)" --out out
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: sedge-desktop-${{ matrix.os }}
+                  path: apps/desktop/out/sedge-desktop-*
+                  retention-days: 7
