@@ -1,5 +1,17 @@
 # sedge
 
+## 0.17.4
+
+### Patch Changes
+
+- [#36](https://github.com/sedge-hq/sedge/pull/36) [`34f09d7`](https://github.com/sedge-hq/sedge/commit/34f09d72c5aade809d1aba1cb185bb82733c1178) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `sedge manual --json` gives the manual as data (every part, one part in full, or a search's best
+  matches), which the desktop app's Manual page reads.
+
+- [#36](https://github.com/sedge-hq/sedge/pull/36) [`9d09ff4`](https://github.com/sedge-hq/sedge/commit/9d09ff4a725bd35628e694dbc871765dcd022326) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app opens its window on Windows again: it no longer tries to bind Ctrl+Q (Windows and
+  Linux keep it for quitting), and it keeps its settings, drafts and titles in its own data folder
+  (`sh.sedge.desktop`), the one it may write, on every system. Moving, renaming and deleting chats
+  works in a release build too.
+
 ## 0.17.3
 
 ### Patch Changes
