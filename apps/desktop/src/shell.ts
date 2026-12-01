@@ -10,7 +10,8 @@ export type Screen =
     | 'connectors'
     | 'configuration'
     | 'activity'
-    | 'models';
+    | 'models'
+    | 'agent';
 export const screen = signal<Screen>('chat');
 export const sidebarOpen = signal(true);
 /** Height of the top bar the traffic lights sit in (the hidden title bar's area). */

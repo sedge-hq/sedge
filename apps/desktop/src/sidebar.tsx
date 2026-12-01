@@ -31,6 +31,7 @@ import { type Chat, chats, grouped } from './chats';
 import { deleteChat, meta, setArchived, setPinned } from './chatmeta';
 import { Icon, type IconName } from './glyphs';
 import { activityTab } from './screens/activity';
+import { openAgent } from './screens/agent';
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
 import { agents, approvals, daemon, ownerOf, pi, threadLabel, threads } from './store';
@@ -524,8 +525,12 @@ export function chatMenu(chat: Chat): MenuItem[] {
 
 /** The daemon owns its conversations: open them here; clearing or archiving one needs an RPC. */
 function threadMenu(thread: string): MenuItem[] {
+    const owner = ownerOf(thread);
     return [
         { label: 'Open', onSelect: () => (selected.set(thread), screen.set('conversations')) },
+        ...(thread === `agent:${owner}`
+            ? [{ label: 'Settings…', onSelect: () => openAgent(owner) }]
+            : []),
         { label: 'Archive (needs a daemon RPC)', disabled: true },
     ];
 }

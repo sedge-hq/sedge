@@ -50,6 +50,7 @@ import { Memory } from './src/screens/memory';
 import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
 import { Activity, activityTab } from './src/screens/activity';
+import { AgentPage, openAgent } from './src/screens/agent';
 import {
     addModelProvider,
     applyAppearance,
@@ -466,6 +467,8 @@ type DemoCmd = {
     pasteLong?: number;
     onboarding?: number | false;
     account?: Parameters<typeof devAccount>[0] & { close?: boolean };
+    /** Opens an agent's page. */
+    agentPage?: string;
     /** Opens Add a model provider… (Settings › Accounts). */
     addModel?: boolean;
     noBrowser?: boolean;
@@ -585,6 +588,7 @@ async function devCommand() {
         await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
+    if (cmd.agentPage) openAgent(cmd.agentPage);
     if (cmd.onboarding !== undefined)
         cmd.onboarding === false
             ? onboardingOpen.set(false)
@@ -676,6 +680,8 @@ function App() {
                             return <Configuration />;
                         case 'models':
                             return <Models />;
+                        case 'agent':
+                            return <AgentPage />;
                     }
                 }}
             </View>

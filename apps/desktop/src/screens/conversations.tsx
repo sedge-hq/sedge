@@ -12,6 +12,7 @@ import { problemWith, readDropped, splitSent, toPost, type Attachment } from '..
 import { AttachmentChip } from './chat';
 import { showToast } from '../chatmeta';
 import { ApprovalList } from '../approvals';
+import { openAgent } from './agent';
 import { clock, relative } from '../chats';
 import { Icon, type IconName } from '../glyphs';
 import { pickModel, pickThinking, THINKING_LEVELS } from '../pickers';
@@ -529,7 +530,14 @@ export function Conversations() {
                 }
                 summary={summary()}
             >
-                <Button label="Agent settings" onPress={() => screen.set('configuration')} />
+                <Button
+                    label={ownerOf(selected()) === 'main' ? 'Settings' : 'Agent settings'}
+                    onPress={() =>
+                        ownerOf(selected()) === 'main'
+                            ? screen.set('settings')
+                            : openAgent(ownerOf(selected()))
+                    }
+                />
             </Header>
             <Scroll ref={(r) => (scroll.ref = r)} style={{ flex: 1 }}>
                 <View
