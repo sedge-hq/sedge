@@ -209,4 +209,206 @@ describe('accounts', () => {
             void fake.server.stop(true);
         }
     });
+
+    it('keep a token that lasts in the keychain, name the account by its login, and lend it to kinds that take any account', async () => {
+        // GitHub-like: no refresh token, no lifetime, comma-separated scopes, no ID token.
+        const tokenCalls: Array<Record<string, string>> = [];
+        const challenges = new Map<string, string>();
+        const server = Bun.serve({
+            port: 0,
+            fetch: async (request) => {
+                const url = new URL(request.url);
+                if (url.pathname === '/authorize') {
+                    challenges.set('code-1', url.searchParams.get('code_challenge') ?? '');
+                    const back = new URL(url.searchParams.get('redirect_uri')!);
+                    back.searchParams.set('code', 'code-1');
+                    back.searchParams.set('state', url.searchParams.get('state')!);
+                    return Response.redirect(back.toString(), 302);
+                }
+                if (url.pathname === '/user')
+                    return request.headers.get('authorization') === 'Bearer gho-lasting'
+                        ? Response.json({ login: 'octocat', email: null })
+                        : new Response('no', { status: 401 });
+                const form = Object.fromEntries(new URLSearchParams(await request.text()));
+                tokenCalls.push(form);
+                const challenge = createHash('sha256')
+                    .update(form.code_verifier ?? '')
+                    .digest('base64url');
+                if (challenges.get(form.code ?? '') !== challenge || form.client_secret !== 'shh')
+                    return Response.json({ error: 'bad_verification_code' });
+                return Response.json({
+                    access_token: 'gho-lasting',
+                    token_type: 'bearer',
+                    scope: 'repo,read:user',
+                });
+            },
+        });
+        const github = {
+            name: 'github',
+            title: 'GitHub',
+            authorize: `${server.url.origin}/authorize`,
+            token: `${server.url.origin}/token`,
+            scopes: ['repo'],
+            identity: { url: `${server.url.origin}/user`, address: ['{email}', '{login}'] },
+        };
+        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-accounts-')));
+        await mkdir(paths.workspace, { recursive: true });
+        const runtime = ManagedRuntime.make(
+            Connections.layer.pipe(
+                Layer.provideMerge(State.layer),
+                Layer.provideMerge(
+                    Layer.mergeAll(
+                        StoresLive(':memory:'),
+                        WorkerWake.layer,
+                        ApprovalWatch.layer,
+                        Settings.layer(paths, {}),
+                    ),
+                ),
+            ),
+        );
+        const use = <A, E>(f: (c: Connections['Service']) => Effect.Effect<A, E>) =>
+            runtime.runPromise(Effect.flatMap(Connections, f));
+        const attempt = <A, E>(f: (c: Connections['Service']) => Effect.Effect<A, E>) =>
+            runtime
+                .runPromise(Effect.flatMap(Connections, (c) => Effect.flip(f(c))))
+                .then((e) => String((e as { message?: string }).message));
+        // A kind that takes a token, or a GitHub account instead; and one that takes any account.
+        const kind = (name: string, fields: Array<Record<string, unknown>>) => `
+export default {
+    sedge: 1,
+    kind: 'signal',
+    name: '${name}',
+    summary: 'A signal that signs in',
+    fields: ${JSON.stringify(fields)},
+    check: () => undefined,
+    start: (settings, host) => {
+        (globalThis.__signers ??= {})[settings.id] = { host, settings };
+        return { stop: async () => { delete globalThis.__signers[settings.id]; } };
+    },
+};
+`;
+        const connect = (name: string, kindName: string, settings: Record<string, unknown>) =>
+            use((x) =>
+                x.connect({
+                    name,
+                    kind: kindName,
+                    settings: { id: name, ...settings },
+                    secrets: {},
+                    instruction: null,
+                }),
+            );
+        try {
+            await use((x) =>
+                x.addKind(
+                    'repos',
+                    kind('repos', [
+                        { name: 'token', description: 'A token', secret: true, optional: true },
+                        {
+                            name: 'login',
+                            description: 'A GitHub account',
+                            secret: false,
+                            optional: true,
+                            account: [github],
+                            instead: 'token',
+                        },
+                    ]),
+                ),
+            );
+            await use((x) =>
+                x.addKind(
+                    'poller',
+                    kind('poller', [
+                        {
+                            name: 'login',
+                            description: 'Any account',
+                            secret: false,
+                            optional: true,
+                            account: [],
+                            anyProvider: true,
+                        },
+                    ]),
+                ),
+            );
+
+            const { id, url } = await use((x) =>
+                x.startSignIn({
+                    name: 'gh',
+                    provider: github,
+                    clientId: 'client-1',
+                    clientSecret: 'shh',
+                }),
+            );
+            expect(await (await fetch(url)).text()).toContain('As octocat.');
+            expect(await use((x) => x.finishSignIn(id))).toMatchObject({
+                name: 'gh',
+                provider: 'github',
+                address: 'octocat',
+                scopes: ['repo'],
+            });
+            // The token itself is in the keychain, never in the config.
+            expect(await readFile(paths.config, 'utf8')).not.toContain('gho-lasting');
+            expect(await readFile(paths.secrets, 'utf8')).toContain('gho-lasting');
+
+            // Neither the token nor the account, or both: refused, with what to give.
+            expect(
+                await attempt((x) =>
+                    x.connect({
+                        name: 'none',
+                        kind: 'repos',
+                        settings: { id: 'none' },
+                        secrets: {},
+                        instruction: null,
+                    }),
+                ),
+            ).toMatch(/token or login \(an account to sign in with\) is needed/);
+            expect(
+                await attempt((x) =>
+                    x.connect({
+                        name: 'both',
+                        kind: 'repos',
+                        settings: { id: 'both', login: 'gh' },
+                        secrets: { token: 'ghp-pasted' },
+                        instruction: null,
+                    }),
+                ),
+            ).toMatch(/either login \(an account\) or token, not both/);
+
+            await connect('mine', 'repos', { login: 'gh' });
+            const repos = signer('mine')!;
+            // Days later, still the same token, and the token endpoint isn't asked again.
+            expect(await repos.host.accessToken!('gh', ['repo'])).toBe('gho-lasting');
+            expect(await repos.host.accessToken!('gh', ['repo'])).toBe('gho-lasting');
+            expect(tokenCalls).toHaveLength(1);
+
+            // A kind that takes any provider's account gets it, with the account's own scopes.
+            await connect('api', 'poller', { login: 'gh' });
+            const poller = signer('api')!;
+            expect(poller.settings.login).toEqual({
+                account: 'gh',
+                provider: 'github',
+                address: 'octocat',
+            });
+            expect(await poller.host.accessToken!('gh', [])).toBe('gho-lasting');
+            await expect(poller.host.accessToken!('gh', ['admin:org'])).rejects.toThrow(
+                /may not use/,
+            );
+
+            // GitHub refused it (revoked on github.com): sign in again, says every user of it.
+            repos.host.tokenRefused!('gh');
+            await Bun.sleep(20);
+            await expect(repos.host.accessToken!('gh', ['repo'])).rejects.toThrow(
+                /needs signing in again: GitHub refused its token/,
+            );
+            expect((await use((x) => x.accounts))[0]?.problem).toMatch(/refused its token/);
+            // Signing in again (with the client it had, secret and all) fixes it.
+            const again = await use((x) => x.startSignIn({ name: 'gh', provider: github }));
+            await fetch(again.url);
+            await use((x) => x.finishSignIn(again.id));
+            expect((await use((x) => x.accounts))[0]?.problem).toBeUndefined();
+            expect(await signer('mine')!.host.accessToken!('gh', ['repo'])).toBe('gho-lasting');
+        } finally {
+            await runtime.dispose();
+            void server.stop(true);
+        }
+    });
 });

@@ -74,6 +74,31 @@ export interface Provider {
     readonly clientSecret?: string;
     /** How to make a client ID of your own, for when sedge has none. */
     readonly help?: string;
+    /**
+     * The loopback port the browser comes back to, for a provider that wants the registered
+     * address exactly. Default: any free port (RFC 8252), which most providers allow.
+     */
+    readonly port?: number;
+    /** The sign-in page's parameter for the scopes. Default: `scope`; Slack's user scopes: `user_scope`. */
+    readonly scopeParam?: string;
+    /** What goes between the scopes on the sign-in page. Default: a space; Slack wants a comma. */
+    readonly scopeSeparator?: string;
+    /**
+     * Where the token fields sit in the token endpoint's answer, when not at its top: Slack's
+     * user token is under `authed_user`. Fields missing there are read from the top.
+     */
+    readonly tokenPath?: string;
+    /**
+     * For a provider without an ID token: an address that tells who signed in, asked with the new
+     * token (`Authorization: Bearer`). `address` is a list of templates over the JSON answer
+     * (`{login}`, `{user} ({team})`, dotted paths too); the first whose fields are all there wins.
+     */
+    readonly identity?: {
+        readonly url: string;
+        /** Default: GET. */
+        readonly method?: 'GET' | 'POST';
+        readonly address: ReadonlyArray<string>;
+    };
 }
 
 /** An account someone signed in to, as a kind sees it: never its tokens, only a way to get one. */
@@ -82,10 +107,31 @@ export interface Account {
     readonly name: string;
     /** Which provider it's with. */
     readonly provider: string;
-    /** The email address it signed in as, when the provider said. */
+    /** Who it signed in as, when the provider said: an email address, or a login. */
     readonly address?: string;
     /** A current access token for what this kind asked for, refreshed when it's due. */
     readonly token: () => Promise<string>;
+    /**
+     * Tell sedge the provider refused the token (it answered 401). A token that can be refreshed
+     * is, next time; one that can't marks the account as needing signing in again.
+     */
+    readonly refused: () => void;
+}
+
+export const ACCOUNT_OPTIONS = Symbol.for('sedge.kit.account.options');
+
+/** How a sign-in setting may be filled, besides the providers it lists. */
+export interface AccountOptions {
+    /**
+     * An account with any provider will do, the user's own OAuth 2 service included. Its token
+     * has the scopes the account was signed in with.
+     */
+    readonly any?: boolean;
+    /**
+     * The name of another setting (a pasted token) this account can be given instead of: exactly
+     * one of the two is needed. Make both optional.
+     */
+    readonly instead?: string;
 }
 
 /**
@@ -93,13 +139,17 @@ export interface Account {
  * carrying the scopes this kind needs. One account can serve several connections; sedge keeps its
  * refresh token in the keychain and hands the kind current access tokens.
  */
-export const account = (description: string, providers: ReadonlyArray<Provider>) =>
+export const account = (
+    description: string,
+    providers: ReadonlyArray<Provider>,
+    options: AccountOptions = {},
+) =>
     Object.assign(
         Schema.declare(
             (u: unknown): u is Account =>
                 typeof u === 'string' || (typeof u === 'object' && u !== null && 'name' in u),
         ).annotate({ description }),
-        { [ACCOUNT]: providers },
+        { [ACCOUNT]: providers, [ACCOUNT_OPTIONS]: options },
     );
 
 type Fields = Schema.Struct.Fields;
@@ -232,6 +282,10 @@ export interface Field {
     readonly optional: boolean;
     /** For a sign-in setting: the providers it can be, with the scopes each needs. */
     readonly account?: ReadonlyArray<Provider>;
+    /** For a sign-in setting: an account with any provider will do, with its own scopes. */
+    readonly anyProvider?: boolean;
+    /** For a sign-in setting: the other setting it can be given instead of; exactly one is needed. */
+    readonly instead?: string;
 }
 
 export interface Host {
@@ -245,6 +299,8 @@ export interface Host {
     readonly save?: (name: string, data: Uint8Array) => Promise<string>;
     /** A current access token for a signed-in account, with these scopes. (Newer daemons only.) */
     readonly accessToken?: (account: string, scopes: ReadonlyArray<string>) => Promise<string>;
+    /** The provider refused an account's token (a 401). (Newer daemons only.) */
+    readonly tokenRefused?: (account: string) => void;
 }
 
 /**
@@ -268,7 +324,8 @@ export const withAccounts = (
                 : (value as { account: string; provider?: string; address?: string });
         const provider =
             field.account.find((p) => p.name === ref.provider) ??
-            (field.account.length === 1 ? field.account[0] : undefined);
+            (!field.anyProvider && field.account.length === 1 ? field.account[0] : undefined);
+        // An account with a provider the kind doesn't list (`any`): the scopes it was given.
         const scopes = provider?.scopes ?? [];
         accounts[field.name] = {
             name: ref.account,
@@ -282,10 +339,36 @@ export const withAccounts = (
                               'This sedge is too old to sign in to accounts: update it (sedge update).',
                           ),
                       ),
+            refused: () => host.tokenRefused?.(ref.account),
         };
         named[field.name] = ref.account;
     }
     return { named, apply: <S>(settings: S): S => ({ ...settings, ...accounts }) };
+};
+
+const given = (value: unknown) => value !== undefined && value !== null && value !== '';
+
+/**
+ * A sign-in setting and the setting it can be given instead of: why they can't be used as they
+ * are, when they can't. `secretsLater` is for a check made before secrets are typed: a missing
+ * secret may still come.
+ */
+export const insteadProblem = (
+    fields: ReadonlyArray<Field>,
+    raw: Readonly<Record<string, unknown>>,
+    { secretsLater = false }: { readonly secretsLater?: boolean } = {},
+) => {
+    for (const field of fields) {
+        if (!field.instead) continue;
+        const other = fields.find((f) => f.name === field.instead);
+        const hasAccount = given(raw[field.name]);
+        const hasOther = given(raw[field.instead]);
+        if (hasAccount && hasOther)
+            return `Give either ${field.name} (an account) or ${field.instead}, not both.`;
+        if (!hasAccount && !hasOther && !(secretsLater && other?.secret))
+            return `${field.instead} or ${field.name} (an account to sign in with) is needed.`;
+    }
+    return undefined;
 };
 
 /**
@@ -340,7 +423,17 @@ export const fieldsOf = (settings: Fields): Array<Field> =>
         ...(ACCOUNT in schema
             ? { account: (schema as unknown as { [ACCOUNT]: ReadonlyArray<Provider> })[ACCOUNT] }
             : {}),
+        ...(ACCOUNT_OPTIONS in schema
+            ? optionsOf(
+                  (schema as unknown as { [ACCOUNT_OPTIONS]: AccountOptions })[ACCOUNT_OPTIONS],
+              )
+            : {}),
     }));
+
+const optionsOf = (options: AccountOptions) => ({
+    ...(options.any ? { anyProvider: true } : {}),
+    ...(options.instead ? { instead: options.instead } : {}),
+});
 
 /** The settings struct as a plain decoder: settings schemas need no services to decode. */
 export const struct = (settings: Fields) =>
@@ -354,8 +447,17 @@ export const checker = (settings: Fields, fields: ReadonlyArray<Field>) => {
         for (const field of fields)
             if (field.secret && !(field.name in filled)) filled[field.name] = '•';
         const exit = decode(filled);
-        return Exit.isSuccess(exit) ? undefined : Cause.pretty(exit.cause).split('\n')[0];
+        if (Exit.isFailure(exit)) return Cause.pretty(exit.cause).split('\n')[0];
+        // Secrets left out may be typed later; a sign-in setting given with its other half is not.
+        return insteadProblem(fields, raw, { secretsLater: true });
     };
+};
+
+/** The settings `start` gets, once a sign-in setting and its other half are checked. */
+export const started = (raw: Record<string, unknown>, fields: ReadonlyArray<Field>) => {
+    const problem = insteadProblem(fields, raw);
+    if (problem) throw new Error(problem);
+    return raw;
 };
 
 /**
@@ -459,7 +561,7 @@ export const defineSignal = <F extends Fields, I extends Record<string, Fields> 
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const { named, apply } = withAccounts(raw, fields, host);
+            const { named, apply } = withAccounts(started(raw, fields), fields, host);
             const settings = apply(decode(named) as Settings<F>);
             const fiber = Effect.runFork(
                 resilient(
@@ -494,7 +596,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const { named, apply } = withAccounts(raw, fields, host);
+            const { named, apply } = withAccounts(started(raw, fields), fields, host);
             const settings = apply(decode(named) as Settings<F>);
             const kit: ChannelKit = {
                 ...kitFor(host),
@@ -566,6 +668,10 @@ export const field = {
         if (ACCOUNT in schema)
             return Object.assign(optional, {
                 [ACCOUNT]: (schema as unknown as { [ACCOUNT]: ReadonlyArray<Provider> })[ACCOUNT],
+                [ACCOUNT_OPTIONS]:
+                    (schema as unknown as { [ACCOUNT_OPTIONS]?: AccountOptions })[
+                        ACCOUNT_OPTIONS
+                    ] ?? {},
             });
         return SECRET in schema ? Object.assign(optional, { [SECRET]: true as const }) : optional;
     },

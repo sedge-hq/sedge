@@ -36,7 +36,7 @@ const describeKind = (kind: KindInfo) =>
         `- ${kind.name} (${kind.origin}): ${kind.summary}`,
         ...kind.fields.map(
             (field) =>
-                `    ${field.name}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.account ? ` (an account's name, signed in to with ${field.account.map((p) => p.name).join(' or ')}: sign_in first)` : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
+                `    ${field.name}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.account ? ` (an account's name, signed in to with ${[...field.account.map((p) => p.name), ...(field.anyProvider ? ['any provider (sign_in with custom for your own)'] : [])].join(' or ')}: sign_in first${field.instead ? `; instead of ${field.instead}, so give one of the two` : ''})` : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
         ),
         ...(kind.actions ?? []).map(
             (action) =>
@@ -412,15 +412,23 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
 
             const secrets: Record<string, string> = {};
             for (const field of kind.fields.filter((f) => f.secret)) {
+                // A secret an account stands in for: not asked when the account is given, and
+                // needed when it isn't.
+                const standIn = kind.fields.find((f) => f.instead === field.name);
+                const accountGiven =
+                    standIn !== undefined &&
+                    settings[standIn.name] !== undefined &&
+                    settings[standIn.name] !== '';
+                if (accountGiven) continue;
                 const value = await askSecret(
                     ctx,
                     `${params.name}: ${field.name}`,
                     field.description,
                 );
                 if (value === undefined) {
-                    if (!field.optional) {
+                    if (!field.optional || standIn) {
                         return text(
-                            `The user cancelled; ${field.name} is needed, so nothing was connected.`,
+                            `The user cancelled; ${field.name} is needed${standIn ? ` (or an account in ${standIn.name})` : ''}, so nothing was connected.`,
                         );
                     }
                     continue;

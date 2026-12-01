@@ -11,6 +11,7 @@ import {
     type ReceivedFile,
     resilient,
     saveFile,
+    started,
     struct,
     withAccounts,
 } from './effect';
@@ -46,7 +47,7 @@ import {
  */
 
 export { account, field, secret } from './effect';
-export type { Account, Field, Plugin, Provider, ReceivedFile } from './effect';
+export type { Account, AccountOptions, Field, Plugin, Provider, ReceivedFile } from './effect';
 export { isPlugin } from './effect';
 
 // ── What flows through ─────────────────────────────────────────────────────────────────────────
@@ -293,7 +294,7 @@ export const defineSignal = <F extends Fields, I extends Record<string, Fields> 
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const { named, apply } = withAccounts(raw, fields, host);
+            const { named, apply } = withAccounts(started(raw, fields), fields, host);
             const settings = apply(decode(named));
             const controller = new AbortController();
             const kit = kitFor(host, controller.signal);
@@ -374,7 +375,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
         ...(actions ? { actions: actionInfos(actions) } : {}),
         check: checker(spec.settings, fields),
         start: (raw, host) => {
-            const { named, apply } = withAccounts(raw, fields, host);
+            const { named, apply } = withAccounts(started(raw, fields), fields, host);
             const settings = apply(decode(named));
             const controller = new AbortController();
             const kit: ChannelKit = {

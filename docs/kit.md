@@ -192,11 +192,29 @@ export default defineSignal({
 });
 ```
 
-`defineProvider` from `@sedge-hq/oauth` describes any other provider: its endpoints and extra
-sign-in parameters, whether it takes PKCE, the redirect host, how early to refresh (`refreshBefore`,
-in seconds), how long a token lasts when it doesn't say (`lifetime`), and whether a refresh asks
-for the scopes again (`scopeOnRefresh`, which Microsoft needs). Give `clientId` when you've
-registered an app with the provider; otherwise users bring their own.
+`@sedge-hq/oauth` has `google`, `microsoft`, `github` and `slack` (as the user: Slack gives apps on
+a computer user tokens only), and `SCOPES` for what kinds commonly ask. `defineProvider` describes
+any other provider: its endpoints and extra sign-in parameters, whether it takes PKCE, the redirect
+host (`loopback`) and a fixed `port` if it wants one, how early to refresh (`refreshBefore`, in
+seconds), how long a token lasts when it doesn't say (`lifetime`), whether a refresh asks for the
+scopes again (`scopeOnRefresh`, which Microsoft needs), the sign-in parameter for scopes and what
+goes between them (`scopeParam`, `scopeSeparator`: Slack's `user_scope`, with commas), where the
+token sits in the token answer (`tokenPath`: Slack's `authed_user`), and, for a provider without an
+ID token, an `identity` address to ask who signed in (`{ url, address: ['{login}'] }`). A token that
+comes without a lifetime or a refresh token (GitHub's) is kept as it is. Give `clientId` when
+you've registered an app with the provider; otherwise users bring their own.
+
+Two options shape the setting:
+
+- `account(description, [], { any: true })` takes an account with any provider, the user's own
+  OAuth service included; its token has the scopes the account was signed in with. The web signals
+  use it to send a Bearer token.
+- `account(description, providers, { instead: 'token' })` lets the account stand in for another
+  setting (a pasted `token`): make both optional, and sedge wants exactly one of the two, and
+  doesn't ask for the token when the account is given.
+
+When the provider answers 401, call `account.refused()`: a token that renews is renewed next time,
+and one that can't marks the account as needing signing in again, which the user sees.
 
 ## The kit
 
@@ -204,7 +222,7 @@ registered an app with the provider; otherwise users bring their own.
 | --------------------------------------------------- | -------------------------------------------------------------------------- |
 | `field.text`, `.number`, `.flag`, `.list`, `.oneOf` | Settings, each with a description the user sees.                           |
 | `field.optional(field)`                             | A setting that may be left out; `field.optional(secret(…))` stays secret.  |
-| `account(description, providers)`                   | An account the user signed in to; `.token()` gives a current access token. |
+| `account(description, providers, options?)`         | An account the user signed in to; `.token()` gives a current access token. |
 | `secret(description)`                               | Typed into a hidden field, kept in the keychain, given to you as a string. |
 | `kit.fetchJson(url, init?)`                         | `fetch` that parses JSON and throws on anything but a 2xx.                 |
 | `kit.memo.get(key)`, `.set(key, value)`             | Small values kept across restarts: a cursor, the paired accounts.          |

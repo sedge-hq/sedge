@@ -4,13 +4,16 @@ import { createHash, randomBytes } from 'node:crypto';
 /** What a sign-in or a refresh gets back. */
 export interface Tokens {
     readonly accessToken: string;
-    /** When the access token expires, in ms since the epoch. */
-    readonly expiresAt: number;
-    /** A new refresh token, when the provider gave one (always at sign-in; on refresh, if it rotates them). */
+    /**
+     * When the access token expires, in ms since the epoch. Absent for a token that doesn't expire:
+     * one given with no lifetime and no refresh token (GitHub's).
+     */
+    readonly expiresAt?: number;
+    /** A new refresh token, when the provider gave one (at sign-in; on refresh, if it rotates them). */
     readonly refreshToken?: string;
     /** The scopes granted, when the provider said. */
     readonly scopes?: ReadonlyArray<string>;
-    /** The email address signed in as, from the ID token, when there is one. */
+    /** Who signed in: the email in the ID token, or what the provider's identity address said. */
     readonly address?: string;
 }
 
@@ -42,9 +45,57 @@ const addressOf = (idToken: unknown) => {
     }
 };
 
+/** The value at a dotted path (`authed_user.scope`, `items.0.id`), when there is one. */
+const at = (value: unknown, path: string): unknown =>
+    path
+        .split('.')
+        .filter(Boolean)
+        .reduce<unknown>(
+            (here, key) =>
+                here && typeof here === 'object'
+                    ? (here as Record<string, unknown>)[key]
+                    : undefined,
+            value,
+        );
+
+/** The first template whose `{fields}` are all in `value`, filled in. */
+export const fill = (templates: ReadonlyArray<string>, value: unknown): string | undefined => {
+    for (const template of templates) {
+        let complete = true;
+        const text = template.replace(/\{([^{}]+)\}/g, (_, path: string) => {
+            const found = at(value, path.trim());
+            // Only plain values name someone: text, a number.
+            if (typeof found === 'string' && found !== '') return found;
+            if (typeof found === 'number') return String(found);
+            complete = false;
+            return '';
+        });
+        if (complete && text.trim()) return text.trim();
+    }
+    return undefined;
+};
+
+/** Errors a token endpoint gives when the sign-in no longer holds, OAuth's and providers' own. */
+const SIGNED_OUT = new Set([
+    'invalid_grant',
+    'interaction_required',
+    // GitHub
+    'bad_refresh_token',
+    // Slack
+    'invalid_refresh_token',
+    'token_revoked',
+    'token_expired',
+]);
+
+/** Granted scopes, as OAuth says (spaces) or as GitHub and Slack do (commas). */
+const scopesOf = (scope: unknown) =>
+    typeof scope === 'string' ? scope.split(/[\s,]+/).filter(Boolean) : undefined;
+
+type TokenProvider = Pick<Provider, 'token' | 'lifetime' | 'tokenPath'>;
+
 /** Posts a form to the token endpoint and reads its answer. */
 const tokenRequest = async (
-    provider: Pick<Provider, 'token' | 'lifetime'>,
+    provider: TokenProvider,
     form: Record<string, string>,
     signal?: AbortSignal,
 ): Promise<Tokens> => {
@@ -59,36 +110,79 @@ const tokenRequest = async (
             ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
             : AbortSignal.timeout(30_000),
     });
-    const body = (await response.json().catch(() => ({}))) as {
+    interface Fields {
         access_token?: string;
         refresh_token?: string;
         expires_in?: number | string;
         scope?: string;
         id_token?: string;
+    }
+    const top = (await response.json().catch(() => ({}))) as Fields & {
+        ok?: boolean;
         error?: string;
         error_description?: string;
     };
-    if (!response.ok || !body.access_token) {
-        const why = `${body.error ?? `HTTP ${response.status}`}${body.error_description ? `: ${body.error_description}` : ''}`;
-        if (body.error === 'invalid_grant' || body.error === 'interaction_required')
-            throw new SignInNeeded(why);
+    // Slack puts a user token under `authed_user`; a refresh may answer at the top.
+    const nested = provider.tokenPath
+        ? (at(top, provider.tokenPath) as Fields | undefined)
+        : undefined;
+    const body: Fields = nested?.access_token ? { ...top, ...nested } : top;
+    // Some answer an error with 200: GitHub with `error`, Slack with `ok: false`.
+    if (!response.ok || !body.access_token || top.ok === false || top.error) {
+        const why = `${top.error ?? `HTTP ${response.status}`}${top.error_description ? `: ${top.error_description}` : ''}`;
+        if (top.error && SIGNED_OUT.has(top.error)) throw new SignInNeeded(why);
         throw new Error(`The provider refused: ${why}`);
     }
     const address = addressOf(body.id_token);
+    const scopes = scopesOf(body.scope);
+    // No lifetime and nothing to refresh it with: a token that lasts until it's revoked.
+    const lasts =
+        body.expires_in === undefined && !body.refresh_token && form.grant_type !== 'refresh_token';
     return {
         accessToken: body.access_token,
-        expiresAt: Date.now() + Number(body.expires_in ?? provider.lifetime ?? 3600) * 1000,
+        ...(lasts
+            ? {}
+            : {
+                  expiresAt:
+                      Date.now() + Number(body.expires_in ?? provider.lifetime ?? 3600) * 1000,
+              }),
         ...(body.refresh_token ? { refreshToken: body.refresh_token } : {}),
-        ...(body.scope ? { scopes: body.scope.split(/\s+/).filter(Boolean) } : {}),
+        ...(scopes ? { scopes } : {}),
         ...(address ? { address } : {}),
     };
+};
+
+/** Who signed in, from the provider's identity address, asked with the new token. */
+const identify = async (provider: Provider, accessToken: string) => {
+    const identity = provider.identity;
+    if (!identity) return undefined;
+    try {
+        const response = await fetch(identity.url, {
+            method: identity.method ?? 'GET',
+            headers: {
+                authorization: `Bearer ${accessToken}`,
+                accept: 'application/json',
+                // GitHub's API refuses requests without one.
+                'user-agent': 'sedge',
+            },
+            signal: AbortSignal.timeout(15_000),
+        });
+        if (!response.ok) return undefined;
+        const body = (await response.json()) as { ok?: boolean };
+        // Slack says it failed with 200 and `ok: false`.
+        if (body.ok === false) return undefined;
+        return fill(identity.address, body);
+    } catch {
+        // Who it is only labels the account; the sign-in stands without it.
+        return undefined;
+    }
 };
 
 export interface SignIn {
     /** Where to send the person's browser. */
     readonly url: string;
     /** The tokens, once they've signed in and the browser came back. */
-    readonly done: Promise<Tokens & { readonly refreshToken: string }>;
+    readonly done: Promise<Tokens>;
     /** Stops waiting, and closes the local address. */
     readonly cancel: () => void;
 }
@@ -117,56 +211,65 @@ export const startSignIn = (
     const pkce = provider.pkce !== false;
     const host = provider.loopback ?? '127.0.0.1';
     let settle: {
-        resolve: (tokens: Tokens & { refreshToken: string }) => void;
+        resolve: (tokens: Tokens) => void;
         reject: (error: Error) => void;
     };
-    const done = new Promise<Tokens & { refreshToken: string }>((resolve, reject) => {
+    const done = new Promise<Tokens>((resolve, reject) => {
         settle = { resolve, reject };
     });
     // Nobody may be waiting yet; a failure is still reported to whoever awaits `done`.
     done.catch(() => undefined);
     let finished = false;
     let redirect = '';
-    const server = Bun.serve({
-        hostname: '127.0.0.1',
-        port: 0,
-        fetch: async (request) => {
-            const url = new URL(request.url);
-            if (url.pathname !== '/') return new Response('Not found', { status: 404 });
-            if (finished) return page('Already done', 'You can close this tab.');
-            if (url.searchParams.get('state') !== state)
-                return page('That wasn’t this sign-in', 'Start again from sedge.');
-            const error = url.searchParams.get('error');
-            const code = url.searchParams.get('code');
-            if (error || !code) {
-                const why = `${error ?? 'no code'}${url.searchParams.get('error_description') ? `: ${url.searchParams.get('error_description')}` : ''}`;
-                finish(new SignInNeeded(`The sign-in didn't go through (${why}).`));
-                return page('Not signed in', escape(why));
-            }
-            try {
-                const tokens = await tokenRequest(provider, {
-                    grant_type: 'authorization_code',
-                    code,
-                    redirect_uri: redirect,
-                    client_id: client.clientId,
-                    ...(client.clientSecret ? { client_secret: client.clientSecret } : {}),
-                    ...(pkce ? { code_verifier: verifier } : {}),
-                });
-                if (!tokens.refreshToken)
-                    throw new Error(
-                        `${provider.title} gave no refresh token, so sedge couldn't stay signed in.`,
-                    );
-                finish(undefined, { ...tokens, refreshToken: tokens.refreshToken });
-                return page(
-                    'Signed in to sedge',
-                    `${tokens.address ? `As ${escape(tokens.address)}. ` : ''}You can close this tab.`,
+    const listen = (fetch: (request: Request) => Promise<Response>) => {
+        try {
+            return Bun.serve({ hostname: '127.0.0.1', port: provider.port ?? 0, fetch });
+        } catch (error) {
+            if (provider.port === undefined) throw error;
+            throw new Error(
+                `${provider.title} wants sedge to come back on port ${provider.port}, and something else on this machine uses it: close that and try again.`,
+            );
+        }
+    };
+    const server = listen(async (request) => {
+        const url = new URL(request.url);
+        if (url.pathname !== '/') return new Response('Not found', { status: 404 });
+        if (finished) return page('Already done', 'You can close this tab.');
+        if (url.searchParams.get('state') !== state)
+            return page('That wasn’t this sign-in', 'Start again from sedge.');
+        const error = url.searchParams.get('error');
+        const code = url.searchParams.get('code');
+        if (error || !code) {
+            const why = `${error ?? 'no code'}${url.searchParams.get('error_description') ? `: ${url.searchParams.get('error_description')}` : ''}`;
+            finish(new SignInNeeded(`The sign-in didn't go through (${why}).`));
+            return page('Not signed in', escape(why));
+        }
+        try {
+            const tokens = await tokenRequest(provider, {
+                grant_type: 'authorization_code',
+                code,
+                redirect_uri: redirect,
+                client_id: client.clientId,
+                ...(client.clientSecret ? { client_secret: client.clientSecret } : {}),
+                ...(pkce ? { code_verifier: verifier } : {}),
+            });
+            // A token that lasts can be kept as it is; one that expires needs a refresh token.
+            if (!tokens.refreshToken && tokens.expiresAt !== undefined)
+                throw new Error(
+                    `${provider.title} gave a token that expires and no refresh token, so sedge couldn't stay signed in.`,
                 );
-            } catch (error) {
-                const reason = error instanceof Error ? error : new Error(String(error));
-                finish(reason);
-                return page('Not signed in', escape(reason.message));
-            }
-        },
+            const address = tokens.address ?? (await identify(provider, tokens.accessToken));
+            const signedIn = { ...tokens, ...(address ? { address } : {}) };
+            finish(undefined, signedIn);
+            return page(
+                'Signed in to sedge',
+                `${address ? `As ${escape(address)}. ` : ''}You can close this tab.`,
+            );
+        } catch (error) {
+            const reason = error instanceof Error ? error : new Error(String(error));
+            finish(reason);
+            return page('Not signed in', escape(reason.message));
+        }
     });
     redirect = `http://${host}:${server.port}/`;
     // `localhost` may resolve to ::1 first: listen there too, on the same port, when it can.
@@ -186,7 +289,7 @@ export const startSignIn = (
         () => finish(new SignInNeeded('Nobody finished signing in within 10 minutes.')),
         timeout,
     );
-    function finish(error?: Error, tokens?: Tokens & { refreshToken: string }) {
+    function finish(error?: Error, tokens?: Tokens) {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
@@ -203,7 +306,7 @@ export const startSignIn = (
         response_type: 'code',
         client_id: client.clientId,
         redirect_uri: redirect,
-        scope: provider.scopes.join(' '),
+        [provider.scopeParam ?? 'scope']: provider.scopes.join(provider.scopeSeparator ?? ' '),
         state,
         ...(pkce
             ? {
@@ -225,7 +328,7 @@ export const startSignIn = (
  * sign-in no longer holds (revoked, expired, or the password changed).
  */
 export const refresh = (
-    provider: Pick<Provider, 'token' | 'lifetime' | 'scopeOnRefresh'>,
+    provider: TokenProvider & Pick<Provider, 'scopeOnRefresh' | 'scopeSeparator'>,
     client: Client,
     refreshToken: string,
     scopes: ReadonlyArray<string>,
@@ -238,7 +341,9 @@ export const refresh = (
             refresh_token: refreshToken,
             client_id: client.clientId,
             ...(client.clientSecret ? { client_secret: client.clientSecret } : {}),
-            ...(provider.scopeOnRefresh && scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
+            ...(provider.scopeOnRefresh && scopes.length > 0
+                ? { scope: scopes.join(provider.scopeSeparator ?? ' ') }
+                : {}),
         },
         signal,
     );

@@ -13,7 +13,15 @@ import {
     stoppedBy,
 } from '@sedge-hq/core';
 import { Approvals, Inbox, Kv, Outbox } from '@sedge-hq/db';
-import type { Happening, Host, Message, Picked, ReceivedFile, Running } from '@sedge-hq/kit/effect';
+import {
+    type Happening,
+    type Host,
+    insteadProblem,
+    type Message,
+    type Picked,
+    type ReceivedFile,
+    type Running,
+} from '@sedge-hq/kit/effect';
 import {
     AccountInfo,
     ConnectionError,
@@ -366,6 +374,7 @@ export class Connections extends Context.Service<
                 fields: ReadonlyArray<{
                     readonly name: string;
                     readonly account?: ReadonlyArray<ProviderInfo>;
+                    readonly anyProvider?: boolean;
                 }>,
                 settings: Readonly<Record<string, unknown>>,
             ) => {
@@ -380,7 +389,10 @@ export class Connections extends Context.Service<
                         return {
                             problem: `the account "${value}" isn't signed in yet: sign in to it first (sign_in)`,
                         };
-                    const provider = field.account.find((p) => p.name === account.provider);
+                    // A field that takes any provider's account gets the scopes it was given.
+                    const provider =
+                        field.account.find((p) => p.name === account.provider) ??
+                        (field.anyProvider ? { scopes: account.scopes } : undefined);
                     if (!provider)
                         return {
                             problem: `"${value}" is a ${account.title} account, and ${field.name} takes ${field.account.map((p) => p.title).join(' or ')}`,
@@ -639,6 +651,9 @@ export class Connections extends Context.Service<
                                     `${name} may not use the account "${account}" for ${scopes.join(', ')}.`,
                                 );
                             return accounts.accessToken(account, scopes);
+                        },
+                        tokenRefused: (account) => {
+                            if (signedIn.allowed.has(account)) void accounts.refused(account);
                         },
                         happened: async (happening: Happening) => {
                             const { entry } = state;
@@ -959,7 +974,10 @@ export class Connections extends Context.Service<
                     (field) => !field.optional && !(field.name in input.secrets),
                 );
                 if (missing) return yield* fail(`${missing.name} is needed.`);
-                const problem = kind.plugin.check({ ...input.settings, ...input.secrets });
+                const problem =
+                    kind.plugin.check({ ...input.settings, ...input.secrets }) ??
+                    // Secrets are all here now: a sign-in setting or the token it stands for.
+                    insteadProblem(kind.plugin.fields, { ...input.settings, ...input.secrets });
                 if (problem) return yield* fail(problem);
                 const signedIn = yield* Effect.promise(() =>
                     resolveAccounts(kind.plugin.fields, input.settings),

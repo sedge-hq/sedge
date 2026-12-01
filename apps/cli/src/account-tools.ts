@@ -75,7 +75,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
         name: 'accounts',
         label: 'Accounts',
         description:
-            'The accounts signed in to with OAuth (Google, Microsoft …): their provider, address, and which channels and signals use each. Kinds with a sign-in setting take an account name there.',
+            'The accounts signed in to with OAuth (Google, Microsoft, GitHub, Slack …): their provider, address, and which channels and signals use each. Kinds with a sign-in setting take an account name there.',
         promptSnippet: 'List the accounts signed in to (Google, Microsoft …)',
         parameters: Type.Object({}),
         execute: async () => {
@@ -92,8 +92,9 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
         name: 'sign_in',
         label: 'Sign in',
         description:
-            "Sign in to an account with Google, Microsoft or another provider a kind takes, in the user's browser, so channels and signals can use it (by naming the account in their sign-in setting). Signing in to an existing account again adds what new kinds need and fixes one the provider signed out. Pass the kinds it's for, to ask for only what they need. The user confirms first.",
-        promptSnippet: 'Sign in to a Google or Microsoft account for mail, calendars …',
+            "Sign in to an account with Google, Microsoft, GitHub, Slack or another provider a kind takes, in the user's browser, so channels and signals can use it (by naming the account in their sign-in setting). For any other OAuth 2 service, give custom: its endpoints and scopes, with the user's own client ID; kinds that take any provider's account can use it. Signing in to an existing account again adds what new kinds need and fixes one the provider signed out. Pass the kinds it's for, to ask for only what they need. The user confirms first.",
+        promptSnippet:
+            'Sign in to a Google, Microsoft, GitHub, Slack or other OAuth account for mail, calendars, repos …',
         promptGuidelines: [
             'Sign in before connecting a kind whose sign-in setting needs an account, and name that account in the setting.',
             'Never ask for passwords or tokens in the chat; the browser handles the sign-in, and a client ID and secret are asked for in hidden fields.',
@@ -102,28 +103,109 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             name: Type.String({
                 description: 'Name for the account: lowercase, like "google" or "work-microsoft".',
             }),
-            provider: Type.String({ description: 'The provider: google, microsoft, …' }),
+            provider: Type.String({
+                description:
+                    'The provider: google, microsoft, github, slack, …, or a short lowercase name of your choosing with custom.',
+            }),
             for: Type.Optional(
                 Type.Array(Type.String(), {
                     description:
                         'The kinds it is for (mailbox, email, …). Default: every installed kind that takes this provider.',
                 }),
             ),
+            custom: Type.Optional(
+                Type.Object(
+                    {
+                        title: Type.String({ description: 'The service as people know it.' }),
+                        authorize: Type.String({ description: 'Its authorization endpoint.' }),
+                        token: Type.String({ description: 'Its token endpoint.' }),
+                        scopes: Type.Array(Type.String(), {
+                            description: 'The scopes to ask for, as the service names them.',
+                        }),
+                        params: Type.Optional(
+                            Type.Record(Type.String(), Type.String(), {
+                                description: 'More parameters for its sign-in page.',
+                            }),
+                        ),
+                        loopback: Type.Optional(
+                            Type.Union([Type.Literal('127.0.0.1'), Type.Literal('localhost')], {
+                                description:
+                                    'The host the browser comes back to, as registered with the service. Default: 127.0.0.1.',
+                            }),
+                        ),
+                        port: Type.Optional(
+                            Type.Number({
+                                description:
+                                    'A fixed port to come back to, when the service matches the registered redirect URI exactly. Default: any free port.',
+                            }),
+                        ),
+                        pkce: Type.Optional(
+                            Type.Boolean({
+                                description: 'PKCE; on unless the service refuses it.',
+                            }),
+                        ),
+                        scopeParam: Type.Optional(
+                            Type.String({
+                                description: 'The sign-in parameter for scopes (scope).',
+                            }),
+                        ),
+                        scopeSeparator: Type.Optional(
+                            Type.String({ description: 'Between scopes (a space).' }),
+                        ),
+                        tokenPath: Type.Optional(
+                            Type.String({
+                                description:
+                                    'Where the token sits in the token answer, when not at its top.',
+                            }),
+                        ),
+                        identity: Type.Optional(
+                            Type.Object(
+                                {
+                                    url: Type.String(),
+                                    method: Type.Optional(
+                                        Type.Union([Type.Literal('GET'), Type.Literal('POST')]),
+                                    ),
+                                    address: Type.Array(Type.String()),
+                                },
+                                {
+                                    description:
+                                        'For a service without an ID token: an address that says who signed in, asked with the token, and templates over its JSON answer ({email}, {login}); the first that fills wins.',
+                                },
+                            ),
+                        ),
+                    },
+                    {
+                        description:
+                            "A provider no installed kind names: any OAuth 2 service with an authorization-code flow, with the user's own client ID. Its account can be used by kinds that take any provider's account (web-value's account, for one). Give it again, the same, to sign in to that account again.",
+                    },
+                ),
+            ),
         }),
         execute: async (_id, params, signal, _update, ctx) => {
             const kinds = await withDaemon(({ client }) => client.Kinds());
-            const found = providerFor(kinds, params.provider, params.for);
+            const anyKinds = kinds
+                .filter((kind) => kind.fields.some((f) => f.anyProvider))
+                .map((kind) => kind.name);
+            const found: ReturnType<typeof providerFor> = params.custom
+                ? {
+                      provider: { name: params.provider, ...params.custom },
+                      kinds: params.for ?? anyKinds,
+                  }
+                : providerFor(kinds, params.provider, params.for);
             if (!found) {
                 return text(
-                    `No installed kind${params.for ? ` among ${params.for.join(', ')}` : ''} signs in with "${params.provider}". Those that do: ${[...new Set(kinds.flatMap((k) => k.fields.flatMap((f) => (f.account ?? []).map((p) => p.name))))].join(', ') || 'none'}.`,
+                    `No installed kind${params.for ? ` among ${params.for.join(', ')}` : ''} signs in with "${params.provider}". Those that do: ${[...new Set(kinds.flatMap((k) => k.fields.flatMap((f) => (f.account ?? []).map((p) => p.name))))].join(', ') || 'none'}.${anyKinds.length > 0 ? ` For another OAuth 2 service, give custom (its endpoints and scopes); ${anyKinds.join(', ')} take any provider's account.` : ''}`,
                 );
             }
             const { provider } = found;
             const ok = await ctx.ui.confirm(
                 `Sign in to ${provider.title} as the account "${params.name}"?`,
                 [
-                    `For: ${found.kinds.join(', ')}`,
-                    `It may: ${provider.scopes.join(', ')}`,
+                    `For: ${found.kinds.join(', ') || 'kinds that take any account'}`,
+                    ...(params.custom
+                        ? [`Signs in at: ${provider.authorize}`, `Tokens from: ${provider.token}`]
+                        : []),
+                    `It may: ${provider.scopes.join(', ') || 'what the service gives by default'}`,
                     'Your browser opens for you to sign in. sedge keeps the sign-in in your keychain and never shows the conversation a token.',
                 ].join('\n'),
             );
@@ -145,7 +227,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                 const clientSecret = await askSecret(
                     ctx,
                     `${provider.title} client secret`,
-                    'If the registration has one (Google desktop clients do); esc if not.',
+                    'If the registration has one (Google desktop clients and GitHub apps do); esc if not.',
                 );
                 started = await start({
                     clientId: clientId.trim(),

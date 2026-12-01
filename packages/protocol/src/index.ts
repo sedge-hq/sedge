@@ -128,6 +128,23 @@ export const ProviderInfo = Schema.Struct({
     clientId: Schema.optional(Schema.String),
     clientSecret: Schema.optional(Schema.String),
     help: Schema.optional(Schema.String),
+    /** A fixed loopback port, for a provider that wants the registered address exactly. */
+    port: Schema.optional(Schema.Number),
+    /** The sign-in page's parameter for the scopes (`scope`; Slack's user scopes: `user_scope`). */
+    scopeParam: Schema.optional(Schema.String),
+    /** What goes between the scopes on the sign-in page (a space; Slack: a comma). */
+    scopeSeparator: Schema.optional(Schema.String),
+    /** Where the token fields sit in the token answer, when not at its top (Slack: `authed_user`). */
+    tokenPath: Schema.optional(Schema.String),
+    /** Who signed in, for a provider without an ID token: asked with the new token. */
+    identity: Schema.optional(
+        Schema.Struct({
+            url: Schema.String,
+            method: Schema.optional(Schema.Literals(['GET', 'POST'])),
+            /** Templates over the answer (`{login}`); the first whose fields are all there. */
+            address: Schema.Array(Schema.String),
+        }),
+    ),
 });
 export type ProviderInfo = typeof ProviderInfo.Type;
 
@@ -139,6 +156,10 @@ export class FieldInfo extends Schema.Class<FieldInfo>('sedge/protocol/FieldInfo
     optional: Schema.Boolean,
     /** A sign-in setting: the name of an account with one of these providers. */
     account: Schema.optional(Schema.Array(ProviderInfo)),
+    /** A sign-in setting that takes an account with any provider, the user's own included. */
+    anyProvider: Schema.optional(Schema.Boolean),
+    /** A sign-in setting given instead of this other setting (a token): exactly one is needed. */
+    instead: Schema.optional(Schema.String),
 }) {}
 
 /** An account signed in to with OAuth, shared by the connections that name it. */

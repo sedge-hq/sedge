@@ -121,8 +121,9 @@ const AgentEntry = Schema.Struct({
 export type AgentEntry = typeof AgentEntry.Type;
 
 /**
- * An account signed in to with OAuth: who it's with and what it may do. Its refresh token (and a
- * client secret, if the provider wants one) are in the keychain, as `account.<name>`.
+ * An account signed in to with OAuth: who it's with and what it may do. Its refresh token (or, for
+ * a provider whose tokens don't expire, its access token) and a client secret, if the provider
+ * wants one, are in the keychain, as `account.<name>`.
  */
 const AccountEntry = Schema.Struct({
     provider: Schema.String,
@@ -138,6 +139,23 @@ const AccountEntry = Schema.Struct({
     scopeOnRefresh: Schema.optional(Schema.Boolean),
     refreshBefore: Schema.optional(Schema.Number),
     lifetime: Schema.optional(Schema.Number),
+    /** A fixed loopback port, for a provider that wants the registered address exactly. */
+    port: Schema.optional(Schema.Number),
+    /** The sign-in page's parameter for the scopes (`scope`; Slack's user scopes: `user_scope`). */
+    scopeParam: Schema.optional(Schema.String),
+    /** What goes between the scopes on the sign-in page (a space; Slack: a comma). */
+    scopeSeparator: Schema.optional(Schema.String),
+    /** Where the token fields sit in the token answer, when not at its top (Slack: `authed_user`). */
+    tokenPath: Schema.optional(Schema.String),
+    /** Who signed in, for a provider without an ID token: asked with the new token. */
+    identity: Schema.optional(
+        Schema.Struct({
+            url: Schema.String,
+            method: Schema.optional(Schema.Literals(['GET', 'POST'])),
+            /** Templates over the answer (`{login}`); the first whose fields are all there. */
+            address: Schema.Array(Schema.String),
+        }),
+    ),
 });
 export type AccountEntry = typeof AccountEntry.Type;
 

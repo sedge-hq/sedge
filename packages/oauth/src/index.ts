@@ -20,5 +20,13 @@
  * access tokens before they expire. `defineProvider` adds any other OAuth 2 provider.
  */
 export type { Account, Provider } from '@sedge-hq/kit';
-export { defineProvider, google, microsoft, SCOPES, type ProviderSpec } from './providers';
+export {
+    defineProvider,
+    github,
+    google,
+    microsoft,
+    SCOPES,
+    slack,
+    type ProviderSpec,
+} from './providers';
 export { refresh, SignInNeeded, startSignIn, type Client, type SignIn, type Tokens } from './flow';

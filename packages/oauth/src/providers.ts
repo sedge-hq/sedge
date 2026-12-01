@@ -49,10 +49,69 @@ export const microsoft = defineProvider({
     help: 'In the Microsoft Entra admin center (entra.microsoft.com): App registrations → New registration, for accounts in any organization and personal Microsoft accounts; under Authentication add the "Mobile and desktop applications" platform with the redirect URI http://localhost and allow public client flows. Give sedge its Application (client) ID; it needs no secret.',
 });
 
+/**
+ * GitHub, with an OAuth app of your own. Its tokens don't expire and come without a refresh token
+ * (unless the app opts into expiring ones), so sedge keeps the token itself in the keychain. There's
+ * no ID token: the account's address is its login, from the API.
+ */
+export const github = defineProvider({
+    name: 'github',
+    title: 'GitHub',
+    authorize: 'https://github.com/login/oauth/authorize',
+    token: 'https://github.com/login/oauth/access_token',
+    // GitHub's docs: use the loopback IP, not localhost; the port may differ from the registered one.
+    loopback: '127.0.0.1',
+    identity: { url: 'https://api.github.com/user', address: ['{login}'] },
+    help: 'On GitHub: Settings → Developer settings → OAuth Apps → New OAuth App (github.com/settings/applications/new). Any homepage URL will do; set the Authorization callback URL to http://127.0.0.1/ (sedge comes back on another port, which GitHub allows for loopback addresses). Leave Device Flow off. Register it, then Generate a new client secret. Give sedge the client ID and the client secret: GitHub wants the secret even with PKCE.',
+});
+
+/**
+ * Slack, as you: a user token, not a bot. An app on a computer signs in to Slack with PKCE and a
+ * `localhost` address, and Slack lets such apps ask only for user scopes, so what uses the account
+ * reads and posts as the person who signed in. Socket Mode still needs the app-level token from
+ * the app's settings.
+ */
+export const slack = defineProvider({
+    name: 'slack',
+    title: 'Slack',
+    authorize: 'https://slack.com/oauth/v2/authorize',
+    token: 'https://slack.com/api/oauth.v2.access',
+    scopeParam: 'user_scope',
+    scopeSeparator: ',',
+    tokenPath: 'authed_user',
+    // Slack takes http only for localhost (with PKCE on), and matches the port: one fixed port.
+    loopback: 'localhost',
+    port: 53682,
+    identity: {
+        url: 'https://slack.com/api/auth.test',
+        method: 'POST',
+        address: ['{user} ({team})', '{user}'],
+    },
+    help: 'At api.slack.com/apps: Create New App → From scratch. Under OAuth & Permissions, add the redirect URL http://localhost:53682/ and turn on PKCE (it can’t be turned off again), and add the user token scopes sedge asks for (not bot scopes: Slack gives apps that sign in on a computer user tokens only, so sedge reads and posts as you). Install it to your workspace. Give sedge the client ID from Basic Information, and no secret.',
+});
+
 /** Scopes kinds commonly ask for. */
 export const SCOPES = {
     gmail: 'https://mail.google.com/',
     googleCalendar: 'https://www.googleapis.com/auth/calendar.readonly',
     outlookImap: 'https://outlook.office.com/IMAP.AccessAsUser.All',
     outlookSmtp: 'https://outlook.office.com/SMTP.Send',
+    /** Public and private repositories: code, issues, pull requests, Actions runs. */
+    githubRepo: 'repo',
+    /** Your notifications. */
+    githubNotifications: 'notifications',
+    /** Your profile. */
+    githubReadUser: 'read:user',
+    /** Slack (user scopes): post as you. */
+    slackChatWrite: 'chat:write',
+    /** Slack: your direct messages, including the one with yourself. */
+    slackImHistory: 'im:history',
+    /** Slack: public channels you're in. */
+    slackChannelsHistory: 'channels:history',
+    /** Slack: files shared with you. */
+    slackFilesRead: 'files:read',
+    /** Slack: upload files as you. */
+    slackFilesWrite: 'files:write',
+    /** Slack: people in the workspace. */
+    slackUsersRead: 'users:read',
 } as const;

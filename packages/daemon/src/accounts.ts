@@ -4,9 +4,13 @@ import type { ProviderInfo } from '@sedge-hq/protocol';
 import { randomUUID } from 'node:crypto';
 import type { SecretStore } from './secrets';
 
-/** What the keychain holds for an account. */
+/**
+ * What the keychain holds for an account: its refresh token, or, from a provider whose tokens
+ * don't expire and can't be refreshed (GitHub's), the access token itself.
+ */
 interface Stored {
-    readonly refreshToken: string;
+    readonly refreshToken?: string;
+    readonly accessToken?: string;
     readonly clientSecret?: string;
 }
 
@@ -17,8 +21,9 @@ const isApiScope = (scope: string) => /^https?:\/\//.test(scope);
 
 /**
  * Accounts signed in to with OAuth. The config keeps who each is with and what it may do; the
- * keychain keeps its refresh token as `account.<name>`. Kinds never see either: they ask for a
- * current access token, which this refreshes when it's due and caches until then.
+ * keychain keeps its refresh token (or a token that lasts) as `account.<name>`. Kinds never see
+ * either: they ask for a current access token, which this refreshes when it's due and caches until
+ * then.
  */
 export const makeAccounts = (
     paths: SedgePaths,
@@ -48,14 +53,19 @@ export const makeAccounts = (
         );
         return next;
     };
+    const forget = (name: string) => {
+        for (const cached of cache.keys()) if (cached.startsWith(`${name}\n`)) cache.delete(cached);
+    };
 
     const all = async () => (await loadConfig(paths)).accounts ?? {};
     const stored = async (name: string) =>
         JSON.parse((await secrets.get(key(name))) ?? 'null') as Stored | null;
 
-    const accessToken = async (name: string, scopes: ReadonlyArray<string>): Promise<string> => {
+    const accessToken = async (name: string, asked: ReadonlyArray<string>): Promise<string> => {
         const entry = (await all())[name];
         if (!entry) throw new Error(`There's no account "${name}": sign in to it first.`);
+        // No scopes asked for: the account's own (a kind that takes any provider's account).
+        const scopes = asked.length > 0 ? asked : entry.scopes;
         const missing = scopes.filter((scope) => !entry.scopes.includes(scope));
         if (missing.length > 0)
             throw new Error(
@@ -76,6 +86,15 @@ export const makeAccounts = (
             if (again) return again;
             const saved = await stored(name);
             if (!saved) throw new Error(`The account "${name}" needs signing in again.`);
+            // A token that lasts: nothing to refresh, until the provider refuses it.
+            if (!saved.refreshToken) {
+                const problem = problems.get(name);
+                if (problem || !saved.accessToken)
+                    throw new Error(
+                        `The account "${name}" needs signing in again${problem ? `: ${problem}` : '.'}`,
+                    );
+                return saved.accessToken;
+            }
             try {
                 const tokens = await refresh(
                     entry,
@@ -88,7 +107,10 @@ export const makeAccounts = (
                         key(name),
                         JSON.stringify({ ...saved, refreshToken: tokens.refreshToken }),
                     );
-                cache.set(cacheKey, { token: tokens.accessToken, expiresAt: tokens.expiresAt });
+                cache.set(cacheKey, {
+                    token: tokens.accessToken,
+                    expiresAt: tokens.expiresAt ?? Number.POSITIVE_INFINITY,
+                });
                 problems.delete(name);
                 return tokens.accessToken;
             } catch (error) {
@@ -180,25 +202,46 @@ export const makeAccounts = (
                 ? { refreshBefore: provider.refreshBefore }
                 : {}),
             ...(provider.lifetime !== undefined ? { lifetime: provider.lifetime } : {}),
+            ...(provider.port !== undefined ? { port: provider.port } : {}),
+            ...(provider.scopeParam ? { scopeParam: provider.scopeParam } : {}),
+            ...(provider.scopeSeparator ? { scopeSeparator: provider.scopeSeparator } : {}),
+            ...(provider.tokenPath ? { tokenPath: provider.tokenPath } : {}),
+            ...(provider.identity ? { identity: provider.identity } : {}),
         };
         await secrets.set(
             key(name),
             JSON.stringify({
-                refreshToken: tokens.refreshToken,
+                // A token that can't be refreshed lasts: keep it, in the keychain only.
+                ...(tokens.refreshToken
+                    ? { refreshToken: tokens.refreshToken }
+                    : { accessToken: tokens.accessToken }),
                 ...(client.clientSecret ? { clientSecret: client.clientSecret } : {}),
             } satisfies Stored),
         );
         const config = await loadConfig(paths);
         await saveConfig(paths, { ...config, accounts: { ...config.accounts, [name]: entry } });
-        for (const cached of cache.keys()) if (cached.startsWith(`${name}\n`)) cache.delete(cached);
+        forget(name);
         // The token it just got is good for what was asked: no refresh needed right away.
         cache.set(`${name}\n${[...entry.scopes].sort().join(' ')}`, {
             token: tokens.accessToken,
-            expiresAt: tokens.expiresAt,
+            expiresAt: tokens.expiresAt ?? Number.POSITIVE_INFINITY,
         });
         problems.delete(name);
         await changed(name);
         return { name, entry };
+    };
+
+    /**
+     * A kind says the provider refused the account's token (a 401). One that refreshes gets a new
+     * token next time, and finds out then whether the sign-in still holds; one that lasts can't,
+     * so the account needs signing in again.
+     */
+    const refused = async (name: string) => {
+        const entry = (await all())[name];
+        if (!entry) return;
+        forget(name);
+        if (!(await stored(name))?.refreshToken)
+            problems.set(name, `${entry.title} refused its token: sign in again`);
     };
 
     const remove = async (name: string) => {
@@ -207,7 +250,7 @@ export const makeAccounts = (
         const { [name]: _, ...rest } = config.accounts;
         await saveConfig(paths, { ...config, accounts: rest });
         await secrets.delete(key(name)).catch(() => undefined);
-        for (const cached of cache.keys()) if (cached.startsWith(`${name}\n`)) cache.delete(cached);
+        forget(name);
         problems.delete(name);
     };
 
@@ -216,6 +259,7 @@ export const makeAccounts = (
         accessToken,
         start,
         finish,
+        refused,
         remove,
         problem: (name: string) => problems.get(name),
     };
