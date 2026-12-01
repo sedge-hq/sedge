@@ -1,0 +1,49 @@
+{
+    "name": "@sedge-hq/calendar",
+    "version": "0.0.0",
+    "description": "Calendars for sedge: a word before each meeting, and the day ahead each morning.",
+    "keywords": [
+        "calendar",
+        "ical",
+        "ics",
+        "sedge",
+        "sedge-kit"
+    ],
+    "homepage": "https://sedge.sh",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sedge-hq/sedge.git",
+        "directory": "packages/calendar"
+    },
+    "files": [
+        "src",
+        "!src/**/*.test.ts"
+    ],
+    "type": "module",
+    "exports": {
+        ".": "./src/calendar.ts"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit",
+        "test": "bun --bun vitest run --passWithNoTests"
+    },
+    "dependencies": {
+        "@sedge-hq/kit": "workspace:*",
+        "ical.js": "2.2.1"
+    },
+    "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2"
+    },
+    "sedge": {
+        "plugins": [
+            "./src/calendar.ts"
+        ]
+    }
+}

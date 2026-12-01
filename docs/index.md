@@ -26,7 +26,7 @@ doing something else: CI goes red after you've left, someone asks for your revie
 you were waiting on comes out. sedge is the coding agent that's still there.
 
 - **It notices things for you.** Tell it to watch CI on `main`, your GitHub reviews and
-  mentions, a page or a feed, a webhook, a folder, a log or an MQTT sensor. When something
+  mentions, your inbox and calendar, a page or a feed, a webhook, a folder, a log or an MQTT sensor. When something
   happens it wakes and can dig in before it writes, so the message you get can say what broke,
   not just that something did.
 - **It stays quiet otherwise.** Conditions ("above 30 °C"), throttles ("at most once an hour")
@@ -34,7 +34,7 @@ you were waiting on comes out. sedge is the coding agent that's still there.
   matters and pay for runs that need doing. What's always the same ("when the door opens, set
   door = open") it does by itself, with no model, and it can tell you why something didn't wake it.
 - **It acts, not only watches.** Packages give it actions (publish to an MQTT topic, post in a
-  Slack channel), and you can send it photos, files and voice notes from your phone.
+  Slack channel, reply to an email), and you can send it photos, files and voice notes from your phone.
 - **You can hand it work and walk away.** Ask from your phone to fix the failing test, or say
   "check on the deploy at 6". It works in your repositories with your tools, and asks before
   running a command or an MCP tool you haven't allowed.

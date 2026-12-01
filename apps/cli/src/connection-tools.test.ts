@@ -34,6 +34,8 @@ describe('install names', () => {
     it('scopes the official short names, and installs any other name as written', () => {
         expect(packageSpec('telegram')).toBe('@sedge-hq/telegram');
         expect(packageSpec('mqtt')).toBe('@sedge-hq/mqtt');
+        expect(packageSpec('mail')).toBe('@sedge-hq/mail');
+        expect(packageSpec('calendar')).toBe('@sedge-hq/calendar');
         // A community package with a plain npm name is that package, not one of ours.
         expect(packageSpec('sedge-rss')).toBe('sedge-rss');
         expect(packageSpec('@someone/sedge-x')).toBe('@someone/sedge-x');

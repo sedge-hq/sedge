@@ -30,8 +30,8 @@ refused. Set any of the three to `allow`, `ask` or `deny` in the [config](./conf
 
 ### Runs woken by outside content
 
-What a signal reports was written by someone else: a CI log, a webhook body, a feed, a message on
-an MQTT topic. Text in it that reads like an instruction is framed as data, but a model can still
+What a signal reports was written by someone else: a CI log, a webhook body, a feed, an email, a
+message on an MQTT topic. Text in it that reads like an instruction is framed as data, but a model can still
 be talked into things. So a run that has outside content in it gets stricter rules: for each kind
 of tool, the stricter of `permissions` and `permissions.signals`, which **asks for everything by
 default**. Writing files outside the run's own folder and the workspace, which unwatched runs may

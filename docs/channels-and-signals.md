@@ -237,6 +237,9 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 | ----------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                          |
 | `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                |
+| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email         |
+| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                           |
+| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda |
 | `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                      |
 | `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions |
 | `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                         |
@@ -248,19 +251,21 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 
 What each signal reports as details, for `when` conditions:
 
-| Kind        | Details                                                             |
-| ----------- | ------------------------------------------------------------------- |
-| `github-ci` | `url`, `by` (who pushed)                                            |
-| `github`    | `url`; `pullRequest` (true or false) for assignments                |
-| `web-page`  | `url`, `removed` (lines that went away)                             |
-| `feed`      | `url`                                                               |
-| `webhook`   | `path`, `event` (GitHub's event header, when sent), `body`          |
-| `mqtt`      | `topic`, `payload`                                                  |
-| `files`     | none: use `text`, which lists what was created, changed and removed |
-| `command`   | none: use `text`, the lines it printed                              |
+| Kind        | Details                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `github-ci` | `url`, `by` (who pushed)                                                                         |
+| `github`    | `url`; `pullRequest` (true or false) for assignments                                             |
+| `web-page`  | `url`, `removed` (lines that went away)                                                          |
+| `feed`      | `url`                                                                                            |
+| `webhook`   | `path`, `event` (GitHub's event header, when sent), `body`                                       |
+| `mqtt`      | `topic`, `payload`                                                                               |
+| `mailbox`   | `from`, `name`, `to`, `cc`, `subject`, `date`, `messageId`, `text`, `attachments`                |
+| `calendar`  | `title`, `start`, `end`, `allDay`, `location`, `organizer`, `description`; the agenda's `events` |
+| `files`     | none: use `text`, which lists what was created, changed and removed                              |
+| `command`   | none: use `text`, the lines it printed                                                           |
 
 Install a package with `sedge install <name>`: an official short name (`telegram`, `slack`,
-`github`, `web`, `local`, `mqtt`) means `@sedge-hq/<name>`; anything else is an npm name as written,
+`github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
 or the path of a package folder. A folder is packed the way it would be published, along
 with the workspace packages it depends on, so you can try a package before it's on npm.
 
@@ -300,6 +305,45 @@ worth setting: "tell me when the basil's soil is dry, at most once an hour".
 It can publish too: its `publish` [action](#actions) sends a message on the same broker, so "water
 the basil" can switch the pump.
 
+## Email
+
+`@sedge-hq/mail` logs in to a mailbox over IMAP and sends through SMTP, with the address and an
+app password (Gmail, iCloud, Yahoo and Fastmail make you create one for mail apps; the password
+goes to the keychain). It knows the servers of Gmail, iCloud, Fastmail, Yahoo, AOL, Zoho and GMX;
+for anything else, set `imap` and `smtp` as `host:port`. Outlook.com and Microsoft 365 only allow
+mail apps that sign in through Microsoft, which it doesn't do yet. A server on this machine, like
+Proton Mail Bridge, works too.
+
+- **`email`** is a channel: write to sedge's address, and it answers by email, in the same thread.
+  Give it an address of its own, or share yours with an `alias` such as `you+sedge@gmail.com`, so
+  only mail sent to the alias reaches it. You pair by emailing it the code from the invite. Anyone
+  can put your address in `From`, so after that it only reads your mail when your mail server
+  found that your own domain vouched for it (DMARC, or a DKIM signature of your domain); anything
+  else gets no answer, and the connection's status says why. A question with choices lists them,
+  and you answer with the number or the word. Mail it took is marked read; the rest of a shared
+  mailbox is left alone, and so are auto-replies, so an out-of-office can't start a loop.
+- **`mailbox`** is a signal: each new mail in a folder (`INBOX` by default) wakes the agent with its
+  sender, subject and text. It only looks (mail stays unread) and starts with what arrives after
+  you connect it. Set `attachments` to keep them for the agent to open. Its actions send mail,
+  reply, file a mail away and mark it. Mail is outside content like any signal's, so "file the
+  newsletters" and "tell me when Ada writes" are things you ask for, and replies go through your
+  permissions.
+
+## Calendars
+
+`@sedge-hq/calendar` reads a calendar's iCal address (`.ics`, or `webcal://`), which every
+calendar app can give: in Google Calendar it's the calendar's "Secret address in iCal format". It
+needs no login, and since anyone with the address can read the calendar, it's kept in the
+keychain. It fetches it every `refresh` minutes (5 by default).
+
+- **`before`** (default `10 minutes`) wakes the agent ahead of each event, with its title, times,
+  place, organizer and notes: "brief me before each meeting", "tell me when to leave". Give
+  several (`1 day`, `10 minutes`) to be told twice.
+- **`agenda`** (a time like `07:30`) hands the agent the day's events each morning.
+- Its `events` action lists a day's events, or several days', when you ask "what's on tomorrow?".
+
+Recurring events, moved and cancelled ones, and all-day events are read as the calendar has them.
+
 ## Slack
 
 Slack connects with Socket Mode, so nothing has to be reachable from the internet. It needs a
@@ -316,10 +360,12 @@ the pump on" becomes `act` with the `mqtt` connection's `publish`). An action ch
 outside, so it follows `permissions.mcp`: an unwatched run asks you first unless you allow it,
 and a run woken by outside content always asks unless you loosen `permissions.signals`.
 
-| Kind    | Action    | What it does                                                         |
-| ------- | --------- | -------------------------------------------------------------------- |
-| `mqtt`  | `publish` | Publish a payload to a topic on the signal's broker, with its login. |
-| `slack` | `post`    | Post in a Slack channel the bot is in (`chat:write`).                |
+| Kind       | Action                          | What it does                                                                                                                  |
+| ---------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `mqtt`     | `publish`                       | Publish a payload to a topic on the signal's broker, with its login.                                                          |
+| `slack`    | `post`                          | Post in a Slack channel the bot is in (`chat:write`).                                                                         |
+| `mailbox`  | `send`, `reply`, `move`, `mark` | Send mail; reply to one (or to everyone on it); move it to archive, trash, junk or a folder; mark it read, unread or flagged. |
+| `calendar` | `events`                        | List the events of a day, or of several.                                                                                      |
 
 Packages declare actions with [`@sedge-hq/kit`](./kit.md#actions).
 
