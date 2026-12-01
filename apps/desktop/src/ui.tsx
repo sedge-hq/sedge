@@ -143,7 +143,8 @@ export function Dot(props: { on: boolean; label: string; small?: boolean; warn?:
 /**
  * A screen's top bar. macOS: the window's drag region, the height of the hidden title bar; with
  * the sidebar closed it makes room for the traffic lights and offers the sidebar toggle. Under a
- * system title bar (Windows, Linux): a plain header that always starts with the sidebar toggle.
+ * system title bar (Windows, Linux): a plain header that always starts with the sidebar toggle (a
+ * dev build says so in the window's title there, not in the header).
  */
 export function Header(props: {
     title: string;
@@ -183,9 +184,6 @@ export function Header(props: {
                         onPress={() => sidebarOpen.set(!sidebarOpen())}
                     />
                 </View>
-            </If>
-            <If when={!config.hiddenTitleBar}>
-                <DevBadge />
             </If>
             {/* Title and subtitle stay inside their pane: one line each, truncated; a summary under them. */}
             <View style={{ flexShrink: 1, minWidth: 0, gap: z(1), overflow: 'hidden' }}>

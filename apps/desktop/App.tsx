@@ -878,7 +878,8 @@ function App() {
 mount(() => (
     <Window
         id="main"
-        title="Sedge"
+        // A dev build says so in the title bar where the system draws it (macOS: by the logo).
+        title={config.dev && !config.hiddenTitleBar ? 'Sedge (development build)' : 'Sedge'}
         defaultSize={{ width: z(1280), height: z(820) }}
         minSize={{ width: z(720), height: z(480) }}
         // macOS: no separate title bar (the content runs to the top, the traffic lights sit in the

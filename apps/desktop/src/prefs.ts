@@ -29,6 +29,10 @@ export type Prefs = {
     updateChecks?: boolean;
     /** Models picked lately, most recent first: the model list shows them on top. */
     recentModels?: string[];
+    /** The Manual page read last, which it opens on. */
+    manualPage?: string;
+    /** The Manual's nav groups closed. */
+    manualClosed?: string[];
 };
 
 const file = config.files.prefs;

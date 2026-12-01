@@ -92,7 +92,10 @@ updated with the app: `sedge update` says so instead of updating it.
 - **Activity**, memory, channels and signals, MCP servers and extensions, each on its own page.
 - **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
   connections with a problem first, and the latest events.
-- **The manual**: these docs, searchable in the app, as sedge's agents read them.
+- **The manual**: these docs, read in the app: the pages grouped as on sedge.sh, each with its
+  outline, code you can copy, its screenshots, and Previous and Next; search (`/` or Ctrl/⌘F)
+  shows the matches by page. It opens on the page you read last. The same parts sedge's agents
+  read with their manual tool and `sedge manual` prints.
 
 ## Approvals
 
