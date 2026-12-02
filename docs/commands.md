@@ -61,19 +61,19 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 
 ## In the TUI
 
-| Command                      | What it does                                                                                                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/sedge`                     | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                       |
-| `/sedge <tab> [agent]`       | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page. |
-| `/sedge status`              | Show sedge's version and what it's working on.                                                                                                                       |
-| `/sedge run <task>`          | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                   |
-| `/sedge tell <agent> <task>` | Give a task to one agent; you're told when it's done.                                                                                                                |
-| `/sedge approve <id>`        | Allow an action an agent is waiting on (the id is in its notice), as a channel's Approve button does ([Notifications](./notifications.md)).                          |
-| `/sedge deny <id>`           | Refuse an action an agent is waiting on; it tries another way.                                                                                                       |
-| `/sedge stop`                | Stop sedge; a task cut short resumes at the next start.                                                                                                              |
-| `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                 |
-| `/permissions [ask\|free]`   | Whether this chat asks you before it runs tools ([Security](./security.md#chats-that-ask-first)). `/permissions default ask` or `free` sets it for every chat.       |
-| `/goal stop`                 | Stop working toward the goal.                                                                                                                                        |
+| Command                      | What it does                                                                                                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/sedge`                     | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                          |
+| `/sedge <tab> [agent]`       | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page.    |
+| `/sedge status`              | Show sedge's version and what it's working on.                                                                                                                          |
+| `/sedge run <task>`          | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                      |
+| `/sedge tell <agent> <task>` | Give a task to one agent; you're told when it's done.                                                                                                                   |
+| `/sedge approve <id>`        | Allow an action an agent is waiting on (the id is in its notice), typing any secret it needs, as a channel's Approve button does ([Notifications](./notifications.md)). |
+| `/sedge deny <id>`           | Refuse an action an agent is waiting on; it tries another way.                                                                                                          |
+| `/sedge stop`                | Stop sedge; a task cut short resumes at the next start.                                                                                                                 |
+| `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                    |
+| `/permissions [ask\|free]`   | Whether this chat asks you before it runs tools ([Security](./security.md#chats-that-ask-first)). `/permissions default ask` or `free` sets it for every chat.          |
+| `/goal stop`                 | Stop working toward the goal.                                                                                                                                           |
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …), in the desktop app's chat as well:
 see [Commands in the app](./desktop.md#commands-in-the-app).
@@ -117,24 +117,28 @@ Ask in your own words; these are what it uses.
 
 ## Tools the daemon's agent has
 
-| Tool                            | What it does                                                                    |
-| ------------------------------- | ------------------------------------------------------------------------------- |
-| `send_message`                  | The only way to reach you: text, buttons (`choices`), `files`.                  |
-| `tell`                          | Message another agent; its answer comes back as an event.                       |
-| `subagent`                      | Start a helper on one task; its answer comes back as an event.                  |
-| `subagents`                     | A pool of helpers in stages, each result checked; one report comes back.        |
-| `set_goal`                      | Keep working toward a goal, round after round, until a judge says it's met.     |
-| `run_in_background`             | Run a command in the background; its end wakes the conversation.                |
-| `get_state`, `set_state`        | Read and set [named values](./channels-and-signals.md#named-values).            |
-| `set_timer`                     | A follow-up (`in`, `at`), a schedule (`cron`, ending at `until`), or `startup`. |
-| `act`                           | Do a connection's [action](./channels-and-signals.md#actions).                  |
-| `manual`                        | Search and read these docs, and the installed kinds.                            |
-| `list_timers`, `cancel_timer`   | See and cancel this conversation's timers.                                      |
-| `recall`                        | Search all past conversations.                                                  |
-| `tool_search`                   | Find tools of MCP servers.                                                      |
-| `read`, `write`, `edit`, `bash` | Files and the shell (see [Security](./security.md)).                            |
-| `ls`, `find`, `grep`            | Look around without the shell.                                                  |
+| Tool                                     | What it does                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| `send_message`                           | The only way to reach you: text, buttons (`choices`), `files`.                  |
+| `tell`                                   | Message another agent; its answer comes back as an event.                       |
+| `subagent`                               | Start a helper on one task; its answer comes back as an event.                  |
+| `subagents`                              | A pool of helpers in stages, each result checked; one report comes back.        |
+| `set_goal`                               | Keep working toward a goal, round after round, until a judge says it's met.     |
+| `run_in_background`                      | Run a command in the background; its end wakes the conversation.                |
+| `get_state`, `set_state`                 | Read and set [named values](./channels-and-signals.md#named-values).            |
+| `set_timer`                              | A follow-up (`in`, `at`), a schedule (`cron`, ending at `until`), or `startup`. |
+| `act`                                    | Do a connection's [action](./channels-and-signals.md#actions).                  |
+| `manual`                                 | Search and read these docs, and the installed kinds.                            |
+| `list_timers`, `cancel_timer`            | See and cancel this conversation's timers.                                      |
+| `signals`, `find_packages`               | See the signals connected and the kinds there are, and search npm for more.     |
+| `create_agent`, `remove_agent`           | Make, change or remove an agent (you approve).                                  |
+| `install`, `uninstall`                   | Add or remove a package from npm (you approve).                                 |
+| `connect`, `update_signal`, `disconnect` | Connect, change or remove a signal (you approve, and type its secrets).         |
+| `recall`                                 | Search all past conversations.                                                  |
+| `tool_search`                            | Find tools of MCP servers, and the ones that set sedge up.                      |
+| `read`, `write`, `edit`, `bash`          | Files and the shell (see [Security](./security.md)).                            |
+| `ls`, `find`, `grep`                     | Look around without the shell.                                                  |
 
 On Windows the shell tool is `powershell` instead of `bash`. A [subagent](./agents.md#subagents)
-has all of these except `send_message`, `tell`, `subagent`, `subagents`, `set_goal`, `run_in_background`, `set_state` and the timer tools. `act`
+has all of these except `send_message`, `tell`, `subagent`, `subagents`, `set_goal`, `run_in_background`, `set_state`, the timer tools and the ones that set sedge up. `act`
 lists only the actions of channels and signals that are running.

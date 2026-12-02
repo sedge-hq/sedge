@@ -1,0 +1,374 @@
+import { resolveFrom, type RunContext } from '@sedge-hq/agent';
+import { type AgentEntry, selfCommand } from '@sedge-hq/core';
+import type { SecretNeed } from '@sedge-hq/db';
+import {
+    describeChanges,
+    describeConnection,
+    describeKind,
+    describeOptions,
+    findPackages,
+    installWords,
+    type KindInfo,
+    packageSpec,
+    signalChanges,
+} from '@sedge-hq/protocol';
+import { Effect } from 'effect';
+import { mkdir } from 'node:fs/promises';
+import { agentEntry, permissionsFor } from './agent-settings';
+import { Agents, type AgentSettingsChange } from './agents';
+import { Connections, type SignalChanges } from './connections';
+import { LiveConfig } from './live-config';
+import { privateGuard } from './private';
+import { Settings } from './settings';
+import { agentOf, MAIN, subagentOf } from './threads';
+
+/**
+ * What an agent may set up when you let it: agents, packages and signals. Every one of these calls
+ * waits for your approval, whatever `permissions` say and whoever started the run (host.ts).
+ * Channels aren't here: connecting one gives out a link that pairs an account with sedge, which is
+ * for your screen.
+ */
+export const SETUP_TOOLS: ReadonlySet<string> = new Set([
+    'create_agent',
+    'remove_agent',
+    'install',
+    'uninstall',
+    'connect',
+    'update_signal',
+    'disconnect',
+]);
+
+/** A setup call, checked: what to ask the user, and how to do it once they say yes. */
+export interface SetupPlan {
+    /** What it does, in a line. */
+    readonly title: string;
+    /** All of it, for the user to read before they say yes. */
+    readonly detail: string;
+    readonly needs?: ReadonlyArray<SecretNeed>;
+    readonly run: (secrets: Readonly<Record<string, string>>) => Effect.Effect<string, Error>;
+}
+type Planned = SetupPlan | { readonly refused: string };
+
+/** A package on npm, with or without a version: never a folder, an address or an alias. */
+const NPM_NAME = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.^~-]+)?$/i;
+const INSTALL_TIMEOUT = 5 * 60_000;
+
+/** What an agent keeps to itself, and so does one it makes: nobody gets past their own limits that way. */
+const RESTRICTIONS = ['permissions', 'tools', 'mcp', 'limits'] as const;
+
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : undefined;
+
+/** The secrets to ask for: not one an account, given in the settings, stands in for. */
+const secretsOf = (
+    kind: KindInfo,
+    settings: Readonly<Record<string, unknown>>,
+): ReadonlyArray<SecretNeed> =>
+    kind.fields
+        .filter((field) => field.secret)
+        .flatMap((field) => {
+            const standIn = kind.fields.find((f) => f.instead === field.name);
+            if (standIn && settings[standIn.name]) return [];
+            return [
+                {
+                    name: field.name,
+                    description: field.description,
+                    optional: field.optional && !standIn,
+                },
+            ];
+        });
+
+export const makeSetup = Effect.gen(function* () {
+    const connections = yield* Connections;
+    const agents = yield* Agents;
+    const live = yield* LiveConfig;
+    const { paths, workspace } = yield* Settings;
+    const { isPrivate } = privateGuard(paths, workspace);
+
+    /**
+     * Whether a setting anywhere in `value` is the path of one of sedge's own files. A command's text
+     * isn't judged, as elsewhere: the user reads it before they approve, and it runs in the sandbox.
+     */
+    const reachesOwn = (cwd: string, value: unknown): boolean =>
+        typeof value === 'string'
+            ? value !== '' && value.length < 1024 && isPrivate(resolveFrom(cwd, value))
+            : value !== null && typeof value === 'object'
+              ? Object.values(value).some((inner) => reachesOwn(cwd, inner))
+              : false;
+    const OWN = {
+        refused:
+            "Sedge's own files (its config, secrets, database and socket) are off limits, to signals too.",
+    };
+
+    const signal = (name: string) =>
+        connections.list.pipe(
+            Effect.map((all) => {
+                const found = all.find((c) => c.name === name);
+                if (!found) return { refused: `Nothing is connected as "${name}".` };
+                return found.type === 'signal'
+                    ? { found }
+                    : {
+                          refused: `"${name}" isn't a signal. Channels are the user's line to sedge: they change them in their own chat.`,
+                      };
+            }),
+        );
+
+    /** Runs `sedge install` or `uninstall`, as you would: a running daemon picks the change up. */
+    const sedge = (command: 'install' | 'uninstall', name: string) =>
+        Effect.tryPromise({
+            try: async () => {
+                await mkdir(paths.packages, { recursive: true });
+                const proc = Bun.spawn(selfCommand(command, name), {
+                    // Where no folder can pass for the package's name.
+                    cwd: paths.packages,
+                    env: { ...process.env, SEDGE_HOME: paths.home },
+                    stdin: 'ignore',
+                    stdout: 'pipe',
+                    stderr: 'pipe',
+                });
+                const timer = setTimeout(() => proc.kill(), INSTALL_TIMEOUT);
+                const [code, out, err] = await Promise.all([
+                    proc.exited,
+                    new Response(proc.stdout).text(),
+                    new Response(proc.stderr).text(),
+                ]).finally(() => clearTimeout(timer));
+                if (code !== 0)
+                    throw new Error((err || out).trim().slice(-2000) || `it ended with ${code}`);
+                return out.trim();
+            },
+            catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        });
+
+    const plan = Effect.fn('Setup.plan')(function* (
+        current: RunContext,
+        tool: string,
+        input: Readonly<Record<string, unknown>>,
+    ): Effect.fn.Return<Planned> {
+        // What someone else wrote never gets to set anything up, not even by asking you.
+        if (current.untrusted)
+            return {
+                refused:
+                    'Not in a run woken by outside content. Tell the user what you would set up, and let them ask for it.',
+            };
+        if (current.thread === 'dream') return { refused: 'Tidying memory sets nothing up.' };
+        if (subagentOf(current.thread))
+            return { refused: 'Subagents set nothing up; say what is needed in your answer.' };
+        const me = agentOf(current.thread);
+        const config = yield* live.current;
+        const noShell = permissionsFor(config, me)?.bash === 'deny';
+        const runsCode = (what: string) => ({
+            refused: `${what} runs code, and ${me === MAIN ? 'background runs' : `the agent "${me}"`} may not use the shell (permissions.bash). The user can do it in their own chat.`,
+        });
+        const name = text(input.name);
+        if (!name) return { refused: 'Give a name.' };
+
+        switch (tool) {
+            case 'create_agent': {
+                const purpose = text(input.purpose);
+                if (!purpose) return { refused: 'Say what the agent is for.' };
+                if (name === MAIN)
+                    return { refused: 'main is sedge itself; its purpose is fixed.' };
+                const owned = strings(input.connections) ?? [];
+                for (const connection of owned) {
+                    const found = yield* signal(connection);
+                    if ('refused' in found) return { refused: found.refused! };
+                }
+                const existing = yield* agents.get(name);
+                const own: AgentEntry | undefined = existing ? undefined : agentEntry(config, me);
+                const settings: AgentSettingsChange = Object.fromEntries(
+                    RESTRICTIONS.flatMap((key) => (own?.[key] ? [[key, own[key]]] : [])),
+                );
+                const restricted = Object.entries(settings);
+                return {
+                    title: `${existing ? 'Change' : 'Create'} the agent "${name}"`,
+                    detail: [
+                        `What it's for: ${purpose}`,
+                        ...(existing ? [`Until now: ${existing.purpose}`] : []),
+                        ...(owned.length ? [`It handles: ${owned.join(', ')}.`] : []),
+                        ...(existing
+                            ? []
+                            : restricted.length
+                              ? [
+                                    `It gets the limits of "${me}": ${restricted.map(([key, value]) => `${key} ${JSON.stringify(value)}`).join('; ')}.`,
+                                ]
+                              : ['It runs in the background with the same permissions as sedge.']),
+                    ].join('\n'),
+                    run: () =>
+                        agents
+                            .save({ name, purpose, connections: owned, settings })
+                            .pipe(
+                                Effect.map(
+                                    (saved) =>
+                                        `${existing ? 'Changed' : 'Created'} ${saved.name}. It handles: ${saved.connections.join(', ') || 'nothing yet'}. Give it work with tell.`,
+                                ),
+                            ),
+                };
+            }
+
+            case 'remove_agent': {
+                if (name === MAIN) return { refused: 'main is sedge itself.' };
+                if (name === me) return { refused: "You can't remove yourself." };
+                const existing = yield* agents.get(name);
+                if (!existing) return { refused: `There is no agent "${name}".` };
+                return {
+                    title: `Remove the agent "${name}"`,
+                    detail: `What it's for: ${existing.purpose}\nIts channels and signals (${existing.connections.join(', ') || 'none'}) go back to main and its timers stop. Its memory folder is kept.`,
+                    run: () => agents.remove(name).pipe(Effect.as(`Removed ${name}.`)),
+                };
+            }
+
+            case 'install': {
+                if (!NPM_NAME.test(name))
+                    return {
+                        refused: `"${name}" isn't an npm package's name. Folders and addresses are for the user's own chat.`,
+                    };
+                if (noShell) return runsCode('A package');
+                const spec = packageSpec(name);
+                return {
+                    title: `Install ${spec}`,
+                    detail: installWords(spec),
+                    run: () =>
+                        sedge('install', spec).pipe(
+                            Effect.map((out) => `${out}\nsignals shows what it can connect.`),
+                            Effect.mapError((e) => new Error(`Not installed: ${e.message}`)),
+                        ),
+                };
+            }
+
+            case 'uninstall': {
+                // Without a package's name, `sedge uninstall` removes sedge itself.
+                if (!NPM_NAME.test(name))
+                    return { refused: `"${name}" isn't an npm package's name.` };
+                return {
+                    title: `Uninstall ${packageSpec(name)}`,
+                    detail: 'Its channels and signals can no longer be connected until it is installed again.',
+                    run: () =>
+                        sedge('uninstall', packageSpec(name)).pipe(
+                            Effect.mapError((e) => new Error(`Not uninstalled: ${e.message}`)),
+                        ),
+                };
+            }
+
+            case 'connect': {
+                const kinds = yield* connections.kinds;
+                const kind = kinds.find((k) => k.name === input.kind);
+                if (!kind)
+                    return {
+                        refused: `No kind "${String(input.kind)}" is installed (installed: ${kinds.map((k) => k.name).join(', ') || 'none'}). find_packages looks for more; install adds one.`,
+                    };
+                if (kind.type !== 'signal')
+                    return {
+                        refused: `${kind.name} is a channel: the user connects it in their own chat (the TUI or the app), where its pairing link is shown to them alone.`,
+                    };
+                if (noShell) return runsCode('A signal');
+                if ((yield* connections.list).some((c) => c.name === name))
+                    return { refused: `"${name}" is already connected.` };
+                const {
+                    name: _name,
+                    kind: _kind,
+                    settings: given,
+                    instruction: told,
+                    agent: to,
+                    ...options
+                } = input;
+                const settings = (given ?? {}) as Readonly<Record<string, unknown>>;
+                const secret = kind.fields.find((f) => f.secret && f.name in settings);
+                if (secret)
+                    return {
+                        refused: `${secret.name} is a secret: leave it out. The user types it when they approve.`,
+                    };
+                if (reachesOwn(current.cwd, settings)) return OWN;
+                const problem = yield* connections
+                    .check(kind.name, settings)
+                    .pipe(Effect.catch((error) => Effect.succeed(error.message)));
+                if (problem) return { refused: `Not connected: ${problem}` };
+                const agent = text(to) || me;
+                if (!(yield* agents.get(agent)))
+                    return { refused: `There is no agent "${agent}".` };
+                const instruction = text(told) || null;
+                const needs = secretsOf(kind, settings);
+                return {
+                    title: `Connect the signal "${name}" (${kind.name})`,
+                    detail: [
+                        kind.summary,
+                        ...Object.entries(settings).map(([k, v]) => `· ${k}: ${JSON.stringify(v)}`),
+                        `· handled by: ${agent}`,
+                        ...(instruction ? [`· when it fires: ${instruction}`] : []),
+                        ...describeOptions(options as Parameters<typeof describeOptions>[0]),
+                    ].join('\n'),
+                    ...(needs.length ? { needs } : {}),
+                    run: (secrets) =>
+                        connections
+                            .connect({
+                                ...(options as object),
+                                name,
+                                kind: kind.name,
+                                settings,
+                                secrets,
+                                instruction,
+                                agent,
+                            } as Parameters<typeof connections.connect>[0])
+                            .pipe(
+                                Effect.as(`Connected; ${name} is running, handled by ${agent}.`),
+                                Effect.mapError((e) => new Error(`Not connected: ${e.message}`)),
+                            ),
+                };
+            }
+
+            case 'update_signal': {
+                const found = yield* signal(name);
+                if ('refused' in found) return { refused: found.refused! };
+                const { name: _name, ...changes } = input;
+                const shown = describeChanges(changes);
+                if (shown.length === 0) return { refused: 'Nothing to change.' };
+                const reaction = changes.reaction as { run?: unknown } | undefined;
+                if (noShell && reaction?.run) return runsCode('That reaction');
+                const { agent, ...rest } = signalChanges(changes);
+                if (agent !== undefined && !(yield* agents.get(text(agent))))
+                    return { refused: `There is no agent "${text(agent)}".` };
+                return {
+                    title: `Change the signal "${name}"`,
+                    detail: shown.join('\n'),
+                    run: () =>
+                        Effect.gen(function* () {
+                            if (Object.keys(rest).length > 0)
+                                yield* connections.update(name, rest as SignalChanges);
+                            if (agent !== undefined) yield* connections.assign(name, text(agent));
+                            return `Changed ${name}; it applies to the next event.`;
+                        }).pipe(Effect.mapError((e) => new Error(`Not changed: ${e.message}`))),
+                };
+            }
+
+            case 'disconnect': {
+                const found = yield* signal(name);
+                if ('refused' in found) return { refused: found.refused! };
+                return {
+                    title: `Disconnect the signal "${name}"`,
+                    detail: `${describeConnection(found.found!)}\nIt stops, and its settings and secrets are deleted.`,
+                    run: () =>
+                        connections.disconnect(name).pipe(
+                            Effect.as(`Disconnected ${name}.`),
+                            Effect.mapError((e) => new Error(`Not disconnected: ${e.message}`)),
+                        ),
+                };
+            }
+        }
+        return { refused: `${tool} isn't something to set up.` };
+    });
+
+    /** The signals connected, and the kinds that can be. */
+    const signals = Effect.gen(function* () {
+        const mine = (yield* connections.list).filter((c) => c.type !== 'channel');
+        const kinds = (yield* connections.kinds).filter((k) => k.type === 'signal');
+        return `Connected:\n${mine.map(describeConnection).join('\n') || '(none)'}\n\nKinds that can be connected:\n${kinds.map(describeKind).join('\n') || '(none installed; find_packages looks for some)'}`;
+    });
+
+    /** Packages on npm. The words searched for leave this machine, so outside content picks none. */
+    const packages = (current: RunContext, query: string | undefined) =>
+        current.untrusted
+            ? Effect.succeed('Not in a run woken by outside content.')
+            : Effect.promise(() => findPackages(query));
+
+    return { plan, signals, packages };
+});

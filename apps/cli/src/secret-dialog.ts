@@ -15,9 +15,16 @@ const isPrintable = (text: string) => {
 /**
  * A text field that shows dots instead of what is typed, for a bot token or a password. What is
  * typed goes from this dialog to the daemon and into ~/.sedge/.env; it is never part of the
- * conversation, so the model never sees it. Enter saves, Esc cancels.
+ * conversation, so the model never sees it. Enter saves, Esc cancels. Enter on an empty field does
+ * nothing unless the secret is optional: closing on a stray Enter would send what is typed next, the
+ * secret, to the chat.
  */
-export const askSecret = (ctx: ExtensionContext, title: string, detail?: string) =>
+export const askSecret = (
+    ctx: ExtensionContext,
+    title: string,
+    detail?: string,
+    optional = false,
+) =>
     ctx.ui.custom<string | undefined>((tui, theme, _keys, done) => {
         let value = '';
         return {
@@ -35,7 +42,10 @@ export const askSecret = (ctx: ExtensionContext, title: string, detail?: string)
                     ),
                 ].map((line) => truncateToWidth(line, width)),
             handleInput: (data: string) => {
-                if (matchesKey(data, 'enter')) return done(value.trim() || undefined);
+                if (matchesKey(data, 'enter')) {
+                    if (value.trim() || optional) done(value.trim() || undefined);
+                    return;
+                }
                 if (matchesKey(data, 'escape')) return done(undefined);
                 if (matchesKey(data, 'backspace')) value = value.slice(0, -1);
                 else {

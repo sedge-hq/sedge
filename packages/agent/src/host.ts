@@ -101,6 +101,16 @@ export interface AgentHost {
             readonly page?: number | undefined;
         },
     ) => Promise<string>;
+    /** Sets something up (an agent, a package, a signal) once the user approved exactly this call. */
+    readonly setUp: (
+        run: RunContext,
+        toolName: string,
+        input: Record<string, unknown>,
+    ) => Promise<string>;
+    /** The signals connected, and the kinds of signals that can be. */
+    readonly signals: (run: RunContext) => Promise<string>;
+    /** Packages of channels and signals on npm. */
+    readonly findPackages: (run: RunContext, query?: string) => Promise<string>;
     readonly checkTool: (
         run: RunContext,
         toolName: string,

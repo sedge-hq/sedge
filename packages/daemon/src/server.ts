@@ -76,6 +76,8 @@ const HandlersLive = SedgeRpcs.toLayer(
                             summary: row.summary,
                             untrusted: row.untrusted,
                             createdAt: row.createdAt,
+                            ...(row.detail ? { detail: row.detail } : {}),
+                            ...(row.needs?.length ? { needs: row.needs } : {}),
                         }),
                 ),
             ),
@@ -300,10 +302,16 @@ const HandlersLive = SedgeRpcs.toLayer(
             Approvals: () => pendingApprovals,
             WatchApprovals: () =>
                 approvalWatch.watch.pipe(Stream.mapEffect(() => pendingApprovals)),
-            Decide: ({ id, approve }) =>
-                answerApproval(id, approve, (thread) =>
-                    Effect.runPromise(workspaceOf(thread)),
+            Decide: ({ id, approve, secrets }) =>
+                answerApproval(
+                    id,
+                    approve,
+                    (thread) => Effect.runPromise(workspaceOf(thread)),
+                    secrets,
                 ).pipe(
+                    Effect.catchTag('SecretsNeeded', (error) =>
+                        Effect.fail(new AgentError({ message: error.message })),
+                    ),
                     Effect.flatMap((decided) =>
                         decided
                             ? Effect.void

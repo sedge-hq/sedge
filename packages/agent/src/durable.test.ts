@@ -35,6 +35,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
     const acted: Array<{ connection: string; action: string; input: Record<string, unknown> }> = [];
     const looked: Array<{ search?: ReadonlyArray<string> | undefined }> = [];
     const timersSet: Array<string> = [];
+    const setups: Array<{ from: string; tool: string; input: Record<string, unknown> }> = [];
     const { sandbox, writable, ...more } = await extras(dir);
     const host: AgentHost = {
         systemPrompt: async () => 'You are sedge.',
@@ -63,6 +64,12 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
             return `Did ${connection}.${action}.`;
         },
         setState: async () => 'set',
+        setUp: async (run, tool, input) => {
+            setups.push({ from: run.thread, tool, input });
+            return 'Done.';
+        },
+        signals: async () => 'Connected:\n(none)',
+        findPackages: async () => 'No packages yet.',
         setTimer: async (run) => {
             timersSet.push(run.thread);
             return 'set';
@@ -134,6 +141,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
         acted,
         looked,
         timersSet,
+        setups,
         open,
         run,
         runIn,
@@ -493,6 +501,36 @@ describe('the durable agent', () => {
         }
         expect(sub).toContain('bash');
         expect(sub).toContain('read');
+    }, 30_000);
+
+    it('finds the tools that set sedge up when asked to, each behind the approval check', async () => {
+        const { faux, checked, setups, open, run, runIn } = await setup();
+        const seen: Array<string> = [];
+        const ci = { name: 'ci', purpose: 'Watch CI.' };
+        const calls = (name: string, args: Record<string, unknown>) => (context: unknown) => {
+            seen.push(JSON.stringify(context));
+            return fauxAssistantMessage([fauxToolCall(name, args as never)], {
+                stopReason: 'toolUse',
+            });
+        };
+        faux.setResponses([
+            calls('tool_search', { query: 'set up sedge create agent' }),
+            calls('create_agent', ci),
+            fauxAssistantMessage('made'),
+            calls('tool_search', { query: 'set up sedge create agent' }),
+            calls('create_agent', ci),
+            fauxAssistantMessage('could not'),
+        ]);
+        const runtime = open();
+        await run(runtime, [{ id: 'event-30', text: 'make an agent for my CI' }]);
+        await runIn(runtime, 'main#sub:2', [{ id: 'event-31', text: 'a task' }], true);
+        await runtime.dispose();
+        // Not in every run's prompt: only once searched for.
+        expect(seen[0]).not.toContain('"create_agent"');
+        expect(seen[1]).toContain('create_agent');
+        expect(checked).toContain('create_agent');
+        // The subagent has no such tool, so its call did nothing.
+        expect(setups).toEqual([{ from: 'main', tool: 'create_agent', input: ci }]);
     }, 30_000);
 
     it('triages events with one cheap call, and wakes the agent when the answer is unclear', async () => {

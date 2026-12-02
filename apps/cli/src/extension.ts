@@ -17,6 +17,7 @@ import { chatPermissions } from './chat-permissions';
 import { registerGoal } from './goal';
 import { registerConnectionTools } from './connection-tools';
 import { registerManualTool } from './manual-tool';
+import { askSecret } from './secret-dialog';
 import { openDashboard, type Tab, TABS } from './dashboard';
 import { terminalNotification, wantsTerminal } from './terminal-notify';
 import { registerTheme } from './theme';
@@ -247,7 +248,9 @@ export const sedgeExtension = (
                       ? theme.fg('warning', '?')
                       : theme.fg('success', '•');
             const lines = (notice.text ?? notice.body).trim().split('\n');
-            const visible = expanded ? lines : lines.slice(0, COLLAPSED_LINES);
+            // What you're asked to approve is shown whole, so nothing is agreed to unread.
+            const visible =
+                expanded || notice.kind === 'approval' ? lines : lines.slice(0, COLLAPSED_LINES);
             return new Text(
                 [
                     `${mark} ${theme.fg('muted', `sedge · ${notice.title}`)}`,
@@ -344,8 +347,30 @@ export const sedgeExtension = (
                     const id = rest[0]?.replace(/^#/, '');
                     if (!id) return ctx.ui.notify(`Usage: /sedge ${sub} <id>`, 'warning');
                     try {
+                        const secrets: Record<string, string> = {};
+                        const held =
+                            sub === 'approve'
+                                ? (await withDaemon(({ client }) => client.Approvals())).find(
+                                      (entry) => entry.id === id,
+                                  )
+                                : undefined;
+                        // Typed here and handed to the daemon: no agent's conversation has them.
+                        for (const need of ctx.mode === 'tui' ? (held?.needs ?? []) : []) {
+                            const value = await askSecret(
+                                ctx,
+                                `${held!.summary}: ${need.name}`,
+                                `${need.description}${need.optional ? ' (optional)' : ''}`,
+                                need.optional,
+                            );
+                            if (value !== undefined) secrets[need.name] = value;
+                            else if (!need.optional)
+                                return ctx.ui.notify(
+                                    `Not approved: ${need.name} is needed. #${id} still waits for your answer.`,
+                                    'warning',
+                                );
+                        }
                         await withDaemon(({ client }) =>
-                            client.Decide({ id, approve: sub === 'approve' }),
+                            client.Decide({ id, approve: sub === 'approve', secrets }),
                         );
                     } catch (error) {
                         return ctx.ui.notify(errorText(error), 'error');

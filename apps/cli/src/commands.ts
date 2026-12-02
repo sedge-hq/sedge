@@ -16,7 +16,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Daemon, DaemonLive, isListening, waitUntil } from './client';
 import { loadPi } from './load-pi';
-import { packageSpec } from './connection-tools';
+import { packageSpec } from '@sedge-hq/protocol';
 import { isSedgeHome } from './sedge-home';
 import { TABS } from './tabs';
 

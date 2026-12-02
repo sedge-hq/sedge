@@ -1,6 +1,16 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { selfCommand } from '@sedge-hq/core';
-import type { ConnectionInfo, KindInfo } from '@sedge-hq/protocol';
+import {
+    describeChanges,
+    describeConnection,
+    describeKind,
+    describeOptions,
+    findPackages,
+    installWords,
+    OPTION_HELP,
+    packageSpec,
+    signalChanges,
+} from '@sedge-hq/protocol';
 import { Effect } from 'effect';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -71,184 +81,85 @@ export async function runWithProgress(
     return { code, out, err, timedOut };
 }
 
-/** The official packages of channels and signals, each `@sedge-hq/<name>`. */
-export const OFFICIAL = new Set([
-    'telegram',
-    'slack',
-    'github',
-    'web',
-    'local',
-    'mqtt',
-    'mail',
-    'calendar',
-]);
-
-/** `telegram` means the official `@sedge-hq/telegram`; any other name is as given. */
-export const packageSpec = (name: string) => (OFFICIAL.has(name) ? `@sedge-hq/${name}` : name);
-
-const describeKind = (kind: KindInfo) =>
-    [
-        `- ${kind.name} (${kind.origin}): ${kind.summary}`,
-        ...kind.fields.map(
-            (field) =>
-                `    ${field.name}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.account ? ` (an account's name, signed in to with ${[...field.account.map((p) => p.name), ...(field.anyProvider ? ['any provider (sign_in with custom for your own)'] : [])].join(' or ')}: sign_in first${field.instead ? `; instead of ${field.instead}, so give one of the two` : ''})` : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
-        ),
-        ...(kind.actions ?? []).map(
-            (action) =>
-                `    can ${action.name}, when the daemon's agent asks (act): ${action.description}`,
-        ),
-    ].join('\n');
-
-interface Reaction {
-    readonly send?: string | undefined;
-    readonly set?: Readonly<Record<string, unknown>> | undefined;
-    readonly run?: string | undefined;
-    readonly wake?: boolean | undefined;
-}
-
-const describeReaction = (reaction: Reaction) =>
-    [
-        ...(reaction.set
-            ? [
-                  `sets ${Object.entries(reaction.set)
-                      .map(([k, v]) => `${k} = ${JSON.stringify(v)}`)
-                      .join(', ')}`,
-              ]
-            : []),
-        ...(reaction.send ? [`sends "${reaction.send}"`] : []),
-        ...(reaction.run ? [`runs \`${reaction.run}\``] : []),
-        reaction.wake ? 'and wakes the agent' : 'and wakes nobody',
-    ].join(', ');
-
-const describeConnection = (connection: ConnectionInfo) =>
-    [
-        `- ${connection.name} (${connection.kind}): ${connection.status}`,
-        ...(connection.instruction ? [`    when it fires: ${connection.instruction}`] : []),
-        ...(connection.match ? [`    only events matching: ${connection.match}`] : []),
-        ...(connection.ignore ? [`    ignoring events matching: ${connection.ignore}`] : []),
-        ...(connection.when ? [`    only when: ${connection.when}`] : []),
-        ...(connection.throttle ? [`    at most one event per: ${connection.throttle}`] : []),
-        ...(connection.batch ? [`    batched: ${connection.batch}`] : []),
-        ...(connection.debounce
-            ? [
-                  `    debounced: once quiet for ${connection.debounce}, with ${connection.keep === 'all' ? 'every event of the burst' : 'its last event'}`,
-              ]
-            : []),
-        ...(connection.per ? [`    windows per: ${connection.per}`] : []),
-        ...(connection.changes ? [`    only when ${connection.changes} changes`] : []),
-        ...(connection.triage ? ['    triaged by a cheap model first'] : []),
-        ...(connection.labels?.length
-            ? [
-                  `    labelled: ${connection.labels.join(', ')}${connection.wakeOn?.length ? ` (wakes on ${connection.wakeOn.join(', ')})` : ''}`,
-              ]
-            : []),
-        ...(connection.remember ? [`    remembers its value as state.${connection.remember}`] : []),
-        ...(connection.reaction ? [`    by itself: ${describeReaction(connection.reaction)}`] : []),
-        ...(connection.thread === 'own' ? ['    handled in a conversation of its own'] : []),
-        ...(connection.thread === 'each' ? ['    each event handled in a fresh conversation'] : []),
-        ...(connection.once
-            ? ['    turns itself off after the first event that gets through']
-            : []),
-        ...(connection.until
-            ? [`    turns itself off at ${new Date(connection.until).toLocaleString()}`]
-            : []),
-    ].join('\n');
-
 const EVENT_OPTIONS = {
     match: Type.Optional(
         Type.String({
-            description:
-                'For a signal: only events whose text matches this regular expression (any case), e.g. "fail|error".',
+            description: OPTION_HELP.match,
         }),
     ),
     ignore: Type.Optional(
         Type.String({
-            description:
-                'For a signal: drop events whose text matches this regular expression (any case).',
+            description: OPTION_HELP.ignore,
         }),
     ),
     when: Type.Optional(
         Type.String({
-            description:
-                'For a signal: only events that meet this condition on their details, like "temperature > 30 and room = kitchen" or "payload.moisture < 30". Fields are paths into the event\'s details (see what it reports); operators =, !=, >, >=, <, <=, contains; and/or. `text` is the event\'s text.',
+            description: OPTION_HELP.when,
         }),
     ),
     throttle: Type.Optional(
         Type.String({
-            description:
-                'For a signal that repeats (an alarm, a sensor over a limit): after an event gets through, drop the next ones for this long (10m, 1h).',
+            description: OPTION_HELP.throttle,
         }),
     ),
     batch: Type.Optional(
         Type.String({
-            description:
-                'For a signal that fires often: hold events this long after the first (30s, 5m, 1h) and hand them to the agent together, in one run.',
+            description: OPTION_HELP.batch,
         }),
     ),
     debounce: Type.Optional(
         Type.String({
-            description:
-                'For a signal that comes in bursts (a folder being edited, a sensor settling): wait until it has been quiet this long (20s, 2m), then wake the agent once, with the last event of the burst (or all of them with keep: all). Not with batch. Tell the instruction to look at the current state, since earlier events are left out.',
+            description: OPTION_HELP.debounce,
         }),
     ),
     keep: Type.Optional(
         Type.Union([Type.Literal('last'), Type.Literal('all')], {
-            description:
-                'With debounce: hand over the last event of a burst (default) or all of them.',
+            description: OPTION_HELP.keep,
         }),
     ),
     per: Type.Optional(
         Type.String({
-            description:
-                "A path into the event's details (topic, path, payload.room) that splits the signal: throttle, debounce and changes apply to each value apart, so one sensor's alarm doesn't quiet another's.",
+            description: OPTION_HELP.per,
         }),
     ),
     changes: Type.Optional(
         Type.String({
-            description:
-                'For a signal that repeats the same value (a door sensor saying closed every second): only events whose value at this path (payload.state, or text) differs from the last one.',
+            description: OPTION_HELP.changes,
         }),
     ),
     triage: Type.Optional(
         Type.Boolean({
-            description:
-                'For a signal whose events mostly need nothing: a cheap model reads each event (or batch) with the instruction first, and the agent wakes only when it should. Costs a little per event, far less than a run.',
+            description: OPTION_HELP.triage,
         }),
     ),
     labels: Type.Optional(
         Type.Array(Type.String(), {
-            description:
-                'For a signal: labels the cheap triage model picks one of for each event, like ["person", "vehicle", "nothing"]. Turns triage on; the agent and the inbox see each label.',
+            description: OPTION_HELP.labels,
         }),
     ),
     remember: Type.Optional(
         Type.String({
-            description:
-                "For a signal that reports a state rather than news (a mode switch, a sensor's latest reading): keep its latest value as this named value, readable in other signals' conditions as state.<name>, instead of waking the agent.",
+            description: OPTION_HELP.remember,
         }),
     ),
     wakeOn: Type.Optional(
         Type.Array(Type.String(), {
-            description:
-                'With labels: wake the agent only for events labelled one of these, like ["person", "vehicle"]; the rest are skipped without asking the model.',
+            description: OPTION_HELP.wakeOn,
         }),
     ),
     once: Type.Optional(
         Type.Boolean({
-            description:
-                'For a signal the user wants once ("tell me when the kettle is back"): it turns itself off after the first event that gets through.',
+            description: OPTION_HELP.once,
         }),
     ),
     until: Type.Optional(
         Type.String({
-            description:
-                'For a signal the user wants for a while ("watch the deploy for an hour"): it turns itself off then, given as a delay from now (1h, 3d) or an ISO date-time.',
+            description: OPTION_HELP.until,
         }),
     ),
     thread: Type.Optional(
         Type.Union([Type.Literal('own'), Type.Literal('each')], {
-            description:
-                "For a busy signal: `own` handles its events in a conversation of their own, so they don't crowd its agent's conversation; `each` gives every event a fresh conversation, so one isn't judged by the last (a camera clip, a support email). Memory is shared either way, and those conversations can pass news on with tell.",
+            description: OPTION_HELP.thread,
         }),
     ),
     reaction: Type.Optional(
@@ -273,56 +184,11 @@ const EVENT_OPTIONS = {
                 ),
             },
             {
-                description:
-                    'For a signal whose reaction is always the same ("when the door opens, set door = open"; "when the backup fails, message me"): done by itself, with no model and no cost, the same every time. Nothing in the event can change it. Prefer it over waking the agent when the user\'s words fix the reaction.',
+                description: OPTION_HELP.reaction,
             },
         ),
     ),
 };
-
-const describeOptions = (options: {
-    match?: string;
-    ignore?: string;
-    when?: string;
-    throttle?: string;
-    batch?: string;
-    debounce?: string;
-    keep?: 'last' | 'all';
-    per?: string;
-    changes?: string;
-    triage?: boolean;
-    labels?: ReadonlyArray<string>;
-    wakeOn?: ReadonlyArray<string>;
-    remember?: string;
-    once?: boolean;
-    until?: string;
-    thread?: 'own' | 'each';
-    reaction?: Reaction;
-}) => [
-    ...(options.reaction ? [`· by itself: ${describeReaction(options.reaction)}`] : []),
-    ...(options.thread === 'own' ? ['· handled in a conversation of its own'] : []),
-    ...(options.thread === 'each' ? ['· each event handled in a fresh conversation'] : []),
-    ...(options.once ? ['· turns itself off after the first event that gets through'] : []),
-    ...(options.until ? [`· turns itself off: ${options.until}`] : []),
-    ...(options.match ? [`· only events matching: ${options.match}`] : []),
-    ...(options.ignore ? [`· ignoring events matching: ${options.ignore}`] : []),
-    ...(options.when ? [`· only when: ${options.when}`] : []),
-    ...(options.throttle ? [`· at most one event per: ${options.throttle}`] : []),
-    ...(options.batch ? [`· batched: ${options.batch}`] : []),
-    ...(options.debounce
-        ? [
-              `· once quiet for ${options.debounce}, wakes with ${options.keep === 'all' ? 'every event of the burst' : 'its last event'}`,
-          ]
-        : []),
-    ...(options.per ? [`· windows per: ${options.per}`] : []),
-    ...(options.changes ? [`· only when ${options.changes} changes`] : []),
-    ...(options.triage ? ['· triaged by a cheap model first'] : []),
-    ...(options.labels?.length ? [`· labelled: ${options.labels.join(', ')}`] : []),
-    ...(options.wakeOn?.length ? [`· wakes on: ${options.wakeOn.join(', ')}`] : []),
-    ...(options.remember
-        ? [`· remembers its value as state.${options.remember}, waking nobody`]
-        : []),
-];
 
 /** The nearest package.json above `dir` that declares sedge channels or signals, if any. */
 export const kitPackage = async (
@@ -349,21 +215,6 @@ export const bundleModule = async (file: string): Promise<{ code: string } | { e
     if (code !== 0) return { error: stderr.trim() };
     return { code: await readFile(out, 'utf8') };
 };
-
-/** The npm keyword that marks a package of channels and signals. */
-const KEYWORD = 'sedge-kit';
-
-interface NpmSearch {
-    readonly objects: ReadonlyArray<{
-        readonly package: {
-            readonly name: string;
-            readonly version: string;
-            readonly description?: string;
-            readonly publisher?: { readonly username?: string };
-            readonly links?: { readonly npm?: string };
-        };
-    }>;
-}
 
 const message = (error: unknown) =>
     error && typeof error === 'object' && 'message' in error
@@ -485,6 +336,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
                     ctx,
                     `${params.name}: ${field.name}`,
                     field.description,
+                    field.optional && !standIn,
                 );
                 if (value === undefined) {
                     if (!field.optional || standIn) {
@@ -574,33 +426,11 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         }),
         execute: async (_id, params, _signal, _update, ctx) => {
             const { name, ...changes } = params;
-            const shown = Object.entries(changes).map(([key, value]) =>
-                key === 'reaction' && value
-                    ? `· by itself: ${describeReaction(value as Reaction)}`
-                    : key === 'enabled'
-                      ? `· ${value ? 'turn it on' : 'turn it off'}`
-                      : value === '' ||
-                          value === false ||
-                          (Array.isArray(value) && value.length === 0)
-                        ? `· ${key}: (cleared)`
-                        : `· ${key}: ${Array.isArray(value) ? value.join(', ') : JSON.stringify(value)}`,
-            );
+            const shown = describeChanges(changes);
             if (shown.length === 0) return text('Nothing to change.');
             const ok = await ctx.ui.confirm(`Change the signal "${name}"?`, shown.join('\n'));
             if (!ok) return text('The user declined; nothing changed.');
-            // Empty means cleared: null, except `enabled`, where false means off.
-            const payload: Record<string, unknown> = {};
-            for (const [key, value] of Object.entries(changes)) {
-                if (value === undefined) continue;
-                if (key === 'enabled' || key === 'agent') payload[key] = value;
-                else if (
-                    value === '' ||
-                    value === false ||
-                    (Array.isArray(value) && value.length === 0)
-                )
-                    payload[key] = null;
-                else payload[key] = value;
-            }
+            const payload = signalChanges(changes);
             const updated = await withDaemon(({ client }) =>
                 client
                     .UpdateSignal({ name, ...payload } as Parameters<typeof client.UpdateSignal>[0])
@@ -702,16 +532,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         }),
         execute: async (_id, params, _signal, onUpdate, ctx) => {
             const spec = packageSpec(params.name);
-            const official = spec.startsWith('@sedge-hq/');
-            const local = spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('~');
-            const ok = await ctx.ui.confirm(
-                `Install ${spec}?`,
-                official
-                    ? 'An official package of channels and signals, from sedge.'
-                    : local
-                      ? 'A package folder on this machine. Its code runs inside the sedge daemon with your rights.'
-                      : `A community package: sedge didn't write or review it, and its code runs inside the sedge daemon with your rights. Look at it first: https://www.npmjs.com/package/${spec.replace(/@[^@/]*$/, '')}`,
-            );
+            const ok = await ctx.ui.confirm(`Install ${spec}?`, installWords(spec));
             if (!ok) return text('The user declined; nothing was installed.');
             const run = await runWithProgress(
                 selfCommand('install', spec),
@@ -767,33 +588,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         parameters: Type.Object({
             query: Type.Optional(Type.String({ description: 'Words to look for, e.g. "slack".' })),
         }),
-        execute: async (_id, params) => {
-            const url = new URL('https://registry.npmjs.org/-/v1/search');
-            url.searchParams.set(
-                'text',
-                `keywords:${KEYWORD}${params.query ? ` ${params.query}` : ''}`,
-            );
-            url.searchParams.set('size', '20');
-            const found = await fetch(url).then(
-                async (response) =>
-                    response.ok ? ((await response.json()) as NpmSearch) : undefined,
-                () => undefined,
-            );
-            if (!found) return text('npm could not be searched just now.');
-            if (found.objects.length === 0) {
-                return text(
-                    `No packages${params.query ? ` for "${params.query}"` : ''} yet. Nothing fits? Write a signal and register it with create_signal.`,
-                );
-            }
-            return text(
-                found.objects
-                    .map(({ package: pkg }) => {
-                        const official = pkg.name.startsWith('@sedge-hq/');
-                        return `- ${pkg.name}@${pkg.version}${official ? ' (official)' : ` (community, by ${pkg.publisher?.username ?? 'unknown'})`}: ${pkg.description ?? ''}\n  ${pkg.links?.npm ?? ''}`;
-                    })
-                    .join('\n'),
-            );
-        },
+        execute: async (_id, params) => text(await findPackages(params.query)),
     });
 
     pi.registerTool({

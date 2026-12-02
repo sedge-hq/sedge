@@ -228,6 +228,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                     ctx,
                     `${provider.title} client secret`,
                     'If the registration has one (Google desktop clients and GitHub apps do); esc if not.',
+                    true,
                 );
                 started = await start({
                     clientId: clientId.trim(),

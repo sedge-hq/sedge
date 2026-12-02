@@ -611,6 +611,14 @@ export class Connections extends Context.Service<
                         Effect.provideService(Inbox, inbox),
                         Effect.provideService(WorkerWake, worker),
                         Effect.provideService(ApprovalWatch, approvalWatch),
+                        // Secrets aren't typed into a channel: say where, and leave it waiting.
+                        Effect.catchTag('SecretsNeeded', (error) =>
+                            outbox.enqueue({
+                                thread: error.approval.thread,
+                                text: error.message,
+                                extra: { quiet: true },
+                            }),
+                        ),
                     ),
                 );
             };

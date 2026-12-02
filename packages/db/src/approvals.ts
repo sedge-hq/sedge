@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import { Database } from './database';
-import { approvals, type Approval } from './schema';
+import { approvals, type Approval, type SecretNeed } from './schema';
 
 export interface ApprovalRequest {
     readonly thread: string;
@@ -10,6 +10,10 @@ export interface ApprovalRequest {
     readonly summary: string;
     /** Asked by a run woken by outside content. */
     readonly untrusted?: boolean | undefined;
+    /** The whole call, for the user to read. */
+    readonly detail?: string | undefined;
+    /** The secrets it needs, typed by the user as they approve it. */
+    readonly needs?: ReadonlyArray<SecretNeed> | undefined;
 }
 
 /** Deferred tool calls: asked once, answered through the inbox, usable once when approved. */
@@ -24,6 +28,8 @@ export class Approvals extends Context.Service<
         readonly consume: (thread: string, inputHash: string) => Effect.Effect<boolean>;
         /** Answers a pending request. Undefined when it was already answered or doesn't exist. */
         readonly decide: (id: string, approved: boolean) => Effect.Effect<Approval | undefined>;
+        /** A request that is still waiting for its answer. */
+        readonly waiting: (id: string) => Effect.Effect<Approval | undefined>;
         /** The requests waiting for an answer, oldest first, for an app to show. */
         readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
     }
@@ -94,6 +100,17 @@ export class Approvals extends Context.Service<
                         Effect.orDie,
                     );
 
+            const waiting = (id: string) =>
+                db
+                    .select()
+                    .from(approvals)
+                    .where(and(eq(approvals.id, id), eq(approvals.status, 'pending')))
+                    .limit(1)
+                    .pipe(
+                        Effect.map((rows) => rows[0]),
+                        Effect.orDie,
+                    );
+
             const pending = db
                 .select()
                 .from(approvals)
@@ -102,7 +119,7 @@ export class Approvals extends Context.Service<
                 .limit(200)
                 .pipe(Effect.orDie);
 
-            return Approvals.of({ request, consume, decide, pending });
+            return Approvals.of({ request, consume, decide, waiting, pending });
         }),
     );
 }

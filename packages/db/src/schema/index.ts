@@ -123,6 +123,13 @@ export const outbox = sqliteTable(
  * answer comes back through the inbox, and an approval lets that exact call (same tool, same
  * input) through once.
  */
+/** A secret a held call needs: which, and what to tell the user about it. */
+export interface SecretNeed {
+    readonly name: string;
+    readonly description: string;
+    readonly optional: boolean;
+}
+
 export const approvals = sqliteTable(
     'approvals',
     {
@@ -138,6 +145,10 @@ export const approvals = sqliteTable(
         decidedAt: integer('decided_at', { mode: 'number' }),
         /** Asked by a run woken by outside content: the run its answer wakes is one too. */
         untrusted: integer('untrusted', { mode: 'boolean' }).notNull().default(false),
+        /** The whole call, where `summary` is cut or only names it. */
+        detail: text('detail'),
+        /** Secrets the call needs, which the user types as they approve it: never the values. */
+        needs: text('needs', { mode: 'json' }).$type<ReadonlyArray<SecretNeed>>(),
     },
     (table) => [index('approvals_lookup_idx').on(table.thread, table.inputHash, table.status)],
 );

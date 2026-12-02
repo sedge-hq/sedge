@@ -445,7 +445,10 @@ export class Runtime extends Context.Service<
                     // a conversation elsewhere (a channel) or dreaming is not.
                     for (const item of batch) {
                         if (
-                            (item.source === 'cli' || item.source === 'timer') &&
+                            (item.source === 'cli' ||
+                                item.source === 'timer' ||
+                                // It goes on after you approved something: that's its end.
+                                (item.source === 'approval' && item.thread.startsWith('cli:'))) &&
                             item.thread !== DREAM_THREAD &&
                             !sub
                         )

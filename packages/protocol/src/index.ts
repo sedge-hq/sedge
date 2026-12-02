@@ -1,6 +1,8 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
+export * from './setup-words';
+
 /**
  * The contract between `sedge` (the client) and `sedge start` (the daemon). Both ends are built
  * from the same source, but a client can still meet an older daemon after an update, so `Hello`
@@ -358,6 +360,13 @@ export class AgentInfo extends Schema.Class<AgentInfo>('sedge/protocol/AgentInfo
 
 /** One event in the inbox. */
 /** A tool call held for your answer: what it would do, and which conversation asked. */
+/** A secret a held call needs, typed by the user as they approve it; its value is never shown. */
+export const SecretNeed = Schema.Struct({
+    name: Schema.String,
+    description: Schema.String,
+    optional: Schema.Boolean,
+});
+
 export class ApprovalEntry extends Schema.Class<ApprovalEntry>('sedge/protocol/ApprovalEntry')({
     id: Schema.String,
     /** The agent whose conversation asked (`main` for the root). */
@@ -369,6 +378,10 @@ export class ApprovalEntry extends Schema.Class<ApprovalEntry>('sedge/protocol/A
     /** Asked by a run woken by outside content (a signal, a web page): read it with care. */
     untrusted: Schema.Boolean,
     createdAt: Schema.Number,
+    /** The whole call, where `summary` is cut or only names it. */
+    detail: Schema.optional(Schema.String),
+    /** Secrets to ask the user for, and to send with `Decide`. */
+    needs: Schema.optional(Schema.Array(SecretNeed)),
 }) {}
 
 export class InboxEntry extends Schema.Class<InboxEntry>('sedge/protocol/InboxEntry')({
@@ -673,7 +686,12 @@ export class SedgeRpcs extends RpcGroup.make(
      * Fails when the request was already answered or doesn't exist.
      */
     Rpc.make('Decide', {
-        payload: { id: Schema.String, approve: Schema.Boolean },
+        payload: {
+            id: Schema.String,
+            approve: Schema.Boolean,
+            /** The secrets the request `needs`, by name, as the user typed them. */
+            secrets: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+        },
         error: AgentError,
     }),
     /** The latest events, newest first: one agent's (by name), or all. */

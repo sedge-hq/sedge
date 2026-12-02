@@ -39,6 +39,7 @@ hand over with `/sedge run` or `/sedge tell`; when the chat wants to hand one ov
 | Shell (`bash`)                                                                | `permissions.bash`, default **ask**         | also `permissions.signals.bash`, default **ask**  |
 | MCP tools and anything else                                                   | `permissions.mcp`, default **ask**          | also `permissions.signals.mcp`, default **ask**   |
 | sedge's own (`send_message`, `tell`, `subagent`, timers)                      | allowed, unless an agent's `tools` deny one | allowed, unless an agent's `tools` deny one       |
+| Setting sedge up (agents, packages, signals)                                  | always **ask**                              | never                                             |
 
 `ask` holds the call and sends you the whole of it with **Approve** / **Deny** buttons on your
 channel: the command in full, a write's content, an edit's changes, and whether the run was woken by
@@ -47,6 +48,28 @@ again. Denying tells the agent to find another way. An app that watches for held
 desktop app does) lists them too, with the same buttons, and while it's open a call is held for it even when no channel is
 connected; with neither a channel nor the app, an `ask` call is refused. Set any of the three to
 `allow`, `ask` or `deny` in the [config](./configuration.md).
+
+### Setting sedge up
+
+Agents can set sedge up when you ask them to: create, change and remove agents, install and
+uninstall packages, and connect, change and disconnect signals. These calls have a rule of their
+own:
+
+- **Every one waits for your approval**, whatever `permissions` allow, and in tasks you start with
+  `/sedge run` too. The request says everything it would do, and approving it covers that once.
+- **You type the secrets.** A signal that needs a token asks you for it as you approve: in the
+  desktop app's card, or with `/sedge approve <id>` in the terminal, in a hidden field. It goes to
+  your keychain; no agent sees it. A channel's Approve button can't do that, so it says where to.
+- **A run woken by outside content never may**, not even by asking you. Nor may a subagent.
+- **Channels stay with you.** Connecting one gives out a link that pairs an account with sedge, so
+  that happens in your own chat. So do signing in to accounts, models, permissions, and code that
+  isn't an npm package (a folder, a module an agent wrote).
+- **No way around an agent's limits.** An agent that may not use the shell (`bash`: `deny`) can't
+  install a package or connect a signal, since both run code. An agent made by another agent gets
+  that one's permissions, limits, tools and MCP servers.
+
+To keep an agent from asking at all, deny it the tools (`agents.<name>.tools.deny`):
+`create_agent`, `remove_agent`, `install`, `uninstall`, `connect`, `update_signal`, `disconnect`.
 
 ### Per-agent permissions
 

@@ -29,6 +29,12 @@ Ask the same way to change its purpose, give it another channel or signal, or re
 Removing an agent gives its channels and signals back to `main` and stops its timers; its memory
 folder stays.
 
+You can also ask an agent itself, from your phone or in its conversation: "make an agent for my
+CI". Agents can create, change and remove agents, install and uninstall packages, and connect,
+change and disconnect signals. Each of those waits for your approval, with everything it would do
+in the request, and you type any secret it needs as you approve, in the desktop app or the
+terminal. [Security](./security.md#setting-sedge-up) has the limits. Subagents can't.
+
 ## How agents talk
 
 Each agent has a `tell` tool. A message from one agent goes into the other's inbox and wakes it,
@@ -52,8 +58,8 @@ subagent's answer arrives in its inbox as a new event, like a reply to `tell`. A
 fails reports that instead.
 
 A subagent has the tools of the agent that started it, behind the same approvals, and can read
-its memory. It can't message you or other agents, set timers or start subagents of its own: it
-only does its task and answers. When a call needs your approval, the request comes from the
+its memory. It can't message you or other agents, set timers, set sedge up or start subagents of its
+own: it only does its task and answers. When a call needs your approval, the request comes from the
 subagent, and it carries on where it stopped once you answer.
 
 Subagents' events and runs show up in `sedge dash` under the agent that started them

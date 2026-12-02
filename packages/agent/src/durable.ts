@@ -27,7 +27,13 @@ import { imageProcessor } from './images';
 import { makeSignIns, modelProviders, type SignInStep } from './sign-in';
 import { type McpServerState, openMcp } from './mcp';
 import { recallExtension } from './recall';
-import { actionsExtension, searchTools, sedgeExtension, skillsExtension } from './tools';
+import {
+    actionsExtension,
+    searchTools,
+    sedgeExtension,
+    setupExtension,
+    skillsExtension,
+} from './tools';
 import type { PiExtensions } from './pi-extensions';
 import type { ReportLevel } from './report';
 import { type Sandbox, sandboxedEnv } from './sandbox';
@@ -195,6 +201,8 @@ export const openDurable = async (options: DurableOptions) => {
     registry.install(sedgeExtension(options.host, runFor));
     const actions = actionsExtension(options.host, runFor);
     registry.install(actions);
+    const setup = setupExtension(options.host, runFor);
+    registry.install(setup);
     registry.install(createToolSearchExtension());
     if (options.piExtensions) {
         registry.install(options.piExtensions.extension);
@@ -283,7 +291,7 @@ export const openDurable = async (options: DurableOptions) => {
         const created = await harness.createConversation(
             {
                 ownership: { kind: 'ownerless' },
-                ...(subagent ? { agent: { extensions: { remove: [actions] } } } : {}),
+                ...(subagent ? { agent: { extensions: { remove: [actions, setup] } } } : {}),
             },
             ctx,
         );

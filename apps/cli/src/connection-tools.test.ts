@@ -2,7 +2,8 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bundleModule, kitPackage, packageSpec, runWithProgress } from './connection-tools';
+import { packageSpec } from '@sedge-hq/protocol';
+import { bundleModule, kitPackage, runWithProgress } from './connection-tools';
 
 describe('install progress', () => {
     const script = (body: string) => [process.execPath, '-e', body];

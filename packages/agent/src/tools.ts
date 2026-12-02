@@ -7,8 +7,9 @@ import {
     type ToolExecutionApi,
     type ToolExecutionResult,
 } from '@earendil-works/pi-durable';
-import { arr, bool, int, map, obj, opt, str, unknown } from '@earendil-works/pi-schema';
+import { arr, bool, int, map, obj, oneOf, opt, str, unknown } from '@earendil-works/pi-schema';
 import { MANUAL_TOOL } from '@sedge-hq/core/manual';
+import { OPTION_HELP } from '@sedge-hq/protocol';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import type { AgentHost, RunContext } from './host';
@@ -32,6 +33,9 @@ export const SEDGE_TOOLS = new Set([
     'set_timer',
     'list_timers',
     'cancel_timer',
+    // Looking at what could be set up; setting it up always asks.
+    'signals',
+    'find_packages',
 ]);
 
 /**
@@ -255,6 +259,167 @@ export const actionsExtension = (host: AgentHost, runFor: (conversationId: numbe
             }),
         ],
     });
+
+const help = <K extends keyof typeof OPTION_HELP>(key: K) => ({ description: OPTION_HELP[key] });
+
+/** A signal's options, as `connect` and `update_signal` take them. */
+const signalOptions = {
+    match: opt(str(help('match'))),
+    ignore: opt(str(help('ignore'))),
+    when: opt(str(help('when'))),
+    throttle: opt(str(help('throttle'))),
+    batch: opt(str(help('batch'))),
+    debounce: opt(str(help('debounce'))),
+    keep: opt(oneOf(['last', 'all'], help('keep'))),
+    per: opt(str(help('per'))),
+    changes: opt(str(help('changes'))),
+    triage: opt(bool(help('triage'))),
+    labels: opt(arr(str(), help('labels'))),
+    remember: opt(str(help('remember'))),
+    wakeOn: opt(arr(str(), help('wakeOn'))),
+    once: opt(bool(help('once'))),
+    until: opt(str(help('until'))),
+    thread: opt(oneOf(['own', 'each'], help('thread'))),
+    reaction: opt(
+        obj(
+            {
+                send: opt(str({ description: 'A message to the user, as written.' })),
+                set: opt(map(unknown(), { description: 'Named values to set, as written.' })),
+                run: opt(
+                    str({
+                        description:
+                            'A shell command, as written. The event reaches it only in SEDGE_EVENT and SEDGE_EVENT_DETAILS.',
+                    }),
+                ),
+                wake: opt(bool({ description: 'Also wake the agent.' })),
+            },
+            help('reaction'),
+        ),
+    ),
+};
+
+/**
+ * Setting sedge up when the user asks an agent to: agents, packages and signals. Each call that
+ * changes something waits for the user's approval (the daemon's setup.ts), and secrets are typed by
+ * them as they approve, never by the agent. Deferred: the agent finds them with `tool_search`, so
+ * they cost nothing in the runs that don't need them. Subagents don't get these.
+ */
+export const setupExtension = (host: AgentHost, runFor: (conversationId: number) => RunContext) => {
+    const setUp =
+        (name: string) =>
+        async (
+            args: object,
+            api: { readonly conversationId: number },
+        ): Promise<ToolExecutionResult> => {
+            try {
+                return text(
+                    await host.setUp(
+                        runFor(api.conversationId),
+                        name,
+                        args as Record<string, unknown>,
+                    ),
+                );
+            } catch (error) {
+                return text(error instanceof Error ? error.message : String(error), true);
+            }
+        };
+    const deferred = true as const;
+    return defineExtension({
+        name: 'sedge-setup',
+        tools: [
+            defineTool({
+                name: 'signals',
+                deferred,
+                description:
+                    'Set up sedge: list the signals that wake it and what it does for each, and the kinds of signals installed, with their settings, for connect.',
+                parameters: obj({}),
+                execute: async (_args, api) => text(await host.signals(runFor(api.conversationId))),
+            }),
+            defineTool({
+                name: 'find_packages',
+                deferred,
+                description:
+                    'Set up sedge: search npm for packages of channels and signals, the official ones and the community’s. install adds one.',
+                parameters: obj({ query: opt(str({ description: 'Words to look for.' })) }),
+                execute: async (args, api) =>
+                    text(await host.findPackages(runFor(api.conversationId), args.query)),
+            }),
+            defineTool({
+                name: 'create_agent',
+                deferred,
+                description:
+                    'Set up sedge: create an agent, or change one: a name and its purpose in the user’s words (what it watches or does, when to bother the user, what to hand to other agents). `connections` gives it signals to handle. It gets its own conversation and memory. Needs the user’s approval.',
+                parameters: obj({
+                    name: str({ description: 'Lowercase, e.g. "ci".' }),
+                    purpose: str(),
+                    connections: opt(arr(str(), { description: 'Names of connected signals.' })),
+                }),
+                execute: setUp('create_agent'),
+            }),
+            defineTool({
+                name: 'remove_agent',
+                deferred,
+                description:
+                    'Set up sedge: remove an agent. What it handled goes back to main, its timers stop; its memory folder stays. Needs the user’s approval.',
+                parameters: obj({ name: str() }),
+                execute: setUp('remove_agent'),
+            }),
+            defineTool({
+                name: 'install',
+                deferred,
+                description:
+                    'Set up sedge: install a package of channels and signals from npm: an official short name (telegram, slack, github, web, local, mqtt, mail, calendar) or a package’s name. Needs the user’s approval.',
+                parameters: obj({ name: str() }),
+                execute: setUp('install'),
+            }),
+            defineTool({
+                name: 'uninstall',
+                deferred,
+                description:
+                    'Set up sedge: uninstall a package that install added. Its signals must be disconnected first. Needs the user’s approval.',
+                parameters: obj({ name: str() }),
+                execute: setUp('uninstall'),
+            }),
+            defineTool({
+                name: 'connect',
+                deferred,
+                description:
+                    "Set up sedge: connect a signal of an installed kind (see signals). Leave its secrets out: the user types them as they approve. `instruction` says what to do when it fires, in the user's words. Needs the user’s approval. Channels are connected by the user, in their own chat.",
+                parameters: obj({
+                    name: str({ description: 'Lowercase, e.g. "ci".' }),
+                    kind: str({ description: 'An installed kind of signal.' }),
+                    settings: opt(map(unknown())),
+                    instruction: opt(str()),
+                    ...signalOptions,
+                    agent: opt(str({ description: 'Who handles it; you when left out.' })),
+                }),
+                execute: setUp('connect'),
+            }),
+            defineTool({
+                name: 'update_signal',
+                deferred,
+                description:
+                    'Set up sedge: change what a signal does when it fires, its filters and windows, or which agent handles it; `enabled` turns it off and on. Leave out what stays; an empty string, an empty list or false clears one. Needs the user’s approval.',
+                parameters: obj({
+                    name: str(),
+                    instruction: opt(str()),
+                    ...signalOptions,
+                    enabled: opt(bool()),
+                    agent: opt(str()),
+                }),
+                execute: setUp('update_signal'),
+            }),
+            defineTool({
+                name: 'disconnect',
+                deferred,
+                description:
+                    'Set up sedge: stop a signal and forget it, with its secrets. Needs the user’s approval.',
+                parameters: obj({ name: str() }),
+                execute: setUp('disconnect'),
+            }),
+        ],
+    });
+};
 
 /** Your skills, listed so the agent reads one with `read` when a task calls for it. */
 export const skillsExtension = (render: (conversationId: number) => string | undefined) =>
