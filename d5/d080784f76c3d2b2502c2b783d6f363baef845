@@ -1,0 +1,87 @@
+packages/db/src/migrations.gen.ts
+  s_fe732417ee9cdb::t_e66df69e554947 79-88
+packages/db/src/schema/index.ts
+  s_fe732417ee9cdb::t_e66df69e554947 126-132,148-151
+apps/cli/src/connection-tools.test.ts
+  s_fe732417ee9cdb::t_cfebcd27d0b8c6 5-6
+packages/db/drizzle/20261202164524_approvals-detail/snapshot.json
+  s_fe732417ee9cdb::t_e66df69e554947 1-728
+packages/daemon/src/setup.test.ts
+  s_fe732417ee9cdb::t_9b61d9d7cf9c5f 1-261,263-339
+  s_fe732417ee9cdb::t_2926c7b20ec4a7 262
+apps/cli/src/secret-dialog.ts
+  s_fe732417ee9cdb::t_eb29e078a353a5 18-20,22-27,45-48
+packages/agent/src/host.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 104-113
+.changeset/agents-set-up.md
+  s_fe732417ee9cdb::t_7f03def18c41e8 1-11
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 79-80,305-310,312-314
+packages/agent/src/durable.test.ts
+  s_fe732417ee9cdb::t_9b61d9d7cf9c5f 144,506-533
+  s_fe732417ee9cdb::t_9f97f5d61b6833 38,67-72
+  s_fe732417ee9cdb::t_a9522771e8414f 534-535
+packages/protocol/src/setup-words.ts
+  s_fe732417ee9cdb::t_cfebcd27d0b8c6 1-146,149,152-153,156-157,160-163,166-212,230
+  s_fe732417ee9cdb::t_e66df69e554947 147-148,150-151,154-155,158-159,164-165,213-229
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 614-621
+docs/commands.md
+  s_fe732417ee9cdb::t_7f03def18c41e8 64-76,120-140,143
+apps/cli/src/extension.ts
+  s_fe732417ee9cdb::t_eb29e078a353a5 362-363
+  s_fe732417ee9cdb::t_9f97f5d61b6833 20,350-361,364-371,373
+  s_fe732417ee9cdb::t_5f858d97289081 251-253
+packages/db/drizzle/20261202164524_approvals-detail/migration.sql
+  s_fe732417ee9cdb::t_e66df69e554947 1-2
+packages/daemon/src/approval-answers.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 1-2,5-17,32-44,52-57,61-73,105,107-118
+packages/agent/src/tools.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 10,12,36-38,263-422
+  s_fe732417ee9cdb::t_97796da9b014e5 423
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_cfebcd27d0b8c6 4-5
+  s_fe732417ee9cdb::t_abe4c168353b90 363-369,381-384,689-694
+apps/cli/src/connection-tools.ts
+  s_fe732417ee9cdb::t_cfebcd27d0b8c6 3-13,87,92,97,102,107,112,117,122,127,132,137,142,147,152,157,162,187,429,433,535,591
+  s_fe732417ee9cdb::t_eb29e078a353a5 339
+apps/cli/src/account-tools.ts
+  s_fe732417ee9cdb::t_7f03def18c41e8 231
+packages/daemon/src/runtime.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 448-451
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 38,164,194-198,202-203,206,208-212,222-223,231-232,235-237,246,248,261-267,278-326,402-407,632-649
+packages/daemon/src/setup.ts
+  s_fe732417ee9cdb::t_0bc6266f279199 329
+  s_fe732417ee9cdb::t_84ee7492f65007 154
+  s_fe732417ee9cdb::t_875e105b90c4b3 21,86,93-94,96-102
+  s_fe732417ee9cdb::t_abe4c168353b90 2-20,22-85,103-153,155-280,282-328,330-374
+  s_fe732417ee9cdb::t_2926c7b20ec4a7 1,87-92,95,281
+docs/agents.md
+  s_fe732417ee9cdb::t_7f03def18c41e8 32-37,61-62
+docs/security.md
+  s_fe732417ee9cdb::t_7f03def18c41e8 42,52-72
+  s_fe732417ee9cdb::t_a64cb03f2cc701 73
+apps/cli/src/commands.ts
+  s_fe732417ee9cdb::t_cfebcd27d0b8c6 19
+packages/agent/src/durable.ts
+  s_fe732417ee9cdb::t_abe4c168353b90 30-36,204-205,294
+packages/db/src/approvals.ts
+  s_fe732417ee9cdb::t_e66df69e554947 4,13-16,31-32,103-113,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5d080784f76c3d2b2502c2b783d6f363baef845",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
