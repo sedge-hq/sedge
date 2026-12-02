@@ -1,5 +1,18 @@
 # sedge
 
+## 0.17.6
+
+### Patch Changes
+
+- [#42](https://github.com/sedge-hq/sedge/pull/42) [`0499fa9`](https://github.com/sedge-hq/sedge/commit/0499fa9b39df3608c6c27b99fa4ac6fe93a5dcfe) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, long chats and Activity stay fast, and reading further up no longer jumps to
+  the end when something new arrives. A project's Changes show each file's diff with the changed
+  words marked, and Memory files open in a Markdown editor with find and replace. Pop-up windows keep
+  the keyboard inside them, Escape closes only the one on top, and screen readers hear what each one
+  is and which buttons are unavailable.
+
+- [#42](https://github.com/sedge-hq/sedge/pull/42) [`4f29f20`](https://github.com/sedge-hq/sedge/commit/4f29f20a4f62bb8eb4af800f178d71e60b67f3e6) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app is built on Native Shell 0.8.0, with its fixes for Windows and macOS windows and
+  text fields.
+
 ## 0.17.5
 
 ### Patch Changes
