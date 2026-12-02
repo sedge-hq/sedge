@@ -1,0 +1,705 @@
+/* The home page's demos. Everything is the site's own colours, so both themes work; the desktop
+   window and the phone take the app's palettes (apps/desktop/src/theme.ts). */
+
+.hd {
+    --hd-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+    --hd-bg: #ffffff;
+    --hd-side: #eeeef0;
+    --hd-raised: #ffffff;
+    --hd-fg: #1d1d1f;
+    --hd-fg2: #5c5c64;
+    --hd-fg3: #8e8e96;
+    --hd-line: rgb(0 0 0 / 0.1);
+    --hd-selected: rgb(0 0 0 / 0.07);
+    --hd-accent: #2f9a3f;
+    --hd-on-accent: #ffffff;
+    --hd-held: #b98a1c;
+    --hd-screen: #e6ebe4;
+    --hd-in: #ffffff;
+    --hd-out: #d6f5d9;
+    --hd-key: rgb(80 100 84 / 0.16);
+    --hd-shadow: 0 30px 60px -24px rgb(31 35 40 / 0.35);
+}
+.dark .hd {
+    --hd-bg: #161618;
+    --hd-side: #26282a;
+    --hd-raised: #1f1f22;
+    --hd-fg: #ececee;
+    --hd-fg2: #a0a0a8;
+    --hd-fg3: #85858d;
+    --hd-line: rgb(255 255 255 / 0.1);
+    --hd-selected: rgb(255 255 255 / 0.09);
+    --hd-accent: #3fb950;
+    --hd-on-accent: #0b1f0f;
+    --hd-held: #8a6d25;
+    --hd-screen: #0b0f0c;
+    --hd-in: #1f2421;
+    --hd-out: #1d4a27;
+    --hd-key: rgb(255 255 255 / 0.1);
+    --hd-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.8);
+}
+
+/* Opens its height, so what's below moves along */
+.hd-reveal {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        grid-template-rows 0.5s cubic-bezier(0.25, 0.8, 0.25, 1),
+        opacity 0.25s ease,
+        visibility 0s 0.5s;
+}
+.hd-reveal > div {
+    min-height: 0;
+    overflow: hidden;
+}
+.hd-reveal[data-show] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+        grid-template-rows 0.5s cubic-bezier(0.25, 0.8, 0.25, 1),
+        opacity 0.35s ease 0.12s,
+        visibility 0s;
+}
+
+/* ── The event demo: the app's window, the phone over its empty right side ── */
+.hd-stage {
+    position: relative;
+    height: 600px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--hd-fg);
+    user-select: none;
+}
+.hd-window {
+    position: absolute;
+    inset: 0 96px 40px 0;
+    display: flex;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--hd-bg);
+    box-shadow:
+        0 0 0 1px var(--hd-line),
+        var(--hd-shadow);
+}
+.hd-side {
+    display: flex;
+    flex-direction: column;
+    width: 196px;
+    flex: none;
+    padding: 14px 8px;
+    background: var(--hd-side);
+    border-right: 1px solid var(--hd-line);
+}
+.hd-lights {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 12px;
+    margin: 0 8px 18px;
+}
+.hd-lights i {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ed6a5e;
+}
+.hd-lights i:nth-child(2) {
+    background: #f4bf4f;
+}
+.hd-lights i:nth-child(3) {
+    background: #61c554;
+}
+.hd-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+}
+.hd-item svg {
+    width: 15px;
+    height: 15px;
+    color: var(--hd-fg2);
+}
+.hd-item[data-selected] {
+    background: var(--hd-selected);
+}
+.hd-group {
+    margin: 16px 8px 4px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--hd-fg3);
+}
+.hd-count {
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--hd-accent);
+    color: var(--hd-on-accent);
+    font-size: 11px;
+    font-weight: 600;
+    scale: 0.4;
+    opacity: 0;
+    transition:
+        scale 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+        opacity 0.2s ease;
+}
+.hd-count[data-show] {
+    scale: 1;
+    opacity: 1;
+}
+.hd-foot {
+    margin-top: auto;
+}
+.hd-main {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+.hd-composer {
+    position: absolute;
+    bottom: 20px;
+    left: 24px;
+    width: min(492px, calc(100% - 48px));
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--hd-raised);
+    box-shadow: 0 0 0 1px var(--hd-line);
+    color: var(--hd-fg3);
+}
+.hd-composer span {
+    display: block;
+    width: fit-content;
+    margin-top: 12px;
+    padding: 3px 10px;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px var(--hd-line);
+    color: var(--hd-fg2);
+    font-size: 11.5px;
+}
+.hd-head {
+    display: grid;
+    align-content: center;
+    height: 52px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--hd-line);
+}
+.hd-head b {
+    font-weight: 600;
+}
+.hd-head span {
+    font-size: 11.5px;
+    color: var(--hd-fg2);
+}
+.hd-thread {
+    max-width: 540px;
+    padding: 24px;
+}
+.hd-me {
+    width: fit-content;
+    max-width: 84%;
+    margin: 0 0 16px auto;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: var(--hd-accent);
+    color: var(--hd-on-accent);
+}
+.hd-say {
+    padding-bottom: 14px;
+}
+.hd-card {
+    margin: 1px 1px 13px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: var(--hd-raised);
+    box-shadow: 0 0 0 1px var(--hd-line);
+    color: var(--hd-fg2);
+}
+.hd-card p:first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+}
+.hd-card p:first-child svg {
+    width: 15px;
+    height: 15px;
+}
+.hd-card b {
+    font-weight: 600;
+    color: var(--hd-fg);
+}
+.hd-card small {
+    font-size: 11.5px;
+    color: var(--hd-fg3);
+}
+.hd-card em {
+    padding: 1px 7px;
+    border-radius: 5px;
+    background: rgb(229 83 75 / 0.14);
+    color: #c93c34;
+    font-size: 11.5px;
+    font-style: normal;
+}
+.dark .hd-card em {
+    color: #f0827b;
+}
+.hd-card[data-held] {
+    box-shadow: 0 0 0 1px var(--hd-held);
+}
+.hd-card code {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--hd-fg);
+}
+.hd-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+.hd-buttons span {
+    padding: 4px 11px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--hd-line);
+    color: var(--hd-fg);
+    font-weight: 500;
+}
+.hd-buttons [data-primary] {
+    background: var(--hd-accent);
+    box-shadow: none;
+    color: var(--hd-on-accent);
+}
+.hd-tool {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-bottom: 14px;
+    color: var(--hd-fg2);
+}
+.hd-tool svg {
+    width: 14px;
+    height: 14px;
+}
+.hd-tool svg:first-child {
+    width: 12px;
+    height: 12px;
+}
+.hd-tool span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.hd-tool[data-running] svg:nth-child(2) {
+    color: var(--hd-accent);
+    animation: hd-breathe 1.2s ease-in-out infinite;
+}
+.hd-dots {
+    display: flex;
+    gap: 5px;
+    padding: 4px 0 14px;
+}
+.hd-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--hd-fg3);
+    animation: hd-breathe 1.1s ease-in-out infinite;
+}
+.hd-dots i:nth-child(2) {
+    animation-delay: 0.16s;
+}
+.hd-dots i:nth-child(3) {
+    animation-delay: 0.32s;
+}
+@keyframes hd-breathe {
+    50% {
+        opacity: 0.3;
+    }
+}
+
+.hd-phone {
+    position: absolute;
+    top: 28px;
+    right: 0;
+    width: 286px;
+    height: 572px;
+    padding: 7px;
+    border-radius: 46px;
+    background: #1b1c1e;
+    box-shadow:
+        0 0 0 1px #3a3b3e,
+        var(--hd-shadow);
+}
+.hd-screen {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 39px;
+    background: var(--hd-screen);
+}
+.hd-status {
+    display: grid;
+    grid-template-columns: 1fr 76px 1fr;
+    align-items: center;
+    height: 42px;
+    padding: 10px 20px 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+.hd-status > span:first-child {
+    justify-self: center;
+}
+.hd-status i {
+    height: 22px;
+    border-radius: 11px;
+    background: #000;
+}
+.hd-battery {
+    justify-self: center;
+    width: 21px;
+    height: 10px;
+    border-radius: 3px;
+    background: linear-gradient(currentColor 0 0) left / 76% 100% no-repeat;
+    box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
+}
+.hd-chat-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 16px 10px;
+    border-bottom: 1px solid var(--hd-line);
+}
+.hd-avatar {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #0d1117;
+    color: #3fb950;
+}
+.hd-chat-head b,
+.hd-chat-head small {
+    display: block;
+    line-height: 1.3;
+}
+.hd-chat-head b {
+    font-weight: 600;
+}
+.hd-chat-head small {
+    font-size: 11.5px;
+    color: var(--hd-fg2);
+}
+.hd-chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 12px 10px 26px;
+}
+.hd-in,
+.hd-out {
+    width: fit-content;
+    max-width: 88%;
+    margin-bottom: 6px;
+    padding: 7px 11px;
+    border-radius: 15px;
+    overflow-wrap: anywhere;
+}
+.hd-in {
+    border-bottom-left-radius: 5px;
+    background: var(--hd-in);
+}
+.hd-in b {
+    font-weight: 600;
+}
+.hd-out {
+    margin-left: auto;
+    border-bottom-right-radius: 5px;
+    background: var(--hd-out);
+}
+/* A message rises into place as the older ones make room */
+.hd-arrive > div {
+    translate: 0 14px;
+    transition: translate 0.5s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.hd-arrive[data-show] > div {
+    translate: none;
+}
+.hd-keys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    width: 88%;
+    padding-bottom: 6px;
+}
+.hd-keys > span {
+    position: relative;
+    padding: 8px 4px;
+    border-radius: 10px;
+    background: var(--hd-key);
+    font-weight: 500;
+    text-align: center;
+    transition:
+        scale 0.16s ease,
+        background 0.16s ease;
+}
+.hd-keys > [data-pressed] {
+    scale: 0.96;
+    background: color-mix(in srgb, var(--hd-accent) 34%, transparent);
+}
+.hd-finger {
+    position: absolute;
+    top: 14px;
+    left: 62%;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--hd-fg) 26%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--hd-fg) 22%, transparent);
+    opacity: 0;
+    translate: 34px 54px;
+    transition:
+        translate 0.7s cubic-bezier(0.45, 0, 0.1, 1),
+        scale 0.16s ease,
+        opacity 0.25s ease;
+}
+.hd-finger[data-show] {
+    opacity: 1;
+    translate: none;
+}
+.hd-finger[data-down] {
+    scale: 0.8;
+}
+
+/* Between a phone and a desktop: the sidebar goes */
+@media (max-width: 1023px) {
+    .hd-side {
+        display: none;
+    }
+    .hd-thread,
+    .hd-composer {
+        max-width: calc(100% - 200px);
+    }
+    .hd-composer {
+        max-width: calc(100% - 238px);
+    }
+    .hd-me {
+        max-width: 100%;
+    }
+}
+/* A phone: the app keeps only the event, over the top of the conversation it leads to */
+@media (max-width: 719px) {
+    .hd-stage {
+        height: 680px;
+    }
+    .hd-window {
+        inset: 0 0 auto 0;
+        height: 250px;
+    }
+    .hd-thread {
+        max-width: none;
+        padding: 16px;
+    }
+    .hd-head {
+        padding: 0 16px;
+    }
+    .hd-composer,
+    .hd-thread > .hd-me,
+    .hd-thread > .hd-say,
+    .hd-thread > .hd-reveal:nth-of-type(n + 2) {
+        display: none;
+    }
+    .hd-phone {
+        top: 172px;
+        right: auto;
+        left: 50%;
+        height: 508px;
+        translate: -50% 0;
+    }
+}
+
+/* ── Tiles ── */
+.hd-events {
+    display: grid;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+}
+.hd-events li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: var(--color-fd-background);
+    box-shadow: inset 0 0 0 1px var(--color-fd-border);
+    opacity: 0;
+    translate: 0 -8px;
+    transition:
+        opacity 0.3s ease,
+        translate 0.45s cubic-bezier(0.25, 0.8, 0.25, 1),
+        box-shadow 0.3s ease;
+}
+.hd-events li[data-show] {
+    opacity: 1;
+    translate: none;
+}
+.hd-events li[data-dropped] {
+    opacity: 0.5;
+}
+.hd-events li[data-wakes] {
+    box-shadow: inset 0 0 0 1px var(--color-fd-primary);
+}
+.hd-events time {
+    color: var(--color-fd-muted-foreground);
+}
+.hd-events span {
+    margin-left: auto;
+    color: var(--color-fd-muted-foreground);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+.hd-events span[data-show] {
+    opacity: 1;
+}
+.hd-events [data-wakes] span {
+    color: var(--color-fd-primary);
+}
+.hd-bubble {
+    width: fit-content;
+    padding: 9px 14px;
+    border-radius: 16px 16px 16px 5px;
+    background: var(--color-fd-accent);
+    color: var(--color-fd-accent-foreground);
+    opacity: 0;
+    translate: 0 10px;
+    transition:
+        opacity 0.35s ease,
+        translate 0.5s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.hd-bubble[data-show] {
+    opacity: 1;
+    translate: none;
+}
+.hd-step {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--color-fd-border);
+    transition: background 0.3s ease;
+}
+.hd-step[data-done] {
+    background: var(--color-fd-primary);
+}
+.hd-restart {
+    width: 2px;
+    height: 18px;
+    border-radius: 1px;
+    background: var(--color-fd-foreground);
+    scale: 1 0;
+    transition: scale 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.hd-restart[data-show] {
+    scale: 1 1;
+}
+.hd-written {
+    color: var(--color-fd-primary);
+}
+
+/* ── Examples: one grid cell, so the card keeps the tallest one's height ── */
+.hd-example {
+    display: flex;
+    flex-direction: column;
+    grid-area: 1 / 1;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 20px;
+    visibility: hidden;
+}
+@media (min-width: 640px) {
+    .hd-example {
+        padding: 28px;
+    }
+}
+.hd-example[data-show] {
+    visibility: visible;
+}
+.hd-ask {
+    max-width: 34rem;
+    margin-left: auto;
+    padding: 10px 16px;
+    border-radius: 16px 16px 5px;
+    background: var(--color-fd-primary);
+    color: var(--color-fd-primary-foreground);
+    overflow-wrap: anywhere;
+}
+.hd-setup {
+    font-size: 14px;
+    color: var(--color-fd-muted-foreground);
+}
+.hd-get {
+    max-width: 34rem;
+    padding: 10px 16px;
+    border: 1px solid var(--color-fd-border);
+    border-radius: 16px 16px 16px 5px;
+    background: var(--color-fd-background);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .hd-example[data-show] > * {
+        animation: hd-up 0.45s cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
+    }
+    .hd-example[data-show] > .hd-setup {
+        animation-delay: 0.12s;
+    }
+    .hd-example[data-show] > .hd-get {
+        animation-delay: 0.26s;
+    }
+    .hd-example[data-show] > a {
+        animation-delay: 0.34s;
+    }
+}
+@keyframes hd-up {
+    from {
+        opacity: 0;
+        translate: 0 8px;
+    }
+}
+
+/* ── The terminal ── */
+.hd-terminal {
+    min-height: 250px;
+    padding: 20px;
+    border: 1px solid var(--color-fd-border);
+    border-radius: 14px;
+    background: var(--color-fd-card);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.7;
+}
+.hd-prompt {
+    margin-bottom: 8px;
+    padding-left: 10px;
+    border-left: 2px solid var(--color-fd-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hd *,
+    .hd-reveal,
+    .hd-events *,
+    .hd-bubble,
+    .hd-step,
+    .hd-restart {
+        animation: none !important;
+        transition: none !important;
+    }
+}

@@ -1,68 +1,123 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { CopyCommand } from '@/components/copy-command';
 import { DesktopDownload } from '@/components/desktop-download';
 import { Diagram } from '@/components/diagram';
-import { Logo } from '@/components/logo';
+import { EventDemo } from '@/components/home/event-demo';
+import { Examples } from '@/components/home/examples';
+import { PairDemo } from '@/components/home/pair-demo';
+import { Tiles } from '@/components/home/tiles';
+import '@/components/home/home.css';
 import { repositoryUrl, tagline } from '@/lib/shared';
 
-const POINTS = [
-    {
-        title: 'It keeps going.',
-        text: 'A daemon wakes for each event (a message, a timer, a webhook, a sensor, your CI failing), does the work, and sleeps again. A run a restart cuts short picks up where it stopped.',
-    },
-    {
-        title: 'It reaches you.',
-        text: 'Write to it on Telegram or Slack, with photos and files too. It answers there, and asks before anything risky with Approve and Deny buttons.',
-    },
-    {
-        title: 'It stays quiet.',
-        text: 'Conditions, throttles and a cheap triage model drop the events that need nothing, so you hear about what matters. What never changes, it does by itself with no model.',
-    },
-    {
-        title: 'It stays within bounds.',
-        text: 'Optional limits on runs and spend, and an OS sandbox that keeps its commands away from your credentials.',
-    },
-    {
-        title: 'It remembers.',
-        text: 'A small memory it keeps itself, checked against what happened every night.',
-    },
-    {
-        title: "It's a coding agent.",
-        text: 'The TUI is pi, with its models, commands, MCP servers and skills. The daemon gets your MCP servers and skills too.',
-    },
-];
+export const metadata: Metadata = {
+    title: { absolute: 'sedge: an always-on agent that lives on your machine' },
+};
+
+function Install() {
+    return (
+        <div className="w-full max-w-md">
+            <CopyCommand command="curl -fsSL sedge.sh | sh" />
+            <p className="mt-3 text-sm text-fd-muted-foreground">
+                or{' '}
+                <code className="font-mono text-[13px] text-fd-foreground">
+                    npm i -g @sedge-hq/sedge
+                </code>
+            </p>
+        </div>
+    );
+}
+
+function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+    return (
+        <section className="pt-24 sm:pt-32">
+            <h2 className="text-2xl font-semibold tracking-tight text-balance">{title}</h2>
+            <p className="mt-2 mb-8 max-w-2xl text-fd-muted-foreground text-pretty">{text}</p>
+            {children}
+        </section>
+    );
+}
 
 export default function HomePage() {
     return (
-        <main className="relative flex flex-1 justify-center px-4 py-16 sm:py-24">
+        <main className="relative flex flex-1 justify-center px-4 pt-12 pb-16 sm:px-6 sm:pt-16">
             <div
                 aria-hidden="true"
                 className="dot-field pointer-events-none absolute inset-x-0 top-0 h-40"
             />
-            <div className="relative w-full max-w-xl">
-                <Logo className="mb-7 h-11 w-auto text-fd-primary" />
-                <h1 className="mb-2 text-[28px] leading-tight font-semibold tracking-tight text-balance">
+            <div className="relative w-full max-w-5xl">
+                <h1 className="max-w-2xl text-[32px] leading-[1.12] font-semibold tracking-tight text-balance sm:text-[44px]">
                     {tagline.title}
                 </h1>
-                <p className="mb-8 text-fd-muted-foreground text-pretty">{tagline.description}</p>
-                <CopyCommand command="curl -fsSL sedge.sh | sh" />
-                <p className="mt-3 mb-10 text-sm text-fd-muted-foreground">
-                    or{' '}
-                    <code className="font-mono text-[13px] text-fd-foreground">
-                        npm i -g @sedge-hq/sedge
-                    </code>
+                <p className="mt-3 mb-7 max-w-xl text-lg text-fd-muted-foreground text-pretty">
+                    {tagline.description}
                 </p>
-                <ul className="mb-10 grid gap-3.5">
-                    {POINTS.map((point) => (
-                        <li key={point.title}>
-                            <strong className="font-semibold">{point.title}</strong>{' '}
-                            <span className="text-fd-muted-foreground">{point.text}</span>
-                        </li>
-                    ))}
-                </ul>
-                <DesktopDownload />
-                <Diagram />
-                <footer className="flex gap-4 text-sm text-fd-muted-foreground">
+                <div className="mb-10 flex flex-wrap items-start gap-x-4 gap-y-6">
+                    <Install />
+                    <DesktopDownload />
+                </div>
+                <EventDemo />
+
+                <Section
+                    title="Ask for it in a sentence"
+                    text="You say what you want to know. sedge sets up what watches for it, and writes a small signal of its own when nothing fits."
+                >
+                    <Examples />
+                </Section>
+
+                <Section
+                    title="Made to be left running"
+                    text="A daemon wakes for each event, does the work, and sleeps again. These are the parts that make that safe to leave alone."
+                >
+                    <Tiles />
+                </Section>
+
+                <section className="grid items-center gap-x-12 gap-y-8 pt-24 sm:pt-32 md:grid-cols-2">
+                    <div>
+                        <h2 className="text-2xl font-semibold tracking-tight text-balance">
+                            Then talk to it from your phone
+                        </h2>
+                        <p className="mt-2 text-fd-muted-foreground text-pretty">
+                            Ask sedge to set up Telegram or Slack and it walks you through it. Your
+                            token goes to the system keychain, never into the chat, and nobody but
+                            you gets answers.
+                        </p>
+                        <p className="mt-4 text-fd-muted-foreground text-pretty">
+                            The terminal it runs in is{' '}
+                            <a
+                                href="https://github.com/earendil-works/pi"
+                                className="text-fd-foreground underline underline-offset-4"
+                            >
+                                pi
+                            </a>
+                            , a full coding agent, with its models, commands, MCP servers and
+                            skills.{' '}
+                            <Link
+                                href="/docs/getting-started"
+                                className="whitespace-nowrap text-fd-foreground underline underline-offset-4"
+                            >
+                                Getting started
+                            </Link>
+                        </p>
+                    </div>
+                    <PairDemo />
+                </section>
+
+                <Section
+                    title="One inbox in, one outbox out"
+                    text="Everything that can wake sedge lands in one inbox, and everything it tells you leaves through one outbox."
+                >
+                    <Diagram />
+                </Section>
+
+                <section className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 border-t pt-10">
+                    <h2 className="text-2xl font-semibold tracking-tight">
+                        Leave it running tonight
+                    </h2>
+                    <Install />
+                </section>
+                <footer className="flex flex-wrap gap-4 pt-12 text-sm text-fd-muted-foreground">
                     <Link href="/docs" className="hover:text-fd-foreground">
                         Docs
                     </Link>
