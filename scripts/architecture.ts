@@ -294,8 +294,8 @@ const draw = () => {
     // Sets a timer: up over the top row and back into Timers.
     const timers = sources[2]!;
     wire([
-        [507, run.y],
-        [507, top - 26],
+        [683, run.y],
+        [683, top - 26],
         [306, top - 26],
         [306, mid(timers)],
         [timers.x + timers.w + 6, mid(timers)],
@@ -402,7 +402,7 @@ const draw = () => {
     .title { font-size: 15px; font-weight: 700; }
     .sub, .tag { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
     .tag { font-size: 9px; font-weight: 700; letter-spacing: 0.5px; }
-            @media (prefers-reduced-motion: reduce) {     </style>
+    </style>
     ${parts.join('\n')}
     </svg>
     `;
