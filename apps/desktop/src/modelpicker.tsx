@@ -1,10 +1,11 @@
 // Popovers over the window. `chooseModel`: a searchable model list (type to filter by name or
 // provider, Return picks the first, Esc closes). `chooseOption`: a short list of choices, each
 // with a sentence saying what it does (permission mode, thinking level) or a line each (a chat's
-// tree). `chooseModels`: the model list with a tick on each one you pick.
+// tree); more than a few get the same search, and a line each. `chooseModels`: the model list with a tick on each one you pick.
 import { Scroll, signal, Text, View, windowSize, type ScrollRef } from 'nsh';
 import { bindKeys } from './keys';
 import { Input } from 'nsh/base';
+import { fuzzyFilter } from './fuzzy';
 import { listScroller } from './list-scroll';
 import { modelRows, remember, type ModelOption, type Row } from './model-order';
 import { prefs, setPref } from './prefs';
@@ -67,6 +68,7 @@ export function chooseOption(
     onPick: (value: string) => void,
 ) {
     open.set(null);
+    query.set('');
     choice.set({ title, options, current, onPick });
 }
 
@@ -75,9 +77,22 @@ export function closePopovers() {
     choice.set(null);
 }
 
+/** The search field both lists have at their top. */
+const SEARCH = () => ({
+    fontSize: T.body,
+    paddingHorizontal: S.md,
+    paddingVertical: S.sm,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: C().fg,
+    placeholderColor: C().fg3,
+});
+
 const choiceAt = signal(0);
 /** A one-line choice's height. */
 const LINE = z(30);
+/** A list longer than this has a search, and its choices a line each. */
+const FEW = 8;
 
 function Choices() {
     const pick = (value: string) => {
@@ -86,7 +101,14 @@ function Choices() {
         c?.onPick(value);
     };
     // ↑↓ (and Home, End) move the highlight from the current choice; Return picks it.
-    const options = () => choice()?.options ?? [];
+    const all = () => choice()?.options ?? [];
+    const long = () => all().length > FEW;
+    const options = () =>
+        query().trim()
+            ? fuzzyFilter(all(), query(), (o) => [o.label.trim(), o.detail ?? ''])
+            : all();
+    /** Two lines: what it is, and a sentence under it. */
+    const tall = (o: Option) => !!o.detail && !long();
     choiceAt.set(
         Math.max(
             0,
@@ -96,7 +118,7 @@ function Choices() {
     // Room for a title above and the window's edge below; a long list scrolls.
     const listHeight = () => Math.max(z(160), windowSize().height - z(110) - z(110));
     const list = listScroller(listHeight);
-    const heightOf = (o: Option) => (o.detail ? z(54) : LINE);
+    const heightOf = (o: Option) => (tall(o) ? z(54) : LINE);
     const move = (to: number) => {
         choiceAt.set(Math.max(0, Math.min(options().length - 1, to)));
         const above = options().slice(0, choiceAt());
@@ -125,27 +147,55 @@ function Choices() {
         <Popup
             label={choice()?.title ?? 'Choose'}
             onClose={closePopovers}
-            width={options().some((o) => o.detail) ? 420 : 620}
+            width={all().some((o) => o.detail) ? (long() ? 460 : 420) : 620}
             top={110}
             style={{ padding: S.sm, gap: z(2) }}
         >
-            <Text
-                style={{
-                    fontSize: T.meta,
-                    color: C().fg3,
-                    paddingHorizontal: S.md,
-                    paddingTop: S.xs,
-                    paddingBottom: S.sm,
-                }}
+            <If
+                when={long()}
+                else={
+                    <Text
+                        style={{
+                            fontSize: T.meta,
+                            color: C().fg3,
+                            paddingHorizontal: S.md,
+                            paddingTop: S.xs,
+                            paddingBottom: S.sm,
+                        }}
+                    >
+                        {choice()?.title ?? ''}
+                    </Text>
+                }
             >
-                {choice()?.title ?? ''}
-            </Text>
+                <Input
+                    autoFocus
+                    value={query()}
+                    onChange={({ value }) => (query.set(value), choiceAt.set(0), list.top())}
+                    submitBehavior="submit"
+                    accessibilityLabel={choice()?.title ?? 'Search'}
+                    placeholder={`${choice()?.title ?? ''}: type to search`}
+                    style={SEARCH()}
+                />
+                <View style={{ height: 1, backgroundColor: C().border, marginVertical: S.xs }} />
+                <If when={options().length === 0}>
+                    <Text
+                        style={{
+                            fontSize: T.ui,
+                            color: C().fg3,
+                            paddingHorizontal: S.md,
+                            paddingVertical: S.sm,
+                        }}
+                    >
+                        {`Nothing matches "${query()}".`}
+                    </Text>
+                </If>
+            </If>
             <Scroll
                 ref={list.ref}
                 onScroll={list.onScroll}
                 style={{ maxHeight: listHeight(), flexShrink: 1 }}
             >
-                <Each of={choice()?.options ?? []} key={(o: Option) => o.value}>
+                <Each of={options()} key={(o: Option) => o.value}>
                     {(o, i) => (
                         <View
                             role="button"
@@ -153,11 +203,11 @@ function Choices() {
                             onMouseEnter={() => choiceAt.set(i())}
                             style={{
                                 flexDirection: 'row',
-                                alignItems: o().detail ? 'flex-start' : 'center',
+                                alignItems: tall(o()) ? 'flex-start' : 'center',
                                 gap: S.sm,
                                 paddingHorizontal: S.md,
-                                paddingVertical: o().detail ? S.sm : 0,
-                                height: o().detail ? undefined : LINE,
+                                paddingVertical: tall(o()) ? S.sm : 0,
+                                height: tall(o()) ? undefined : LINE,
                                 borderRadius: R.sm,
                                 backgroundColor: choiceAt() === i() ? C().selected : 'transparent',
                             }}
@@ -167,19 +217,33 @@ function Choices() {
                                     style={{
                                         fontSize: T.ui,
                                         color: o().dim ? C().fg3 : C().fg,
-                                        fontWeight: o().detail ? '600' : '400',
+                                        fontWeight: tall(o()) ? '600' : '400',
                                         numberOfLines: 1,
                                         textOverflow: 'ellipsis',
                                     }}
                                 >
                                     {o().label}
                                 </Text>
-                                <If when={o().detail}>
+                                <If when={tall(o())}>
                                     <Text style={{ fontSize: T.meta, color: C().fg2 }}>
                                         {o().detail ?? ''}
                                     </Text>
                                 </If>
                             </View>
+                            <If when={o().detail && !tall(o())}>
+                                <Text
+                                    style={{
+                                        fontSize: T.meta,
+                                        color: C().fg3,
+                                        flexShrink: 1,
+                                        maxWidth: z(240),
+                                        numberOfLines: 1,
+                                        textOverflow: 'ellipsis',
+                                    }}
+                                >
+                                    {o().detail ?? ''}
+                                </Text>
+                            </If>
                             <If when={choice()?.current === o().value}>
                                 <Text style={{ fontSize: T.ui, color: SEDGE }}>✓</Text>
                             </If>
@@ -294,15 +358,7 @@ function Models() {
                 placeholder={
                     open()?.several ? 'Your models, listed first: search and pick' : 'Search models'
                 }
-                style={{
-                    fontSize: T.body,
-                    paddingHorizontal: S.md,
-                    paddingVertical: S.sm,
-                    borderWidth: 0,
-                    backgroundColor: 'transparent',
-                    color: C().fg,
-                    placeholderColor: C().fg3,
-                }}
+                style={SEARCH()}
             />
             <View style={{ height: 1, backgroundColor: C().border, marginVertical: S.xs }} />
             <If when={open()?.allowDefault}>
