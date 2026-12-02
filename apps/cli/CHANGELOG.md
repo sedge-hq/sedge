@@ -1,5 +1,22 @@
 # sedge
 
+## 0.17.7
+
+### Patch Changes
+
+- [#45](https://github.com/sedge-hq/sedge/pull/45) [`c85a693`](https://github.com/sedge-hq/sedge/commit/c85a6932f534336f1b192b7916b4e8b16f6aa49a) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - A chat can ask you before it runs a command, changes a file or uses another tool: `/permissions
+  ask` in the terminal, or the "Runs freely" button below the message box in the desktop app. It
+  shows you the whole call and waits for Allow, Allow in this chat, or Deny. Chats still run freely
+  unless you say so; `/permissions default ask` (or Settings › Permissions in the app) makes asking
+  the default for all of them.
+
+- [#45](https://github.com/sedge-hq/sedge/pull/45) [`b589e08`](https://github.com/sedge-hq/sedge/commit/b589e085ebefc4e8cd53ee0f9d8deebdddfe70fa) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, holding an arrow key keeps moving through a list, `/` and `/model` list
+  everything instead of the first few, and commands, models and chats match loosely (`/model op55`
+  finds Claude Opus 5.5). pi's commands that only worked in the terminal now work in the app too:
+  `/login`, `/logout`, `/settings`, `/scoped-models`, `/mcp`, `/reload`, `/share`, `/import`,
+  `/trust`, `/hotkeys`, `/changelog`, `/bug` and `/quit`. `/tree`, `/fork`, `/resume` and `/session`
+  open lists and readable text instead of raw data.
+
 ## 0.17.6
 
 ### Patch Changes
