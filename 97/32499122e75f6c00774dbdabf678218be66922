@@ -1,0 +1,47 @@
+apps/site/components/desktop-download.tsx
+  s_fe732417ee9cdb::t_6297271d6793b0 41,48,54
+apps/site/components/home/glyph.tsx
+  s_fe732417ee9cdb::t_4e3fdf4c33b4dd 1-4,67-74
+  s_fe732417ee9cdb::t_6297271d6793b0 75-81
+apps/site/components/home/timeline.tsx
+  s_fe732417ee9cdb::t_4e3fdf4c33b4dd 3,90,99-103,109-110,112
+apps/site/components/diagram.tsx
+  s_fe732417ee9cdb::t_6297271d6793b0 3,8,11,26
+apps/site/app/(home)/page.tsx
+  s_fe732417ee9cdb::t_6297271d6793b0 4,23,111
+apps/site/components/home/diagram-flow.tsx
+  s_fe732417ee9cdb::t_90fc7537f02a1f 16,19-110,113-114,116-146,185-186,191-194,196-225
+  s_fe732417ee9cdb::t_6297271d6793b0 1,3-15,17-18,111-112,115,147-161,183,195,226-229
+  s_fe732417ee9cdb::t_eecb80b64eac0c 2,162-182,184,187-190
+apps/site/components/home/event-demo.tsx
+  s_fe732417ee9cdb::t_4e3fdf4c33b4dd 36,206-207
+apps/site/components/copy-command.tsx
+  s_fe732417ee9cdb::t_89ea6bb448c7d2 26,28
+  s_fe732417ee9cdb::t_6297271d6793b0 3,5-7,10-11,13,15,17-24,37,42-61,63
+  s_fe732417ee9cdb::t_094593be53104d 62
+apps/site/components/home/home.css
+  s_fe732417ee9cdb::t_90fc7537f02a1f 740,749-751,753
+  s_fe732417ee9cdb::t_4e3fdf4c33b4dd 5,67-90,521-524
+  s_fe732417ee9cdb::t_89ea6bb448c7d2 196,228-229
+  s_fe732417ee9cdb::t_eecb80b64eac0c 720-728
+  s_fe732417ee9cdb::t_6297271d6793b0 91,719,729-739,741-748,752,754-755
+  s_fe732417ee9cdb::t_640064b2884eb2 92,756
+apps/site/components/home/pair-demo.tsx
+  s_fe732417ee9cdb::t_4e3fdf4c33b4dd 12,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9732499122e75f6c00774dbdabf678218be66922",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
