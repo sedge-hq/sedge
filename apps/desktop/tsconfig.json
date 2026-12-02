@@ -1,5 +1,5 @@
 {
-    // nsh's settings for an app (what it generates in .nsh/tsconfig.json for nsh 0.7.2), written
+    // nsh's settings for an app (what it generates in .nsh/tsconfig.json for nsh 0.8.0), written
     // out rather than extended: a checkout without nsh has no .nsh, and the repo's lint and tests
     // still read this file. The types themselves come from .nsh, which `nsh check` makes.
     "compilerOptions": {

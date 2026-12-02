@@ -253,14 +253,18 @@ const app = Bun.spawn(['nsh', 'run', '.'], {
 });
 for (let i = 0; ; i++) {
     if (existsSync(appLog) && readFileSync(appLog, 'utf8').includes('daemon: answering')) break;
-    if (i > 240) throw new Error(`the app did not start; see ${appLog}`);
+    // The first run after a Native Shell upgrade builds its development host: many minutes.
+    if (i > 3600) throw new Error(`the app did not start; see ${appLog}`);
+    if (app.exitCode !== null) throw new Error(`the app stopped; see ${appLog}`);
     await Bun.sleep(500);
 }
 log('app up');
 
+/** SHOTS_SLOW=4: waits four times as long for each step, on a busy machine. */
+const SLOW = Number(process.env.SHOTS_SLOW ?? 1);
 const command = async (cmd: Record<string, unknown>, wait = 3) => {
     writeFileSync(join(APP_DATA, 'demo-cmd.json'), JSON.stringify(cmd));
-    await Bun.sleep(wait * 1000);
+    await Bun.sleep(wait * 1000 * SLOW);
 };
 await init(
     await WebAssembly.compile(
