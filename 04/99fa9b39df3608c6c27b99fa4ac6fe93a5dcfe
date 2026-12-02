@@ -1,0 +1,53 @@
+apps/desktop/src/panel.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 6,176-177,198-202,293-313
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 113,426-431,433-439,441-447,449-467,469-473,476-482
+.changeset/desktop-native-components.md
+  s_fe732417ee9cdb::t_5dbb398a8983c7 1-9
+apps/desktop/src/accounts.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 13,402-409,411-429,432,435,438-479,481-483,486-490,492-518,520-523,525-556,558-561,563-565,568-569,571-596,598-628,630-631,633-639,641-642,644-715,717,719-727,730-731,734,736-756,760-770,773-790,792-795,797-799,802-820,822-829,831-842,844-845,847-849,851,853-855,857,860-862,864,866,868,871-879,882-886,888-889,891-904,906-929,931-934,936-991
+apps/desktop/src/rewind.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 22,100-107,176,179-186,340
+apps/desktop/src/screens/mcp.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 11,303-309,311-317,320-323,326,329-334,336-337,339,342-343,346-354,356-387,390-396,399,401-412,415-423,426-437,440-474
+docs/memory.md
+  s_fe732417ee9cdb::t_5dbb398a8983c7 56
+apps/desktop/src/modelpicker.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 9,83-120,122-128,205-237,239-252,257-270,272,274,276-279,282-283,285-323
+apps/desktop/src/screens/memory.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 4,6,8,10-11,23-107,200-208,296-304,307-318
+apps/desktop/src/popup.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 1-53
+apps/desktop/src/ui.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 4,14-16,29-30,32-35,45,64,105,107-109,112-114,122,126
+apps/desktop/src/screens/models.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 13,468-475,477-478
+apps/desktop/src/screens/chat.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 8,11-12,24,245-247,250,256,260-262,287,421,463,966-970,972-973,1022,1036,1180-1195,1197-1224,1226-1233,1236-1237,1320-1321,1340-1341,1644-1649,1652,1654-1657,1659-1674
+apps/desktop/src/screens/connect-form.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 33,351-357,359-370,372-380,383-411,413-419,421-427,429-443,445,448,457-462,464-484
+apps/desktop/src/sidebar.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 41,1218-1223,1225-1262,1264-1265,1268-1269,1273,1275-1292
+apps/desktop/src/screens/activity.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 5,166-168,171,178,339-345,359,371-379,391-397,411,472-477,496
+apps/desktop/src/screens/connectors.tsx
+  s_fe732417ee9cdb::t_bd3fa459df5e46 22,455-459,461,464-471,474-568,570,572,574,576-613,615-645,647-648,651,653,655,658-659,663,668,673-700,702
+docs/desktop.md
+  s_fe732417ee9cdb::t_5dbb398a8983c7 84-86,101-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0499fa9b39df3608c6c27b99fa4ac6fe93a5dcfe",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
