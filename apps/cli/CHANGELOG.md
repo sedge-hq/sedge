@@ -1,5 +1,72 @@
 # sedge
 
+## 0.17.5
+
+### Patch Changes
+
+- [`4aa2a4b`](https://github.com/sedge-hq/sedge/commit/4aa2a4bc416083dfbf3347c281a194edb228f63a) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Connecting a channel or signal can name the agent it goes to, and changing a signal can hand it to
+  another agent (or back to main); apps see each connection's agent. Named values can be set or
+  forgotten from an app, or with the TUI's new `set_value` tool.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`411373b`](https://github.com/sedge-hq/sedge/commit/411373bbb5047c3978549b449f66c8bfefb4df8e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, adding a signal or channel and editing a signal choose which agent handles it
+  (sedge or one of its agents), each card says which, and Named values can be set, edited and
+  cleared on Signals & channels, as the terminal's connect, update_signal and set_value tools do.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`1de1713`](https://github.com/sedge-hq/sedge/commit/1de1713720fe5c24b910d7e6d43c11ef06433675) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app's Manual is a docs reader: it opens on the page you read last (else the
+  introduction), groups the pages as sedge.sh does, shows each page with its outline, code with a copy
+  button, tables and the docs' screenshots, opens links between pages in the app and others in the
+  browser, and has Previous and Next and an Open on sedge.sh link. Search (`/` or Ctrl/⌘F) shows the
+  matches grouped by page with the words highlighted. `sedge manual --json` gives the groups, a page
+  with its outline and neighbours, and results by page.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`c5c1314`](https://github.com/sedge-hq/sedge/commit/c5c13144fe3c67f9fcc9277ac774fa69be2e8bd1) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app lists a project's chats in the sidebar again (it looked for them in a folder they
+  aren't in), writes paths under your home folder from `~`, and Connectors shows GitHub and Local as
+  connected when one of their kinds is. The desktop docs have new screenshots of the app.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`3a974a6`](https://github.com/sedge-hq/sedge/commit/3a974a636ab31cf730ec67323140a86f8d48bde6) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `/sedge` works in the desktop app's chat: a tab opens its page (Activity, an agent's page or
+  Memory), `status`, `run`, `tell`, `approve`, `deny` and `stop` do what they do in the terminal and
+  say so in the chat, and `help` (or a word it doesn't know) shows the commands as a table; the
+  terminal and the app share one list of them. An empty conversation shows a few short suggestions,
+  fitted to what's connected, that put a first message in the composer. Text laid out in columns
+  shows in a monospace font.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`ac511e1`](https://github.com/sedge-hq/sedge/commit/ac511e1ff7709fcbd744d1346938c181a7b02681) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app adds, edits and removes signals and channels: New signal…, New channel… and Add…
+  on each installed kind open a form built from the kind's settings (secrets in hidden fields that
+  go straight to the keychain, an account picker that offers to sign in, a folder chooser on macOS,
+  Windows and Linux), with a signal's instruction and filters; Edit… changes a signal, Remove…
+  disconnects one after you confirm, and a new channel shows its invite link. A signal's test event
+  suggests an example that fits its kind.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`3f7e216`](https://github.com/sedge-hq/sedge/commit/3f7e216bdf7fbc2822ea960d63b75973b7fcd227) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app's "sedge in the background" card tells the truth: running (with Restart and
+  Stop), starting, or not running since when and why (you stopped it, it stopped unexpectedly with
+  the last line of its log, or it didn't start, with the reason), with a Start button. The status
+  dot and the overview say the same. A sedge that goes away by itself is started again twice, and
+  every start is logged with its command and exit. Settings, Accounts and Models use one row
+  button style. The Windows and Linux layout drops the logo row the system's title bar already
+  shows, the setup signs in to a model provider inside its own step, and popup lists (the model
+  list, the / and @ lists) scroll and follow the arrow keys, with models grouped by provider and
+  newest first.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`414b33e`](https://github.com/sedge-hq/sedge/commit/414b33ef12a8db7e25045100d1b80f31d6ee05f9) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `sedge start --service` starts sedge at login on Windows too (the user's Run key, run hidden), and
+  `sedge stop` removes it. The desktop app on Windows no longer freezes a few seconds after it
+  starts (its connection to sedge waited on itself: no clicks, no tray, no reopening the window),
+  offers start at login there, words things for Windows ("this PC", the notification area, Ctrl
+  shortcuts), and logs the display's scale and size and each step of reopening its window. Its
+  uninstaller no longer starts the app: it closes the app, then stops the sedge inside it, and
+  removes it, also silently. `SEDGE_NO_AUTOSTART=1` keeps `sedge` from starting the daemon itself;
+  the app's chat process runs with it, so a sedge you stopped stays stopped.
+
+- [#38](https://github.com/sedge-hq/sedge/pull/38) [`f3bac44`](https://github.com/sedge-hq/sedge/commit/f3bac44fc2ee3f7670545515415b7bfa33aa8205) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The agent's `install` and `uninstall` tools show what they're doing while they run ("Installing
+  @sedge-hq/local…" with the time so far and the package manager's last lines), in the terminal and
+  in the desktop app, then what was installed or the error. They never wait on a prompt, and give up
+  with a message after five minutes instead of hanging. `disconnect` says it's disconnecting. In the
+  desktop app, an answered confirmation shows the answer and then the tool's live status: working
+  with the elapsed time, then done, or the error with Try again.
+
+- [`72938d1`](https://github.com/sedge-hq/sedge/commit/72938d13f0f5842693f63155d34fb2e7cca6c7b0) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `/sedge` help reads better: grouped, one plain sentence per command, and an example. `/sedge run
+  <task>` is the new name for `/sedge bg` (which still works). A word `/sedge` doesn't know now says
+  so before the help, and a dashboard tab asked for outside the terminal says where to find it.
+
 ## 0.17.4
 
 ### Patch Changes
