@@ -1,0 +1,57 @@
+apps/desktop/assets/docs/architecture-light.svg
+  s_fe732417ee9cdb::t_320d5b88beb200 10,50,107
+apps/desktop/assets/docs/architecture-dark.svg
+  s_fe732417ee9cdb::t_320d5b88beb200 10,50,107
+.changeset/desktop-commands.md
+  s_fe732417ee9cdb::t_9c1afc6b33b81c 1-10
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_a3a33560543bab 5-6,8,407-435,451-452,466-475,477-483,486-502,649-652
+apps/desktop/src/chat-tree.ts
+  s_fe732417ee9cdb::t_01e32c63d26578 1-61
+apps/desktop/src/chords.ts
+  s_fe732417ee9cdb::t_2a71478fb8ced9 49-54
+apps/desktop/src/fuzzy.ts
+  s_fe732417ee9cdb::t_77981f55ba6561 1-83
+apps/desktop/src/keys.ts
+  s_fe732417ee9cdb::t_014c907976a53a 3,6,26-28
+apps/desktop/src/list-scroll.ts
+  s_fe732417ee9cdb::t_824ab361b9ddb7 5,8-9,13-15,17-22
+apps/desktop/src/model-order.ts
+  s_fe732417ee9cdb::t_d98c3359d8c334 5-6,37-39,47-48,50-53,68-72,74-80,83-85
+apps/desktop/src/modelpicker.tsx
+  s_fe732417ee9cdb::t_1c6ce42ec7247a 3-4,8,12,16-17,25-26,46-62,79-80,96-111,118-119,128,143-185,187-189,210-216,225-227,229,294-296,387,389
+apps/desktop/src/pi.ts
+  s_fe732417ee9cdb::t_fa55992cdeeb91 131-132,159-162,187-188,265,290-291,319-336,432-433,797-799,804-805,809-813
+apps/desktop/src/projects.ts
+  s_fe732417ee9cdb::t_87848f911475f3 125,131
+apps/desktop/src/rewind.tsx
+  s_fe732417ee9cdb::t_c2d295677cc295 9,98-103,117-120,144-148
+apps/desktop/src/screens/chat.tsx
+  s_fe732417ee9cdb::t_1e42cc0ec6d148 61-62,88-91,94-117,548-560,567,661-663,901,996-999,1065-1067,1069,1077-1080,1083,1110-1114,1118-1123,1125,1447-1448,1473-1475,1480,1640-1642,1666,1680-1693
+apps/desktop/src/screens/settings.tsx
+  s_fe732417ee9cdb::t_4c8136cf43b7e0 643-675
+apps/desktop/src/slash.ts
+  s_fe732417ee9cdb::t_f375a8a0f0a71d 6-11,14-16,18-20,25-26,59-63,70,74-84,116-117,119-120,123-127,132-135,143-170,183-186,200-228,243-327,330-356,359-418,429,431-432,434,437-444,450-472,482-484,494,498-503
+apps/desktop/test/chat-tree.test.ts
+  s_fe732417ee9cdb::t_992a9051150411 1-40
+apps/desktop/test/fuzzy.test.ts
+  s_fe732417ee9cdb::t_82611c143257a4 1-60
+docs/desktop.md
+  s_fe732417ee9cdb::t_ef78a45eae7507 82,121-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b589e085ebefc4e8cd53ee0f9d8deebdddfe70fa",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
