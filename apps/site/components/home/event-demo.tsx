@@ -33,7 +33,7 @@ export function EventDemo() {
     const waiting = step >= ASKED && step < APPROVED;
     const running = step >= APPROVED && step < PASSED;
     return (
-        <figure className="hd">
+        <div className="hd">
             <div
                 ref={scene.ref}
                 className="hd-stage"
@@ -203,10 +203,7 @@ export function EventDemo() {
                     </div>
                 </div>
             </div>
-            <figcaption className="mt-3 flex items-center justify-between gap-4 text-sm text-fd-muted-foreground">
-                <span>The desktop app and Telegram, on the same event.</span>
-                <Playback scene={scene} label="the demo" />
-            </figcaption>
-        </figure>
+            <Playback scene={scene} label="the demo" />
+        </div>
     );
 }

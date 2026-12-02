@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { CopyCommand } from '@/components/copy-command';
+import { CopyCommand, CopyInline } from '@/components/copy-command';
 import { DesktopDownload } from '@/components/desktop-download';
 import { Diagram } from '@/components/diagram';
 import { EventDemo } from '@/components/home/event-demo';
@@ -20,10 +20,7 @@ function Install() {
         <div className="w-full max-w-md">
             <CopyCommand command="curl -fsSL sedge.sh | sh" />
             <p className="mt-3 text-sm text-fd-muted-foreground">
-                or{' '}
-                <code className="font-mono text-[13px] text-fd-foreground">
-                    npm i -g @sedge-hq/sedge
-                </code>
+                or <CopyInline command="npm i -g @sedge-hq/sedge" />
             </p>
         </div>
     );
@@ -111,13 +108,7 @@ export default function HomePage() {
                     <Diagram />
                 </Section>
 
-                <section className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 border-t pt-10">
-                    <h2 className="text-2xl font-semibold tracking-tight">
-                        Leave it running tonight
-                    </h2>
-                    <Install />
-                </section>
-                <footer className="flex flex-wrap gap-4 pt-12 text-sm text-fd-muted-foreground">
+                <footer className="mt-24 flex flex-wrap gap-4 border-t pt-8 text-sm text-fd-muted-foreground">
                     <Link href="/docs" className="hover:text-fd-foreground">
                         Docs
                     </Link>

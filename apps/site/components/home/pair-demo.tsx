@@ -9,7 +9,7 @@ export function PairDemo() {
     const scene = useTimeline(AT);
     const { step } = scene;
     return (
-        <div>
+        <div className="relative">
             <div
                 ref={scene.ref}
                 className="hd-terminal"
@@ -46,9 +46,7 @@ export function PairDemo() {
                     </Reveal>
                 </div>
             </div>
-            <div className="mt-2 flex justify-end">
-                <Playback scene={scene} label="the terminal demo" />
-            </div>
+            <Playback scene={scene} label="the terminal demo" />
         </div>
     );
 }

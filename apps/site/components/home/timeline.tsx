@@ -1,5 +1,6 @@
 'use client';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Glyph } from './glyph';
 
 const TICK = 100;
 
@@ -86,7 +87,7 @@ export function Reveal({
     );
 }
 
-/** Pause while it plays, Replay once it has. */
+/** Pause while it plays, Replay once it has: an icon over the scene's corner (`.hd-playback`). */
 export function Playback({
     scene,
     label,
@@ -95,15 +96,20 @@ export function Playback({
     label: string;
 }) {
     if (scene.still) return null;
-    const words = scene.done ? 'Replay' : scene.playing ? 'Pause' : 'Play';
+    const [icon, words] = scene.done
+        ? (['replay', 'Replay'] as const)
+        : scene.playing
+          ? (['pause', 'Pause'] as const)
+          : (['play', 'Play'] as const);
     return (
         <button
             type="button"
             onClick={scene.done ? scene.replay : scene.toggle}
             aria-label={`${words} ${label}`}
-            className="rounded-md px-2 py-1 text-[13px] text-fd-muted-foreground hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-fd-ring"
+            title={words}
+            className="hd-playback"
         >
-            {words}
+            <Glyph name={icon} />
         </button>
     );
 }
