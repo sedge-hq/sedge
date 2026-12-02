@@ -58,7 +58,8 @@ import {
 } from '../attachments';
 import { showToast } from '../chatmeta';
 import { bindDraft, drafts, saveDraft } from '../drafts';
-import { pi, sessionsDir } from '../store';
+import { pi } from '../store';
+import { switcherOpen } from '../sidebar';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
 
@@ -84,8 +85,35 @@ const ui: SlashUi = {
             (level) =>
                 void pi.setThinking(level).catch((e) => pi.fail('change the thinking level', e)),
         ),
-    sessionsDir,
+    pickPermissions,
+    rewind: () => rewindPicker.set(true),
+    findChat: () => switcherOpen.set(true),
+    setDraft: (text) => chatDraft.set(text),
 };
+
+/** Ask first or run freely, for this chat (`/permissions`, apps/cli/src/chat-permissions.ts). */
+export function pickPermissions() {
+    chooseOption(
+        'When this chat wants to run a command or change a file',
+        [
+            {
+                value: 'free',
+                label: 'Run freely',
+                detail: 'Commands, file changes and other tools run without asking.',
+            },
+            {
+                value: 'ask',
+                label: 'Ask first',
+                detail: 'Each one waits here for your yes. Reading files never asks.',
+            },
+        ],
+        pi.asksFirst() ? 'ask' : 'free',
+        (mode) =>
+            void pi
+                .command(`/permissions ${mode}`)
+                .catch((e) => pi.fail('change what this chat may do', e)),
+    );
+}
 
 /** The composer's text, module-wide so the dev command file can type into it. */
 export const chatDraft = signal('');
@@ -517,16 +545,26 @@ function ChatItem(props: { item: () => Item }) {
                 >
                     <Text style={{ fontSize: T.ui, color: C().fg }}>{it().title}</Text>
                     <If when={it().detail}>
-                        <Text style={{ fontSize: T.meta, color: C().fg2, userSelect: 'text' }}>
-                            {it().detail ?? ''}
-                        </Text>
+                        {/* A call to approve: its command or file, as it is written. */}
+                        <Scroll style={{ maxHeight: z(320), flexShrink: 1 }}>
+                            <Text
+                                style={{
+                                    fontSize: T.meta,
+                                    color: C().fg2,
+                                    userSelect: 'text',
+                                    fontFamily: isCall(it().options) ? 'monospace' : undefined,
+                                }}
+                            >
+                                {it().detail ?? ''}
+                            </Text>
+                        </Scroll>
                     </If>
                     {/* Before the answer, the choices; after it, the answer and then what the tool
                         that asked is doing: live, then done or the error with Try again. */}
                     <If
                         when={it().answered}
                         else={
-                            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
                                 <Each of={it().options as string[]}>
                                     {(o, i) => (
                                         <Button
@@ -619,6 +657,9 @@ function SedgeHelp(props: { lead?: string }) {
         </View>
     );
 }
+
+/** Whether a question is about running a tool (apps/cli/src/chat-permissions.ts). */
+const isCall = (options: unknown) => (options as string[])[0] === 'Allow';
 
 /** What was answered, in words: "Yes, install", "No". */
 function answerWords(title: string, answer: string) {
@@ -857,7 +898,7 @@ export function AttachmentChip(props: { a: () => Attachment; onRemove: () => voi
     );
 }
 
-const SOURCE_COLOR: Record<Suggestion['source'], string> = {
+const SOURCE_COLOR: Record<NonNullable<Suggestion['source']>, string> = {
     'built-in': '#58a6ff',
     extension: SEDGE,
     prompt: '#bc8cff',
@@ -952,6 +993,10 @@ export function chooseProject() {
     );
 }
 
+/** Whether a command is still missing something you have to type. */
+const needsMore = (s: Suggestion) =>
+    !!s.args?.includes('<') || /^sedge (run|tell|approve|deny)$/.test(s.name);
+
 type Mention = {
     key: string;
     label: string;
@@ -1017,9 +1062,11 @@ export function Chat() {
             },
         ];
     };
-    const slash = () => (dismissed() === draft() ? [] : suggest(pi, draft()));
+    // Kept between its inputs' changes: each row and key reads it, and it can be hundreds of models.
+    const slash = signal<Suggestion[]>([]);
+    effect(() => slash.set(dismissed() === draft() ? [] : suggest(pi, draft())));
     const listLength = () => mentions()?.length ?? slash().length;
-    const popupList = listScroller();
+    const popupList = listScroller(() => z(330));
     /** Moves the highlight (clamped) and scrolls its row into view: rows are 30 points, a group's title above one about 22. */
     const moveHighlight = (to: number) => {
         highlight.set(Math.max(0, Math.min(listLength() - 1, to)));
@@ -1027,12 +1074,13 @@ export function Chat() {
         const HEAD = z(22);
         let top = mentions() ? HEAD : 0;
         if (mentions()) top += highlight() * ROW;
-        else
-            slash().forEach((s, i) => {
-                if (i > highlight()) return;
-                if (s.group && (i === 0 || slash()[i - 1]?.group !== s.group)) top += HEAD;
+        else {
+            const list = slash();
+            list.slice(0, highlight() + 1).forEach((s, i) => {
+                if (s.group && list[i - 1]?.group !== s.group) top += HEAD;
                 if (i < highlight()) top += ROW;
             });
+        }
         popupList.show(top, ROW);
     };
 
@@ -1059,16 +1107,22 @@ export function Chat() {
         insertMention(item.insert!);
     };
     const complete = (s: Suggestion) => draft.set(`/${s.name} `);
-    /** Return or Tab with a list open: take the highlighted entry. */
-    const takeHighlighted = () => {
+    /**
+     * Return or Tab with a list open: take the highlighted entry. Return also runs a command that
+     * needs nothing more typed, as in the terminal.
+     */
+    const takeHighlighted = (tab = false) => {
         const m = mentions();
         if (m?.length) return (pickMention(m[Math.min(highlight(), m.length - 1)]!), true);
         const s = slash();
-        if (s.length && draft().trim() !== `/${s[0]!.name}`)
-            return (complete(s[Math.min(highlight(), s.length - 1)]!), true);
-        return false;
+        const picked = s[Math.min(highlight(), s.length - 1)];
+        if (!picked) return false;
+        if (!tab && draft().trim() === `/${s[0]!.name}` && highlight() === 0) return false;
+        if (tab || needsMore(picked)) complete(picked);
+        else void sendComposer(`/${picked.name}`);
+        return true;
     };
-    effect(() => (draft(), highlight.set(0)));
+    effect(() => (draft(), highlight.set(0), popupList.top()));
 
     // Esc: closes an open list, cancels an edit, stops a run; twice on an empty box, rewinds.
     bindKeys(
@@ -1390,7 +1444,8 @@ export function Chat() {
                                                             style={{
                                                                 fontSize: T.ui,
                                                                 fontFamily: 'monospace',
-                                                                width: z(300),
+                                                                // A model's id needs the room.
+                                                                width: z(s().source ? 300 : 440),
                                                                 color: C().fg,
                                                                 numberOfLines: 1,
                                                                 textOverflow: 'ellipsis',
@@ -1415,12 +1470,14 @@ export function Chat() {
                                                         <Text
                                                             style={{
                                                                 fontSize: z(11),
-                                                                color: SOURCE_COLOR[s().source],
+                                                                color: SOURCE_COLOR[
+                                                                    s().source ?? 'missing'
+                                                                ],
                                                             }}
                                                         >
                                                             {s().source === 'missing'
                                                                 ? 'terminal only'
-                                                                : s().source}
+                                                                : (s().source ?? '')}
                                                         </Text>
                                                     </View>
                                                 </View>
@@ -1580,7 +1637,9 @@ export function Chat() {
                     }
                     hint={() =>
                         listLength() > 0
-                            ? `↑↓ choose · ${words.enter} or tab picks · ${key('escape')} closes`
+                            ? mentions()
+                                ? `↑↓ choose · ${words.enter} or tab picks · ${key('escape')} closes`
+                                : `↑↓ choose · ${words.enter} runs · tab completes · ${key('escape')} closes`
                             : pi.busy()
                               ? busyHint()
                               : words.sendHint
@@ -1604,7 +1663,7 @@ export function Chat() {
                     }}
                     onDrop={(e) => void attachFrom(e)}
                     onKeyPress={(key) => {
-                        if (key === '\t') takeHighlighted();
+                        if (key === '\t') takeHighlighted(true);
                     }}
                     chips={
                         <>
@@ -1618,6 +1677,20 @@ export function Chat() {
                                 label={`${pi.thinking()} ▾`}
                                 onPress={ui.pickThinking}
                             />
+                            <View
+                                tooltip={tip(
+                                    pi.asksFirst()
+                                        ? 'Asks you before it runs a command or changes a file'
+                                        : 'Runs commands and changes files without asking',
+                                )}
+                            >
+                                <Chip
+                                    icon="shield"
+                                    label={`${pi.asksFirst() ? 'Asks first' : 'Runs freely'} ▾`}
+                                    active={pi.asksFirst()}
+                                    onPress={pickPermissions}
+                                />
+                            </View>
                             <View
                                 tooltip={tip(
                                     project()

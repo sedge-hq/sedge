@@ -2,6 +2,8 @@
 // newest models first (by the version in the model's id or name, then its date), the current one
 // marked. No NSH imports, so the tests can run it.
 
+import { fuzzyRanked } from './fuzzy';
+
 export type ModelOption = { id: string; name: string; provider: string };
 export type Row =
     | { kind: 'header'; key: string; label: string }
@@ -32,8 +34,9 @@ export function newestFirst(a: ModelOption, b: ModelOption): number {
 
 /**
  * The rows to show for `query`: with no query, the recent models (most recent first, those still
- * offered) under "Recent", then each provider's models, newest first, providers by name. A query
- * filters by name, provider or id and drops the recent group.
+ * offered) under "Recent", those you picked (`/scoped-models`) under "Your models", then each provider's models, newest first, providers by name. A query
+ * matches name, provider and id loosely (fuzzy.ts), drops those two groups, and puts the closest
+ * matches, and the providers that have them, first.
  */
 export function modelRows(
     options: ModelOption[],
@@ -41,12 +44,13 @@ export function modelRows(
         query = '',
         current = null,
         recent = [],
-    }: { query?: string; current?: string | null; recent?: string[] },
+        first = [],
+    }: { query?: string; current?: string | null; recent?: string[]; first?: string[] },
 ): Row[] {
-    const q = query.trim().toLowerCase();
-    const shown = options.filter(
-        (m) => !q || `${m.name} ${m.provider} ${m.id}`.toLowerCase().includes(q),
-    );
+    const q = query.trim();
+    const ranked = fuzzyRanked(options, q, (m) => [m.name, m.provider, m.id]);
+    const shown = ranked.map((r) => r.item);
+    const rank = new Map(ranked.map((r) => [r.item.id, r.rank]));
     const row = (section: string, option: ModelOption): Row => ({
         kind: 'model',
         key: `${section}:${option.id}`,
@@ -61,12 +65,24 @@ export function modelRows(
             rows.push({ kind: 'header', key: 'h:recent', label: 'Recent' });
             for (const m of lately.slice(0, 5)) rows.push(row('recent', m));
         }
+        const yours = first.map((id) => byId.get(id)).filter((m): m is ModelOption => !!m);
+        if (yours.length) {
+            rows.push({ kind: 'header', key: 'h:first', label: 'Your models' });
+            for (const m of yours) rows.push(row('first', m));
+        }
     }
-    const providers = [...new Set(shown.map((m) => m.provider))].sort((a, b) => a.localeCompare(b));
+    // `shown` is best first, so a provider's first model is its closest match.
+    const closest = new Map<string, number>();
+    for (const m of shown)
+        if (!closest.has(m.provider)) closest.set(m.provider, rank.get(m.id) ?? 0);
+    const providers = [...closest.keys()].sort(
+        (a, b) => closest.get(a)! - closest.get(b)! || a.localeCompare(b),
+    );
     for (const provider of providers) {
         rows.push({ kind: 'header', key: `h:${provider}`, label: provider });
-        for (const m of shown.filter((m) => m.provider === provider).sort(newestFirst))
-            rows.push(row(provider, m));
+        const own = shown.filter((m) => m.provider === provider);
+        own.sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || newestFirst(a, b));
+        for (const m of own) rows.push(row(provider, m));
     }
     return rows;
 }

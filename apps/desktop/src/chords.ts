@@ -46,3 +46,9 @@ export function splitReserved<T>(bindings: Record<string, T>, os: Os) {
         else allowed[keystroke] = handler;
     return { allowed, refused };
 }
+
+/** Keys that move through a list: held down, they keep going, as in any list. */
+const MOVES = new Set(['up', 'down', 'pageup', 'pagedown']);
+
+/** Whether holding `keystroke` fires it again and again (NSH's default is once per press). */
+export const repeats = (keystroke: string) => MOVES.has(keystroke.toLowerCase());

@@ -122,13 +122,13 @@ export async function chooseFolder(prompt = 'Open a folder as a project'): Promi
     return path ? path.replace(/(?<=.)[/\\]+$/, '') : null;
 }
 
-export async function chooseFile(dir: string): Promise<string | null> {
+export async function chooseFile(dir: string, prompt = 'Mention a file'): Promise<string | null> {
     if (config.os !== 'macos') return null;
     const r = await sh(
         [
             'osascript',
             '-e',
-            `POSIX path of (choose file with prompt "Mention a file" default location POSIX file "${dir.replace(/"/g, '')}")`,
+            `POSIX path of (choose file with prompt "${prompt}" default location POSIX file "${dir.replace(/"/g, '')}")`,
         ],
         undefined,
         300_000,

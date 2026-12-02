@@ -79,7 +79,7 @@ provider and picks sedge's model, and offers a channel to reach you on.
 
 ## What it does
 
-- **Chats** with sedge, with streaming, tool calls, slash commands, `@` file mentions, queued and
+- **Chats** with sedge, which run tools freely or ask you first, with streaming, tool calls, slash commands, `@` file mentions, queued and
   steered messages, images and PDFs, and a draft per chat.
 - **Projects**: a folder per project, its chats, its own skills and prompts, a panel with its files
   and its changes since the last commit (each file's diff, with the changed words marked), and
@@ -117,6 +117,30 @@ provider and picks sedge's model, and offers a channel to reach you on.
 ![Connectors: the official channels and signals, with their marks, and the Google and Microsoft accounts](./screenshots/desktop-connectors.png)
 
 ![The manual: the docs' pages grouped in the sidebar, and the open page with its outline](./screenshots/desktop-manual.png)
+
+## Commands in the app
+
+`/` lists the commands, sedge's and pi's, and typing narrows the list loosely (`/sm` finds
+`/scoped-models`, and `/model op55` finds Claude Opus 5.5). ↑ and ↓ move through it, held down too;
+Return runs the command, Tab completes it. They do what they do in the terminal, in the app's own
+way:
+
+| Command                                       | In the app                                                                                         |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `/permissions`                                | Ask first or run freely, as the button below the message box.                                      |
+| `/model`, `/thinking`                         | Open their lists; with a name, switch to it.                                                       |
+| `/scoped-models`                              | Pick the models listed first, as **Your models** (the one new chats use is always among them).     |
+| `/settings`, `/login`, `/logout`, `/mcp`      | Open Settings, Settings › Accounts, or the MCP servers. `/mcp login` and the like run in the chat. |
+| `/new`, `/resume`, `/fork`, `/clone`, `/name` | A new chat, finding one, going back to before a message, a copy, a name.                           |
+| `/tree`                                       | Every branch of the chat: pick a point to go to.                                                   |
+| `/session`, `/copy`, `/compact`               | The chat's numbers, its last answer on the clipboard, a shorter context.                           |
+| `/export`, `/import`                          | Save the chat as a page (or `.jsonl`), open one saved as `.jsonl`.                                 |
+| `/share`                                      | After you confirm, a secret GitHub gist, with the `gh` command. Not through Radius as pi's can.    |
+| `/reload`                                     | Read extensions, skills, MCP servers and settings again.                                           |
+| `/trust`                                      | Whether to use the folder's own skills, extensions and settings.                                   |
+| `/hotkeys`, `/changelog`, `/bug`, `/quit`     | The shortcuts, what's new, a bug report to sedge (both in your browser), closing the window.       |
+
+`/llama` is the one that needs a terminal: pi draws a screen of its own there.
 
 ## Approvals
 

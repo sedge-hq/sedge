@@ -2,8 +2,10 @@
 // (hidden title bar, traffic lights in the sidebar, the system sidebar material behind it); the
 // app lives in the menu bar (Tray) and hides its Dock icon while no window is open.
 import fs from 'fs/promises';
-import { effect, mount, signal, Text, View } from 'nsh';
+import { effect, mount, Scroll, signal, Text, View } from 'nsh';
+import { fuzzyFilter } from './src/fuzzy';
 import { bindKeys } from './src/keys';
+import { listScroller } from './src/list-scroll';
 import { logDisplay } from './src/display-log';
 import { isMaintenance } from './src/launch';
 import { Input } from 'nsh/base';
@@ -402,22 +404,35 @@ if (!isMac) {
 /** ⌘K: jump to a chat or a conversation by typing part of its name. */
 function Switcher() {
     const query = signal('');
-    const q = () => query().toLowerCase();
-    const matches = () =>
-        [
-            ...chats().map((c) => ({
-                label: c.title,
-                kind: 'Chat',
-                go: () => (screen.set('chat'), void pi.openSession(c.path)),
-            })),
-            ...threads().map((t) => ({
-                label: threadLabel(t),
-                kind: 'Conversation',
-                go: () => (selected.set(t), screen.set('conversations')),
-            })),
-        ]
-            .filter((m) => m.label.toLowerCase().includes(q()))
-            .slice(0, 9);
+    const at = signal(0);
+    const ROW = z(32);
+    const list = listScroller(() => z(384));
+    const all = () => [
+        ...chats().map((c) => ({
+            label: c.title,
+            kind: 'Chat',
+            go: () => (screen.set('chat'), void pi.openSession(c.path)),
+        })),
+        ...threads().map((t) => ({
+            label: threadLabel(t),
+            kind: 'Conversation',
+            go: () => (selected.set(t), screen.set('conversations')),
+        })),
+    ];
+    const matches = () => fuzzyFilter(all(), query(), (m) => [m.label]);
+    const move = (to: number) => {
+        at.set(Math.max(0, Math.min(matches().length - 1, to)));
+        list.show(at() * ROW, ROW);
+    };
+    bindKeys(
+        {
+            up: () => move(at() - 1),
+            down: () => move(at() + 1),
+            pageup: () => move(at() - list.rows(ROW)),
+            pagedown: () => move(at() + list.rows(ROW)),
+        },
+        { when: 'always' },
+    );
     const pick = (m: { go: () => void } | undefined) => {
         m?.go();
         switcherOpen.set(false);
@@ -433,8 +448,8 @@ function Switcher() {
             <Input
                 autoFocus
                 value={query()}
-                onChange={({ value }) => query.set(value)}
-                onSubmit={() => pick(matches()[0])}
+                onChange={({ value }) => (query.set(value), at.set(0), list.top())}
+                onSubmit={() => pick(matches()[at()])}
                 submitBehavior="submit"
                 placeholder="Search chats and conversations"
                 style={{
@@ -448,37 +463,43 @@ function Switcher() {
                 }}
             />
             <View style={{ height: z(1), backgroundColor: C().border, marginVertical: S.xs }} />
-            <Each of={matches()}>
-                {(m, i) => (
-                    <View
-                        role="button"
-                        onPress={() => pick(m())}
-                        style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: S.sm,
-                            paddingHorizontal: S.md,
-                            height: z(32),
-                            borderRadius: R.sm,
-                            backgroundColor: i() === 0 ? C().selected : 'transparent',
-                        }}
-                    >
-                        <Icon name={m().kind === 'Chat' ? 'chat' : 'thread'} size={14} />
-                        <Text
+            <Scroll
+                ref={list.ref}
+                onScroll={list.onScroll}
+                style={{ maxHeight: z(384), flexShrink: 1 }}
+            >
+                <Each of={matches()}>
+                    {(m, i) => (
+                        <View
+                            role="button"
+                            onPress={() => pick(m())}
                             style={{
-                                fontSize: T.ui,
-                                color: C().fg,
-                                flex: 1,
-                                numberOfLines: 1,
-                                textOverflow: 'ellipsis',
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: S.sm,
+                                paddingHorizontal: S.md,
+                                height: ROW,
+                                borderRadius: R.sm,
+                                backgroundColor: i() === at() ? C().selected : 'transparent',
                             }}
                         >
-                            {m().label}
-                        </Text>
-                        <Text style={{ fontSize: T.meta, color: C().fg3 }}>{m().kind}</Text>
-                    </View>
-                )}
-            </Each>
+                            <Icon name={m().kind === 'Chat' ? 'chat' : 'thread'} size={14} />
+                            <Text
+                                style={{
+                                    fontSize: T.ui,
+                                    color: C().fg,
+                                    flex: 1,
+                                    numberOfLines: 1,
+                                    textOverflow: 'ellipsis',
+                                }}
+                            >
+                                {m().label}
+                            </Text>
+                            <Text style={{ fontSize: T.meta, color: C().fg3 }}>{m().kind}</Text>
+                        </View>
+                    )}
+                </Each>
+            </Scroll>
         </Popup>
     );
 }
@@ -625,7 +646,10 @@ async function devCommand() {
                 {
                     pickModel: () => {},
                     pickThinking: () => {},
-                    sessionsDir: config.files.devSessions,
+                    pickPermissions: () => {},
+                    rewind: () => {},
+                    findChat: () => switcherOpen.set(true),
+                    setDraft: (text) => chatDraft.set(text),
                 },
                 'followUp',
             ),

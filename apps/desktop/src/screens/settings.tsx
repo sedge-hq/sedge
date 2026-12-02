@@ -642,6 +642,39 @@ function settings(): Setting[] {
         // Permissions
         {
             section: 'Permissions',
+            title: 'Your chats',
+            detail: 'Whether a chat asks you before it runs a command, changes a file or uses another tool. Each chat can be told otherwise, below its message box.',
+            keywords: 'ask first run freely approve permission bash shell',
+            control: () => (
+                <RowAction
+                    label={`${config().permissions?.chat === 'ask' ? 'Ask first' : 'Run freely'} ▾`}
+                    onPress={() =>
+                        chooseOption(
+                            'When a chat wants to run a command or change a file',
+                            [
+                                {
+                                    value: 'allow',
+                                    label: 'Run freely',
+                                    detail: 'Commands, file changes and other tools run without asking.',
+                                },
+                                {
+                                    value: 'ask',
+                                    label: 'Ask first',
+                                    detail: 'Each one waits in the chat for your yes. Reading files never asks.',
+                                },
+                            ],
+                            config().permissions?.chat ?? 'allow',
+                            (chat) =>
+                                void daemon
+                                    .call('UpdateConfig', { changes: { permissions: { chat } } })
+                                    .then(loadConfig, (e) => daemon.error.set(String(e))),
+                        )
+                    }
+                />
+            ),
+        },
+        {
+            section: 'Permissions',
             title: 'Shell commands',
             detail: `What happens when sedge wants to run a command on ${words.computer} while you aren't watching.`,
             keywords: 'bash approve ask allow deny',

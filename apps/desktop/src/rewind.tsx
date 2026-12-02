@@ -6,6 +6,7 @@
 // snapshot taken before that message (snapshots.ts).
 import { Scroll, signal, Text, View } from 'nsh';
 import { bindKeys } from './keys';
+import { listScroller } from './list-scroll';
 import { relative } from './chats';
 import { Icon } from './glyphs';
 import type { Item } from './pi';
@@ -94,6 +95,12 @@ export function Keys(props: { bindings: Record<string, () => unknown> }) {
 export function RewindSheets(props: { setDraft: (text: string) => void }) {
     const list = () => [...userMessages()].reverse();
     const index = signal(0);
+    const ROW = z(36);
+    const scroller = listScroller(() => z(340));
+    const move = (to: number) => {
+        index.set(Math.max(0, Math.min(list().length - 1, to)));
+        scroller.show(index() * ROW, ROW);
+    };
     return (
         <>
             <If when={rewindPicker()}>
@@ -107,8 +114,10 @@ export function RewindSheets(props: { setDraft: (text: string) => void }) {
                 >
                     <Keys
                         bindings={{
-                            up: () => index.set(Math.max(0, index() - 1)),
-                            down: () => index.set(Math.min(list().length - 1, index() + 1)),
+                            up: () => move(index() - 1),
+                            down: () => move(index() + 1),
+                            pageup: () => move(index() - scroller.rows(ROW)),
+                            pagedown: () => move(index() + scroller.rows(ROW)),
                             enter: () =>
                                 list()[index()] && void rewindTo(list()[index()]!, props.setDraft),
                         }}
@@ -132,7 +141,11 @@ export function RewindSheets(props: { setDraft: (text: string) => void }) {
                             Nothing to rewind to yet.
                         </Text>
                     </If>
-                    <Scroll style={{ flexShrink: 1 }}>
+                    <Scroll
+                        ref={scroller.ref}
+                        onScroll={scroller.onScroll}
+                        style={{ flexShrink: 1 }}
+                    >
                         <View style={{ gap: z(2) }}>
                             <Each of={list()} key={(u: User) => u.id}>
                                 {(u, i) => (

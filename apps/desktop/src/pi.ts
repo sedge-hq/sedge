@@ -128,6 +128,8 @@ type PiRecord = {
     method?: string;
     title?: string;
     options?: string[];
+    statusKey?: string;
+    statusText?: string;
     delta?: string;
     steering?: string[];
     followUp?: string[];
@@ -154,6 +156,10 @@ export class PiSession {
     });
     readonly model = signal('…');
     readonly thinking = signal('off');
+    /** Whether this chat asks before it runs tools (`/permissions`, apps/cli chat-permissions.ts). */
+    readonly asksFirst = signal(false);
+    /** The models picked with `/scoped-models`, as `provider/model`: listed first. */
+    readonly firstModels = signal<string[]>([]);
     readonly state = signal<'starting' | 'ready' | 'exited'>('starting');
     readonly commands = signal<PiCommand[]>([]);
     readonly models = signal<PiModel[]>([]);
@@ -178,6 +184,8 @@ export class PiSession {
         private readonly env: Record<string, string>,
     ) {}
 
+    /** Done once the process answers and its transcript shows. */
+    private loaded: Promise<void> = Promise.resolve();
     private stopping = false;
     private restarts = 0;
     private idleCheck: ReturnType<typeof setInterval> | undefined;
@@ -254,7 +262,7 @@ export class PiSession {
                 this.note("The chat stopped and couldn't start again. Start a new chat to go on.");
             }
         });
-        void this.refreshMeta()
+        this.loaded = this.refreshMeta()
             .then(async () => {
                 if (resume) await this.reload();
                 // A session that stayed up a minute counts as healthy again.
@@ -279,6 +287,8 @@ export class PiSession {
      * a chat moves between projects.
      */
     async relaunch(cwd: string, sessionDir: string, session?: string) {
+        // A new chat told to ask first, moved before anything was said, still asks.
+        const asks = !session && this.asksFirst() && !this.items().some((i) => i.kind === 'user');
         const args = [...this.config.args];
         const at = args.indexOf('--session-dir');
         if (at >= 0) args[at + 1] = sessionDir;
@@ -306,6 +316,24 @@ export class PiSession {
                 100,
             );
         });
+        if (asks) await this.command('/permissions ask');
+    }
+
+    /**
+     * Starts the process again in the same chat, so it reads your extensions, skills, MCP servers
+     * and settings afresh (pi's `/reload`).
+     */
+    async restart() {
+        if (this.busy()) throw new Error('wait for the current answer to finish');
+        const dir = this.config.args[this.config.args.indexOf('--session-dir') + 1]!;
+        const started = this.items().some((i) => i.kind === 'user');
+        await this.relaunch(this.config.cwd, dir, (started && this.sessionFile()) || undefined);
+        await this.loaded;
+    }
+
+    /** Runs a command of sedge's or an extension's without showing it as a message of yours. */
+    async command(text: string) {
+        await this.request('prompt', { message: text });
     }
 
     /** The model, thinking level, commands and models pi offers now. */
@@ -401,6 +429,8 @@ export class PiSession {
     }
 
     abort() {
+        // A question a stopped run was waiting on has nobody left to answer.
+        for (const i of this.items()) if (i.kind === 'dialog' && !i.answered) this.answer(i, null);
         void this.request('abort');
     }
 
@@ -764,15 +794,23 @@ export class PiSession {
                             .find((i) => i.kind === 'tool' && i.state === 'running')?.id,
                         at: Date.now(),
                     });
-                if (r.method === 'select')
+                if (r.method === 'select') {
+                    // The terminal shows the question and its detail as one text.
+                    const [title, ...detail] = (r.title ?? 'Pick one').split('\n');
                     this.push({
                         kind: 'dialog',
                         id: r.id!,
                         method: 'select',
-                        title: r.title ?? 'Pick one',
+                        title: title!,
+                        detail: detail.join('\n').trim() || undefined,
                         options: r.options ?? [],
                         at: Date.now(),
                     });
+                }
+                if (r.method === 'setStatus' && r.statusKey === 'sedge-permissions')
+                    this.asksFirst.set(!!r.statusText);
+                if (r.method === 'setStatus' && r.statusKey === 'sedge-models')
+                    this.firstModels.set(JSON.parse(r.statusText ?? '[]') as string[]);
                 // Free text dialogs aren't built yet: decline, so pi doesn't wait.
                 if (r.method === 'input' || r.method === 'editor')
                     this.child?.write(

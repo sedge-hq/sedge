@@ -1,16 +1,20 @@
 // Popovers over the window. `chooseModel`: a searchable model list (type to filter by name or
 // provider, Return picks the first, Esc closes). `chooseOption`: a short list of choices, each
-// with a sentence saying what it does (permission mode, thinking level).
+// with a sentence saying what it does (permission mode, thinking level) or a line each (a chat's
+// tree). `chooseModels`: the model list with a tick on each one you pick.
 import { Scroll, signal, Text, View, windowSize, type ScrollRef } from 'nsh';
 import { bindKeys } from './keys';
 import { Input } from 'nsh/base';
+import { listScroller } from './list-scroll';
 import { modelRows, remember, type ModelOption, type Row } from './model-order';
 import { prefs, setPref } from './prefs';
 import { Popup } from './popup';
+import { pi } from './store';
 import { C, R, S, SEDGE, T, z } from './theme';
 
 export type { ModelOption };
-export type Option = { value: string; label: string; detail: string };
+/** Without a `detail` it's one line; `dim` sets it back. */
+export type Option = { value: string; label: string; detail?: string; dim?: boolean };
 
 const query = signal('');
 const open = signal<{
@@ -18,6 +22,8 @@ const open = signal<{
     current: string | null;
     onPick: (id: string | null) => void;
     allowDefault: boolean;
+    /** Picking several: which, and what to do when they change. */
+    several?: { ids: () => string[]; onChange: (ids: string[]) => void };
 } | null>(null);
 const choice = signal<{
     title: string;
@@ -37,6 +43,23 @@ export function chooseModel(
     open.set({ options, current, onPick, allowDefault });
 }
 
+/** Several models, ticked one by one; the list stays open until Esc. */
+export function chooseModels(
+    options: ModelOption[],
+    ids: () => string[],
+    onChange: (ids: string[]) => void,
+) {
+    choice.set(null);
+    query.set('');
+    open.set({
+        options,
+        current: null,
+        onPick: () => undefined,
+        allowDefault: false,
+        several: { ids, onChange },
+    });
+}
+
 export function chooseOption(
     title: string,
     options: Option[],
@@ -53,6 +76,8 @@ export function closePopovers() {
 }
 
 const choiceAt = signal(0);
+/** A one-line choice's height. */
+const LINE = z(30);
 
 function Choices() {
     const pick = (value: string) => {
@@ -68,13 +93,30 @@ function Choices() {
             options().findIndex((o) => o.value === choice()?.current),
         ),
     );
-    const move = (to: number) => choiceAt.set(Math.max(0, Math.min(options().length - 1, to)));
+    // Room for a title above and the window's edge below; a long list scrolls.
+    const listHeight = () => Math.max(z(160), windowSize().height - z(110) - z(110));
+    const list = listScroller(listHeight);
+    const heightOf = (o: Option) => (o.detail ? z(54) : LINE);
+    const move = (to: number) => {
+        choiceAt.set(Math.max(0, Math.min(options().length - 1, to)));
+        const above = options().slice(0, choiceAt());
+        const at = options()[choiceAt()];
+        if (at)
+            list.show(
+                above.reduce((sum, o) => sum + heightOf(o), 0),
+                heightOf(at),
+            );
+    };
+    // The current one can be far down (a long chat's last message): shown once the list is laid out.
+    setTimeout(() => choiceAt() > 0 && move(choiceAt()), 50);
     bindKeys(
         {
             up: () => move(choiceAt() - 1),
             down: () => move(choiceAt() + 1),
             home: () => move(0),
             end: () => move(options().length - 1),
+            pageup: () => move(choiceAt() - list.rows(LINE)),
+            pagedown: () => move(choiceAt() + list.rows(LINE)),
             enter: () => options()[choiceAt()] && pick(options()[choiceAt()]!.value),
         },
         { when: 'always' },
@@ -83,7 +125,7 @@ function Choices() {
         <Popup
             label={choice()?.title ?? 'Choose'}
             onClose={closePopovers}
-            width={420}
+            width={options().some((o) => o.detail) ? 420 : 620}
             top={110}
             style={{ padding: S.sm, gap: z(2) }}
         >
@@ -98,33 +140,53 @@ function Choices() {
             >
                 {choice()?.title ?? ''}
             </Text>
-            <Each of={choice()?.options ?? []} key={(o: Option) => o.value}>
-                {(o, i) => (
-                    <View
-                        role="button"
-                        onPress={() => pick(o().value)}
-                        onMouseEnter={() => choiceAt.set(i())}
-                        style={{
-                            flexDirection: 'row',
-                            gap: S.sm,
-                            paddingHorizontal: S.md,
-                            paddingVertical: S.sm,
-                            borderRadius: R.sm,
-                            backgroundColor: choiceAt() === i() ? C().selected : 'transparent',
-                        }}
-                    >
-                        <View style={{ flex: 1, gap: z(2) }}>
-                            <Text style={{ fontSize: T.ui, color: C().fg, fontWeight: '600' }}>
-                                {o().label}
-                            </Text>
-                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>{o().detail}</Text>
+            <Scroll
+                ref={list.ref}
+                onScroll={list.onScroll}
+                style={{ maxHeight: listHeight(), flexShrink: 1 }}
+            >
+                <Each of={choice()?.options ?? []} key={(o: Option) => o.value}>
+                    {(o, i) => (
+                        <View
+                            role="button"
+                            onPress={() => pick(o().value)}
+                            onMouseEnter={() => choiceAt.set(i())}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: o().detail ? 'flex-start' : 'center',
+                                gap: S.sm,
+                                paddingHorizontal: S.md,
+                                paddingVertical: o().detail ? S.sm : 0,
+                                height: o().detail ? undefined : LINE,
+                                borderRadius: R.sm,
+                                backgroundColor: choiceAt() === i() ? C().selected : 'transparent',
+                            }}
+                        >
+                            <View style={{ flex: 1, gap: z(2) }}>
+                                <Text
+                                    style={{
+                                        fontSize: T.ui,
+                                        color: o().dim ? C().fg3 : C().fg,
+                                        fontWeight: o().detail ? '600' : '400',
+                                        numberOfLines: 1,
+                                        textOverflow: 'ellipsis',
+                                    }}
+                                >
+                                    {o().label}
+                                </Text>
+                                <If when={o().detail}>
+                                    <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                                        {o().detail ?? ''}
+                                    </Text>
+                                </If>
+                            </View>
+                            <If when={choice()?.current === o().value}>
+                                <Text style={{ fontSize: T.ui, color: SEDGE }}>✓</Text>
+                            </If>
                         </View>
-                        <If when={choice()?.current === o().value}>
-                            <Text style={{ fontSize: T.ui, color: SEDGE }}>✓</Text>
-                        </If>
-                    </View>
-                )}
-            </Each>
+                    )}
+                </Each>
+            </Scroll>
         </Popup>
     );
 }
@@ -145,6 +207,13 @@ function Models() {
     scrolled.size = 0;
     const pick = (id: string | null) => {
         const o = open();
+        if (o?.several) {
+            if (!id) return;
+            const ids = o.several.ids();
+            return o.several.onChange(
+                ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id],
+            );
+        }
         open.set(null);
         if (id) setPref('recentModels', remember(prefs().recentModels ?? [], id));
         o?.onPick(id);
@@ -153,8 +222,11 @@ function Models() {
         modelRows(open()?.options ?? [], {
             query: query(),
             current: open()?.current ?? null,
-            recent: prefs().recentModels ?? [],
+            recent: open()?.several ? [] : (prefs().recentModels ?? []),
+            // Not while picking them: rows would move under the pointer.
+            first: open()?.several ? [] : pi.firstModels(),
         });
+    const ticked = (id: string) => open()?.several?.ids().includes(id) ?? false;
     const choices = () => rows().filter((r) => r.kind === 'model');
     // Starts on the current model, and on the first match after each change to the search.
     const start = () => {
@@ -219,7 +291,9 @@ function Models() {
                 )}
                 onSubmit={() => chosen() && pick(chosen())}
                 submitBehavior="submit"
-                placeholder="Search models"
+                placeholder={
+                    open()?.several ? 'Your models, listed first: search and pick' : 'Search models'
+                }
                 style={{
                     fontSize: T.body,
                     paddingHorizontal: S.md,
@@ -310,9 +384,9 @@ function Models() {
                                 >
                                     {row.option.name}
                                 </Text>
-                                <If when={row.current}>
+                                <If when={row.current || ticked(row.option.id)}>
                                     <Text style={{ fontSize: T.meta, color: SEDGE }}>
-                                        ✓ current
+                                        {row.current ? '✓ current' : '✓'}
                                     </Text>
                                 </If>
                             </View>
