@@ -13,5 +13,7 @@
         { "pattern": "www.sedge.sh/*", "zone_name": "sedge.sh" },
     ],
     "workers_dev": true,
+    // Branch builds run `wrangler preview`, which needs this block, even empty.
+    "previews": {},
     "observability": { "enabled": true },
 }
