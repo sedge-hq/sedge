@@ -20,7 +20,7 @@
     },
     "apps/cli": {
       "name": "@sedge-hq/sedge",
-      "version": "0.17.6",
+      "version": "0.17.7",
       "bin": {
         "sedge": "./bin/sedge.js",
       },
