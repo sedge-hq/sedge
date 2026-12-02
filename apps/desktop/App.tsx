@@ -175,7 +175,19 @@ effect(() => {
                     ? pending.map((held) => ({
                           label: `${threadLabel(held.thread)}: ${held.summary.replace(/\s+/g, ' ').slice(0, 50)}${held.untrusted ? ' (outside content)' : ''}`,
                           submenu: [
-                              { label: 'Approve', onSelect: () => void decide(held.id, true) },
+                              // One that needs secrets is approved where they can be typed.
+                              held.needs?.some((need) => !need.optional)
+                                  ? {
+                                        label: 'Approve…',
+                                        onSelect: () => {
+                                            activityTab.set('Approvals');
+                                            showWindow('activity');
+                                        },
+                                    }
+                                  : {
+                                        label: 'Approve',
+                                        onSelect: () => void decide(held.id, true),
+                                    },
                               { label: 'Deny', onSelect: () => void decide(held.id, false) },
                           ],
                       }))

@@ -148,7 +148,9 @@ When an agent wants to run something risky with nobody watching, the call waits 
 ([Security](./security.md)). The app shows each held call in Activity › Approvals (the sidebar
 counts them), in the conversation that asked, and in the menu bar, with who asked, the call, and
 an "outside content" tag when a signal or a web page woke the run. Approve and Deny answer it as a
-channel's buttons would.
+channel's buttons would. When an agent asks to [set something up](./security.md#setting-sedge-up)
+(an agent, a package, a signal), the card says all of it, with hidden fields for the secrets it
+needs.
 
 ![A held shell command in the conversation that asked, with Approve and Deny](./screenshots/desktop-approval.png)
 

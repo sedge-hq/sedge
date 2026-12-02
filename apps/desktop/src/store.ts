@@ -139,6 +139,10 @@ export type Approval = {
     /** Asked by a run woken by outside content (a signal, a web page). */
     untrusted: boolean;
     createdAt: number;
+    /** The whole call, where `summary` is cut or only names it. */
+    detail?: string;
+    /** Secrets it needs, which the user types as they approve it. */
+    needs?: Array<{ name: string; description: string; optional: boolean }>;
 };
 
 export const agents = signal<AgentInfo[]>([]);
@@ -232,15 +236,20 @@ function watchApprovals() {
 
 /**
  * Answers a held call as a channel's buttons would; the conversation that asked wakes with it.
+ * `secrets`: what the call `needs`, as the user typed them.
  * Ignored (false) while another answer is going out or the cards have just moved.
  */
-export async function decide(id: string, approve: boolean): Promise<boolean> {
+export async function decide(
+    id: string,
+    approve: boolean,
+    secrets: Record<string, string> = {},
+): Promise<boolean> {
     if (!gate.begin(Date.now())) return false;
     syncGate();
     deciding.set(id);
     approvalError.set('');
     try {
-        await daemon.call('Decide', { id, approve });
+        await daemon.call('Decide', { id, approve, secrets });
     } catch (error) {
         // Answered meanwhile (on a channel, or in another window): the stream drops it, and the
         // message goes once it has been read.
