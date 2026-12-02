@@ -43,6 +43,12 @@ push that fails them.
 The scripts run [Turborepo](https://turborepo.dev) with its anonymous telemetry turned off
 (`TURBO_TELEMETRY_DISABLED=1`), here and in CI.
 
+CI runs these checks on Linux, macOS and Windows for every pull request and every push to `main`.
+A pull request that changes the desktop app or what goes into it (`apps/desktop`, `packages/core`,
+`packages/protocol`, the release build, the workflows' actions or the dependencies) also builds the
+app on all three, starts it, and on Windows installs and uninstalls it
+(`.github/workflows/desktop.yml`; run it by hand from the Actions tab for any branch).
+
 ## The repository
 
 | Path                | What                                                                        |
