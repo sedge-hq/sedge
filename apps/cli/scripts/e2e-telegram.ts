@@ -44,7 +44,7 @@ const actions: Array<{ chat_id: number; action: string }> = [];
 let nextUpdate = 1;
 const user = { id: CHAT, first_name: 'Test', username: 'tester' };
 const stranger = { id: 666, first_name: 'Stranger', username: 'stranger' };
-const pushMessage = (text: string, from = user) =>
+const pushMessage = (text: string, from = user, more: Record<string, unknown> = {}) =>
     updates.push({
         update_id: nextUpdate++,
         message: {
@@ -53,6 +53,7 @@ const pushMessage = (text: string, from = user) =>
             chat: { id: from.id, type: 'private' },
             from,
             text,
+            ...more,
         },
     });
 const pushButton = (data: string) =>
@@ -232,6 +233,27 @@ try {
     if (!actions.slice(typed).some((a) => a.chat_id === CHAT && a.action === 'typing'))
         fail('no typing indicator while it worked');
     pass(`replied: ${reply.text} (typing… shown meanwhile)`);
+
+    step('a reply on Telegram brings the message it answers');
+    mark = sent.length;
+    pushMessage('Send me exactly the word: quoted-ok', user, {
+        // Shortened, as Telegram may: the agent should get the message as sedge sent it.
+        reply_to_message: {
+            message_id: sent.indexOf(reply) + 1,
+            from: { id: 1, is_bot: true, first_name: 'sedge' },
+            chat: { id: CHAT, type: 'private' },
+            text: 'pong…',
+        },
+    });
+    await waitFor('an answer to the reply', () =>
+        sentTo(mark, (m) => m.text.includes('quoted-ok')),
+    );
+    const answered = (
+        await withDaemon(({ client }) => client.Inbox({ agent: 'main', limit: 10 }))
+    ).find((item) => item.prompt.includes('quoted-ok'));
+    if (!answered?.prompt.includes('> pong-telegram'))
+        fail(`the agent wasn't given the message: ${answered?.prompt}`);
+    pass('the agent got "pong-telegram" with it, whole');
 
     step('a shell command asks for approval in the chat, and runs once approved');
     mark = sent.length;

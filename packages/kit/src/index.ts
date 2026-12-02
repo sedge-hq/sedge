@@ -7,7 +7,9 @@ import {
     type Field,
     fieldsOf,
     type Host,
+    type Delivered,
     type Plugin,
+    type RepliedTo,
     type ReceivedFile,
     resilient,
     saveFile,
@@ -47,7 +49,16 @@ import {
  */
 
 export { account, field, secret } from './effect';
-export type { Account, AccountOptions, Field, Plugin, Provider, ReceivedFile } from './effect';
+export type {
+    Account,
+    AccountOptions,
+    Delivered,
+    Field,
+    Plugin,
+    Provider,
+    ReceivedFile,
+    RepliedTo,
+} from './effect';
 export { isPlugin } from './effect';
 
 // ── What flows through ─────────────────────────────────────────────────────────────────────────
@@ -70,6 +81,8 @@ export interface Message {
     readonly key?: string;
     /** Photos, documents, voice notes they sent, kept with `kit.save`. */
     readonly files?: ReadonlyArray<ReceivedFile>;
+    /** The message they wrote it as a reply to, where your channel shows replies as such. */
+    readonly repliedTo?: RepliedTo;
 }
 
 /** The user picked one of the choices a reply offered (approve/deny, for example). */
@@ -342,8 +355,12 @@ export interface Connection {
      * gets messages some other way (a webhook you start in `connect`).
      */
     readonly listen?: () => Promise<void>;
-    /** Send a reply to `to` (a `from` you received), or to the user's usual chat. */
-    readonly deliver: (reply: Reply, to?: string) => Promise<void>;
+    /**
+     * Send a reply to `to` (a `from` you received), or to the user's usual chat. Return the ids of
+     * the messages it became, each unique on your channel, and a message's `repliedTo.id` tells
+     * sedge which of its own the user answered.
+     */
+    readonly deliver: (reply: Reply, to?: string) => Promise<Delivered>;
     /** A link that pairs whoever opens it, carrying `code` (for example t.me/bot?start=code). */
     readonly invite: (code: string) => string;
     /** Show that sedge is working on an answer ("typing…"). Called every few seconds. */
@@ -389,6 +406,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
                                   text: event.text,
                                   ...(event.key ? { key: event.key } : {}),
                                   ...(event.files?.length ? { files: event.files } : {}),
+                                  ...(event.repliedTo ? { repliedTo: event.repliedTo } : {}),
                               }
                             : {
                                   _tag: 'Picked',

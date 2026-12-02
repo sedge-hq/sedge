@@ -118,6 +118,12 @@ A channel must:
     - `reply.choices` are buttons; send a pick back with `kit.receive({ type: 'picked', from, value })`.
     - `reply.files` are local paths.
     - `to` is the `from` of the message being answered, or undefined for the user's usual chat.
+    - Return the ids of the messages it became, each unique on your channel (a chat's id in front,
+      where messages are counted per chat), if the user can reply to one.
+- **Say what they reply to**, where your platform shows replies: `repliedTo: { id, text, fromUser,
+  selected }` with the message. `id` is the one `deliver` gave back, by which sedge finds what it
+  sent; `text` is for a message it has no record of, `fromUser` for one of the user's own, and
+  `selected` for the part they quoted.
 - **Give events a `key`** (the platform's message id), so a message redelivered after a crash is
   answered once.
 - **Hand over files the user sends.** Download each, keep it with `kit.save(name, bytes)`, which

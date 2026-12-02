@@ -173,6 +173,18 @@ export interface Happening {
     readonly files?: ReadonlyArray<ReceivedFile>;
 }
 
+/** The message the user replied to, where the channel shows replies as such. */
+export interface RepliedTo {
+    /** Its id, as `deliver` gave it for one of sedge's: how sedge finds what it sent, and who wrote it. */
+    readonly id: string;
+    /** Its text, when the channel says it: for a message sedge has no record of, or the user's own. */
+    readonly text?: string;
+    /** The user wrote it themselves; otherwise it's taken for one of sedge's. */
+    readonly fromUser?: boolean;
+    /** The part of it they picked out, when they quoted only some. */
+    readonly selected?: string;
+}
+
 /** A message from the user on a channel. `from` is who wrote, `key` drops repeats. */
 export interface Message {
     readonly _tag: 'Message';
@@ -181,6 +193,8 @@ export interface Message {
     readonly key?: string;
     /** Photos, documents, voice notes they sent, saved with `save`. */
     readonly files?: ReadonlyArray<ReceivedFile>;
+    /** The message they wrote it as a reply to. */
+    readonly repliedTo?: RepliedTo;
 }
 
 /** The user picked one of the choices a reply offered (approve/deny, for example). */
@@ -224,11 +238,17 @@ export interface ChannelKit extends Kit {
     readonly claim: (code: string, account: string) => Effect.Effect<boolean>;
 }
 
+/** The ids of the messages a reply became, each unique on its channel; or nothing. */
+export type Delivered = void | ReadonlyArray<string>;
+
 export interface Connection {
     /** The user's messages and picks. Only paired accounts: the channel itself checks. */
     readonly incoming: Stream.Stream<Message | Picked, unknown>;
-    /** Send a reply to `to`, or to the user's usual conversation. Refuse anyone unpaired. */
-    readonly deliver: (reply: Reply, to?: string) => Effect.Effect<void, unknown>;
+    /**
+     * Send a reply to `to`, or to the user's usual conversation. Refuse anyone unpaired. Give back
+     * the ids of the messages it became, if the user can reply to one (see `RepliedTo`).
+     */
+    readonly deliver: (reply: Reply, to?: string) => Effect.Effect<Delivered, unknown>;
     /** A link that pairs whoever opens it, carrying `code` (e.g. t.me/bot?start=code). */
     readonly invite: (code: string) => string;
     /**
@@ -396,7 +416,7 @@ export interface Running {
     readonly stop: () => Promise<void>;
     /** Does one of the kind's actions: what happened, in a line for the agent. */
     readonly act?: (action: string, input: Record<string, unknown>) => Promise<string>;
-    readonly deliver?: (reply: Reply, to?: string) => Promise<void>;
+    readonly deliver?: (reply: Reply, to?: string) => Promise<Delivered>;
     readonly invite?: (code: string) => Promise<string>;
     readonly working?: (to?: string) => Promise<void>;
 }

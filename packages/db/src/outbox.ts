@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, lte, sql } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import { Database } from './database';
 import { outbox, type OutboxExtra, type OutboxMessage } from './schema';
@@ -17,7 +17,10 @@ export class Outbox extends Context.Service<
     {
         readonly enqueue: (message: NewOutboxMessage) => Effect.Effect<OutboxMessage>;
         readonly due: (now: number, limit: number) => Effect.Effect<ReadonlyArray<OutboxMessage>>;
-        readonly markSent: (id: string) => Effect.Effect<void>;
+        /** `sentAs`: the messages it became on its channel (see `OutboxExtra`). */
+        readonly markSent: (id: string, sentAs?: ReadonlyArray<string>) => Effect.Effect<void>;
+        /** The message that became this one on its channel. */
+        readonly sentAs: (key: string) => Effect.Effect<OutboxMessage | undefined>;
         /** Schedules another attempt, or gives up for good when `retryAt` is undefined. */
         readonly markFailed: (
             message: OutboxMessage,
@@ -60,12 +63,35 @@ export class Outbox extends Context.Service<
                     .limit(limit)
                     .pipe(Effect.orDie);
 
-            const markSent = (id: string) =>
+            const markSent = (id: string, sentAs: ReadonlyArray<string> = []) =>
                 db
                     .update(outbox)
-                    .set({ status: 'sent', sentAt: Date.now(), error: null })
+                    .set({
+                        status: 'sent',
+                        sentAt: Date.now(),
+                        error: null,
+                        ...(sentAs.length > 0
+                            ? {
+                                  extra: sql`json_set(coalesce(${outbox.extra}, '{}'), '$.sentAs', json(${JSON.stringify(sentAs)}))`,
+                              }
+                            : {}),
+                    })
                     .where(eq(outbox.id, id))
                     .pipe(Effect.asVoid, Effect.orDie);
+
+            const sentAs = (key: string) =>
+                db
+                    .select()
+                    .from(outbox)
+                    .where(
+                        sql`exists (select 1 from json_each(${outbox.extra}, '$.sentAs') where value = ${key})`,
+                    )
+                    .orderBy(desc(outbox.createdAt))
+                    .limit(1)
+                    .pipe(
+                        Effect.map((rows) => rows[0]),
+                        Effect.orDie,
+                    );
 
             const markFailed = (
                 message: OutboxMessage,
@@ -109,7 +135,7 @@ export class Outbox extends Context.Service<
                     .limit(limit)
                     .pipe(Effect.orDie);
 
-            return Outbox.of({ list, enqueue, due, markSent, markFailed, recent });
+            return Outbox.of({ list, enqueue, due, markSent, sentAs, markFailed, recent });
         }),
     );
 }

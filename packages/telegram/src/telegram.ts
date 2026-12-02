@@ -2,6 +2,9 @@ import { defineChannel, field, type ReceivedFile, secret } from '@sedge-hq/kit';
 import { makeBot, splitMessage, TelegramError, type Update } from './bot';
 import { toTelegramHtml } from './format';
 
+/** A message's id, unique across chats: Telegram counts them per chat. */
+const sentId = (chat: number, message: number) => `${chat}:${message}`;
+
 /**
  * Telegram as a sedge channel: you write to your bot from anywhere, sedge answers there, and what
  * it tells you unasked arrives in the same chat.
@@ -84,12 +87,33 @@ export default defineChannel({
                         'I can read text, photos, files and voice notes; not this kind of message yet.',
                     );
                 }
+                const { replyTo } = message;
+                const repliedText =
+                    replyTo &&
+                    (replyTo.text ??
+                        replyTo.caption ??
+                        // Without words, what it was: "(photo-12.jpg)".
+                        (replyTo.attachments?.length
+                            ? `(${replyTo.attachments.map((a) => a.name).join(', ')})`
+                            : undefined));
                 return kit.receive({
                     type: 'message',
                     from: String(message.chat.id),
                     text,
                     key: String(update.update_id),
                     ...(files.length > 0 ? { files } : {}),
+                    ...(replyTo
+                        ? {
+                              repliedTo: {
+                                  id: sentId(replyTo.chat.id, replyTo.message_id),
+                                  ...(repliedText ? { text: repliedText } : {}),
+                                  ...(replyTo.from?.id === message.from.id
+                                      ? { fromUser: true }
+                                      : {}),
+                                  ...(message.quote ? { selected: message.quote } : {}),
+                              },
+                          }
+                        : {}),
                 });
             }
             const query = update.callback_query;
@@ -140,6 +164,10 @@ export default defineChannel({
             },
             deliver: async (reply, to) => {
                 const chat = chatFor(to);
+                const sent: Array<string> = [];
+                const keep = (id: number | undefined) => {
+                    if (id !== undefined) sent.push(sentId(chat, id));
+                };
                 const chunks = splitMessage(reply.text, 3500);
                 for (const [i, chunk] of chunks.entries()) {
                     const buttons =
@@ -150,18 +178,21 @@ export default defineChannel({
                               }))
                             : undefined;
                     // Formatted when Telegram accepts it; plain text if it rejects the markup.
-                    await bot
-                        .sendMessage(chat, toTelegramHtml(chunk), buttons, 'HTML')
-                        .catch((error: unknown) => {
-                            if (error instanceof TelegramError && error.status === 400) {
-                                return bot.sendMessage(chat, chunk, buttons);
-                            }
-                            throw error;
-                        });
+                    keep(
+                        await bot
+                            .sendMessage(chat, toTelegramHtml(chunk), buttons, 'HTML')
+                            .catch((error: unknown) => {
+                                if (error instanceof TelegramError && error.status === 400) {
+                                    return bot.sendMessage(chat, chunk, buttons);
+                                }
+                                throw error;
+                            }),
+                    );
                 }
                 for (const file of reply.files ?? []) {
-                    await bot.sendFile(chat, file.path, file.caption);
+                    keep(await bot.sendFile(chat, file.path, file.caption));
                 }
+                return sent;
             },
         };
     },

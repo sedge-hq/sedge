@@ -125,3 +125,74 @@ describe('files from the user', () => {
         ]);
     });
 });
+
+describe('replies', () => {
+    it('say which message they answer, by the id sedge got when it sent it', async () => {
+        let next = 500;
+        let updates: Array<unknown> = [];
+        const server = Bun.serve({
+            port: 0,
+            fetch: async (request) => {
+                const method = new URL(request.url).pathname.split('/').pop();
+                const ok = (result: unknown) => Response.json({ ok: true, result });
+                if (method === 'getMe') return ok({ id: 1, username: 'sedge_bot' });
+                if (method === 'sendMessage') return ok({ message_id: next++ });
+                if (method === 'getUpdates') {
+                    const now = updates;
+                    updates = [];
+                    if (now.length === 0) await Bun.sleep(50);
+                    return ok(now);
+                }
+                return ok({});
+            },
+        });
+        const received: Array<{ text: string; repliedTo?: unknown }> = [];
+        const running = telegram.start(
+            { token: 'T', api: server.url.origin },
+            {
+                status: () => {},
+                memoGet: async (key) => (key === 'paired' ? '[42]' : undefined),
+                memoSet: async () => {},
+                happened: async () => {},
+                received: async (event) => void received.push(event as never),
+                claim: async () => false,
+            },
+        );
+        // Too long for one message: a reply to either part finds it.
+        const ids = await running.deliver!({ text: `${'a'.repeat(3400)}\n${'b'.repeat(3400)}` });
+        const chat = { id: 42, type: 'private' };
+        const user = { id: 42 };
+        const bot = { id: 1, username: 'sedge_bot' };
+        const say = (id: number, text: string, more: object) => ({
+            update_id: id,
+            message: { message_id: id, from: user, chat, text, ...more },
+        });
+        updates = [
+            say(10, 'what was this about?', {
+                reply_to_message: { message_id: 501, from: bot, chat, text: 'bbb' },
+                quote: { text: 'b', position: 0, is_manual: true },
+            }),
+            say(11, 'and this?', {
+                reply_to_message: {
+                    message_id: 9,
+                    from: user,
+                    chat,
+                    photo: [{ file_id: 'p' }],
+                },
+            }),
+            say(12, 'thanks', {}),
+        ];
+        for (let waited = 0; received.length < 3; waited += 10) {
+            if (waited > 3000) throw new Error('timed out');
+            await Bun.sleep(10);
+        }
+        await running.stop();
+        await server.stop(true);
+        expect(ids).toEqual(['42:500', '42:501']);
+        expect(received.map((m) => m.repliedTo)).toEqual([
+            { id: '42:501', text: 'bbb', selected: 'b' },
+            { id: '42:9', text: '(photo-9.jpg)', fromUser: true },
+            undefined,
+        ]);
+    });
+});

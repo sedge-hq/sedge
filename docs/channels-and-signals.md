@@ -43,6 +43,10 @@ To pair another account, or after a link expired, ask for a new invite (`invite`
 - **Formatting**: messages are Markdown, rendered as far as the channel can.
 - **Choices**: a message can carry buttons. Your pick comes back to sedge as an event. Approvals
   use this: Approve / Deny.
+- **Replies**: reply to a message (Telegram's Reply, a thread in Slack) and sedge gets that message
+  with yours: "what was this about?" says what "this" is. It's told which agent sent it, the files
+  that went with it, and on Telegram the part you selected, if you quoted only some. The agent your
+  channel belongs to answers, also when another one wrote the message.
 - **Files out**: sedge can attach files from your machine.
 - **Files in**: photos, documents and voice notes you send are saved in the workspace, under
   `received/<date>/`, and the agent is told where. It looks at a photo with its `read` tool, so a

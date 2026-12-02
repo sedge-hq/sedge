@@ -41,7 +41,7 @@ it('pairs through a code, takes DMs and picks, and replies with buttons, over So
                 void acks.push((JSON.parse(String(data)) as { envelope_id: string }).envelope_id),
         },
     });
-    const dm = (id: string, user: string, text: string) =>
+    const dm = (id: string, user: string, text: string, thread?: string) =>
         socket!.send(
             JSON.stringify({
                 envelope_id: id,
@@ -54,6 +54,7 @@ it('pairs through a code, takes DMs and picks, and replies with buttons, over So
                         user,
                         text,
                         ts: id,
+                        ...(thread ? { thread_ts: thread } : {}),
                     },
                 },
             }),
@@ -95,9 +96,17 @@ it('pairs through a code, takes DMs and picks, and replies with buttons, over So
         key: 'e4',
     });
 
-    await running.deliver!({
+    const sent = await running.deliver!({
         text: 'May I **merge** it?',
         choices: [{ label: 'Yes', value: 'yes' }],
+    });
+    // A reply in that message's thread says it's the one they answer.
+    expect(sent).toEqual(['D1:1.1']);
+    dm('r1', 'U1', 'which one?', '1.1');
+    await until(() => received.length === 2);
+    expect(received.pop()).toMatchObject({
+        text: 'which one?',
+        repliedTo: { id: 'D1:1.1' },
     });
     expect(posted[1]).toMatchObject({
         channel: 'D1',
@@ -128,8 +137,8 @@ it('pairs through a code, takes DMs and picks, and replies with buttons, over So
     );
     await until(() => received.length === 2);
     expect(received[1]).toEqual({ _tag: 'Picked', from: 'D1', value: 'yes', key: '1.1:yes' });
-    await until(() => acks.length === 5);
-    expect(acks).toEqual(['e1', 'e2', 'e3', 'e4', 'e5']);
+    await until(() => acks.length === 6);
+    expect(acks).toEqual(['e1', 'e2', 'e3', 'e4', 'r1', 'e5']);
 
     await running.stop();
     void server.stop(true);

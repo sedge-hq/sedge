@@ -101,9 +101,12 @@ A run counts as woken by outside content when any of its events is:
 - your answer to an approval such a run asked for, approve or deny: its conversation still holds
   what it read;
 - your pick of a button such a run offered: you pressed it, but someone else's text chose what it
-  says.
+  says;
+- your reply to a message such a run sent you: the quoted message goes along, and it can hold
+  someone else's words. So does a reply to one sedge has no record of sending, from before it kept
+  one.
 
-Your own messages and terminal tasks never are, and a run that has only those keeps the usual
+Your own messages otherwise, and terminal tasks, never are, and a run that has only those keeps the usual
 rules. A run a restart resumes is treated as outside content, since what woke it isn't known
 then. The agent is told when its run is one of these, so it doesn't try what it can't do.
 

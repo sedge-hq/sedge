@@ -89,6 +89,10 @@ export interface OutboxExtra {
     readonly files?: ReadonlyArray<{ readonly path: string; readonly caption?: string }>;
     /** Not a notice of its own: sedge's answer to a channel command, or told by another notice. */
     readonly quiet?: boolean;
+    /** Written by a run woken by outside content: what it says may be someone else's words. */
+    readonly untrusted?: boolean;
+    /** The messages it became, as `<channel>\n<the channel's id>`: how a reply to one finds it. */
+    readonly sentAs?: ReadonlyArray<string>;
 }
 
 export const outbox = sqliteTable(

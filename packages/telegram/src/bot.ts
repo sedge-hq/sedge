@@ -25,6 +25,9 @@ export interface Message {
     readonly text?: string;
     readonly caption?: string;
     readonly attachments?: ReadonlyArray<Attachment>;
+    /** The message this one replies to, and the part of it they selected, if only some. */
+    readonly replyTo?: Omit<Message, 'replyTo' | 'quote'>;
+    readonly quote?: string;
 }
 export interface CallbackQuery {
     readonly id: string;
@@ -106,7 +109,7 @@ const attachments = (v: Json | undefined, id: number): Array<Attachment> => {
         attachment(v?.video_note, `video-note-${id}.mp4`, 'video/mp4'),
     ].filter((a): a is Attachment => a !== undefined);
 };
-const message = (value: unknown): Message | undefined => {
+const message = (value: unknown, nested = false): Message | undefined => {
     const v = record(value);
     const id = num(v?.message_id);
     const c = chat(v?.chat);
@@ -115,6 +118,8 @@ const message = (value: unknown): Message | undefined => {
     const text = str(v?.text);
     const caption = str(v?.caption);
     const files = attachments(v, id);
+    const replyTo = nested ? undefined : message(v?.reply_to_message, true);
+    const quote = nested ? undefined : str(record(v?.quote)?.text);
     return {
         message_id: id,
         chat: c,
@@ -122,6 +127,8 @@ const message = (value: unknown): Message | undefined => {
         ...(text !== undefined ? { text } : {}),
         ...(caption !== undefined ? { caption } : {}),
         ...(files.length > 0 ? { attachments: files } : {}),
+        ...(replyTo ? { replyTo } : {}),
+        ...(quote !== undefined ? { quote } : {}),
     };
 };
 const callbackQuery = (value: unknown): CallbackQuery | undefined => {
@@ -226,14 +233,15 @@ export const makeBot = (token: string, api = 'https://api.telegram.org', signal?
             text: string,
             buttons?: ReadonlyArray<InlineButton>,
             parseMode?: 'HTML',
-        ) => {
-            await call('sendMessage', {
+        ): Promise<number | undefined> => {
+            const sent = await call('sendMessage', {
                 chat_id: chatId,
                 text,
                 ...(parseMode ? { parse_mode: parseMode } : {}),
                 link_preview_options: { is_disabled: true },
                 ...(buttons ? { reply_markup: { inline_keyboard: [buttons] } } : {}),
             });
+            return num(record(sent)?.message_id);
         },
         editMessageText: async (chatId: number, messageId: number, text: string) => {
             await call('editMessageText', { chat_id: chatId, message_id: messageId, text });
@@ -262,13 +270,18 @@ export const makeBot = (token: string, api = 'https://api.telegram.org', signal?
             return new Uint8Array(await response.arrayBuffer());
         },
         /** Uploads a local file: as a photo when it is an image, otherwise as a document. */
-        sendFile: async (chatId: number, path: string, caption?: string) => {
+        sendFile: async (
+            chatId: number,
+            path: string,
+            caption?: string,
+        ): Promise<number | undefined> => {
             const photo = /\.(png|jpe?g|gif|webp)$/i.test(path);
             const form = new FormData();
             form.append('chat_id', String(chatId));
             form.append(photo ? 'photo' : 'document', Bun.file(path));
             if (caption) form.append('caption', caption.slice(0, 1024));
-            await send(photo ? 'sendPhoto' : 'sendDocument', { body: form }, 120_000);
+            const sent = await send(photo ? 'sendPhoto' : 'sendDocument', { body: form }, 120_000);
+            return num(record(sent)?.message_id);
         },
     };
 };

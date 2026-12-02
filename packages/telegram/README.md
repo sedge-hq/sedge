@@ -11,7 +11,8 @@ of your own.
 
 It shows "typing…" while sedge works, renders its Markdown, turns choices into buttons (approve
 or deny a risky command from your phone) and sends files. Photos, documents and voice notes you
-send are saved for the agent, which can look at a photo (a receipt, a screenshot). See
+send are saved for the agent, which can look at a photo (a receipt, a screenshot). Reply to a
+message and the agent gets that message with yours. See
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md).
 
 MIT

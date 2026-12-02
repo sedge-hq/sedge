@@ -258,6 +258,7 @@ export const makeHost = Effect.gen(function* () {
                     thread: current.thread,
                     kind: 'approval',
                     approvalId: approval.id,
+                    ...(untrusted ? { extra: { untrusted: true } } : {}),
                     text: planned
                         ? `${who(agentOf(current.thread))} wants to set something up:\n\n${summary}\n${detail}${secrets}`
                         : `Sedge wants to run:\n\n${detail}${
@@ -433,7 +434,15 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
                 outbox.enqueue({
                     thread: current.thread,
                     text,
-                    extra: tagged || files ? { choices: tagged, files } : undefined,
+                    extra:
+                        tagged || files || current.untrusted
+                            ? {
+                                  ...(tagged ? { choices: tagged } : {}),
+                                  ...(files ? { files } : {}),
+                                  // So a reply to it keeps the stricter rules (quotes.ts).
+                                  ...(current.untrusted ? { untrusted: true } : {}),
+                              }
+                            : undefined,
                 }),
             );
             await run(wakeDispatcher);

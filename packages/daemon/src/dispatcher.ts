@@ -69,9 +69,9 @@ export const DispatcherLive = Layer.effect(
                     Effect.matchEffect({
                         // A thread nothing reaches (a terminal task) has nowhere to deliver; the
                         // TUI shows its result itself.
-                        onSuccess: () =>
+                        onSuccess: (sentAs) =>
                             outbox
-                                .markSent(message.id)
+                                .markSent(message.id, sentAs)
                                 .pipe(
                                     Effect.andThen(Metric.update(metrics.deliveries, 'sent')),
                                     Effect.andThen(announce(message, true)),

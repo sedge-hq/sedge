@@ -48,6 +48,7 @@ interface Envelope {
             readonly user?: string;
             readonly text?: string;
             readonly ts?: string;
+            readonly thread_ts?: string;
             readonly bot_id?: string;
             readonly subtype?: string;
             readonly files?: ReadonlyArray<{
@@ -232,6 +233,7 @@ export default defineChannel({
             sending(message.text);
             const answer = await slack.call<{ ts?: string }>('chat.postMessage', message);
             if (asYou && answer.ts) remember(sent, answer.ts);
+            return answer.ts;
         };
 
         const handle = async (envelope: Envelope) => {
@@ -310,6 +312,10 @@ export default defineChannel({
                     text: event.text ?? '',
                     key: event.ts ?? '',
                     ...(files.length > 0 ? { files } : {}),
+                    // In a thread, what they answer is the message the thread hangs from.
+                    ...(event.thread_ts && event.thread_ts !== event.ts
+                        ? { repliedTo: { id: `${event.channel}:${event.thread_ts}` } }
+                        : {}),
                 });
             }
             const payload = envelope.payload;
@@ -385,12 +391,13 @@ export default defineChannel({
                     : `In Slack, send the sedge bot this message: pair ${code}${appId ? ` (open its DM: https://slack.com/app_redirect?app=${appId}&team=${me.team_id})` : ''}`,
             deliver: async (reply, to) => {
                 const channel = chatFor(to);
-                await post(channel, reply);
+                const ts = await post(channel, reply);
                 for (const file of reply.files ?? []) {
                     if (file.caption) sending(file.caption);
                     const id = await slack.upload(channel, file.path, file.caption);
                     if (asYou) remember(sentFiles, id);
                 }
+                return ts ? [`${channel}:${ts}`] : [];
             },
         };
     },

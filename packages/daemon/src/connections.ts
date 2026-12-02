@@ -42,6 +42,7 @@ import { Notices } from './notices';
 import { configReader } from './live-config';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
+import { withQuote } from './quotes';
 import { saveReceived } from './received';
 import { openSecretStore } from './secrets';
 import { Settings } from './settings';
@@ -53,6 +54,8 @@ import { agentOf, eventThread, MAIN, signalThread, threadOf } from './threads';
 const ROUTE_KEY = 'route:main';
 /** The chat on one channel the user last wrote from. */
 const chatKey = (channel: string) => `route:channel:${channel}`;
+/** A message on a channel, as the outbox keeps it. */
+const sentKey = (channel: string, id: string) => `${channel}\n${id}`;
 const INVITE_TTL = 30 * 60_000;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -239,7 +242,11 @@ export class Connections extends Context.Service<
         readonly addKind: (name: string, code: string) => Effect.Effect<KindInfo, ConnectionError>;
         readonly reloadKinds: Effect.Effect<void>;
         /** Delivers to the user. Threads no channel reaches (a terminal task) need no delivery. */
-        readonly send: (thread: string, message: Outgoing) => Effect.Effect<void, Error>;
+        /** Gives back the messages it became, for `Outbox.markSent`. */
+        readonly send: (
+            thread: string,
+            message: Outgoing,
+        ) => Effect.Effect<ReadonlyArray<string>, Error>;
         readonly canReach: (thread: string) => Effect.Effect<boolean>;
         /** Whether every one of these sources is a signal with `triage` (or `labels`) on. */
         readonly triaged: (sources: ReadonlyArray<string>) => Effect.Effect<boolean>;
@@ -826,10 +833,23 @@ export class Connections extends Context.Service<
                                 await picked(name, event);
                                 return;
                             }
+                            const { repliedTo } = event;
+                            const said = `${event.text}${describeFiles(event.files)}`.trim();
+                            // `/model` is sedge's own command, whatever it's a reply to.
+                            const quoted =
+                                repliedTo && !/^\/model\b/i.test(event.text)
+                                    ? withQuote(
+                                          said,
+                                          repliedTo,
+                                          await run(outbox.sentAs(sentKey(name, repliedTo.id))),
+                                          state.entry.agent ?? MAIN,
+                                      )
+                                    : { prompt: said, untrusted: false };
                             await enqueue({
                                 source: name,
                                 externalId: event.key,
-                                prompt: `${event.text}${describeFiles(event.files)}`.trim(),
+                                prompt: quoted.prompt,
+                                untrusted: quoted.untrusted,
                             });
                         },
                         claim: async (code) => {
@@ -1358,7 +1378,14 @@ export class Connections extends Context.Service<
                             const labelled = target.label
                                 ? { ...message, text: `**${target.label}**: ${message.text}` }
                                 : message;
-                            await target.state.running!.deliver!(labelled, target.to);
+                            const ids = await target.state.running!.deliver!(labelled, target.to);
+                            const channel = [...live].find(([, s]) => s === target.state)?.[0];
+                            // A channel may give back anything: only ids are kept.
+                            return Array.isArray(ids) && channel !== undefined
+                                ? ids
+                                      .filter((id): id is string => typeof id === 'string')
+                                      .map((id) => sentKey(channel, id))
+                                : [];
                         },
                         catch: (error) => new Error(describe(error)),
                     }),
