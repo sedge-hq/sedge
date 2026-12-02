@@ -81,8 +81,12 @@ img[src*='-dark.'] {
     display: none;
 }
 
-/* fumadocs makes the home header's search a pill; give it the docs sidebar's corners. Unlayered,
-   so it wins over the rounded-full utility. */
-[data-search-full] {
+/* fumadocs makes the home header's search and theme switch pills; give them the docs sidebar's
+   corners. Unlayered, so it wins over the rounded-full utility. */
+[data-search-full],
+[data-theme-toggle].rounded-full {
     border-radius: var(--radius-lg);
+}
+[data-theme-toggle].rounded-full > * {
+    border-radius: var(--radius-md);
 }
