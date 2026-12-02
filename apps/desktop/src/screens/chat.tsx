@@ -295,6 +295,8 @@ function Disclosure(props: {
                     alignItems: 'center',
                     gap: S.xs + 2,
                     alignSelf: 'flex-start',
+                    // As wide as its text, up to the column: a long command is cut there.
+                    maxWidth: '100%',
                     height: z(24),
                     paddingRight: S.sm,
                     borderRadius: R.sm,
@@ -308,6 +310,8 @@ function Disclosure(props: {
                         color: hover() ? C().fg2 : C().fg3,
                         numberOfLines: 1,
                         textOverflow: 'ellipsis',
+                        flexShrink: 1,
+                        minWidth: 0,
                     }}
                 >
                     {props.label()}
@@ -332,16 +336,23 @@ function Disclosure(props: {
 const seconds = (ms?: number) =>
     ms === undefined ? '' : ms < 1500 ? ' for a second' : ` for ${Math.round(ms / 1000)}s`;
 
-/** A tool call's one line: what it ran, briefly. */
-function toolLine(name: string, args: string) {
+/** What a tool call is about, as written: its command, path, pattern or first argument. */
+function toolSubject(args: string) {
     try {
         const a = JSON.parse(args) as Record<string, unknown>;
         const main = a.command ?? a.path ?? a.pattern ?? a.query ?? a.url ?? Object.values(a)[0];
-        return `${name}  ${(typeof main === 'string' ? main : JSON.stringify(main ?? '')).replace(/\s+/g, ' ')}`;
+        return typeof main === 'string' ? main : JSON.stringify(main ?? '');
     } catch {
-        return `${name}  ${args}`;
+        return args;
     }
 }
+
+/** A tool call's one line: what it ran, briefly. */
+const toolLine = (name: string, args: string) =>
+    `${name}  ${toolSubject(args).replace(/\s+/g, ' ')}`;
+
+/** Whether the one line can't hold it, so opening it shows it whole. */
+const isLong = (subject: string) => subject.length > 80 || subject.trim().includes('\n');
 
 function ChatItem(props: { item: () => Item }) {
     // A row is kept while its item streams: read the item through the accessor so only the
@@ -499,6 +510,20 @@ function ChatItem(props: { item: () => Item }) {
                               : C().fg3
                     }
                 >
+                    <If when={isLong(toolSubject(String(it().args)))}>
+                        <Text
+                            style={{
+                                fontSize: z(12),
+                                lineHeight: z(18),
+                                fontFamily: 'monospace',
+                                color: C().fg,
+                                userSelect: 'text',
+                                marginBottom: S.sm,
+                            }}
+                        >
+                            {toolSubject(String(it().args)).trim()}
+                        </Text>
+                    </If>
                     <Text
                         style={{
                             fontSize: z(12),
