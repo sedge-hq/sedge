@@ -246,7 +246,7 @@ const draw = () => {
         w: 150,
         h: 58,
         title: 'Subagents',
-        sub: 'in parallel, report back',
+        sub: 'work in parallel',
     };
 
     wire(
