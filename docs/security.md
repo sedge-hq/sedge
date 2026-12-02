@@ -7,10 +7,28 @@ sedge runs with your rights on your machine. These are the limits it keeps.
 
 ## Runs you watch, and runs you don't
 
-- **Watched**: anything you start from the terminal (the TUI, `sedge -p`, `/sedge run`). Tools run
-  as in any coding agent.
+- **Watched**: anything you start yourself (a chat in the TUI or the desktop app, `sedge -p`,
+  `/sedge run`). Tools run as in any coding agent, without asking, unless you tell the chat to
+  [ask first](#chats-that-ask-first).
 - **Unwatched**: everything else (a Telegram message, a signal, a timer, a dream). Here the
   permission policy applies.
+
+## Chats that ask first
+
+A chat runs its tools freely until you say otherwise. `/permissions ask` makes it ask: before each
+command, file change, MCP tool or anything else that does something, it shows you the whole call
+and waits for **Allow**, **Allow … in this chat** (that kind of call, from then on) or **Deny**.
+Reading and searching never ask, and sedge's own tools that change something (`connect`,
+`install`, `create_agent`, …) always do, in every chat. `/permissions free` goes back. In the
+desktop app it's the **Runs freely / Asks first** button below the message box.
+
+The choice stays with the chat, its forks and when you open it again. For every chat that has none
+of its own, set `permissions.chat` to `ask`: with `/permissions default ask`, in the app's
+Settings › Permissions, or in the [config](./configuration.md). `sedge -p` has nobody to ask, so
+with that setting it refuses those calls.
+
+It covers the chat's own tools. A command you type yourself (`!…`) runs, and so does a task you
+hand over with `/sedge run` or `/sedge tell`; when the chat wants to hand one over, it asks first.
 
 ## The permission policy
 

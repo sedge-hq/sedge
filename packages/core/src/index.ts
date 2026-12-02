@@ -14,6 +14,7 @@ export {
     type AccountEntry,
     type AgentEntry,
     type AllowDeny,
+    type ChatPolicy,
     type ConnectionEntry,
     type Permissions,
     loadConfig,
@@ -24,6 +25,7 @@ export {
     type Policy,
 } from './config';
 export { ABOUT } from './about';
+export { describeCall } from './describe-call';
 export {
     checkEventOptions,
     type EventOptions,

@@ -29,6 +29,10 @@ const Permissions = Schema.Struct({
 });
 export type Permissions = typeof Permissions.Type;
 
+/** Whether a chat you're in runs tools freely or asks you before each one that does something. */
+const ChatPolicy = Schema.Literals(['allow', 'ask']);
+export type ChatPolicy = typeof ChatPolicy.Type;
+
 /** Names to allow, or to deny: tools by name, MCP servers by the name in mcp.json. */
 const AllowDeny = Schema.Struct({
     /** Only these. */
@@ -300,9 +304,13 @@ export const SedgeConfig = Schema.Struct({
     notifications: Schema.optional(Notifications),
     /**
      * What runs nobody is watching (Telegram, timers) may do without asking. `ask` defers the call:
-     * the user gets an approve/deny message and the agent retries after an approval.
+     * the user gets an approve/deny message and the agent retries after an approval. `chat` is for
+     * the chats you're in (the TUI's, the desktop app's), unless one says otherwise: `allow`
+     * unless set.
      */
-    permissions: Schema.optional(Permissions),
+    permissions: Schema.optional(
+        Schema.Struct({ ...Permissions.fields, chat: Schema.optional(ChatPolicy) }),
+    ),
 });
 export type SedgeConfig = typeof SedgeConfig.Type;
 

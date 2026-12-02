@@ -1,4 +1,4 @@
-import { saveConfig, type SedgeConfig, sedgePaths } from '@sedge-hq/core';
+import { describeCall, saveConfig, type SedgeConfig, sedgePaths } from '@sedge-hq/core';
 import { Approvals, StoresLive } from '@sedge-hq/db';
 import { Effect, Layer, ManagedRuntime } from 'effect';
 import { mkdtemp, readFile, utimes } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { CORE_TOOLS, permissionsFor, toolRefusal } from './agent-settings';
 import { Agents, type AgentSettingsChange } from './agents';
 import { ApprovalWatch } from './approval-answers';
 import { choiceValue, Connections, parseChoice } from './connections';
-import { describeCall, DispatcherWake, makeHost, resolveTimer, toolPolicy } from './host';
+import { DispatcherWake, makeHost, resolveTimer, toolPolicy } from './host';
 import { LiveConfig } from './live-config';
 import { Notices } from './notices';
 import { WorkerWake } from './runtime';

@@ -12,6 +12,8 @@ import { Daemon, DaemonLive, waitUntil } from './client';
 import { sedgeGuide } from './guide';
 import { registerAccountTools } from './account-tools';
 import { registerAgentTools } from './agent-tools';
+import { registerAppCommands } from './app-commands';
+import { chatPermissions } from './chat-permissions';
 import { registerGoal } from './goal';
 import { registerConnectionTools } from './connection-tools';
 import { registerManualTool } from './manual-tool';
@@ -74,7 +76,10 @@ const HELP = formatSedgeHelp();
  * the daemon in the footer, adds `/sedge`, and posts a note into the chat whenever background work
  * (a timer, a `/sedge bg` task) finishes, so you see what happened while you were away.
  */
-export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
+export const sedgeExtension = (
+    paths: SedgePaths,
+    registerPermissions = chatPermissions(paths),
+): InlineExtension => ({
     name: 'sedge',
     hidden: true,
     factory: (pi: ExtensionAPI) => {
@@ -104,6 +109,8 @@ export const sedgeExtension = (paths: SedgePaths): InlineExtension => ({
         registerAccountTools(pi, withDaemon);
         registerManualTool(pi, withDaemon);
         registerGoal(pi, withDaemon);
+        registerPermissions(pi, withDaemon);
+        registerAppCommands(pi);
         registerTheme(pi, paths);
 
         // The agent here knows pi; this is what it needs to know about sedge.

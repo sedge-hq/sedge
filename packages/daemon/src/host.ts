@@ -8,7 +8,14 @@ import {
     type ToolDecision,
 } from '@sedge-hq/agent';
 import { join, sep } from 'node:path';
-import { ABOUT, parseDuration, parseMoment, type Permissions, type Policy } from '@sedge-hq/core';
+import {
+    ABOUT,
+    describeCall,
+    parseDuration,
+    parseMoment,
+    type Permissions,
+    type Policy,
+} from '@sedge-hq/core';
 import { answerManual, manualParts } from '@sedge-hq/core/manual';
 import { Approvals, Inbox, Kv, Outbox, Timers } from '@sedge-hq/db';
 import { Context, Cron, Effect, Result } from 'effect';
@@ -90,32 +97,6 @@ const summarize = (toolName: string, input: Record<string, unknown>) => {
               ? input.path
               : stableJson(input);
     return `${toolName}: ${detail.length > 400 ? `${detail.slice(0, 400)}…` : detail}`;
-};
-
-/** As much of an approval as fits in one chat message. */
-const SHOWN = 3200;
-
-/**
- * What the user approves: the whole call, not a summary of it. The command in full; for a write,
- * the content; for an edit, each change. Anything past one message is cut, and says so.
- */
-export const describeCall = (toolName: string, input: Record<string, unknown>) => {
-    const edits = Array.isArray(input.edits)
-        ? (input.edits as ReadonlyArray<{ oldText?: unknown; newText?: unknown }>)
-        : undefined;
-    const full =
-        typeof input.command === 'string'
-            ? `${toolName}: ${input.command}`
-            : typeof input.path === 'string' && typeof input.content === 'string'
-              ? `${toolName} ${input.path}:\n${input.content}`
-              : typeof input.path === 'string' && edits
-                ? `${toolName} ${input.path}:\n${edits
-                      .map((e) => `- ${String(e.oldText)}\n+ ${String(e.newText)}`)
-                      .join('\n\n')}`
-                : `${toolName}: ${JSON.stringify(input, null, 2)}`;
-    return full.length > SHOWN
-        ? `${full.slice(0, SHOWN)}\n\n… cut here: ${(full.length - SHOWN).toLocaleString()} more characters aren't shown. Deny unless you know what the rest is.`
-        : full;
 };
 
 /** When a timer spec first fires (and, for a schedule, when it ends), or why it can't. */

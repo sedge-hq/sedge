@@ -72,9 +72,11 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/sedge deny <id>`           | Refuse an action an agent is waiting on; it tries another way.                                                                                                       |
 | `/sedge stop`                | Stop sedge; a task cut short resumes at the next start.                                                                                                              |
 | `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                 |
+| `/permissions [ask\|free]`   | Whether this chat asks you before it runs tools ([Security](./security.md#chats-that-ask-first)). `/permissions default ask` or `free` sets it for every chat.       |
 | `/goal stop`                 | Stop working toward the goal.                                                                                                                                        |
 
-All of pi's commands work too (`/login`, `/model`, `/mcp`, …).
+All of pi's commands work too (`/login`, `/model`, `/mcp`, …), in the desktop app's chat as well:
+see [Commands in the app](./desktop.md#commands-in-the-app).
 
 The daemon's [notifications](./notifications.md) show up in the chat as they come: messages,
 approvals (with their `/sedge approve` and `/sedge deny`), finished work, goals and problems.
