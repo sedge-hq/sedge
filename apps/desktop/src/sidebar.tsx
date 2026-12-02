@@ -38,6 +38,7 @@ import { openAgent } from './screens/agent';
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
 import { agents, approvals, ownerOf, pi, threadLabel, threads } from './store';
+import { Popup } from './popup';
 import { C, R, S, SEDGE, T, z } from './theme';
 import { DevBadge, IconButton, tip } from './ui';
 
@@ -1213,107 +1214,81 @@ export function ArchivedSheet() {
         const all = chats().flatMap((c) => [c, ...c.branches]);
         return all.filter((c) => meta().archived.includes(c.path));
     };
-    bindKeys({ escape: () => archivedOpen.set(false) }, { when: 'always' });
     return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: 'rgba(0,0,0,0.28)',
-            }}
-            onPress={() => archivedOpen.set(false)}
+        <Popup
+            label="Archived chats"
+            onClose={() => archivedOpen.set(false)}
+            width={520}
+            maxHeight={520}
+            style={{ padding: S.lg, gap: S.sm }}
         >
-            <View
-                onPress={() => {}}
-                style={{
-                    width: z(520),
-                    maxHeight: z(520),
-                    borderRadius: z(12),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    padding: S.lg,
-                    gap: S.sm,
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-                }}
-            >
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={{ flex: 1, fontSize: T.title, fontWeight: '600', color: C().fg }}>
-                        Archived chats
-                    </Text>
-                    <IconButton name="x" label="Close" onPress={() => archivedOpen.set(false)} />
-                </View>
-                <If when={list().length === 0}>
-                    <Text style={{ fontSize: T.ui, color: C().fg3, paddingVertical: S.lg }}>
-                        Nothing archived.
-                    </Text>
-                </If>
-                <Scroll style={{ flexShrink: 1 }}>
-                    <View style={{ gap: z(1) }}>
-                        <Each of={list()} key={(c: Chat) => c.path}>
-                            {(c) => (
-                                <View
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={{ flex: 1, fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                    Archived chats
+                </Text>
+                <IconButton name="x" label="Close" onPress={() => archivedOpen.set(false)} />
+            </View>
+            <If when={list().length === 0}>
+                <Text style={{ fontSize: T.ui, color: C().fg3, paddingVertical: S.lg }}>
+                    Nothing archived.
+                </Text>
+            </If>
+            <Scroll style={{ flexShrink: 1 }}>
+                <View style={{ gap: z(1) }}>
+                    <Each of={list()} key={(c: Chat) => c.path}>
+                        {(c) => (
+                            <View
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: S.sm,
+                                    height: z(38),
+                                    paddingHorizontal: S.sm,
+                                    borderRadius: R.sm,
+                                    borderBottomWidth: 1,
+                                    borderColor: C().border,
+                                }}
+                            >
+                                <Text
                                     style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: S.sm,
-                                        height: z(38),
-                                        paddingHorizontal: S.sm,
-                                        borderRadius: R.sm,
-                                        borderBottomWidth: 1,
-                                        borderColor: C().border,
+                                        flex: 1,
+                                        fontSize: T.body,
+                                        color: C().fg,
+                                        numberOfLines: 1,
+                                        textOverflow: 'ellipsis',
                                     }}
                                 >
-                                    <Text
-                                        style={{
-                                            flex: 1,
-                                            fontSize: T.body,
-                                            color: C().fg,
-                                            numberOfLines: 1,
-                                            textOverflow: 'ellipsis',
-                                        }}
-                                    >
-                                        {c().title}
-                                    </Text>
-                                    <View
-                                        role="button"
-                                        onPress={() => void setArchived(c(), false, true)}
-                                        style={{
-                                            paddingHorizontal: S.sm,
-                                            height: z(26),
-                                            justifyContent: 'center',
-                                            borderRadius: R.sm,
-                                        }}
-                                    >
-                                        <Text style={{ fontSize: T.ui, color: SEDGE }}>
-                                            Unarchive
-                                        </Text>
-                                    </View>
-                                    <View
-                                        role="button"
-                                        onPress={() => void deleteChat(c())}
-                                        style={{
-                                            paddingHorizontal: S.sm,
-                                            height: z(26),
-                                            justifyContent: 'center',
-                                            borderRadius: R.sm,
-                                        }}
-                                    >
-                                        <Text style={{ fontSize: T.ui, color: '#e5534b' }}>
-                                            Delete
-                                        </Text>
-                                    </View>
+                                    {c().title}
+                                </Text>
+                                <View
+                                    role="button"
+                                    onPress={() => void setArchived(c(), false, true)}
+                                    style={{
+                                        paddingHorizontal: S.sm,
+                                        height: z(26),
+                                        justifyContent: 'center',
+                                        borderRadius: R.sm,
+                                    }}
+                                >
+                                    <Text style={{ fontSize: T.ui, color: SEDGE }}>Unarchive</Text>
                                 </View>
-                            )}
-                        </Each>
-                    </View>
-                </Scroll>
-            </View>
-        </View>
+                                <View
+                                    role="button"
+                                    onPress={() => void deleteChat(c())}
+                                    style={{
+                                        paddingHorizontal: S.sm,
+                                        height: z(26),
+                                        justifyContent: 'center',
+                                        borderRadius: R.sm,
+                                    }}
+                                >
+                                    <Text style={{ fontSize: T.ui, color: '#e5534b' }}>Delete</Text>
+                                </View>
+                            </View>
+                        )}
+                    </Each>
+                </View>
+            </Scroll>
+        </Popup>
     );
 }

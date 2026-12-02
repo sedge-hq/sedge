@@ -30,6 +30,7 @@ import {
     type FieldInfo,
     type KindInfo,
 } from '../store';
+import { Popup } from '../popup';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Muted } from '../ui';
 import { Switch } from './settings';
@@ -347,125 +348,104 @@ export function ConnectForm() {
     const signalKind = () => kind().type === 'signal';
     const gaps = () => (editing() || !values() ? [] : missing(kind(), values()!));
     return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                paddingTop: z(48),
-                paddingBottom: z(32),
-                backgroundColor: 'rgba(0,0,0,0.3)',
-            }}
+        <Popup
+            label={editing() ? `Edit ${form().edit!.name}` : `New ${kind().type}: ${kind().name}`}
+            onClose={() => connectForm.set(null)}
+            width={600}
+            top={48}
+            bottom={32}
+            backdropCloses={false}
         >
-            <View
-                style={{
-                    width: z(600),
-                    flexShrink: 1,
-                    borderRadius: z(14),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-                }}
-            >
-                <View style={{ padding: S.xl, paddingBottom: S.md, gap: z(4) }}>
-                    <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
-                        {editing()
-                            ? `Edit ${form().edit!.name}`
-                            : `New ${kind().type}: ${kind().name}`}
+            <View style={{ padding: S.xl, paddingBottom: S.md, gap: z(4) }}>
+                <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                    {editing() ? `Edit ${form().edit!.name}` : `New ${kind().type}: ${kind().name}`}
+                </Text>
+                <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                    {`${kind().summary} · from ${kind().origin}`}
+                </Text>
+            </View>
+            <If when={invite()}>
+                <View style={{ paddingHorizontal: S.xl, gap: S.sm }}>
+                    <Text style={{ fontSize: T.ui, color: C().fg }}>
+                        Connected. Open this link to pair your account:
                     </Text>
-                    <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                        {`${kind().summary} · from ${kind().origin}`}
+                    <Text
+                        style={{
+                            fontSize: T.ui,
+                            fontFamily: 'monospace',
+                            color: SEDGE,
+                            userSelect: 'text',
+                        }}
+                    >
+                        {invite() ?? ''}
                     </Text>
                 </View>
-                <If when={invite()}>
-                    <View style={{ paddingHorizontal: S.xl, gap: S.sm }}>
-                        <Text style={{ fontSize: T.ui, color: C().fg }}>
-                            Connected. Open this link to pair your account:
-                        </Text>
-                        <Text
-                            style={{
-                                fontSize: T.ui,
-                                fontFamily: 'monospace',
-                                color: SEDGE,
-                                userSelect: 'text',
-                            }}
-                        >
-                            {invite() ?? ''}
-                        </Text>
-                    </View>
-                </If>
-                <If when={!invite()}>
-                    <Scroll style={{ flexShrink: 1 }}>
-                        <View style={{ paddingHorizontal: S.xl, gap: S.md, paddingBottom: S.md }}>
-                            <If when={!editing()}>
-                                <TextOption
-                                    label="Name"
-                                    required
-                                    help="What sedge and you call it."
-                                    placeholder={kind().name}
-                                    get={() => values()?.name ?? ''}
-                                    set={(x) => set({ name: x })}
-                                />
-                                <Each of={kind().fields} key={(f: FieldInfo) => f.name}>
-                                    {(f) => <Field field={f()} />}
-                                </Each>
-                            </If>
-                            <If when={!editing() || signalKind()}>
-                                <AgentPicker />
-                            </If>
-                            <If when={signalKind()}>
-                                <SignalOptions />
-                            </If>
-                            <If when={!signalKind() && editing()}>
-                                <Muted>
-                                    A channel's settings change by connecting it again: remove it
-                                    and add it with the new ones.
-                                </Muted>
-                            </If>
-                        </View>
-                    </Scroll>
-                </If>
-                <View style={{ padding: S.xl, paddingTop: S.md, gap: S.sm }}>
-                    <If when={error()}>
-                        <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
-                            {error() ?? ''}
-                        </Text>
-                    </If>
-                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
-                        <Button
-                            label={invite() ? 'Done' : 'Cancel'}
-                            tone={invite() ? 'primary' : 'plain'}
-                            onPress={() => connectForm.set(null)}
-                        />
-                        <If when={!invite()}>
-                            <Button
-                                label={
-                                    saving()
-                                        ? editing()
-                                            ? 'Saving…'
-                                            : 'Connecting…'
-                                        : editing()
-                                          ? 'Save'
-                                          : 'Connect'
-                                }
-                                tone="primary"
-                                disabled={saving() || gaps().length > 0}
-                                tooltip={
-                                    gaps().length
-                                        ? `Still needed: ${gaps().join(' · ')}`
-                                        : undefined
-                                }
-                                onPress={() => void submit()}
+            </If>
+            <If when={!invite()}>
+                <Scroll style={{ flexShrink: 1 }}>
+                    <View style={{ paddingHorizontal: S.xl, gap: S.md, paddingBottom: S.md }}>
+                        <If when={!editing()}>
+                            <TextOption
+                                label="Name"
+                                required
+                                help="What sedge and you call it."
+                                placeholder={kind().name}
+                                get={() => values()?.name ?? ''}
+                                set={(x) => set({ name: x })}
                             />
+                            <Each of={kind().fields} key={(f: FieldInfo) => f.name}>
+                                {(f) => <Field field={f()} />}
+                            </Each>
+                        </If>
+                        <If when={!editing() || signalKind()}>
+                            <AgentPicker />
+                        </If>
+                        <If when={signalKind()}>
+                            <SignalOptions />
+                        </If>
+                        <If when={!signalKind() && editing()}>
+                            <Muted>
+                                A channel's settings change by connecting it again: remove it and
+                                add it with the new ones.
+                            </Muted>
                         </If>
                     </View>
+                </Scroll>
+            </If>
+            <View style={{ padding: S.xl, paddingTop: S.md, gap: S.sm }}>
+                <If when={error()}>
+                    <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                        {error() ?? ''}
+                    </Text>
+                </If>
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
+                    <Button
+                        label={invite() ? 'Done' : 'Cancel'}
+                        tone={invite() ? 'primary' : 'plain'}
+                        onPress={() => connectForm.set(null)}
+                    />
+                    <If when={!invite()}>
+                        <Button
+                            label={
+                                saving()
+                                    ? editing()
+                                        ? 'Saving…'
+                                        : 'Connecting…'
+                                    : editing()
+                                      ? 'Save'
+                                      : 'Connect'
+                            }
+                            tone="primary"
+                            disabled={saving() || gaps().length > 0}
+                            tooltip={
+                                gaps().length ? `Still needed: ${gaps().join(' · ')}` : undefined
+                            }
+                            onPress={() => void submit()}
+                        />
+                    </If>
                 </View>
             </View>
-        </View>
+        </Popup>
     );
 }
 
@@ -474,55 +454,33 @@ export function KindChooser() {
     const type = () => kindChooser()!;
     const of = () => kinds().filter((k) => k.type === type());
     return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                paddingTop: z(90),
-                backgroundColor: 'rgba(0,0,0,0.3)',
-            }}
-            onPress={() => kindChooser.set(null)}
+        <Popup
+            label={`New ${type()}`}
+            onClose={() => kindChooser.set(null)}
+            width={480}
+            top={90}
+            style={{ padding: S.lg, gap: S.xs }}
         >
-            <View
-                onPress={() => {}}
-                style={{
-                    width: z(480),
-                    borderRadius: z(14),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    padding: S.lg,
-                    gap: S.xs,
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-                }}
-            >
-                <Text
-                    style={{ fontSize: T.title, fontWeight: '600', color: C().fg, padding: S.sm }}
-                >
-                    {`New ${type()}`}
-                </Text>
-                <If when={of().length === 0}>
-                    <Muted>{`No ${type()} kinds are installed: Connectors lists ones to add.`}</Muted>
-                </If>
-                <Each of={of()} key={(k: KindInfo) => k.name}>
-                    {(k) => (
-                        <View
-                            role="button"
-                            onPress={() => openAdd(k())}
-                            style={{ padding: S.sm, borderRadius: R.sm, gap: z(2) }}
-                        >
-                            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                                {k().name}
-                            </Text>
-                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>{k().summary}</Text>
-                        </View>
-                    )}
-                </Each>
-            </View>
-        </View>
+            <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg, padding: S.sm }}>
+                {`New ${type()}`}
+            </Text>
+            <If when={of().length === 0}>
+                <Muted>{`No ${type()} kinds are installed: Connectors lists ones to add.`}</Muted>
+            </If>
+            <Each of={of()} key={(k: KindInfo) => k.name}>
+                {(k) => (
+                    <View
+                        role="button"
+                        onPress={() => openAdd(k())}
+                        style={{ padding: S.sm, borderRadius: R.sm, gap: z(2) }}
+                    >
+                        <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                            {k().name}
+                        </Text>
+                        <Text style={{ fontSize: T.meta, color: C().fg2 }}>{k().summary}</Text>
+                    </View>
+                )}
+            </Each>
+        </Popup>
     );
 }

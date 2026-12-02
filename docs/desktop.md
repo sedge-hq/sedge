@@ -81,8 +81,9 @@ provider and picks sedge's model, and offers a channel to reach you on.
 
 - **Chats** with sedge, with streaming, tool calls, slash commands, `@` file mentions, queued and
   steered messages, images and PDFs, and a draft per chat.
-- **Projects**: a folder per project, its chats, its own skills and prompts, a file and changes
-  panel, and rewinding a chat (and its files) to before a message.
+- **Projects**: a folder per project, its chats, its own skills and prompts, a panel with its files
+  and its changes since the last commit (each file's diff, with the changed words marked), and
+  rewinding a chat (and its files) to before a message.
 - **sedge's own conversations**: each agent's, a signal's, a subagent's; posting into them, with
   files.
 - **Signals & channels**: Add one of an installed kind (New signal…, New channel…, or Add… on the
@@ -97,7 +98,9 @@ provider and picks sedge's model, and offers a channel to reach you on.
 - **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
   none of its own ([Agents](./agents.md#per-agent-settings)).
-- **Activity**, memory, channels and signals, MCP servers and extensions, each on its own page.
+- **Activity**, channels and signals, MCP servers and extensions, each on its own page.
+- **Memory**: each agent's files in a Markdown editor, with find and replace (Ctrl/⌘F); Ctrl/⌘S
+  saves.
 - **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
   connections with a problem first, and the latest events.
 - **The manual**: these docs, read in the app: the pages grouped as on sedge.sh, each with its

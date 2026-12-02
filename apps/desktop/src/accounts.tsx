@@ -7,10 +7,10 @@ import { Clipboard, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { Icon } from './glyphs';
 import { openExternal } from './run';
-import { Keys } from './rewind';
 import { accounts, connections, daemon, kinds, refreshSettings, type Account } from './store';
 import { connectorsTab } from './screens/connectors';
 import { screen } from './shell';
+import { Popup } from './popup';
 import { C, R, S, SEDGE, T, z } from './theme';
 import { Button, Muted } from './ui';
 import { BUILT_IN } from './builtin-providers';
@@ -399,654 +399,596 @@ export function AccountSheet() {
             advanced: custom.advanced(),
         });
     return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                paddingTop: z(50),
-                paddingBottom: z(30),
-                backgroundColor: 'rgba(0,0,0,0.3)',
-            }}
+        <Popup
+            label="Add a service account"
+            onClose={close}
+            width={560}
+            top={50}
+            bottom={30}
+            backdropCloses={false}
+            style={{ overflow: 'hidden' }}
         >
-            <Keys bindings={{ escape: close }} />
-            <View
-                style={{
-                    width: z(560),
-                    maxHeight: '100%',
-                    borderRadius: z(14),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-                    overflow: 'hidden',
-                }}
-            >
-                <Scroll style={{ flexShrink: 1 }}>
-                    <View style={{ padding: S.xl, gap: S.md }}>
-                        {() => {
-                            const s = step();
-                            switch (s.at) {
-                                case 'choose': {
-                                    const list = providers();
-                                    return (
-                                        <>
-                                            <Title>Add a service account</Title>
-                                            <Muted>
-                                                Sign in once; everything that uses the service
-                                                shares the account. Your browser does the signing
-                                                in, and sedge keeps it in your keychain.
-                                            </Muted>
-                                            {list.map((f) => (
-                                                <ProviderChoice f={() => f} />
-                                            ))}
-                                            <If when={list.length === 0}>
-                                                <View
-                                                    style={{
-                                                        gap: S.sm,
-                                                        padding: S.md,
-                                                        borderRadius: R.md,
-                                                        backgroundColor: C().sunken,
-                                                    }}
-                                                >
-                                                    <Muted>
-                                                        Nothing installed signs in yet. Mail and
-                                                        Calendar do (Google or Microsoft).
-                                                    </Muted>
-                                                    <View style={{ alignSelf: 'flex-start' }}>
-                                                        <Button
-                                                            label="Open Connectors"
-                                                            onPress={() => (
-                                                                close(),
-                                                                connectorsTab.set('Signals'),
-                                                                screen.set('connectors')
-                                                            )}
-                                                        />
-                                                    </View>
-                                                </View>
-                                            </If>
+            <Scroll style={{ flexShrink: 1 }}>
+                <View style={{ padding: S.xl, gap: S.md }}>
+                    {() => {
+                        const s = step();
+                        switch (s.at) {
+                            case 'choose': {
+                                const list = providers();
+                                return (
+                                    <>
+                                        <Title>Add a service account</Title>
+                                        <Muted>
+                                            Sign in once; everything that uses the service shares
+                                            the account. Your browser does the signing in, and sedge
+                                            keeps it in your keychain.
+                                        </Muted>
+                                        {list.map((f) => (
+                                            <ProviderChoice f={() => f} />
+                                        ))}
+                                        <If when={list.length === 0}>
                                             <View
-                                                role="button"
-                                                onPress={openCustom}
                                                 style={{
-                                                    flexDirection: 'row',
-                                                    gap: S.md,
-                                                    alignItems: 'center',
+                                                    gap: S.sm,
                                                     padding: S.md,
                                                     borderRadius: R.md,
-                                                    borderWidth: 1,
-                                                    borderColor: C().border,
-                                                    borderStyle: 'dashed',
+                                                    backgroundColor: C().sunken,
                                                 }}
                                             >
-                                                <View
+                                                <Muted>
+                                                    Nothing installed signs in yet. Mail and
+                                                    Calendar do (Google or Microsoft).
+                                                </Muted>
+                                                <View style={{ alignSelf: 'flex-start' }}>
+                                                    <Button
+                                                        label="Open Connectors"
+                                                        onPress={() => (
+                                                            close(),
+                                                            connectorsTab.set('Signals'),
+                                                            screen.set('connectors')
+                                                        )}
+                                                    />
+                                                </View>
+                                            </View>
+                                        </If>
+                                        <View
+                                            role="button"
+                                            onPress={openCustom}
+                                            style={{
+                                                flexDirection: 'row',
+                                                gap: S.md,
+                                                alignItems: 'center',
+                                                padding: S.md,
+                                                borderRadius: R.md,
+                                                borderWidth: 1,
+                                                borderColor: C().border,
+                                                borderStyle: 'dashed',
+                                            }}
+                                        >
+                                            <View
+                                                style={{
+                                                    width: z(32),
+                                                    height: z(32),
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                }}
+                                            >
+                                                <Icon name="plus" size={14} color={C().fg2} />
+                                            </View>
+                                            <View style={{ flex: 1, gap: z(2) }}>
+                                                <Text
                                                     style={{
-                                                        width: z(32),
-                                                        height: z(32),
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
+                                                        fontSize: T.ui,
+                                                        fontWeight: '600',
+                                                        color: C().fg,
                                                     }}
                                                 >
-                                                    <Icon name="plus" size={14} color={C().fg2} />
-                                                </View>
-                                                <View style={{ flex: 1, gap: z(2) }}>
-                                                    <Text
+                                                    Custom…
+                                                </Text>
+                                                <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                                                    Any OAuth 2.0 service, with your own app.
+                                                </Text>
+                                            </View>
+                                            <Icon name="chevronRight" size={12} color={C().fg3} />
+                                        </View>
+                                        <Actions>
+                                            <Button label="Cancel" onPress={close} />
+                                        </Actions>
+                                    </>
+                                );
+                            }
+                            case 'details': {
+                                const f = s.found;
+                                const own = ownApp(f);
+                                return (
+                                    <>
+                                        <Title>
+                                            {s.again
+                                                ? `Sign in to ${f.provider.title} again`
+                                                : `Sign in to ${f.provider.title}`}
+                                        </Title>
+                                        <Muted>
+                                            {f.usedBy.length
+                                                ? `Used by ${listWords(f.usedBy)}.`
+                                                : notUsedYet(f.provider.name)}
+                                        </Muted>
+                                        <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                                            {permissionPoints(f.provider.scopes)}
+                                        </Text>
+                                        <If when={f.provider.name === 'slack'}>
+                                            <Muted>
+                                                It signs in as you: sedge reads and posts in Slack
+                                                under your name, not as a bot. The Slack channel
+                                                still needs its xapp- token (for Socket Mode),
+                                                pasted in Connectors.
+                                            </Muted>
+                                        </If>
+                                        <If when={s.message}>
+                                            <Problem message={s.message ?? ''} />
+                                        </If>
+                                        <Label>Account name</Label>
+                                        <Input
+                                            value={name()}
+                                            onChange={({ value }) =>
+                                                name.set(value.toLowerCase().replace(/\s+/g, '-'))
+                                            }
+                                            placeholder={`work, personal, ${f.provider.name}`}
+                                            style={field()}
+                                        />
+                                        <If
+                                            when={own}
+                                            else={
+                                                <View style={{ gap: S.sm }}>
+                                                    <View
+                                                        role="button"
+                                                        onPress={() => advanced.set(!advanced())}
                                                         style={{
-                                                            fontSize: T.ui,
-                                                            fontWeight: '600',
-                                                            color: C().fg,
+                                                            flexDirection: 'row',
+                                                            alignItems: 'center',
+                                                            gap: z(6),
+                                                            marginTop: S.xs,
                                                         }}
                                                     >
-                                                        Custom…
-                                                    </Text>
-                                                    <Text
-                                                        style={{ fontSize: T.meta, color: C().fg2 }}
-                                                    >
-                                                        Any OAuth 2.0 service, with your own app.
-                                                    </Text>
-                                                </View>
-                                                <Icon
-                                                    name="chevronRight"
-                                                    size={12}
-                                                    color={C().fg3}
-                                                />
-                                            </View>
-                                            <Actions>
-                                                <Button label="Cancel" onPress={close} />
-                                            </Actions>
-                                        </>
-                                    );
-                                }
-                                case 'details': {
-                                    const f = s.found;
-                                    const own = ownApp(f);
-                                    return (
-                                        <>
-                                            <Title>
-                                                {s.again
-                                                    ? `Sign in to ${f.provider.title} again`
-                                                    : `Sign in to ${f.provider.title}`}
-                                            </Title>
-                                            <Muted>
-                                                {f.usedBy.length
-                                                    ? `Used by ${listWords(f.usedBy)}.`
-                                                    : notUsedYet(f.provider.name)}
-                                            </Muted>
-                                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                                {permissionPoints(f.provider.scopes)}
-                                            </Text>
-                                            <If when={f.provider.name === 'slack'}>
-                                                <Muted>
-                                                    It signs in as you: sedge reads and posts in
-                                                    Slack under your name, not as a bot. The Slack
-                                                    channel still needs its xapp- token (for Socket
-                                                    Mode), pasted in Connectors.
-                                                </Muted>
-                                            </If>
-                                            <If when={s.message}>
-                                                <Problem message={s.message ?? ''} />
-                                            </If>
-                                            <Label>Account name</Label>
-                                            <Input
-                                                value={name()}
-                                                onChange={({ value }) =>
-                                                    name.set(
-                                                        value.toLowerCase().replace(/\s+/g, '-'),
-                                                    )
-                                                }
-                                                placeholder={`work, personal, ${f.provider.name}`}
-                                                style={field()}
-                                            />
-                                            <If
-                                                when={own}
-                                                else={
-                                                    <View style={{ gap: S.sm }}>
-                                                        <View
-                                                            role="button"
-                                                            onPress={() =>
-                                                                advanced.set(!advanced())
+                                                        <Icon
+                                                            name={
+                                                                advanced()
+                                                                    ? 'chevronDown'
+                                                                    : 'chevronRight'
                                                             }
+                                                            size={11}
+                                                            color={C().fg2}
+                                                        />
+                                                        <Text
                                                             style={{
-                                                                flexDirection: 'row',
-                                                                alignItems: 'center',
-                                                                gap: z(6),
-                                                                marginTop: S.xs,
+                                                                fontSize: T.meta,
+                                                                fontWeight: '600',
+                                                                color: C().fg2,
                                                             }}
                                                         >
-                                                            <Icon
-                                                                name={
-                                                                    advanced()
-                                                                        ? 'chevronDown'
-                                                                        : 'chevronRight'
-                                                                }
-                                                                size={11}
-                                                                color={C().fg2}
-                                                            />
-                                                            <Text
-                                                                style={{
-                                                                    fontSize: T.meta,
-                                                                    fontWeight: '600',
-                                                                    color: C().fg2,
-                                                                }}
-                                                            >
-                                                                Advanced
-                                                            </Text>
-                                                        </View>
-                                                        <If when={advanced()}>
-                                                            <OwnApp
-                                                                provider={() => f.provider}
-                                                                intro={`sedge signs in to ${f.provider.title} with its own app. To use yours instead, give its client ID.`}
-                                                            />
-                                                        </If>
+                                                            Advanced
+                                                        </Text>
                                                     </View>
+                                                    <If when={advanced()}>
+                                                        <OwnApp
+                                                            provider={() => f.provider}
+                                                            intro={`sedge signs in to ${f.provider.title} with its own app. To use yours instead, give its client ID.`}
+                                                        />
+                                                    </If>
+                                                </View>
+                                            }
+                                        >
+                                            <Label>Use your own app</Label>
+                                            <OwnApp
+                                                provider={() => f.provider}
+                                                intro={`sedge has no ${f.provider.title} app of its own yet: make one (it's free) and give sedge its client ID.`}
+                                            />
+                                        </If>
+                                        <Actions>
+                                            <Button label="Cancel" onPress={close} />
+                                            <Button
+                                                label="Back"
+                                                onPress={() => accountSheet.set({ at: 'choose' })}
+                                            />
+                                            <Button
+                                                label="Sign in…"
+                                                tone="primary"
+                                                disabled={
+                                                    !validName() || (own && !clientId().trim())
                                                 }
-                                            >
-                                                <Label>Use your own app</Label>
-                                                <OwnApp
-                                                    provider={() => f.provider}
-                                                    intro={`sedge has no ${f.provider.title} app of its own yet: make one (it's free) and give sedge its client ID.`}
-                                                />
-                                            </If>
-                                            <Actions>
-                                                <Button label="Cancel" onPress={close} />
-                                                <Button
-                                                    label="Back"
-                                                    onPress={() =>
-                                                        accountSheet.set({ at: 'choose' })
-                                                    }
-                                                />
-                                                <Button
-                                                    label="Sign in…"
-                                                    tone="primary"
-                                                    disabled={
-                                                        !validName() || (own && !clientId().trim())
-                                                    }
-                                                    onPress={() => void start(f, name())}
-                                                />
-                                            </Actions>
-                                        </>
-                                    );
-                                }
-                                case 'custom': {
-                                    const result = form();
-                                    const problem = 'problem' in result ? result.problem : null;
-                                    return (
-                                        <>
-                                            <Title>A custom service</Title>
-                                            <Muted>
-                                                Any service that signs in with OAuth 2.0
-                                                (authorization code). Register an app with it, then
-                                                fill in what it gives you.
-                                            </Muted>
-                                            <If when={s.message}>
-                                                <Problem message={s.message ?? ''} />
-                                            </If>
-                                            <View style={{ flexDirection: 'row', gap: S.sm }}>
-                                                <View style={{ flex: 1, gap: z(4) }}>
-                                                    <Label>Name</Label>
-                                                    <Input
-                                                        value={custom.name()}
-                                                        onChange={({ value }) =>
-                                                            custom.name.set(
-                                                                value
-                                                                    .toLowerCase()
-                                                                    .replace(/\s+/g, '-'),
-                                                            )
-                                                        }
-                                                        placeholder="dropbox"
-                                                        style={field()}
-                                                    />
-                                                </View>
-                                                <View style={{ flex: 1, gap: z(4) }}>
-                                                    <Label>Title</Label>
-                                                    <Input
-                                                        value={custom.title()}
-                                                        onChange={({ value }) =>
-                                                            custom.title.set(value)
-                                                        }
-                                                        placeholder="Dropbox"
-                                                        style={field()}
-                                                    />
-                                                </View>
-                                            </View>
-                                            <Label>Authorize URL</Label>
-                                            <Input
-                                                value={custom.authorize()}
-                                                onChange={({ value }) =>
-                                                    custom.authorize.set(value)
-                                                }
-                                                placeholder="https://example.com/oauth2/authorize"
-                                                style={field()}
+                                                onPress={() => void start(f, name())}
                                             />
-                                            <Label>Token URL</Label>
-                                            <Input
-                                                value={custom.token()}
-                                                onChange={({ value }) => custom.token.set(value)}
-                                                placeholder="https://example.com/oauth2/token"
-                                                style={field()}
-                                            />
-                                            <Label>Scopes</Label>
-                                            <Input
-                                                value={custom.scopes()}
-                                                onChange={({ value }) => custom.scopes.set(value)}
-                                                placeholder="Space- or comma-separated: files.read, account_info.read"
-                                                style={field()}
-                                            />
-                                            <Label>Client ID</Label>
-                                            <Input
-                                                value={clientId()}
-                                                onChange={({ value }) => clientId.set(value)}
-                                                placeholder="Client ID"
-                                                style={field()}
-                                            />
-                                            <Label>Client secret (optional)</Label>
-                                            <Input
-                                                masked
-                                                value={clientSecret()}
-                                                onChange={({ value }) => clientSecret.set(value)}
-                                                placeholder="Only if the service gave you one"
-                                                style={field()}
-                                            />
-                                            <Label>PKCE</Label>
-                                            <Pick
-                                                options={[
-                                                    ['on', 'On (recommended)'],
-                                                    ['off', 'Off'],
-                                                ]}
-                                                value={() => (custom.pkce() ? 'on' : 'off')}
-                                                onChange={(v) => custom.pkce.set(v === 'on')}
-                                            />
-                                            <Label>Redirect host</Label>
-                                            <Pick
-                                                options={[
-                                                    ['127.0.0.1', '127.0.0.1'],
-                                                    ['localhost', 'localhost'],
-                                                ]}
-                                                value={custom.loopback}
-                                                onChange={(v) => custom.loopback.set(v)}
-                                            />
-                                            <Redirect
-                                                host={custom.loopback}
-                                                port={() => {
-                                                    const n = Number(custom.advanced().port);
-                                                    return Number.isInteger(n) && n > 0
-                                                        ? n
-                                                        : undefined;
-                                                }}
-                                            />
-                                            <Label>Extra authorize parameters</Label>
-                                            <Each
-                                                of={custom.params()}
-                                                key={(r: {
-                                                    id: number;
-                                                    key: string;
-                                                    value: string;
-                                                }) => r.id}
-                                            >
-                                                {(row, i) => (
-                                                    <View
-                                                        style={{ flexDirection: 'row', gap: S.sm }}
-                                                    >
-                                                        <Input
-                                                            value={row().key}
-                                                            onChange={({ value }) =>
-                                                                custom.params.set(
-                                                                    custom.params().map((r, j) =>
-                                                                        j === i()
-                                                                            ? {
-                                                                                  ...r,
-                                                                                  key: value,
-                                                                              }
-                                                                            : r,
-                                                                    ),
-                                                                )
-                                                            }
-                                                            placeholder="key"
-                                                            style={{ ...field(), flex: 1 }}
-                                                        />
-                                                        <Input
-                                                            value={row().value}
-                                                            onChange={({ value }) =>
-                                                                custom.params.set(
-                                                                    custom
-                                                                        .params()
-                                                                        .map((r, j) =>
-                                                                            j === i()
-                                                                                ? { ...r, value }
-                                                                                : r,
-                                                                        ),
-                                                                )
-                                                            }
-                                                            placeholder="value"
-                                                            style={{ ...field(), flex: 2 }}
-                                                        />
-                                                        <Button
-                                                            label="Remove"
-                                                            onPress={() =>
-                                                                custom.params.set(
-                                                                    custom
-                                                                        .params()
-                                                                        .filter(
-                                                                            (_, j) => j !== i(),
-                                                                        ),
-                                                                )
-                                                            }
-                                                        />
-                                                    </View>
-                                                )}
-                                            </Each>
-                                            <View style={{ alignSelf: 'flex-start' }}>
-                                                <Button
-                                                    label="Add a parameter"
-                                                    icon="plus"
-                                                    onPress={() =>
-                                                        custom.params.set([
-                                                            ...custom.params(),
-                                                            { id: ++rowId, key: '', value: '' },
-                                                        ])
-                                                    }
-                                                />
-                                            </View>
-                                            <View
-                                                role="button"
-                                                onPress={() =>
-                                                    custom.showAdvanced.set(!custom.showAdvanced())
-                                                }
-                                                style={{
-                                                    flexDirection: 'row',
-                                                    alignItems: 'center',
-                                                    gap: z(6),
-                                                    marginTop: S.xs,
-                                                }}
-                                            >
-                                                <Icon
-                                                    name={
-                                                        custom.showAdvanced()
-                                                            ? 'chevronDown'
-                                                            : 'chevronRight'
-                                                    }
-                                                    size={11}
-                                                    color={C().fg2}
-                                                />
-                                                <Text
-                                                    style={{
-                                                        fontSize: T.meta,
-                                                        fontWeight: '600',
-                                                        color: C().fg2,
-                                                    }}
-                                                >
-                                                    Advanced
-                                                </Text>
-                                            </View>
-                                            <If when={custom.showAdvanced()}>
-                                                <Muted>
-                                                    For services that differ from plain OAuth 2.0.
-                                                    Leave them empty for the usual.
-                                                </Muted>
-                                                <View style={{ flexDirection: 'row', gap: S.sm }}>
-                                                    <View style={{ flex: 1, gap: z(4) }}>
-                                                        <Label>Scope parameter</Label>
-                                                        <Input
-                                                            value={custom.advanced().scopeParam}
-                                                            onChange={({ value }) =>
-                                                                setAdvanced({ scopeParam: value })
-                                                            }
-                                                            placeholder="scope"
-                                                            style={field()}
-                                                        />
-                                                    </View>
-                                                    <View style={{ flex: 1, gap: z(4) }}>
-                                                        <Label>Scope separator</Label>
-                                                        <Input
-                                                            value={custom.advanced().scopeSeparator}
-                                                            onChange={({ value }) =>
-                                                                setAdvanced({
-                                                                    scopeSeparator: value,
-                                                                })
-                                                            }
-                                                            placeholder="a space"
-                                                            style={field()}
-                                                        />
-                                                    </View>
-                                                </View>
-                                                <View style={{ flexDirection: 'row', gap: S.sm }}>
-                                                    <View style={{ flex: 1, gap: z(4) }}>
-                                                        <Label>Token path</Label>
-                                                        <Input
-                                                            value={custom.advanced().tokenPath}
-                                                            onChange={({ value }) =>
-                                                                setAdvanced({ tokenPath: value })
-                                                            }
-                                                            placeholder="authed_user"
-                                                            style={field()}
-                                                        />
-                                                    </View>
-                                                    <View style={{ flex: 1, gap: z(4) }}>
-                                                        <Label>Fixed port</Label>
-                                                        <Input
-                                                            value={custom.advanced().port}
-                                                            onChange={({ value }) =>
-                                                                setAdvanced({
-                                                                    port: value.replace(/\D/g, ''),
-                                                                })
-                                                            }
-                                                            placeholder="any"
-                                                            style={field()}
-                                                        />
-                                                    </View>
-                                                </View>
-                                                <Label>Identity URL (who signed in)</Label>
+                                        </Actions>
+                                    </>
+                                );
+                            }
+                            case 'custom': {
+                                const result = form();
+                                const problem = 'problem' in result ? result.problem : null;
+                                return (
+                                    <>
+                                        <Title>A custom service</Title>
+                                        <Muted>
+                                            Any service that signs in with OAuth 2.0 (authorization
+                                            code). Register an app with it, then fill in what it
+                                            gives you.
+                                        </Muted>
+                                        <If when={s.message}>
+                                            <Problem message={s.message ?? ''} />
+                                        </If>
+                                        <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                            <View style={{ flex: 1, gap: z(4) }}>
+                                                <Label>Name</Label>
                                                 <Input
-                                                    value={custom.advanced().identityUrl}
+                                                    value={custom.name()}
                                                     onChange={({ value }) =>
-                                                        setAdvanced({ identityUrl: value })
+                                                        custom.name.set(
+                                                            value
+                                                                .toLowerCase()
+                                                                .replace(/\s+/g, '-'),
+                                                        )
                                                     }
-                                                    placeholder="https://api.example.com/me"
+                                                    placeholder="dropbox"
                                                     style={field()}
                                                 />
-                                                <If when={custom.advanced().identityUrl.trim()}>
-                                                    <Pick
-                                                        options={[
-                                                            ['GET', 'GET'],
-                                                            ['POST', 'POST'],
-                                                        ]}
-                                                        value={() =>
-                                                            custom.advanced().identityMethod
-                                                        }
-                                                        onChange={(v) =>
-                                                            setAdvanced({ identityMethod: v })
-                                                        }
-                                                    />
-                                                    <Label>Address fields</Label>
+                                            </View>
+                                            <View style={{ flex: 1, gap: z(4) }}>
+                                                <Label>Title</Label>
+                                                <Input
+                                                    value={custom.title()}
+                                                    onChange={({ value }) =>
+                                                        custom.title.set(value)
+                                                    }
+                                                    placeholder="Dropbox"
+                                                    style={field()}
+                                                />
+                                            </View>
+                                        </View>
+                                        <Label>Authorize URL</Label>
+                                        <Input
+                                            value={custom.authorize()}
+                                            onChange={({ value }) => custom.authorize.set(value)}
+                                            placeholder="https://example.com/oauth2/authorize"
+                                            style={field()}
+                                        />
+                                        <Label>Token URL</Label>
+                                        <Input
+                                            value={custom.token()}
+                                            onChange={({ value }) => custom.token.set(value)}
+                                            placeholder="https://example.com/oauth2/token"
+                                            style={field()}
+                                        />
+                                        <Label>Scopes</Label>
+                                        <Input
+                                            value={custom.scopes()}
+                                            onChange={({ value }) => custom.scopes.set(value)}
+                                            placeholder="Space- or comma-separated: files.read, account_info.read"
+                                            style={field()}
+                                        />
+                                        <Label>Client ID</Label>
+                                        <Input
+                                            value={clientId()}
+                                            onChange={({ value }) => clientId.set(value)}
+                                            placeholder="Client ID"
+                                            style={field()}
+                                        />
+                                        <Label>Client secret (optional)</Label>
+                                        <Input
+                                            masked
+                                            value={clientSecret()}
+                                            onChange={({ value }) => clientSecret.set(value)}
+                                            placeholder="Only if the service gave you one"
+                                            style={field()}
+                                        />
+                                        <Label>PKCE</Label>
+                                        <Pick
+                                            options={[
+                                                ['on', 'On (recommended)'],
+                                                ['off', 'Off'],
+                                            ]}
+                                            value={() => (custom.pkce() ? 'on' : 'off')}
+                                            onChange={(v) => custom.pkce.set(v === 'on')}
+                                        />
+                                        <Label>Redirect host</Label>
+                                        <Pick
+                                            options={[
+                                                ['127.0.0.1', '127.0.0.1'],
+                                                ['localhost', 'localhost'],
+                                            ]}
+                                            value={custom.loopback}
+                                            onChange={(v) => custom.loopback.set(v)}
+                                        />
+                                        <Redirect
+                                            host={custom.loopback}
+                                            port={() => {
+                                                const n = Number(custom.advanced().port);
+                                                return Number.isInteger(n) && n > 0 ? n : undefined;
+                                            }}
+                                        />
+                                        <Label>Extra authorize parameters</Label>
+                                        <Each
+                                            of={custom.params()}
+                                            key={(r: { id: number; key: string; value: string }) =>
+                                                r.id
+                                            }
+                                        >
+                                            {(row, i) => (
+                                                <View style={{ flexDirection: 'row', gap: S.sm }}>
                                                     <Input
-                                                        value={custom.advanced().identityAddress}
+                                                        value={row().key}
                                                         onChange={({ value }) =>
-                                                            setAdvanced({ identityAddress: value })
+                                                            custom.params.set(
+                                                                custom.params().map((r, j) =>
+                                                                    j === i()
+                                                                        ? {
+                                                                              ...r,
+                                                                              key: value,
+                                                                          }
+                                                                        : r,
+                                                                ),
+                                                            )
                                                         }
-                                                        placeholder="{email}, {login}: the first whose fields are there"
-                                                        style={field()}
+                                                        placeholder="key"
+                                                        style={{ ...field(), flex: 1 }}
                                                     />
-                                                </If>
-                                            </If>
-                                            <Label>Account name</Label>
-                                            <Input
-                                                value={name()}
-                                                onChange={({ value }) =>
-                                                    name.set(
-                                                        value.toLowerCase().replace(/\s+/g, '-'),
-                                                    )
+                                                    <Input
+                                                        value={row().value}
+                                                        onChange={({ value }) =>
+                                                            custom.params.set(
+                                                                custom
+                                                                    .params()
+                                                                    .map((r, j) =>
+                                                                        j === i()
+                                                                            ? { ...r, value }
+                                                                            : r,
+                                                                    ),
+                                                            )
+                                                        }
+                                                        placeholder="value"
+                                                        style={{ ...field(), flex: 2 }}
+                                                    />
+                                                    <Button
+                                                        label="Remove"
+                                                        onPress={() =>
+                                                            custom.params.set(
+                                                                custom
+                                                                    .params()
+                                                                    .filter((_, j) => j !== i()),
+                                                            )
+                                                        }
+                                                    />
+                                                </View>
+                                            )}
+                                        </Each>
+                                        <View style={{ alignSelf: 'flex-start' }}>
+                                            <Button
+                                                label="Add a parameter"
+                                                icon="plus"
+                                                onPress={() =>
+                                                    custom.params.set([
+                                                        ...custom.params(),
+                                                        { id: ++rowId, key: '', value: '' },
+                                                    ])
                                                 }
-                                                placeholder={custom.name() || 'work, personal'}
-                                                style={field()}
                                             />
-                                            <If
-                                                when={
-                                                    problem && custom.authorize() && custom.token()
+                                        </View>
+                                        <View
+                                            role="button"
+                                            onPress={() =>
+                                                custom.showAdvanced.set(!custom.showAdvanced())
+                                            }
+                                            style={{
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                gap: z(6),
+                                                marginTop: S.xs,
+                                            }}
+                                        >
+                                            <Icon
+                                                name={
+                                                    custom.showAdvanced()
+                                                        ? 'chevronDown'
+                                                        : 'chevronRight'
                                                 }
-                                            >
-                                                <Text
-                                                    style={{ fontSize: T.meta, color: '#e5534b' }}
-                                                >
-                                                    {problem ?? ''}
-                                                </Text>
-                                            </If>
-                                            <Actions>
-                                                <Button label="Cancel" onPress={close} />
-                                                <Button
-                                                    label="Back"
-                                                    onPress={() =>
-                                                        accountSheet.set({ at: 'choose' })
-                                                    }
-                                                />
-                                                <Button
-                                                    label="Sign in…"
-                                                    tone="primary"
-                                                    disabled={
-                                                        !!problem ||
-                                                        !clientId().trim() ||
-                                                        !validName()
-                                                    }
-                                                    onPress={() => {
-                                                        const r = form();
-                                                        if ('provider' in r)
-                                                            void start(
-                                                                {
-                                                                    provider: r.provider,
-                                                                    usedBy: [],
-                                                                },
-                                                                name(),
-                                                                true,
-                                                            );
-                                                    }}
-                                                />
-                                            </Actions>
-                                        </>
-                                    );
-                                }
-                                case 'waiting':
-                                    return (
-                                        <>
-                                            <Title>Waiting for the browser…</Title>
-                                            <Muted>{`Sign in to ${s.found.provider.title} there and allow sedge. This carries on by itself when you're done.`}</Muted>
-                                            <Text style={{ fontSize: T.meta, color: C().fg3 }}>
-                                                If the browser didn't open:
-                                            </Text>
+                                                size={11}
+                                                color={C().fg2}
+                                            />
                                             <Text
                                                 style={{
-                                                    fontSize: z(11),
-                                                    fontFamily: 'monospace',
+                                                    fontSize: T.meta,
+                                                    fontWeight: '600',
                                                     color: C().fg2,
-                                                    userSelect: 'text',
-                                                    numberOfLines: 4,
-                                                    textOverflow: 'ellipsis',
                                                 }}
                                             >
-                                                {s.url}
+                                                Advanced
                                             </Text>
-                                            <Actions>
-                                                <Button
-                                                    label="Open again"
-                                                    onPress={() => void openExternal(s.url)}
-                                                />
-                                                <Button label="Cancel" onPress={close} />
-                                            </Actions>
-                                        </>
-                                    );
-                                case 'done':
-                                    return (
-                                        <>
-                                            <View
-                                                style={{
-                                                    flexDirection: 'row',
-                                                    alignItems: 'center',
-                                                    gap: S.sm,
-                                                }}
-                                            >
-                                                <Icon name="check" size={18} color={SEDGE} />
-                                                <Title>{`Signed in as ${s.account.address ?? s.account.name}`}</Title>
+                                        </View>
+                                        <If when={custom.showAdvanced()}>
+                                            <Muted>
+                                                For services that differ from plain OAuth 2.0. Leave
+                                                them empty for the usual.
+                                            </Muted>
+                                            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                                <View style={{ flex: 1, gap: z(4) }}>
+                                                    <Label>Scope parameter</Label>
+                                                    <Input
+                                                        value={custom.advanced().scopeParam}
+                                                        onChange={({ value }) =>
+                                                            setAdvanced({ scopeParam: value })
+                                                        }
+                                                        placeholder="scope"
+                                                        style={field()}
+                                                    />
+                                                </View>
+                                                <View style={{ flex: 1, gap: z(4) }}>
+                                                    <Label>Scope separator</Label>
+                                                    <Input
+                                                        value={custom.advanced().scopeSeparator}
+                                                        onChange={({ value }) =>
+                                                            setAdvanced({
+                                                                scopeSeparator: value,
+                                                            })
+                                                        }
+                                                        placeholder="a space"
+                                                        style={field()}
+                                                    />
+                                                </View>
                                             </View>
-                                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                                {permissionPoints(s.account.scopes)}
-                                            </Text>
-                                            <Muted>{`Name "${s.account.name}" in a channel or signal's sign-in setting to use it.`}</Muted>
-                                            <Actions>
-                                                <Button
-                                                    label="Done"
-                                                    tone="primary"
-                                                    onPress={close}
+                                            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                                <View style={{ flex: 1, gap: z(4) }}>
+                                                    <Label>Token path</Label>
+                                                    <Input
+                                                        value={custom.advanced().tokenPath}
+                                                        onChange={({ value }) =>
+                                                            setAdvanced({ tokenPath: value })
+                                                        }
+                                                        placeholder="authed_user"
+                                                        style={field()}
+                                                    />
+                                                </View>
+                                                <View style={{ flex: 1, gap: z(4) }}>
+                                                    <Label>Fixed port</Label>
+                                                    <Input
+                                                        value={custom.advanced().port}
+                                                        onChange={({ value }) =>
+                                                            setAdvanced({
+                                                                port: value.replace(/\D/g, ''),
+                                                            })
+                                                        }
+                                                        placeholder="any"
+                                                        style={field()}
+                                                    />
+                                                </View>
+                                            </View>
+                                            <Label>Identity URL (who signed in)</Label>
+                                            <Input
+                                                value={custom.advanced().identityUrl}
+                                                onChange={({ value }) =>
+                                                    setAdvanced({ identityUrl: value })
+                                                }
+                                                placeholder="https://api.example.com/me"
+                                                style={field()}
+                                            />
+                                            <If when={custom.advanced().identityUrl.trim()}>
+                                                <Pick
+                                                    options={[
+                                                        ['GET', 'GET'],
+                                                        ['POST', 'POST'],
+                                                    ]}
+                                                    value={() => custom.advanced().identityMethod}
+                                                    onChange={(v) =>
+                                                        setAdvanced({ identityMethod: v })
+                                                    }
                                                 />
-                                            </Actions>
-                                        </>
-                                    );
+                                                <Label>Address fields</Label>
+                                                <Input
+                                                    value={custom.advanced().identityAddress}
+                                                    onChange={({ value }) =>
+                                                        setAdvanced({ identityAddress: value })
+                                                    }
+                                                    placeholder="{email}, {login}: the first whose fields are there"
+                                                    style={field()}
+                                                />
+                                            </If>
+                                        </If>
+                                        <Label>Account name</Label>
+                                        <Input
+                                            value={name()}
+                                            onChange={({ value }) =>
+                                                name.set(value.toLowerCase().replace(/\s+/g, '-'))
+                                            }
+                                            placeholder={custom.name() || 'work, personal'}
+                                            style={field()}
+                                        />
+                                        <If when={problem && custom.authorize() && custom.token()}>
+                                            <Text style={{ fontSize: T.meta, color: '#e5534b' }}>
+                                                {problem ?? ''}
+                                            </Text>
+                                        </If>
+                                        <Actions>
+                                            <Button label="Cancel" onPress={close} />
+                                            <Button
+                                                label="Back"
+                                                onPress={() => accountSheet.set({ at: 'choose' })}
+                                            />
+                                            <Button
+                                                label="Sign in…"
+                                                tone="primary"
+                                                disabled={
+                                                    !!problem || !clientId().trim() || !validName()
+                                                }
+                                                onPress={() => {
+                                                    const r = form();
+                                                    if ('provider' in r)
+                                                        void start(
+                                                            {
+                                                                provider: r.provider,
+                                                                usedBy: [],
+                                                            },
+                                                            name(),
+                                                            true,
+                                                        );
+                                                }}
+                                            />
+                                        </Actions>
+                                    </>
+                                );
                             }
-                        }}
-                    </View>
-                </Scroll>
-            </View>
-        </View>
+                            case 'waiting':
+                                return (
+                                    <>
+                                        <Title>Waiting for the browser…</Title>
+                                        <Muted>{`Sign in to ${s.found.provider.title} there and allow sedge. This carries on by itself when you're done.`}</Muted>
+                                        <Text style={{ fontSize: T.meta, color: C().fg3 }}>
+                                            If the browser didn't open:
+                                        </Text>
+                                        <Text
+                                            style={{
+                                                fontSize: z(11),
+                                                fontFamily: 'monospace',
+                                                color: C().fg2,
+                                                userSelect: 'text',
+                                                numberOfLines: 4,
+                                                textOverflow: 'ellipsis',
+                                            }}
+                                        >
+                                            {s.url}
+                                        </Text>
+                                        <Actions>
+                                            <Button
+                                                label="Open again"
+                                                onPress={() => void openExternal(s.url)}
+                                            />
+                                            <Button label="Cancel" onPress={close} />
+                                        </Actions>
+                                    </>
+                                );
+                            case 'done':
+                                return (
+                                    <>
+                                        <View
+                                            style={{
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                gap: S.sm,
+                                            }}
+                                        >
+                                            <Icon name="check" size={18} color={SEDGE} />
+                                            <Title>{`Signed in as ${s.account.address ?? s.account.name}`}</Title>
+                                        </View>
+                                        <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                                            {permissionPoints(s.account.scopes)}
+                                        </Text>
+                                        <Muted>{`Name "${s.account.name}" in a channel or signal's sign-in setting to use it.`}</Muted>
+                                        <Actions>
+                                            <Button label="Done" tone="primary" onPress={close} />
+                                        </Actions>
+                                    </>
+                                );
+                        }
+                    }}
+                </View>
+            </Scroll>
+        </Popup>
     );
 }
 

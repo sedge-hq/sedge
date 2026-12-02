@@ -10,6 +10,7 @@ import { Icon } from '../glyphs';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import { openExternal } from '../run';
 import { daemon, models, pi, refreshSettings } from '../store';
+import { Popup } from '../popup';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
 import { Button, Header, Muted, RowAction } from '../ui';
 
@@ -464,20 +465,17 @@ function QuestionView(props: { q: () => { id: string; question: Question } }) {
 /** The Models page's sign-in: the panel over a scrim (onboarding shows the same panel in place). */
 export function SignInSheet() {
     return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                paddingTop: z(90),
-                backgroundColor: 'rgba(0,0,0,0.3)',
-            }}
+        <Popup
+            label={`Sign in to ${flow()!.provider.name}`}
+            onClose={closeSignIn}
+            width={480}
+            top={90}
+            backdropCloses={false}
+            // The panel is its own card (onboarding shows it in place).
+            style={{ borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none' }}
         >
-            <SignInPanel width={z(480)} />
-        </View>
+            <SignInPanel width="100%" />
+        </Popup>
     );
 }
 

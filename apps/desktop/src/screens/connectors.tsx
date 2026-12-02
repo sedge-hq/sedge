@@ -19,6 +19,7 @@ import {
     refreshSettings,
     type KindInfo,
 } from '../store';
+import { Popup } from '../popup';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import { addAccount } from '../accounts';
@@ -451,279 +452,254 @@ function Sheet() {
         }
     };
     return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: 'rgba(0,0,0,0.3)',
-            }}
-            onPress={() => sheet.set(null)}
+        <Popup
+            label={i().name}
+            onClose={() => sheet.set(null)}
+            width={520}
+            style={{ padding: S.xl, gap: S.md }}
         >
-            <View
-                onPress={() => {}}
-                style={{
-                    width: z(520),
-                    maxHeight: '86%',
-                    borderRadius: z(14),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    padding: S.xl,
-                    gap: S.md,
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-                }}
-            >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-                    <View
-                        style={{
-                            width: z(44),
-                            height: z(44),
-                            borderRadius: z(10),
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            backgroundColor: C().sunken,
-                            borderWidth: 1,
-                            borderColor: C().border,
-                        }}
-                    >
-                        <Image src={logo(i().logo)} style={{ width: z(24), height: z(24) }} />
-                    </View>
-                    <View style={{ flex: 1, gap: z(2) }}>
-                        <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
-                            {i().name}
-                        </Text>
-                        <Text
-                            style={{ fontSize: T.meta, color: C().fg3 }}
-                        >{`${i().kind === 'mcp' ? 'MCP server' : i().kind === 'extension' ? 'Extension' : i().kind === 'account' ? 'Account' : i().kind === 'channel' ? 'Channel' : 'Signal'}${i().publisher ? ` · by ${i().publisher}` : ''}`}</Text>
-                    </View>
-                    <StateDot state={i().state} />
-                </View>
-                <Text style={{ fontSize: T.ui, color: C().fg2, lineHeight: z(19) }}>
-                    {i().line}
-                </Text>
-                <Scroll style={{ flexShrink: 1 }}>
-                    <View style={{ gap: S.sm }}>
-                        <If when={kind()?.actions?.length}>
-                            <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>
-                                What it can do
-                            </Text>
-                            <Each of={kind()?.actions ?? []}>
-                                {(a) => (
-                                    <Text
-                                        style={{ fontSize: T.ui, color: C().fg2 }}
-                                    >{`${a().name}: ${a().description}`}</Text>
-                                )}
-                            </Each>
-                        </If>
-                        <If
-                            when={
-                                kind() &&
-                                !connection() &&
-                                (i().kind === 'channel' || i().kind === 'signal')
-                            }
-                        >
-                            <Text
-                                style={{
-                                    fontSize: T.meta,
-                                    fontWeight: '600',
-                                    color: C().fg3,
-                                    marginTop: S.sm,
-                                }}
-                            >
-                                Settings
-                            </Text>
-                            <Input
-                                value={name()}
-                                onChange={({ value }) => name.set(value)}
-                                placeholder="Name"
-                                style={{
-                                    fontSize: T.ui,
-                                    paddingHorizontal: S.sm,
-                                    height: z(30),
-                                    borderWidth: 1,
-                                    borderColor: C().border,
-                                    borderRadius: R.sm,
-                                    color: C().fg,
-                                    backgroundColor: C().sunken,
-                                    placeholderColor: C().fg3,
-                                }}
-                            />
-                            <Each of={kind()?.fields ?? []}>
-                                {(f) => (
-                                    <View style={{ gap: z(3) }}>
-                                        <Text
-                                            style={{ fontSize: T.meta, color: C().fg2 }}
-                                        >{`${f().name}${f().secret ? ' (kept in the keychain)' : ''}`}</Text>
-                                        <Input
-                                            masked={f().secret}
-                                            value={values()[f().name] ?? ''}
-                                            onChange={({ value }) =>
-                                                values.set({ ...values(), [f().name]: value })
-                                            }
-                                            placeholder={f().description}
-                                            style={{
-                                                fontSize: T.ui,
-                                                paddingHorizontal: S.sm,
-                                                height: z(30),
-                                                borderWidth: 1,
-                                                borderColor: C().border,
-                                                borderRadius: R.sm,
-                                                color: C().fg,
-                                                backgroundColor: C().sunken,
-                                                placeholderColor: C().fg3,
-                                            }}
-                                        />
-                                    </View>
-                                )}
-                            </Each>
-                        </If>
-                        <If when={i().kind === 'account' && !i().state}>
-                            <Muted>
-                                Signing in opens the provider's page in your browser; sedge keeps
-                                the sign-in in your keychain.
-                            </Muted>
-                            <View style={{ alignSelf: 'flex-start' }}>
-                                <Button
-                                    label="Add account…"
-                                    tone="primary"
-                                    onPress={() => (sheet.set(null), addAccount())}
-                                />
-                            </View>
-                        </If>
-                        <If
-                            when={
-                                (i().kind === 'extension' && !WRITES.extensions) ||
-                                ((i().kind === 'channel' || i().kind === 'signal') &&
-                                    !kind() &&
-                                    !WRITES.packages)
-                            }
-                        >
-                            <Muted>{OFF}</Muted>
-                        </If>
-                        <If when={invite()}>
-                            <Text
-                                style={{ fontSize: T.ui, color: SEDGE, userSelect: 'text' }}
-                            >{`Open this link to pair: ${invite()}`}</Text>
-                        </If>
-                        <If when={error()}>
-                            <Text style={{ fontSize: T.meta, color: '#e5534b' }}>{error()}</Text>
-                        </If>
-                    </View>
-                </Scroll>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
                 <View
                     style={{
-                        flexDirection: 'row',
-                        gap: S.sm,
-                        justifyContent: 'flex-end',
-                        marginTop: S.sm,
+                        width: z(44),
+                        height: z(44),
+                        borderRadius: z(10),
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: C().sunken,
+                        borderWidth: 1,
+                        borderColor: C().border,
                     }}
                 >
-                    <If when={i().kind === 'channel' || i().kind === 'signal'}>
-                        <If when={kind() && i().pkg}>
-                            <Button
-                                label="Uninstall"
-                                tone="danger"
-                                disabled={!!busy() || !WRITES.packages}
-                                onPress={() =>
-                                    void run(`Uninstalling ${i().name}`, [
-                                        'uninstall',
-                                        i().pkg!,
-                                    ]).then(() => sheet.set(null))
-                                }
-                            />
-                        </If>
-                        <If when={connection()}>
-                            <Button
-                                label="Disconnect"
-                                disabled={!!busy()}
-                                onPress={() =>
-                                    void daemon
-                                        .call('Disconnect', { name: connection()!.name })
-                                        .then(refresh)
-                                }
-                            />
-                        </If>
-                        <If when={!kind() && i().pkg}>
-                            <Button
-                                label={busy() ? `${busy()}…` : 'Install'}
-                                tone="primary"
-                                disabled={!!busy() || !WRITES.packages}
-                                onPress={() =>
-                                    void run(`Installing ${i().name}`, ['install', i().pkg!])
-                                }
-                            />
-                        </If>
-                        <If when={kind() && !connection()}>
-                            <Button label="Connect" tone="primary" onPress={() => void connect()} />
-                        </If>
+                    <Image src={logo(i().logo)} style={{ width: z(24), height: z(24) }} />
+                </View>
+                <View style={{ flex: 1, gap: z(2) }}>
+                    <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                        {i().name}
+                    </Text>
+                    <Text
+                        style={{ fontSize: T.meta, color: C().fg3 }}
+                    >{`${i().kind === 'mcp' ? 'MCP server' : i().kind === 'extension' ? 'Extension' : i().kind === 'account' ? 'Account' : i().kind === 'channel' ? 'Channel' : 'Signal'}${i().publisher ? ` · by ${i().publisher}` : ''}`}</Text>
+                </View>
+                <StateDot state={i().state} />
+            </View>
+            <Text style={{ fontSize: T.ui, color: C().fg2, lineHeight: z(19) }}>{i().line}</Text>
+            <Scroll style={{ flexShrink: 1 }}>
+                <View style={{ gap: S.sm }}>
+                    <If when={kind()?.actions?.length}>
+                        <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>
+                            What it can do
+                        </Text>
+                        <Each of={kind()?.actions ?? []}>
+                            {(a) => (
+                                <Text
+                                    style={{ fontSize: T.ui, color: C().fg2 }}
+                                >{`${a().name}: ${a().description}`}</Text>
+                            )}
+                        </Each>
                     </If>
-                    <If when={i().kind === 'extension'}>
-                        <If
-                            when={i().state}
-                            else={
-                                <Button
-                                    label="Install"
-                                    tone="primary"
-                                    disabled={!!busy() || !WRITES.extensions}
-                                    onPress={() =>
-                                        void run(`Installing ${i().name}`, [
-                                            'pi',
-                                            'install',
-                                            `npm:${i().pkg}`,
-                                        ])
-                                    }
-                                />
-                            }
+                    <If
+                        when={
+                            kind() &&
+                            !connection() &&
+                            (i().kind === 'channel' || i().kind === 'signal')
+                        }
+                    >
+                        <Text
+                            style={{
+                                fontSize: T.meta,
+                                fontWeight: '600',
+                                color: C().fg3,
+                                marginTop: S.sm,
+                            }}
                         >
+                            Settings
+                        </Text>
+                        <Input
+                            value={name()}
+                            onChange={({ value }) => name.set(value)}
+                            placeholder="Name"
+                            style={{
+                                fontSize: T.ui,
+                                paddingHorizontal: S.sm,
+                                height: z(30),
+                                borderWidth: 1,
+                                borderColor: C().border,
+                                borderRadius: R.sm,
+                                color: C().fg,
+                                backgroundColor: C().sunken,
+                                placeholderColor: C().fg3,
+                            }}
+                        />
+                        <Each of={kind()?.fields ?? []}>
+                            {(f) => (
+                                <View style={{ gap: z(3) }}>
+                                    <Text
+                                        style={{ fontSize: T.meta, color: C().fg2 }}
+                                    >{`${f().name}${f().secret ? ' (kept in the keychain)' : ''}`}</Text>
+                                    <Input
+                                        masked={f().secret}
+                                        value={values()[f().name] ?? ''}
+                                        onChange={({ value }) =>
+                                            values.set({ ...values(), [f().name]: value })
+                                        }
+                                        placeholder={f().description}
+                                        style={{
+                                            fontSize: T.ui,
+                                            paddingHorizontal: S.sm,
+                                            height: z(30),
+                                            borderWidth: 1,
+                                            borderColor: C().border,
+                                            borderRadius: R.sm,
+                                            color: C().fg,
+                                            backgroundColor: C().sunken,
+                                            placeholderColor: C().fg3,
+                                        }}
+                                    />
+                                </View>
+                            )}
+                        </Each>
+                    </If>
+                    <If when={i().kind === 'account' && !i().state}>
+                        <Muted>
+                            Signing in opens the provider's page in your browser; sedge keeps the
+                            sign-in in your keychain.
+                        </Muted>
+                        <View style={{ alignSelf: 'flex-start' }}>
                             <Button
-                                label="Remove"
-                                tone="danger"
+                                label="Add account…"
+                                tone="primary"
+                                onPress={() => (sheet.set(null), addAccount())}
+                            />
+                        </View>
+                    </If>
+                    <If
+                        when={
+                            (i().kind === 'extension' && !WRITES.extensions) ||
+                            ((i().kind === 'channel' || i().kind === 'signal') &&
+                                !kind() &&
+                                !WRITES.packages)
+                        }
+                    >
+                        <Muted>{OFF}</Muted>
+                    </If>
+                    <If when={invite()}>
+                        <Text
+                            style={{ fontSize: T.ui, color: SEDGE, userSelect: 'text' }}
+                        >{`Open this link to pair: ${invite()}`}</Text>
+                    </If>
+                    <If when={error()}>
+                        <Text style={{ fontSize: T.meta, color: '#e5534b' }}>{error()}</Text>
+                    </If>
+                </View>
+            </Scroll>
+            <View
+                style={{
+                    flexDirection: 'row',
+                    gap: S.sm,
+                    justifyContent: 'flex-end',
+                    marginTop: S.sm,
+                }}
+            >
+                <If when={i().kind === 'channel' || i().kind === 'signal'}>
+                    <If when={kind() && i().pkg}>
+                        <Button
+                            label="Uninstall"
+                            tone="danger"
+                            disabled={!!busy() || !WRITES.packages}
+                            onPress={() =>
+                                void run(`Uninstalling ${i().name}`, ['uninstall', i().pkg!]).then(
+                                    () => sheet.set(null),
+                                )
+                            }
+                        />
+                    </If>
+                    <If when={connection()}>
+                        <Button
+                            label="Disconnect"
+                            disabled={!!busy()}
+                            onPress={() =>
+                                void daemon
+                                    .call('Disconnect', { name: connection()!.name })
+                                    .then(refresh)
+                            }
+                        />
+                    </If>
+                    <If when={!kind() && i().pkg}>
+                        <Button
+                            label={busy() ? `${busy()}…` : 'Install'}
+                            tone="primary"
+                            disabled={!!busy() || !WRITES.packages}
+                            onPress={() =>
+                                void run(`Installing ${i().name}`, ['install', i().pkg!])
+                            }
+                        />
+                    </If>
+                    <If when={kind() && !connection()}>
+                        <Button label="Connect" tone="primary" onPress={() => void connect()} />
+                    </If>
+                </If>
+                <If when={i().kind === 'extension'}>
+                    <If
+                        when={i().state}
+                        else={
+                            <Button
+                                label="Install"
+                                tone="primary"
                                 disabled={!!busy() || !WRITES.extensions}
                                 onPress={() =>
-                                    void run(`Removing ${i().name}`, [
+                                    void run(`Installing ${i().name}`, [
                                         'pi',
-                                        'remove',
+                                        'install',
                                         `npm:${i().pkg}`,
-                                    ]).then(() => sheet.set(null))
+                                    ])
                                 }
                             />
-                        </If>
-                    </If>
-                    <If when={i().kind === 'mcp'}>
+                        }
+                    >
                         <Button
                             label="Remove"
                             tone="danger"
-                            disabled={!!busy() || !WRITES.mcp}
+                            disabled={!!busy() || !WRITES.extensions}
                             onPress={() =>
                                 void run(`Removing ${i().name}`, [
                                     'pi',
-                                    'mcp',
                                     'remove',
-                                    i().name,
+                                    `npm:${i().pkg}`,
                                 ]).then(() => sheet.set(null))
                             }
                         />
                     </If>
-                    <If when={i().kind === 'account' && i().state}>
-                        <Button
-                            label="Sign out"
-                            onPress={() =>
-                                void daemon
-                                    .call('SignOut', { name: i().detail! })
-                                    .then(refreshSettings)
-                                    .then(() => sheet.set(null))
-                            }
-                        />
-                    </If>
-                    <Button label="Close" onPress={() => sheet.set(null)} />
-                </View>
+                </If>
+                <If when={i().kind === 'mcp'}>
+                    <Button
+                        label="Remove"
+                        tone="danger"
+                        disabled={!!busy() || !WRITES.mcp}
+                        onPress={() =>
+                            void run(`Removing ${i().name}`, [
+                                'pi',
+                                'mcp',
+                                'remove',
+                                i().name,
+                            ]).then(() => sheet.set(null))
+                        }
+                    />
+                </If>
+                <If when={i().kind === 'account' && i().state}>
+                    <Button
+                        label="Sign out"
+                        onPress={() =>
+                            void daemon
+                                .call('SignOut', { name: i().detail! })
+                                .then(refreshSettings)
+                                .then(() => sheet.set(null))
+                        }
+                    />
+                </If>
+                <Button label="Close" onPress={() => sheet.set(null)} />
             </View>
-        </View>
+        </Popup>
     );
 }
 

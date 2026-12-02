@@ -2,7 +2,7 @@
 // went), Runs (agent, sources, time, tokens and cost, tools, outcome), Outbox (what was sent and
 // whether it got there), Timers, Approvals, Logs and Usage, each filtered by agent. Daemon RPCs:
 // Inbox, Runs, Outbox, Timers, WatchApprovals and Decide, Logs, Stats, Agents.
-import { effect, Scroll, signal, Text, View } from 'nsh';
+import { effect, List, Scroll, signal, Text, View } from 'nsh';
 import { ApprovalList } from '../approvals';
 import { clock, relative } from '../chats';
 import {
@@ -163,16 +163,19 @@ const statusDot = (s: string) =>
             ? C().fg3
             : '#d29922';
 
+/** The runs unfolded, by id: the list reuses its rows for other runs. */
+const unfolded = signal<Record<string, boolean>>({});
+
 function RunLine(props: { run: () => Run }) {
-    const open = signal(false);
     const r = props.run;
+    const open = () => !!unfolded()[r().id];
     return (
         <Line
             dot={r().ok ? SEDGE : '#e5534b'}
             title={`${threadLabel(r().thread)} · ${r().sources.join(', ')}`}
             detail={`${secs(r().finishedAt - r().startedAt)} · ${r().tools.length} tool call${r().tools.length === 1 ? '' : 's'}${r().tokens ? ` · ${r().tokens} tokens` : ''}${r().cost ? ` · $${(r().cost ?? 0).toFixed(4)}` : ''}${r().error ? ` · ${r().error}` : ''}`}
             at={r().startedAt}
-            onPress={() => open.set(!open())}
+            onPress={() => unfolded.set({ ...unfolded(), [r().id]: !open() })}
             expanded={
                 <If when={open()}>
                     <View style={{ paddingLeft: z(15), paddingTop: z(4), gap: z(2) }}>
@@ -333,7 +336,13 @@ export function Activity() {
                                             ]}
                                         />
                                     ) : (
-                                        <Each of={d().inbox}>
+                                        <List
+                                            each={d().inbox}
+                                            keyExtractor={(e) => e.id}
+                                            estimatedItemSize={52}
+                                            viewport="parent"
+                                            contentStyle={{ gap: z(1) }}
+                                        >
                                             {(e) => (
                                                 <Line
                                                     dot={statusDot(e().status)}
@@ -347,7 +356,7 @@ export function Activity() {
                                                     at={e().createdAt}
                                                 />
                                             )}
-                                        </Each>
+                                        </List>
                                     );
                                 case 'Runs':
                                     return d().runs.length === 0 ? (
@@ -359,7 +368,15 @@ export function Activity() {
                                             ]}
                                         />
                                     ) : (
-                                        <Each of={d().runs}>{(r) => <RunLine run={r} />}</Each>
+                                        <List
+                                            each={d().runs}
+                                            keyExtractor={(r) => r.id}
+                                            estimatedItemSize={52}
+                                            viewport="parent"
+                                            contentStyle={{ gap: z(1) }}
+                                        >
+                                            {(r) => <RunLine run={r} />}
+                                        </List>
                                     );
                                 case 'Outbox':
                                     return d().outbox.length === 0 ? (
@@ -371,7 +388,13 @@ export function Activity() {
                                             ]}
                                         />
                                     ) : (
-                                        <Each of={d().outbox}>
+                                        <List
+                                            each={d().outbox}
+                                            keyExtractor={(m) => m.id}
+                                            estimatedItemSize={52}
+                                            viewport="parent"
+                                            contentStyle={{ gap: z(1) }}
+                                        >
                                             {(m) => (
                                                 <Line
                                                     dot={statusDot(m().status)}
@@ -385,7 +408,7 @@ export function Activity() {
                                                     at={m().createdAt}
                                                 />
                                             )}
-                                        </Each>
+                                        </List>
                                     );
                                 case 'Timers':
                                     return (
@@ -446,7 +469,12 @@ export function Activity() {
                                                     ),
                                                 )}
                                             </View>
-                                            <Each of={d().logs}>
+                                            <List
+                                                each={d().logs}
+                                                estimatedItemSize={17}
+                                                viewport="parent"
+                                                contentStyle={{ gap: z(1) }}
+                                            >
                                                 {(l) => (
                                                     <Text
                                                         style={{
@@ -465,7 +493,7 @@ export function Activity() {
                                                         {`${new Date(l().t).toLocaleTimeString()}  ${l().level.padEnd(5)}  ${l().from}  ${l().message}`}
                                                     </Text>
                                                 )}
-                                            </Each>
+                                            </List>
                                         </View>
                                     );
                                 case 'Usage': {

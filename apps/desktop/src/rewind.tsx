@@ -19,6 +19,7 @@ import {
     type Change,
 } from './snapshots';
 import { pi } from './store';
+import { Popup } from './popup';
 import { C, R, S, SEDGE, T, z } from './theme';
 import { Button } from './ui';
 
@@ -90,49 +91,20 @@ export function Keys(props: { bindings: Record<string, () => unknown> }) {
     return null;
 }
 
-function Scrim(props: { onClose: () => void; children: any; width: number }) {
-    bindKeys({ escape: props.onClose }, { when: 'always' });
-    return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                paddingTop: z(90),
-                backgroundColor: 'rgba(0,0,0,0.28)',
-            }}
-            onPress={props.onClose}
-        >
-            <View
-                onPress={() => {}}
-                style={{
-                    width: z(props.width),
-                    maxHeight: z(520),
-                    borderRadius: z(12),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    padding: S.md,
-                    gap: S.sm,
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-                }}
-            >
-                {props.children}
-            </View>
-        </View>
-    );
-}
-
 export function RewindSheets(props: { setDraft: (text: string) => void }) {
     const list = () => [...userMessages()].reverse();
     const index = signal(0);
     return (
         <>
             <If when={rewindPicker()}>
-                <Scrim onClose={() => rewindPicker.set(false)} width={520}>
+                <Popup
+                    label="Rewind to before…"
+                    onClose={() => rewindPicker.set(false)}
+                    width={520}
+                    top={90}
+                    maxHeight={520}
+                    style={{ padding: S.md, gap: S.sm }}
+                >
                     <Keys
                         bindings={{
                             up: () => index.set(Math.max(0, index() - 1)),
@@ -201,10 +173,17 @@ export function RewindSheets(props: { setDraft: (text: string) => void }) {
                     <Text style={{ fontSize: T.meta, color: C().fg3, paddingHorizontal: S.sm }}>
                         ↑↓ choose · ↩ rewind · esc closes
                     </Text>
-                </Scrim>
+                </Popup>
             </If>
             <If when={confirm()}>
-                <Scrim onClose={() => confirm.set(null)} width={540}>
+                <Popup
+                    label="Rewind to before this message?"
+                    onClose={() => confirm.set(null)}
+                    width={540}
+                    top={90}
+                    maxHeight={520}
+                    style={{ padding: S.md, gap: S.sm }}
+                >
                     <Text
                         style={{
                             fontSize: T.title,
@@ -358,7 +337,7 @@ export function RewindSheets(props: { setDraft: (text: string) => void }) {
                             />
                         </If>
                     </View>
-                </Scrim>
+                </Popup>
             </If>
         </>
     );

@@ -110,6 +110,7 @@ import {
     windowFocused,
 } from './src/store';
 import { page as connectionsPage } from './src/screens/connections';
+import { Popup } from './src/popup';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
 // Every start-up step is logged (src/log.ts), and one that throws on a platform costs only itself:
@@ -421,85 +422,64 @@ function Switcher() {
         m?.go();
         switcherOpen.set(false);
     };
-    bindKeys({ escape: () => switcherOpen.set(false) }, { when: 'always' });
     return (
-        <View
-            style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-                paddingTop: z(96),
-                backgroundColor: 'rgba(0,0,0,0.28)',
-            }}
-            onPress={() => switcherOpen.set(false)}
+        <Popup
+            label="Search chats and conversations"
+            onClose={() => switcherOpen.set(false)}
+            width={520}
+            top={96}
+            style={{ padding: S.sm, gap: z(2) }}
         >
-            <View
+            <Input
+                autoFocus
+                value={query()}
+                onChange={({ value }) => query.set(value)}
+                onSubmit={() => pick(matches()[0])}
+                submitBehavior="submit"
+                placeholder="Search chats and conversations"
                 style={{
-                    width: z(520),
-                    borderRadius: z(12),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    backgroundColor: C().raised,
-                    padding: S.sm,
-                    gap: z(2),
-                    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
+                    fontSize: T.title,
+                    paddingHorizontal: S.md,
+                    paddingVertical: S.sm + 2,
+                    borderWidth: 0,
+                    backgroundColor: 'transparent',
+                    color: C().fg,
+                    placeholderColor: C().fg3,
                 }}
-                onPress={() => {}}
-            >
-                <Input
-                    autoFocus
-                    value={query()}
-                    onChange={({ value }) => query.set(value)}
-                    onSubmit={() => pick(matches()[0])}
-                    submitBehavior="submit"
-                    placeholder="Search chats and conversations"
-                    style={{
-                        fontSize: T.title,
-                        paddingHorizontal: S.md,
-                        paddingVertical: S.sm + 2,
-                        borderWidth: 0,
-                        backgroundColor: 'transparent',
-                        color: C().fg,
-                        placeholderColor: C().fg3,
-                    }}
-                />
-                <View style={{ height: z(1), backgroundColor: C().border, marginVertical: S.xs }} />
-                <Each of={matches()}>
-                    {(m, i) => (
-                        <View
-                            role="button"
-                            onPress={() => pick(m())}
+            />
+            <View style={{ height: z(1), backgroundColor: C().border, marginVertical: S.xs }} />
+            <Each of={matches()}>
+                {(m, i) => (
+                    <View
+                        role="button"
+                        onPress={() => pick(m())}
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: S.sm,
+                            paddingHorizontal: S.md,
+                            height: z(32),
+                            borderRadius: R.sm,
+                            backgroundColor: i() === 0 ? C().selected : 'transparent',
+                        }}
+                    >
+                        <Icon name={m().kind === 'Chat' ? 'chat' : 'thread'} size={14} />
+                        <Text
                             style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: S.sm,
-                                paddingHorizontal: S.md,
-                                height: z(32),
-                                borderRadius: R.sm,
-                                backgroundColor: i() === 0 ? C().selected : 'transparent',
+                                fontSize: T.ui,
+                                color: C().fg,
+                                flex: 1,
+                                numberOfLines: 1,
+                                textOverflow: 'ellipsis',
                             }}
                         >
-                            <Icon name={m().kind === 'Chat' ? 'chat' : 'thread'} size={14} />
-                            <Text
-                                style={{
-                                    fontSize: T.ui,
-                                    color: C().fg,
-                                    flex: 1,
-                                    numberOfLines: 1,
-                                    textOverflow: 'ellipsis',
-                                }}
-                            >
-                                {m().label}
-                            </Text>
-                            <Text style={{ fontSize: T.meta, color: C().fg3 }}>{m().kind}</Text>
-                        </View>
-                    )}
-                </Each>
-            </View>
-        </View>
+                            {m().label}
+                        </Text>
+                        <Text style={{ fontSize: T.meta, color: C().fg3 }}>{m().kind}</Text>
+                    </View>
+                )}
+            </Each>
+        </Popup>
     );
 }
 

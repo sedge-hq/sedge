@@ -1,7 +1,7 @@
 // Small pieces every screen uses, on one palette (theme.ts): 8 px grid, 13/14/16 type, quiet
 // neutrals, sedge's green only for primary actions and focus.
 import { Clipboard, signal, Text, View } from 'nsh';
-import { Input } from 'nsh/base';
+import { Button as Press, Input } from 'nsh/base';
 import { titleBar } from 'nsh/desktop';
 import { Icon, type IconName } from './glyphs';
 import { BAR, sidebarOpen } from './shell';
@@ -10,6 +10,9 @@ import { key, words } from './prefs';
 import { config } from './config';
 
 export { SEDGE } from './theme';
+
+/** Where the keyboard is, on a button reached with Tab. */
+const focusRing = () => ({ outlineWidth: 2, outlineColor: SEDGE, outlineOffset: 1 });
 
 export function Button(props: {
     label: string;
@@ -20,16 +23,16 @@ export function Button(props: {
     /** Shown on hover: for a disabled button, why it can't run. */
     tooltip?: string;
 }) {
-    const hover = signal(false);
     const primary = props.tone === 'primary';
     const danger = props.tone === 'danger';
     return (
-        <View
-            role="button"
+        <Press
+            disabled={props.disabled}
             tooltip={props.tooltip ? tip(props.tooltip) : undefined}
-            onPress={() => !props.disabled && props.onPress()}
-            onMouseEnter={() => hover.set(true)}
-            onMouseLeave={() => hover.set(false)}
+            onPress={props.onPress}
+            hoverStyle={primary ? undefined : { backgroundColor: C().hover }}
+            focusVisibleStyle={focusRing()}
+            disabledStyle={{ opacity: 0.45 }}
             style={{
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -39,8 +42,7 @@ export function Button(props: {
                 borderRadius: R.sm,
                 borderWidth: primary ? 0 : 1,
                 borderColor: C().border,
-                backgroundColor: primary ? SEDGE : hover() ? C().hover : 'transparent',
-                opacity: props.disabled ? 0.45 : 1,
+                backgroundColor: primary ? SEDGE : 'transparent',
             }}
         >
             <If when={props.icon}>
@@ -59,7 +61,7 @@ export function Button(props: {
             >
                 {props.label}
             </Text>
-        </View>
+        </Press>
     );
 }
 
@@ -100,12 +102,16 @@ export function IconButton(props: {
     const hover = signal(false);
     const box = () => z((props.size ?? 14) + 12);
     return (
-        <View
-            role="button"
+        <Press
             accessibilityLabel={props.label}
-            onPress={() => !props.disabled && props.onPress()}
+            disabled={props.disabled}
+            onPress={props.onPress}
+            // The icon's own colour follows the pointer too, which a style of the button can't do.
             onMouseEnter={() => hover.set(true)}
             onMouseLeave={() => hover.set(false)}
+            hoverStyle={{ backgroundColor: C().hover }}
+            focusVisibleStyle={focusRing()}
+            disabledStyle={{ opacity: 0.4 }}
             style={{
                 width: box(),
                 height: box(),
@@ -113,12 +119,11 @@ export function IconButton(props: {
                 borderRadius: R.sm,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: hover() ? C().hover : 'transparent',
-                opacity: props.disabled ? 0.4 : 1,
+                backgroundColor: 'transparent',
             }}
         >
             <Icon name={props.name} size={props.size ?? 14} color={hover() ? C().fg : C().fg2} />
-        </View>
+        </Press>
     );
 }
 

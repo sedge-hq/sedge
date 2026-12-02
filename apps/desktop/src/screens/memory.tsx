@@ -1,12 +1,14 @@
 // Each agent's memory: Markdown files with MEMORY.md as the index loaded into every run. List,
 // open, edit, save (Cmd+S), new, rename, delete, all through `memory-store.ts`: the daemon's memory
 // RPCs when it has them, else a direct-file stand-in with the same five operations.
-import { effect, Scroll, signal, Text, View } from 'nsh';
+import { effect, Scroll, type Signal, signal, Text, View } from 'nsh';
 import { bindKeys } from '../keys';
-import { AlertDialog, Input } from 'nsh/base';
+import { AlertDialog, Editor, type EditorRef, type EditorSearchResult, Input } from 'nsh/base';
 import { INDEX, memoryStore, type MemoryFile } from '../memory-store';
+import { Keys } from '../rewind';
 import { agents } from '../store';
-import { Button, Header, Muted, SEDGE } from '../ui';
+import { C, R, S, T, z } from '../theme';
+import { Button, Header, IconButton, Muted } from '../ui';
 
 const ask = (title: string, defaultValue: string, ok: string) =>
     AlertDialog.show({
@@ -17,6 +19,91 @@ const ask = (title: string, defaultValue: string, ok: string) =>
         ],
         input: { defaultValue, required: true, selectTextOnFocus: true },
     }).then((r) => (r.action === 'ok' ? (r.value ?? '').trim() : null));
+
+/** Find and replace in the open file: ⌘F (Ctrl+F) opens it, Esc closes it. */
+function Find(props: {
+    shown: Signal<boolean>;
+    query: Signal<string>;
+    replacement: Signal<string>;
+    result: () => EditorSearchResult;
+    editor: () => EditorRef | undefined;
+}) {
+    const field = () => ({
+        flex: 1,
+        height: z(28),
+        fontSize: T.ui,
+        paddingHorizontal: S.sm,
+        borderWidth: 1,
+        borderColor: C().border,
+        borderRadius: R.sm,
+        backgroundColor: C().sunken,
+        color: C().fg,
+        placeholderColor: C().fg3,
+    });
+    const none = () => props.result().count === 0;
+    const count = () => {
+        const { count, current, error } = props.result();
+        if (!props.query()) return '';
+        if (error) return error;
+        return current == null ? `${count} found` : `${current + 1} of ${count}`;
+    };
+    return (
+        <If when={props.shown()}>
+            <Keys bindings={{ escape: () => props.shown.set(false) }} />
+            <View
+                style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: S.sm,
+                    paddingHorizontal: S.md,
+                    paddingVertical: S.sm,
+                    borderBottomWidth: 1,
+                    borderColor: C().border,
+                }}
+            >
+                <Input
+                    autoFocus
+                    value={props.query()}
+                    onChange={({ value }) => props.query.set(value)}
+                    onSubmit={() => props.editor()?.run('findNext')}
+                    submitBehavior="submit"
+                    placeholder="Find"
+                    accessibilityLabel="Find"
+                    style={field()}
+                />
+                <Text style={{ minWidth: z(56), fontSize: T.meta, color: C().fg3 }}>{count()}</Text>
+                <Button
+                    label="Previous"
+                    disabled={none()}
+                    onPress={() => props.editor()?.run('findPrevious')}
+                />
+                <Button
+                    label="Next"
+                    disabled={none()}
+                    onPress={() => props.editor()?.run('findNext')}
+                />
+                <Input
+                    value={props.replacement()}
+                    onChange={({ value }) => props.replacement.set(value)}
+                    placeholder="Replace with"
+                    accessibilityLabel="Replace with"
+                    style={field()}
+                />
+                <Button
+                    label="Replace"
+                    disabled={none()}
+                    onPress={() => props.editor()?.replace(props.replacement())}
+                />
+                <Button
+                    label="Replace all"
+                    disabled={none()}
+                    onPress={() => void props.editor()?.replaceAll(props.replacement())}
+                />
+                <IconButton name="x" label="Close find" onPress={() => props.shown.set(false)} />
+            </View>
+        </If>
+    );
+}
 
 export function Memory() {
     const agent = signal('main');
@@ -110,7 +197,15 @@ export function Memory() {
             await load();
         });
 
-    bindKeys({ 'mod+s': () => void save() }, { when: 'always' });
+    let editor: EditorRef | undefined;
+    const finding = signal(false);
+    const query = signal('');
+    const replacement = signal('');
+    const result = signal<EditorSearchResult>({ count: 0 });
+    bindKeys(
+        { 'mod+s': () => void save(), 'mod+f': () => open() && finding.set(true) },
+        { when: 'always' },
+    );
     effect(() => {
         agent();
         open.set(null);
@@ -198,22 +293,29 @@ export function Memory() {
                     />
                 </Header>
                 <If when={open()}>
-                    <Input
-                        multiline
+                    <Find
+                        shown={finding}
+                        result={result}
+                        query={query}
+                        replacement={replacement}
+                        editor={() => editor}
+                    />
+                    <Editor
+                        ref={(r) => (editor = r)}
                         value={body()}
                         onChange={({ value }) => body.set(value)}
-                        autoCorrect={false}
-                        class="text-foreground"
-                        style={{
-                            flex: 1,
-                            fontSize: 13,
-                            lineHeight: 20,
-                            fontFamily: 'monospace',
-                            padding: 16,
-                            borderWidth: 0,
-                            backgroundColor: 'transparent',
-                            caretColor: SEDGE,
-                        }}
+                        language="markdown"
+                        softWrap
+                        lineNumbers={false}
+                        // Prose: no guides, and an apostrophe doesn't bring a second one.
+                        indentGuides={false}
+                        autoClose={false}
+                        search={finding() && query() ? { query: query() } : null}
+                        onSearchChange={(e) => result.set(e.result)}
+                        accessibilityLabel={`${open()}, a memory file`}
+                        fontSize={z(13)}
+                        lineHeight={z(20)}
+                        style={{ flex: 1, padding: S.md }}
                     />
                 </If>
             </View>

@@ -5,21 +5,23 @@
 import {
     cleanup,
     Clipboard,
+    computed,
     effect,
     Image,
+    List,
+    type ListRef,
     Picker,
     Scroll,
     signal,
     Text,
     View,
-    type ScrollRef,
 } from 'nsh';
 import { bindKeys } from '../keys';
 import { shortPaths } from '../config';
 import { listScroller } from '../list-scroll';
 import { isAligned } from '../sedge-pages';
 import { SEDGE_HELP } from '../../../../packages/core/src/sedge-help';
-import { TextView } from 'nsh/base';
+import { Button as Press, Dialog, TextView } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { clock, relative } from '../chats';
 import { Icon, type IconName } from '../glyphs';
@@ -240,21 +242,24 @@ function Actions(props: {
     );
 }
 
+/** The thoughts and tool calls unfolded, by item id: a row that scrolls away forgets its own state. */
+const unfolded = signal<Record<string, boolean>>({});
+
 /** A one-line disclosure: chevron, icon, label; its body shows when open. */
 function Disclosure(props: {
+    id: string;
     icon: IconName;
     label: () => string;
     tone?: () => string;
     children: any;
-    defaultOpen?: boolean;
 }) {
-    const open = signal(props.defaultOpen ?? false);
+    const open = () => !!unfolded()[props.id];
     const hover = signal(false);
     return (
         <View style={{ gap: S.xs }}>
-            <View
-                role="button"
-                onPress={() => open.set(!open())}
+            <Press
+                expanded={open()}
+                onPress={() => unfolded.set({ ...unfolded(), [props.id]: !open() })}
                 onMouseEnter={() => hover.set(true)}
                 onMouseLeave={() => hover.set(false)}
                 style={{
@@ -279,7 +284,7 @@ function Disclosure(props: {
                 >
                     {props.label()}
                 </Text>
-            </View>
+            </Press>
             <If when={open()}>
                 <View
                     style={{
@@ -413,6 +418,7 @@ function ChatItem(props: { item: () => Item }) {
                 <View {...hoverable} style={{ gap: S.sm }}>
                     <If when={it().thinking}>
                         <Disclosure
+                            id={`${it().id}:thinking`}
                             icon="brain"
                             label={() =>
                                 it().done || it().text
@@ -454,6 +460,7 @@ function ChatItem(props: { item: () => Item }) {
         case 'tool':
             return (
                 <Disclosure
+                    id={it().id}
                     icon="terminal"
                     label={() => toolLine(String(it().name), String(it().args))}
                     tone={() =>
@@ -956,11 +963,14 @@ type Mention = {
 
 export function Chat() {
     const draft = chatDraft;
-    const scroll: { ref?: ScrollRef } = {};
+    let list: ListRef | undefined;
+    // To the end when another chat opens and when you send something; a reply doesn't pull you back.
+    const latest = computed(
+        () => `${pi.sessionFile()} ${pi.items().findLast((i) => i.kind === 'user')?.id}`,
+    );
     effect(() => {
-        pi.items();
-        working();
-        setTimeout(() => scroll.ref?.scrollTo({ y: 1e7 }), 0);
+        latest();
+        setTimeout(() => list?.scrollToEnd({ animated: false }), 0);
     });
     const viewHeight = signal(0);
     /** The caret, as the field last reported it (for `@` at the caret). */
@@ -1009,7 +1019,7 @@ export function Chat() {
     };
     const slash = () => (dismissed() === draft() ? [] : suggest(pi, draft()));
     const listLength = () => mentions()?.length ?? slash().length;
-    const list = listScroller();
+    const popupList = listScroller();
     /** Moves the highlight (clamped) and scrolls its row into view: rows are 30 points, a group's title above one about 22. */
     const moveHighlight = (to: number) => {
         highlight.set(Math.max(0, Math.min(listLength() - 1, to)));
@@ -1023,7 +1033,7 @@ export function Chat() {
                 if (s.group && (i === 0 || slash()[i - 1]?.group !== s.group)) top += HEAD;
                 if (i < highlight()) top += ROW;
             });
-        list.show(top, ROW);
+        popupList.show(top, ROW);
     };
 
     const insertMention = (text: string) => {
@@ -1167,53 +1177,64 @@ export function Chat() {
                         />
                     </View>
                 </Header>
-                <Scroll
-                    ref={(r) => (scroll.ref = r)}
-                    style={{ flex: 1 }}
+                <List
+                    // Only the rows near the window exist, so a long chat scrolls as a short one
+                    // does. At the end it follows a reply as it streams; scrolled up, it stays put.
+                    ref={(r) => (list = r)}
+                    each={pi.items()}
+                    keyExtractor={(i) => i.id}
+                    estimatedItemSize={90}
+                    initialScrollAtEnd
+                    maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 40 }}
+                    contentStyle={{
+                        paddingHorizontal: S.xl,
+                        paddingTop: S.xl,
+                        paddingBottom: S.lg,
+                        gap: S.md,
+                    }}
+                    onFileDrop={(e) => void attachFrom(e)}
                     onLayout={(e) => viewHeight.set(e.bounds.size.height)}
-                >
-                    {/* A scroll view doesn't take drops, so its content does, at least as tall as the view. */}
-                    <View
-                        onFileDrop={(e) => void attachFrom(e)}
-                        style={{
-                            minHeight: viewHeight(),
-                            alignItems: 'center',
-                            paddingHorizontal: S.xl,
-                            paddingTop: S.xl,
-                            paddingBottom: S.lg,
-                        }}
-                    >
-                        <View style={{ width: '100%', maxWidth: COLUMN, gap: S.md }}>
-                            <If when={pi.items().length === 0}>
-                                <View
-                                    style={{ alignItems: 'center', paddingTop: z(120), gap: S.sm }}
-                                >
-                                    <Text
-                                        style={{
-                                            fontSize: z(22),
-                                            fontWeight: '600',
-                                            color: C().fg,
-                                        }}
-                                    >
-                                        {project()
-                                            ? `What shall we do in ${projectName(project())}?`
-                                            : 'What can sedge do for you?'}
-                                    </Text>
-                                    <Text style={{ fontSize: T.ui, color: C().fg3 }}>
-                                        Type / for commands, @ to mention a file, ! to run a shell
-                                        command.
-                                    </Text>
-                                </View>
-                            </If>
-                            <Each of={pi.items()} key={(i: Item) => i.id}>
-                                {(item) => <ChatItem item={item} />}
-                            </Each>
-                            <If when={working()}>
-                                <Typing label={working() ?? ''} />
-                            </If>
+                    style={{ flex: 1 }}
+                    empty={
+                        <View
+                            onFileDrop={(e) => void attachFrom(e)}
+                            style={{
+                                alignItems: 'center',
+                                paddingTop: z(120),
+                                gap: S.sm,
+                                minHeight: Math.max(0, viewHeight() - S.xl - S.lg),
+                            }}
+                        >
+                            <Text style={{ fontSize: z(22), fontWeight: '600', color: C().fg }}>
+                                {project()
+                                    ? `What shall we do in ${projectName(project())}?`
+                                    : 'What can sedge do for you?'}
+                            </Text>
+                            <Text style={{ fontSize: T.ui, color: C().fg3 }}>
+                                Type / for commands, @ to mention a file, ! to run a shell command.
+                            </Text>
                         </View>
-                    </View>
-                </Scroll>
+                    }
+                    footer={
+                        <If when={working()}>
+                            <View style={{ width: '100%', maxWidth: COLUMN, alignSelf: 'center' }}>
+                                <Typing label={working() ?? ''} />
+                            </View>
+                        </If>
+                    }
+                >
+                    {(item) => (
+                        <View
+                            onFileDrop={(e) => void attachFrom(e)}
+                            style={{ width: '100%', maxWidth: COLUMN, alignSelf: 'center' }}
+                        >
+                            {/* The row is reused for other messages: one component per message. */}
+                            <Each of={[item()]} key={(i: Item) => i.id}>
+                                {(i) => <ChatItem item={i} />}
+                            </Each>
+                        </View>
+                    )}
+                </List>
                 <If when={queued().length > 0}>
                     <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
                         <View style={{ width: '100%', maxWidth: COLUMN, gap: S.xs }}>
@@ -1296,8 +1317,8 @@ export function Chat() {
                         bindings={{
                             up: () => moveHighlight(highlight() - 1),
                             down: () => moveHighlight(highlight() + 1),
-                            pageup: () => moveHighlight(highlight() - list.rows(z(30))),
-                            pagedown: () => moveHighlight(highlight() + list.rows(z(30))),
+                            pageup: () => moveHighlight(highlight() - popupList.rows(z(30))),
+                            pagedown: () => moveHighlight(highlight() + popupList.rows(z(30))),
                         }}
                     />
                     <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
@@ -1316,8 +1337,8 @@ export function Chat() {
                             {/* Scrolls with the wheel or touchpad; ↑↓ and Page Up/Down keep the
                                 highlighted row in view. */}
                             <Scroll
-                                ref={list.ref}
-                                onScroll={list.onScroll}
+                                ref={popupList.ref}
+                                onScroll={popupList.onScroll}
                                 style={{ maxHeight: z(330) }}
                             >
                                 <If
@@ -1620,34 +1641,37 @@ export function Chat() {
             </If>
             <RewindSheets setDraft={(t) => draft.set(t)} />
             <If when={previewImage()}>
-                <View
-                    style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: 'rgba(0,0,0,0.7)',
-                        padding: S.xxl,
-                    }}
-                    onPress={() => previewImage.set(null)}
+                <Dialog
+                    animation="none"
+                    accessibilityLabel={previewImage()!.name}
+                    onOpenChange={({ open }) => !open && previewImage.set(null)}
+                    backdropStyle={{ backgroundColor: 'rgba(0,0,0,0.7)' }}
+                    style={{ flex: 1 }}
                 >
                     <Keys bindings={{ escape: () => previewImage.set(null) }} />
-                    <Image
-                        src={previewImage()!.src}
+                    <View
                         style={{
-                            maxWidth: '100%',
-                            maxHeight: '100%',
-                            objectFit: 'contain',
-                            borderRadius: R.md,
+                            flex: 1,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: S.xxl,
                         }}
-                    />
-                    <Text
-                        style={{ marginTop: S.sm, fontSize: T.meta, color: '#ddd' }}
-                    >{`${previewImage()!.name} · click or Esc to close`}</Text>
-                </View>
+                        onPress={() => previewImage.set(null)}
+                    >
+                        <Image
+                            src={previewImage()!.src}
+                            style={{
+                                maxWidth: '100%',
+                                maxHeight: '100%',
+                                objectFit: 'contain',
+                                borderRadius: R.md,
+                            }}
+                        />
+                        <Text
+                            style={{ marginTop: S.sm, fontSize: T.meta, color: '#ddd' }}
+                        >{`${previewImage()!.name} · click or Esc to close`}</Text>
+                    </View>
+                </Dialog>
             </If>
         </View>
     );

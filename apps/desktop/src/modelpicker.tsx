@@ -6,6 +6,7 @@ import { bindKeys } from './keys';
 import { Input } from 'nsh/base';
 import { modelRows, remember, type ModelOption, type Row } from './model-order';
 import { prefs, setPref } from './prefs';
+import { Popup } from './popup';
 import { C, R, S, SEDGE, T, z } from './theme';
 
 export type { ModelOption };
@@ -51,32 +52,6 @@ export function closePopovers() {
     choice.set(null);
 }
 
-/** Esc closes, bound only while a popover shows so Esc still stops a run otherwise. */
-function EscapeCloses() {
-    bindKeys({ escape: closePopovers }, { when: 'always' });
-    return null;
-}
-
-const scrim = {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    paddingTop: z(110),
-    backgroundColor: 'rgba(0,0,0,0.25)',
-} as const;
-const card = () => ({
-    borderRadius: z(12),
-    borderWidth: 1,
-    borderColor: C().border,
-    backgroundColor: C().raised,
-    padding: S.sm,
-    gap: z(2),
-    boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-});
-
 const choiceAt = signal(0);
 
 function Choices() {
@@ -105,50 +80,52 @@ function Choices() {
         { when: 'always' },
     );
     return (
-        <View style={scrim} onPress={() => choice.set(null)}>
-            <View onPress={() => {}} style={{ ...card(), width: z(420) }}>
-                <Text
-                    style={{
-                        fontSize: T.meta,
-                        color: C().fg3,
-                        paddingHorizontal: S.md,
-                        paddingTop: S.xs,
-                        paddingBottom: S.sm,
-                    }}
-                >
-                    {choice()?.title ?? ''}
-                </Text>
-                <Each of={choice()?.options ?? []} key={(o: Option) => o.value}>
-                    {(o, i) => (
-                        <View
-                            role="button"
-                            onPress={() => pick(o().value)}
-                            onMouseEnter={() => choiceAt.set(i())}
-                            style={{
-                                flexDirection: 'row',
-                                gap: S.sm,
-                                paddingHorizontal: S.md,
-                                paddingVertical: S.sm,
-                                borderRadius: R.sm,
-                                backgroundColor: choiceAt() === i() ? C().selected : 'transparent',
-                            }}
-                        >
-                            <View style={{ flex: 1, gap: z(2) }}>
-                                <Text style={{ fontSize: T.ui, color: C().fg, fontWeight: '600' }}>
-                                    {o().label}
-                                </Text>
-                                <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                    {o().detail}
-                                </Text>
-                            </View>
-                            <If when={choice()?.current === o().value}>
-                                <Text style={{ fontSize: T.ui, color: SEDGE }}>✓</Text>
-                            </If>
+        <Popup
+            label={choice()?.title ?? 'Choose'}
+            onClose={closePopovers}
+            width={420}
+            top={110}
+            style={{ padding: S.sm, gap: z(2) }}
+        >
+            <Text
+                style={{
+                    fontSize: T.meta,
+                    color: C().fg3,
+                    paddingHorizontal: S.md,
+                    paddingTop: S.xs,
+                    paddingBottom: S.sm,
+                }}
+            >
+                {choice()?.title ?? ''}
+            </Text>
+            <Each of={choice()?.options ?? []} key={(o: Option) => o.value}>
+                {(o, i) => (
+                    <View
+                        role="button"
+                        onPress={() => pick(o().value)}
+                        onMouseEnter={() => choiceAt.set(i())}
+                        style={{
+                            flexDirection: 'row',
+                            gap: S.sm,
+                            paddingHorizontal: S.md,
+                            paddingVertical: S.sm,
+                            borderRadius: R.sm,
+                            backgroundColor: choiceAt() === i() ? C().selected : 'transparent',
+                        }}
+                    >
+                        <View style={{ flex: 1, gap: z(2) }}>
+                            <Text style={{ fontSize: T.ui, color: C().fg, fontWeight: '600' }}>
+                                {o().label}
+                            </Text>
+                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>{o().detail}</Text>
                         </View>
-                    )}
-                </Each>
-            </View>
-        </View>
+                        <If when={choice()?.current === o().value}>
+                            <Text style={{ fontSize: T.ui, color: SEDGE }}>✓</Text>
+                        </If>
+                    </View>
+                )}
+            </Each>
+        </Popup>
     );
 }
 
@@ -225,135 +202,131 @@ function Models() {
     const listHeight = () =>
         Math.max(z(120), Math.min(z(420), windowSize().height - z(110) - z(140)));
     return (
-        <View style={scrim} onPress={() => open.set(null)}>
-            <View onPress={() => {}} style={{ ...card(), width: z(460) }}>
-                <Input
-                    autoFocus
-                    value={query()}
-                    onChange={({ value }) => (
-                        query.set(value),
-                        start(),
-                        scroll.ref?.scrollTo({ y: 0 })
-                    )}
-                    onSubmit={() => chosen() && pick(chosen())}
-                    submitBehavior="submit"
-                    placeholder="Search models"
+        <Popup
+            label="Choose a model"
+            onClose={closePopovers}
+            width={460}
+            top={110}
+            style={{ padding: S.sm, gap: z(2) }}
+        >
+            <Input
+                autoFocus
+                value={query()}
+                onChange={({ value }) => (
+                    query.set(value),
+                    start(),
+                    scroll.ref?.scrollTo({ y: 0 })
+                )}
+                onSubmit={() => chosen() && pick(chosen())}
+                submitBehavior="submit"
+                placeholder="Search models"
+                style={{
+                    fontSize: T.body,
+                    paddingHorizontal: S.md,
+                    paddingVertical: S.sm,
+                    borderWidth: 0,
+                    backgroundColor: 'transparent',
+                    color: C().fg,
+                    placeholderColor: C().fg3,
+                }}
+            />
+            <View style={{ height: 1, backgroundColor: C().border, marginVertical: S.xs }} />
+            <If when={open()?.allowDefault}>
+                <View
+                    role="button"
+                    onPress={() => pick(null)}
                     style={{
-                        fontSize: T.body,
+                        height: z(30),
+                        paddingHorizontal: S.md,
+                        justifyContent: 'center',
+                        borderRadius: R.sm,
+                    }}
+                >
+                    <Text style={{ fontSize: T.ui, color: C().fg2 }}>Default (the daemon's)</Text>
+                </View>
+            </If>
+            <If when={choices().length === 0}>
+                <Text
+                    style={{
+                        fontSize: T.ui,
+                        color: C().fg3,
                         paddingHorizontal: S.md,
                         paddingVertical: S.sm,
-                        borderWidth: 0,
-                        backgroundColor: 'transparent',
-                        color: C().fg,
-                        placeholderColor: C().fg3,
                     }}
-                />
-                <View style={{ height: 1, backgroundColor: C().border, marginVertical: S.xs }} />
-                <If when={open()?.allowDefault}>
-                    <View
-                        role="button"
-                        onPress={() => pick(null)}
-                        style={{
-                            height: z(30),
-                            paddingHorizontal: S.md,
-                            justifyContent: 'center',
-                            borderRadius: R.sm,
-                        }}
-                    >
-                        <Text style={{ fontSize: T.ui, color: C().fg2 }}>
-                            Default (the daemon's)
-                        </Text>
-                    </View>
-                </If>
-                <If when={choices().length === 0}>
-                    <Text
-                        style={{
-                            fontSize: T.ui,
-                            color: C().fg3,
-                            paddingHorizontal: S.md,
-                            paddingVertical: S.sm,
-                        }}
-                    >
-                        {`No model matches "${query()}".`}
-                    </Text>
-                </If>
-                {/* Scrolls with the wheel or touchpad (a scroll bar shows while it does); ↑↓,
-                    Page Up/Down, Home and End move the highlight and keep it in view. */}
-                <Scroll
-                    ref={(r) => (scroll.ref = r)}
-                    onScroll={(e) => (
-                        (scrolled.offset = e.offset.y),
-                        (scrolled.size = e.size.height)
-                    )}
-                    style={{ maxHeight: listHeight(), flexShrink: 1 }}
                 >
-                    <Each of={rows()} key={(r: Row) => r.key}>
-                        {(r) => {
-                            const row = r();
-                            if (row.kind === 'header')
-                                return (
-                                    <Text
-                                        style={{
-                                            height: HEAD,
-                                            paddingHorizontal: S.md,
-                                            paddingTop: z(8),
-                                            fontSize: T.meta,
-                                            fontWeight: '600',
-                                            color: C().fg3,
-                                        }}
-                                    >
-                                        {row.label}
-                                    </Text>
-                                );
-                            const index = () => choices().findIndex((c) => c.key === row.key);
+                    {`No model matches "${query()}".`}
+                </Text>
+            </If>
+            {/* Scrolls with the wheel or touchpad (a scroll bar shows while it does); ↑↓,
+                    Page Up/Down, Home and End move the highlight and keep it in view. */}
+            <Scroll
+                ref={(r) => (scroll.ref = r)}
+                onScroll={(e) => ((scrolled.offset = e.offset.y), (scrolled.size = e.size.height))}
+                style={{ maxHeight: listHeight(), flexShrink: 1 }}
+            >
+                <Each of={rows()} key={(r: Row) => r.key}>
+                    {(r) => {
+                        const row = r();
+                        if (row.kind === 'header')
                             return (
-                                <View
-                                    role="button"
-                                    onPress={() => pick(row.option.id)}
-                                    onMouseEnter={() => highlight.set(index())}
+                                <Text
                                     style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: S.sm,
-                                        height: ROW,
+                                        height: HEAD,
                                         paddingHorizontal: S.md,
-                                        borderRadius: R.sm,
-                                        backgroundColor:
-                                            index() === highlight() ? C().selected : 'transparent',
+                                        paddingTop: z(8),
+                                        fontSize: T.meta,
+                                        fontWeight: '600',
+                                        color: C().fg3,
                                     }}
                                 >
-                                    <Text
-                                        style={{
-                                            flex: 1,
-                                            fontSize: T.ui,
-                                            color: C().fg,
-                                            numberOfLines: 1,
-                                            textOverflow: 'ellipsis',
-                                        }}
-                                    >
-                                        {row.option.name}
-                                    </Text>
-                                    <If when={row.current}>
-                                        <Text style={{ fontSize: T.meta, color: SEDGE }}>
-                                            ✓ current
-                                        </Text>
-                                    </If>
-                                </View>
+                                    {row.label}
+                                </Text>
                             );
-                        }}
-                    </Each>
-                </Scroll>
-            </View>
-        </View>
+                        const index = () => choices().findIndex((c) => c.key === row.key);
+                        return (
+                            <View
+                                role="button"
+                                onPress={() => pick(row.option.id)}
+                                onMouseEnter={() => highlight.set(index())}
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: S.sm,
+                                    height: ROW,
+                                    paddingHorizontal: S.md,
+                                    borderRadius: R.sm,
+                                    backgroundColor:
+                                        index() === highlight() ? C().selected : 'transparent',
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        flex: 1,
+                                        fontSize: T.ui,
+                                        color: C().fg,
+                                        numberOfLines: 1,
+                                        textOverflow: 'ellipsis',
+                                    }}
+                                >
+                                    {row.option.name}
+                                </Text>
+                                <If when={row.current}>
+                                    <Text style={{ fontSize: T.meta, color: SEDGE }}>
+                                        ✓ current
+                                    </Text>
+                                </If>
+                            </View>
+                        );
+                    }}
+                </Each>
+            </Scroll>
+        </Popup>
     );
 }
 
 export function ModelPicker() {
     return (
         <>
-            <If when={open() || choice()}>
-                <EscapeCloses />
-            </If>
             <If when={open()}>
                 <Models />
             </If>

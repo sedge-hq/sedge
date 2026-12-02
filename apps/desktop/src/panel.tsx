@@ -3,7 +3,7 @@
 // chat's tool output, and a terminal that runs one command at a time in the folder (NSH's process
 // API has no pseudo-terminal, so it's commands and their output, not a live shell).
 import { Scroll, signal, Text, View } from 'nsh';
-import { Input, TextView } from 'nsh/base';
+import { DiffView, Input, TextView } from 'nsh/base';
 import { config } from './config';
 import { Paths } from 'sedge-native';
 import { listFiles, mention, type Entry } from './files';
@@ -173,7 +173,8 @@ type Status = { code: string; path: string };
 function Changes(props: { root: string }) {
     const list = signal<Status[] | null>(null);
     const repo = signal(true);
-    const diff = signal<{ path: string; text: string } | null>(null);
+    /** The file shown: git's patch, or a new file's text. */
+    const diff = signal<{ path: string; patch?: string; added?: string } | null>(null);
     const load = () =>
         void sh(['git', '-C', props.root, 'status', '--porcelain=v1', '-uall'], props.root).then(
             (r) => {
@@ -194,16 +195,11 @@ function Changes(props: { root: string }) {
                 : ['git', '-C', props.root, 'diff', 'HEAD', '--', s.path],
             props.root,
         ).then((r) =>
-            diff.set({
-                path: s.path,
-                text:
-                    s.code === '??'
-                        ? r.stdout
-                              .split('\n')
-                              .map((l) => `+${l}`)
-                              .join('\n')
-                        : r.stdout,
-            }),
+            diff.set(
+                s.code === '??'
+                    ? { path: s.path, added: r.stdout }
+                    : { path: s.path, patch: r.stdout },
+            ),
         );
     const WORD: Record<string, [string, string]> = {
         M: ['Changed', '#d29922'],
@@ -294,14 +290,27 @@ function Changes(props: { root: string }) {
                             onPress={() => diff.set(null)}
                         />
                     </View>
-                    <Scroll style={{ flex: 1 }}>
-                        <View style={{ paddingHorizontal: S.sm, paddingBottom: S.sm }}>
-                            <TextView
-                                markdown={fence('diff', diff()!.text || '(no textual change)')}
-                                selectable
-                            />
-                        </View>
-                    </Scroll>
+                    <If
+                        when={diff()!.patch || diff()!.added}
+                        else={
+                            <Text style={{ fontSize: T.ui, color: C().fg3, padding: S.sm }}>
+                                No change to its text.
+                            </Text>
+                        }
+                    >
+                        <DiffView
+                            patch={diff()!.patch}
+                            oldValue={diff()!.patch ? undefined : ''}
+                            newValue={diff()!.added}
+                            language={diff()!.path}
+                            layout="unified"
+                            softWrap
+                            fontSize={z(11.5)}
+                            lineHeight={z(18)}
+                            accessibilityLabel={`Changes in ${diff()!.path}`}
+                            style={{ flex: 1, backgroundColor: C().sunken }}
+                        />
+                    </If>
                 </View>
             </If>
         </View>
