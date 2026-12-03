@@ -7,7 +7,12 @@ const root = join(import.meta.dirname, '../../..');
 const page = () => readFile(join(root, 'docs/configuration.md'), 'utf8');
 
 /** Variables only sedge sets for itself, or tests use. */
-const INTERNAL = new Set(['SEDGE_SUPERVISED', 'SEDGE_REPLACES_PID', 'SEDGE_TEST_MCP_LOG']);
+const INTERNAL = new Set([
+    'SEDGE_SUPERVISED',
+    'SEDGE_REPLACES_PID',
+    'SEDGE_INSTALLED_BY',
+    'SEDGE_TEST_MCP_LOG',
+]);
 
 const sources = async (dir: string): Promise<Array<string>> => {
     const entries = await readdir(dir, { withFileTypes: true });
