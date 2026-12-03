@@ -14,8 +14,10 @@
  *   Linux    sedge-desktop-<version>-linux-<arch>.tar.gz (no AppImage yet)
  *   Windows  sedge-desktop-<version>-windows-<arch>.zip, and -setup.exe with Inno Setup (ISCC)
  */
+import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { HELPER, HELPER_PROGRAM, signAdHoc } from '../../../scripts/helper';
 import { notarize, signing } from '../../../scripts/macos-sign';
 
 const here = resolve(import.meta.dirname, '..');
@@ -163,13 +165,21 @@ if (os === 'macos') {
     const app = join(build, 'Sedge.app');
     await bundleSedge(join(app, 'Contents', 'Resources', 'sedge'));
     const sign = dev ? null : signing();
-    // In order: the sedge inside, then the app around it (no --deep), then the app notarized and
+    // sedge's helper also goes beside the app's own program, signed as the app: the notifications it
+    // shows while the app is closed are then the app's (packages/daemon/src/helper.ts).
+    const helper = join(app, HELPER_PROGRAM);
+    const shipped = join(app, 'Contents', 'Resources', 'sedge', HELPER, HELPER_PROGRAM);
+    const hasHelper = existsSync(shipped);
+    if (hasHelper) await cp(shipped, helper);
+    const { id } = (await Bun.file(join(here, 'nsh.json')).json()) as { id: string };
+    // In order: the sedge inside and the helper, then the app around it (no --deep), then the app notarized and
     // stapled, then the disk image around it, signed, notarized and stapled too.
     if (sign) {
         // The sedge inside is signed already (scripts/build.ts) unless lipo just made it, so sign it
         // again either way.
         const { sign: signBinary } = await import('../../../scripts/macos-sign');
         await signBinary(join(app, 'Contents', 'Resources', 'sedge', 'sedge'), sign.identity);
+        if (hasHelper) await signBinary(helper, sign.identity, { identifier: id, jit: false });
         await sh([
             'codesign',
             '--force',
@@ -187,6 +197,7 @@ if (os === 'macos') {
         }
     } else {
         console.log('Not signing: APPLE_SIGNING_IDENTITY is not set (an ad hoc signature stays).');
+        if (hasHelper) await signAdHoc(helper, id);
         await sh(['codesign', '--force', '--sign', '-', app]);
     }
     await sh(['ditto', '-c', '-k', '--keepParent', app, join(out, `${name}.app.zip`)]);

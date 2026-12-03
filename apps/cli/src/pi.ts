@@ -1,5 +1,5 @@
 import type { SedgePaths } from '@sedge-hq/core';
-import { spawnDetachedDaemon } from '@sedge-hq/daemon';
+import { startDaemon } from '@sedge-hq/daemon';
 import { Effect } from 'effect';
 import { isListening } from './client';
 import { sedgeExtension, sedgeHeader } from './extension';
@@ -18,7 +18,7 @@ export const runSedgeTui = async (paths: SedgePaths, args: Array<string>) => {
     // SEDGE_NO_AUTOSTART: whoever started this runs the daemon (the desktop app's chat process),
     // so a sedge stopped on purpose stays stopped.
     if (!process.env.SEDGE_NO_AUTOSTART && !(await Effect.runPromise(isListening(paths)))) {
-        void Effect.runPromise(spawnDetachedDaemon(paths));
+        void Effect.runPromise(startDaemon(paths));
     }
     const { main, SettingsManager, InteractiveMode } = await piReady;
     // pi draws its own header at first paint, but extensions (and so `setHeader`) only load after

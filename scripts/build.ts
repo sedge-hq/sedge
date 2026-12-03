@@ -2,7 +2,8 @@ import { cp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTON_WASM } from '../packages/agent/src/images';
-import { IDENTIFIER, notarize, sign, signing } from './macos-sign';
+import { buildHelper, HELPER, signAdHoc } from './helper';
+import { IDENTIFIER, notarize, sign, signing, staple } from './macos-sign';
 import { CLI_PACKAGE, platformPackage, REPOSITORY } from '../packages/core/src/packages';
 
 /*
@@ -60,6 +61,20 @@ const toNotarize: Array<string> = [];
 
 await rm(out, { recursive: true, force: true });
 
+// The helper app beside the macOS binaries: one for both architectures.
+let helper: string | undefined;
+/** Its copies, which get Apple's approval once it's notarized. */
+const helpers: Array<string> = [];
+if (targets.some((t) => t.os === 'darwin')) {
+    if (process.platform === 'darwin') {
+        helper = await buildHelper(join(root, 'dist/helper-release'), version);
+        if (signer)
+            await sign(helper, signer.identity, { identifier: 'sh.sedge.helper', jit: false });
+        else await signAdHoc(helper);
+        if (signer?.notary) toNotarize.push(helper);
+    } else console.warn('No macOS helper app: building it needs macOS.');
+}
+
 for (const { os, cpu } of targets) {
     const name = platformPackage(os, cpu);
     const dir = join(out, `sedge-${os}-${cpu}`);
@@ -93,6 +108,10 @@ for (const { os, cpu } of targets) {
             else console.warn('  not notarized: no App Store Connect API key');
         } else {
             console.warn('  not signed: set APPLE_SIGNING_IDENTITY to sign with a Developer ID');
+        }
+        if (helper) {
+            await cp(helper, join(bin, HELPER), { recursive: true });
+            helpers.push(join(bin, HELPER));
         }
     }
 
@@ -226,6 +245,7 @@ if (signer?.notary && toNotarize.length > 0) {
         `\n→ notarizing ${toNotarize.length} macOS binar${toNotarize.length === 1 ? 'y' : 'ies'}`,
     );
     await Promise.all(toNotarize.map((file) => notarize(file, notary)));
+    for (const app of helpers) await staple(app);
 }
 
 console.log(`\nBuilt ${targets.length} platform package(s) and the launcher in ${out}`);

@@ -68,5 +68,9 @@
   or `sedge dash` show. The desktop app's (`docs/screenshots/desktop-*.png`) come from
   `bun apps/desktop/scripts/screenshots.ts` (macOS, a demo home under /tmp, a stand-in model);
   rerun it after changing what the app shows.
+- On macOS, what an app starts (or has launchd load) belongs to that app and keeps its Dock icon after
+  it quits, and only an app's notifications have an icon. Both go through the helper app
+  (`packages/daemon/helper`, `packages/daemon/src/helper.ts`), from source after
+  `bun scripts/helper.ts`.
 - The release build (`scripts/build.ts`) ships pi's assets beside the binary and a package.json
   naming the app `sedge`. If pi adds an asset or a worker entrypoint, mirror it there.

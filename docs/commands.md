@@ -10,7 +10,7 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 | `sedge [message]`            | Open the TUI; starts the daemon in the background if needed.                                 |
 | `sedge -p "<prompt>"`        | Print one reply and exit.                                                                    |
 | `sedge dash [tab] [agent]`   | The dashboard, full screen: agents, inbox, runs, outbox, timers, memory, logs.               |
-| `sedge start`                | Start the daemon. `--service` also starts it at login.                                       |
+| `sedge start`                | Start the daemon, through its login service if it has one. `--service` sets that up.         |
 | `sedge stop`                 | Stop the daemon now, and remove the login service; a run cut short resumes at next start.    |
 | `sedge update`               | Update now. `--check` only says whether there's a new version. The desktop app's updates it. |
 | `sedge install <package>`    | Install channels and signals: an official name (`telegram`, …), an npm name, or a folder.    |

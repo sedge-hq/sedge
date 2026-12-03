@@ -1,6 +1,6 @@
 import { BunSocket } from '@effect/platform-bun';
-import { isDevBuild, type SedgePaths, VERSION } from '@sedge-hq/core';
-import { spawnDetachedDaemon } from '@sedge-hq/daemon';
+import { compareVersions, isDevBuild, type SedgePaths, VERSION } from '@sedge-hq/core';
+import { startDaemon } from '@sedge-hq/daemon';
 import { type DaemonInfo, PROTOCOL, SedgeRpcs } from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Schema } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
@@ -59,10 +59,29 @@ const connect = (paths: SedgePaths) =>
         return yield* makeClient.pipe(Effect.provideContext(protocol));
     });
 
+interface Build {
+    readonly version: string;
+    /** Left out by daemons from before it was told. */
+    readonly protocol?: DaemonInfo['protocol'] | undefined;
+}
+
+/**
+ * What a client does with the daemon that runs: an older one is replaced (the binary was updated
+ * underneath it), a newer one is used as it is, or can't be when it speaks another protocol. Never
+ * replaced: two sedges on one machine (the terminal's and the app's) would undo each other's updates.
+ */
+export const daemonFor = (mine: Build, running: Build, dev: boolean) => {
+    const same = running.protocol === mine.protocol;
+    if (dev) return same ? 'use' : 'replace';
+    const age = compareVersions(running.version, mine.version);
+    if (age < 0) return 'replace';
+    if (same) return 'use';
+    return age > 0 ? 'too new' : 'replace';
+};
+
 /**
  * The client never runs the agent itself: it finds the daemon, or starts one and waits for its
- * socket. A daemon from another version (the binary was updated underneath it) is replaced, so
- * the client and daemon always speak the same protocol.
+ * socket. An older daemon is replaced, so the client and daemon always speak the same protocol.
  */
 export const DaemonLive = (
     paths: SedgePaths,
@@ -79,7 +98,7 @@ export const DaemonLive = (
                 if (!options.autostart) {
                     return yield* new DaemonUnavailable({ message: 'The daemon is not running.' });
                 }
-                yield* spawnDetachedDaemon(paths);
+                yield* startDaemon(paths);
                 if (!(yield* waitUntil(paths, true))) {
                     return yield* new DaemonUnavailable({
                         message: `The daemon did not start; see ${paths.logs}/daemon.log`,
@@ -90,12 +109,18 @@ export const DaemonLive = (
             let client = yield* connect(paths);
             let info = yield* client.Hello();
 
-            if (
-                options.replace !== false &&
-                ((info.version !== VERSION && !isDevBuild) || info.protocol !== PROTOCOL)
-            ) {
-                yield* client.Shutdown({ restart: false });
-                yield* spawnDetachedDaemon(paths, { SEDGE_REPLACES_PID: String(info.pid) });
+            const fit = daemonFor({ version: VERSION, protocol: PROTOCOL }, info, isDevBuild);
+            if (options.replace !== false && fit === 'too new') {
+                return yield* new DaemonUnavailable({
+                    message: `The sedge running in the background is newer (${info.version}) than this one (${VERSION}). Update this one: sedge update`,
+                });
+            }
+            if (options.replace !== false && fit === 'replace') {
+                // SEDGE_NO_AUTOSTART: someone else runs the daemon (the desktop app, for its chat), so
+                // it restarts itself rather than becoming a child of this process.
+                const itself = !!process.env.SEDGE_NO_AUTOSTART;
+                yield* client.Shutdown({ restart: itself });
+                if (!itself) yield* startDaemon(paths, { SEDGE_REPLACES_PID: String(info.pid) });
                 yield* waitUntil(paths, false);
                 if (!(yield* waitUntil(paths, true))) {
                     return yield* new DaemonUnavailable({ message: 'The daemon did not restart.' });

@@ -5,7 +5,7 @@ import {
     installService,
     openSecretStore,
     runDaemon,
-    spawnDetachedDaemon,
+    startDaemon,
     uninstallService,
 } from '@sedge-hq/daemon';
 import { Console, Effect, Option } from 'effect';
@@ -157,7 +157,7 @@ const start = Command.make(
         );
         // Under launchd/systemd the supervisor relaunches us; otherwise we hand over ourselves.
         if (restart && !process.env.SEDGE_SUPERVISED) {
-            yield* spawnDetachedDaemon(paths, { SEDGE_REPLACES_PID: String(process.pid) });
+            yield* startDaemon(paths, { SEDGE_REPLACES_PID: String(process.pid) });
         }
         // Everything is closed by now, but pi's MCP connections and HTTP agents can hold the
         // event loop open; a daemon that said "Stopping" must actually be gone.

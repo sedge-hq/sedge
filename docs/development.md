@@ -126,6 +126,15 @@ hand, then run
 `npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
 A release that stops partway can be run again: what's already on npm is skipped.
 
+### The macOS helper app
+
+Beside the macOS binaries is `Sedge.app`, a small app without a window
+(`packages/daemon/helper/main.m`, built by `scripts/helper.ts`). It does what macOS lets only apps
+do: it shows the daemon's notifications with sedge's icon, and has launchd start the desktop app's
+daemon so that it isn't part of the app (macOS keeps a quit app's Dock icon for as long as anything
+of it runs). To use it from source, build it once: `bun scripts/helper.ts`. macOS doesn't take
+notifications from apps in `/tmp`.
+
 ### Signing the macOS binaries
 
 The release runs on macOS so it can sign the macOS binaries with a Developer ID and have Apple

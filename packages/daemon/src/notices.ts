@@ -76,6 +76,13 @@ export const shorten = (text: string, max = 240) => {
     return short.length > max ? `${short.slice(0, max - 1)}…` : short;
 };
 
+/**
+ * A notification's id: what it's about, so a newer one takes its place. The desktop app's are named
+ * the same (apps/desktop/src/notices.ts): it opens what a pressed one is about by its name.
+ */
+export const popupId = (notice: Pick<Notice, 'kind' | 'thread' | 'approvalId' | 'itemId'>) =>
+    `${notice.kind}:${notice.approvalId ?? notice.itemId ?? notice.thread}`;
+
 /** Who an agent is, in a title. */
 export const who = (agent: string) => (agent === MAIN ? 'sedge' : agent);
 
@@ -149,7 +156,11 @@ export class Notices extends Context.Service<
                     }),
                 );
                 if (popup === 'system')
-                    yield* notifier.show({ title: notice.title, body: notice.body });
+                    yield* notifier.show({
+                        id: popupId(notice),
+                        title: notice.title,
+                        body: notice.body,
+                    });
                 return notice;
             });
 

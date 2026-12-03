@@ -4,7 +4,6 @@ import { Inbox, StoresLive } from '@sedge-hq/db';
 import { DaemonInfo, PROTOCOL } from '@sedge-hq/protocol';
 import { Deferred, Duration, Effect, Layer, Ref, Schedule } from 'effect';
 import { mkdir, open, rename, stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { acquireDaemonLock, waitForExit } from './lock';
 import { Agents } from './agents';
 import { openTelemetry } from './telemetry';
@@ -25,6 +24,7 @@ import { State } from './state';
 import { ensureMemory } from './memory';
 import { Runtime, WorkerWake } from './runtime';
 import { DaemonControl, ServerLive, type ShutdownRequest } from './server';
+import { daemonLog, startLoginService, startOnce } from './service';
 import { Settings } from './settings';
 import { detectInstallMethod, Updater } from './updater';
 
@@ -174,26 +174,42 @@ export const runDaemon = (
         }).pipe(Effect.provide(telemetry));
     }).pipe(Effect.scoped);
 
-/** Starts a detached daemon whose output goes to `logs/daemon.log`, and returns immediately. */
-export const spawnDetachedDaemon = (paths: SedgePaths, env: Record<string, string> = {}) =>
+/**
+ * Starts the daemon in the background and returns immediately: through this home's login service if
+ * it has one, else by itself, its output going to `logs/daemon.log`. One the desktop app starts (or
+ * that replaces it) is launchd's on macOS, so the app's Dock icon goes when you quit the app.
+ */
+export const startDaemon = (paths: SedgePaths, extra: Record<string, string> = {}) =>
+    Effect.gen(function* () {
+        if (yield* startLoginService(paths)) return;
+        const env = { ...process.env, SEDGE_HOME: paths.home, ...extra };
+        yield* Effect.promise(() => prepareLog(paths));
+        const ofApp = process.platform === 'darwin' && process.env.SEDGE_INSTALLED_BY === 'desktop';
+        if (ofApp && (yield* startOnce(paths, env))) return;
+        yield* spawnDetachedDaemon(paths, env);
+    });
+
+/** Keeps one previous log and starts fresh past 10 MB, so the log can never fill a disk. */
+const prepareLog = async (paths: SedgePaths) => {
+    await mkdir(paths.logs, { recursive: true });
+    const file = daemonLog(paths);
+    const size = await stat(file).then(
+        (s) => s.size,
+        () => 0,
+    );
+    if (size > 10 * 1024 * 1024) await rename(file, `${file}.1`);
+};
+
+const spawnDetachedDaemon = (paths: SedgePaths, env: Record<string, string | undefined>) =>
     Effect.promise(async () => {
-        await mkdir(paths.logs, { recursive: true });
-        const file = join(paths.logs, 'daemon.log');
-        // Keep one previous log and start fresh past 10 MB, so the log can never fill a disk.
-        const size = await stat(file).then(
-            (s) => s.size,
-            () => 0,
-        );
-        if (size > 10 * 1024 * 1024) await rename(file, `${file}.1`);
-        const log = await open(file, 'a');
+        const log = await open(daemonLog(paths), 'a');
         const child = Bun.spawn(selfCommand('start', '--foreground'), {
             stdin: 'ignore',
             stdout: log.fd,
             stderr: log.fd,
-            env: { ...process.env, SEDGE_HOME: paths.home, ...env },
+            env,
             detached: true,
         });
         child.unref();
         await log.close();
-        return child.pid;
     });

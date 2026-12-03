@@ -25,10 +25,13 @@ again on your computer. One that couldn't be delivered (the channel is down) doe
   reads it on its next turn; the rest are notes for you that the agent doesn't read. An approval
   says how to answer it: `/sedge approve <id>` or `/sedge deny <id>`.
 - **The desktop app**, while it's open, shows them and pops them up itself.
-- **Your OS**: while no desktop app is open, the daemon pops them up itself. On macOS that's a
-  notification from `osascript`; on Linux, `notify-send` when it's installed; on Windows, a toast
-  through PowerShell. It never waits for one, and a notifier that fails is logged once in
-  `daemon.log`.
+- **Your OS**: while no desktop app is open, the daemon pops them up itself. On macOS they come
+  from Sedge: from a small helper app beside the `sedge` command, or from the desktop app when the
+  daemon is the app's own. macOS asks once whether Sedge may. Until you answer, and where there's
+  no helper, they come through `osascript`, with Script Editor's icon. macOS never asks twice: if
+  you missed the question, turn Sedge on in System Settings › Notifications. On Linux,
+  `notify-send` when it's installed; on Windows, a toast through PowerShell. It never waits for
+  one, and a notifier that fails is logged once in `daemon.log`.
 - **Your terminal**: for a notice nothing else pops up (no desktop app, and the daemon isn't
   showing OS notifications, or can't), the TUI sends a terminal notification: OSC 9, which iTerm2,
   Ghostty, WezTerm and Kitty show, or OSC 777 in foot, urxvt and VTE terminals. Inside tmux it needs

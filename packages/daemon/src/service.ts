@@ -1,40 +1,147 @@
 import { selfCommand, sedgePaths, type SedgePaths } from '@sedge-hq/core';
 import { Effect } from 'effect';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, win32 } from 'node:path';
+import { helperApp } from './helper';
 
 const LABEL = 'dev.sedge.daemon';
 
 const escapeXml = (value: string) =>
     value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-const launchdPlist = (paths: SedgePaths) => `<?xml version="1.0" encoding="UTF-8"?>
+const launchdFile = () => join(homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`);
+const systemdFile = () =>
+    join(
+        process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'),
+        'systemd',
+        'user',
+        'sedge.service',
+    );
+
+const plist = (job: {
+    readonly label: string;
+    readonly argv: ReadonlyArray<string>;
+    readonly env: Readonly<Record<string, string>>;
+    readonly keepAlive: boolean;
+    readonly log: string;
+}) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>Label</key><string>${LABEL}</string>
+    <key>Label</key><string>${job.label}</string>
     <key>ProgramArguments</key>
     <array>
-${selfCommand('start', '--foreground')
-    .map((arg) => `        <string>${escapeXml(arg)}</string>`)
-    .join('\n')}
+${job.argv.map((arg) => `        <string>${escapeXml(arg)}</string>`).join('\n')}
     </array>
     <key>EnvironmentVariables</key>
     <dict>
-        <key>SEDGE_HOME</key><string>${escapeXml(paths.home)}</string>
-        <key>SEDGE_SUPERVISED</key><string>1</string>
-        <key>PATH</key><string>${escapeXml(process.env.PATH ?? '/usr/bin:/bin')}</string>
+${Object.entries(job.env)
+    .map(
+        ([key, value]) =>
+            `        <key>${escapeXml(key)}</key><string>${escapeXml(value)}</string>`,
+    )
+    .join('\n')}
     </dict>
     <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
-    <key>StandardOutPath</key><string>${escapeXml(join(paths.logs, 'daemon.log'))}</string>
-    <key>StandardErrorPath</key><string>${escapeXml(join(paths.logs, 'daemon.log'))}</string>
+    <key>KeepAlive</key><${job.keepAlive}/>
+    <key>StandardOutPath</key><string>${escapeXml(job.log)}</string>
+    <key>StandardErrorPath</key><string>${escapeXml(job.log)}</string>
 </dict>
 </plist>
 `;
 
-const systemdUnit = (paths: SedgePaths) => `[Unit]
+/** Where a daemon that runs in the background writes what it says. */
+export const daemonLog = (paths: SedgePaths) => join(paths.logs, 'daemon.log');
+
+export const launchdPlist = (paths: SedgePaths) =>
+    plist({
+        label: LABEL,
+        argv: selfCommand('start', '--foreground'),
+        env: {
+            SEDGE_HOME: paths.home,
+            SEDGE_SUPERVISED: '1',
+            PATH: process.env.PATH ?? '/usr/bin:/bin',
+        },
+        keepAlive: true,
+        log: daemonLog(paths),
+    });
+
+/** The jobs `startOnce` makes for this home: one per start. */
+const oncePrefix = (home: string) =>
+    `${LABEL}.once.${createHash('sha256').update(home).digest('hex').slice(0, 8)}.`;
+
+/**
+ * What a daemon started by launchd gets of the starter's environment: all of it, but what says which
+ * app or job the starter is, and what XML can't hold.
+ */
+export const jobEnv = (env: Readonly<Record<string, string | undefined>>) =>
+    Object.fromEntries(
+        Object.entries(env).filter(
+            (entry): entry is [string, string] =>
+                entry[1] !== undefined &&
+                !/^(XPC_|__CF)/.test(entry[0]) &&
+                // eslint-disable-next-line no-control-regex
+                !/[\0-\x08\x0b\x0c\x0e-\x1f]/.test(entry.join('')),
+        ),
+    );
+
+/** The jobs in `launchctl list` under `prefix` whose process has ended. */
+export const endedJobs = (list: string, prefix: string) =>
+    list
+        .split('\n')
+        .map((line) => line.split('\t'))
+        .filter(([pid, , label]) => pid === '-' && label?.startsWith(prefix))
+        .map(([, , label]) => label!);
+
+/**
+ * macOS: has launchd load the job `file` describes, through sedge's helper app; false when there's no
+ * helper or the job isn't there after it. macOS keeps a quit app's Dock icon ("Running in Background")
+ * while anything it started runs, or any job is there that it, or what it started, had launchd load.
+ * The helper is opened as an app of its own, so the job isn't the desktop app's.
+ */
+const loadAsHelper = (file: string, label: string) =>
+    Effect.gen(function* () {
+        const app = helperApp();
+        if (!app) return false;
+        if (!(yield* sh(['/usr/bin/open', '-g', '-n', app, '--args', 'load', file]))) return false;
+        for (let i = 0; i < 100; i++) {
+            if (yield* sh(['launchctl', 'print', `${domain()}/${label}`])) return true;
+            yield* Effect.sleep('50 millis');
+        }
+        return false;
+    });
+
+const domain = () => `gui/${process.getuid!()}`;
+
+/**
+ * macOS: starts the daemon as a job of launchd's, for this login only, so that it isn't part of the
+ * desktop app; false when it can't. It isn't a login item: its file is gone once launchd has read it,
+ * and launchd doesn't start it again.
+ */
+export const startOnce = (paths: SedgePaths, env: Readonly<Record<string, string | undefined>>) =>
+    Effect.gen(function* () {
+        const prefix = oncePrefix(paths.home);
+        const label = `${prefix}${Date.now().toString(36)}`;
+        // Earlier starts' jobs stay listed after their process ended.
+        for (const ended of endedJobs(yield* output(['launchctl', 'list']), prefix))
+            yield* sh(['launchctl', 'bootout', `${domain()}/${ended}`]);
+        const file = join(paths.home, `${label}.plist`);
+        const job = plist({
+            label,
+            argv: selfCommand('start', '--foreground'),
+            env: jobEnv(env),
+            keepAlive: false,
+            log: daemonLog(paths),
+        });
+        return yield* Effect.promise(() => writeFile(file, job, { mode: 0o600 })).pipe(
+            Effect.andThen(loadAsHelper(file, label)),
+            Effect.ensuring(Effect.promise(() => rm(file, { force: true }))),
+        );
+    });
+
+export const systemdUnit = (paths: SedgePaths) => `[Unit]
 Description=Sedge always-on agent
 
 [Service]
@@ -81,6 +188,39 @@ const sh = (cmd: Array<string>) =>
         return (await proc.exited) === 0;
     });
 
+const output = (cmd: Array<string>) =>
+    Effect.promise(() =>
+        new Response(Bun.spawn(cmd, { stdout: 'pipe', stderr: 'ignore' }).stdout).text(),
+    );
+
+/** Whether a login service's file (launchd's or systemd's) starts the daemon of this sedge home. */
+export const servesHome = (file: string, home: string) =>
+    file.includes(`<key>SEDGE_HOME</key><string>${escapeXml(home)}</string>`) ||
+    file.split('\n').includes(`Environment=SEDGE_HOME=${home}`);
+
+/**
+ * Starts the daemon through this home's login service, when there is one: false without. Started any
+ * other way, the two would compete for the lock, and one started by the desktop app belongs to the
+ * app: macOS keeps the app's Dock icon for as long as it runs.
+ */
+export const startLoginService = (paths: SedgePaths) =>
+    Effect.gen(function* () {
+        const read = (file: string) => Effect.promise(() => readFile(file, 'utf8').catch(() => ''));
+        if (process.platform === 'darwin') {
+            if (!servesHome(yield* read(launchdFile()), paths.home)) return false;
+            const job = `${domain()}/${LABEL}`;
+            if (!(yield* sh(['launchctl', 'print', job]))) return false;
+            // Nothing to do when launchd has it running already, waiting for the lock.
+            yield* sh(['launchctl', 'kickstart', job]);
+            return true;
+        }
+        if (process.platform === 'linux') {
+            if (!servesHome(yield* read(systemdFile()), paths.home)) return false;
+            return yield* sh(['systemctl', '--user', 'start', 'sedge.service']);
+        }
+        return false;
+    });
+
 /**
  * Registers the daemon with the OS so it starts at login and comes back after a crash. A
  * supervised daemon still restarts itself after an update; launchd/systemd simply bring it back
@@ -96,7 +236,10 @@ export const installService = (paths: SedgePaths) =>
             );
             yield* sh(['launchctl', 'unload', file]);
             yield* Effect.promise(() => writeFile(file, launchdPlist(paths)));
-            yield* sh(['launchctl', 'load', '-w', file]);
+            yield* sh(['launchctl', 'enable', `${domain()}/${LABEL}`]);
+            const fromApp = process.env.SEDGE_INSTALLED_BY === 'desktop';
+            if (!fromApp || !(yield* loadAsHelper(file, LABEL)))
+                yield* sh(['launchctl', 'load', '-w', file]);
             return file;
         }
         if (process.platform === 'linux') {

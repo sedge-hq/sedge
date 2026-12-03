@@ -73,17 +73,19 @@ export const config = {
     socket: Paths.socket(sedgeHome),
     /** How to run sedge: the program and the arguments before a subcommand. */
     sedge,
-    /** What every sedge and pi the app starts gets on top of the app's environment: nothing in a release. */
-    env: BUILD.dev
-        ? {
-              SEDGE_HOME: sedgeHome,
-              SEDGE_SECRET_STORE: 'file',
-              HOME: join(BUILD.sedgeHome, 'home'),
-              SEDGE_CODING_AGENT_DIR: agentDir,
-              PI_CODING_AGENT_DIR: agentDir,
-          }
-        : // The bundled sedge, which the app updates with itself (packages/daemon: install method).
-          ({ SEDGE_INSTALLED_BY: 'desktop' } as Record<string, string>),
+    /** What every sedge and pi the app starts gets on top of the app's environment. */
+    env: {
+        // The app's own sedge: the app updates it with itself, and on macOS it's started so that the
+        // app's Dock icon doesn't stay for it (packages/daemon: install method, startDaemon).
+        SEDGE_INSTALLED_BY: 'desktop',
+        ...(BUILD.dev && {
+            SEDGE_HOME: sedgeHome,
+            SEDGE_SECRET_STORE: 'file',
+            HOME: join(BUILD.sedgeHome, 'home'),
+            SEDGE_CODING_AGENT_DIR: agentDir,
+            PI_CODING_AGENT_DIR: agentDir,
+        }),
+    } as Record<string, string>,
 };
 
 /** A folder for chats started in `cwd`, as pi names its own (so the app and the terminal share them). */

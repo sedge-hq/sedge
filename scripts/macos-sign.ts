@@ -54,24 +54,33 @@ export const signing = () => {
     return { identity, notary };
 };
 
-/** Signs one binary with the hardened runtime notarization asks for, and checks the signature. */
-export const sign = async (file: string, identity: string) => {
+/**
+ * Signs one binary, or an app, with the hardened runtime notarization asks for, and checks the
+ * signature. Bun's binaries need entitlements for the code they make as they run; others take none.
+ */
+export const sign = async (
+    file: string,
+    identity: string,
+    { identifier = IDENTIFIER, jit = true } = {},
+) => {
     await run([
         'codesign',
         '--force',
         '--sign',
         identity,
         '--identifier',
-        IDENTIFIER,
+        identifier,
         '--options',
         'runtime',
         '--timestamp',
-        '--entitlements',
-        entitlements,
+        ...(jit ? ['--entitlements', entitlements] : []),
         file,
     ]);
     await run(['codesign', '--verify', '--strict', '--verbose=2', file]);
 };
+
+/** Puts Apple's approval on an app it notarized, so a Mac needn't ask Apple. */
+export const staple = (app: string) => run(['xcrun', 'stapler', 'staple', app]);
 
 /**
  * Sends a binary to Apple's notary service and waits for its verdict. A bare binary can't carry

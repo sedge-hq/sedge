@@ -43,3 +43,11 @@ jobs:
                   echo "$details" | grep -q 'flags=.*runtime'
                   codesign --verify --strict --verbose=2 "$bin"
                   "$bin" --version
+            - name: Check the helper app
+              run: |
+                  app=$(ls -d dist/npm/sedge-darwin-*/bin/Sedge.app)
+                  details=$(codesign -dv --verbose=2 "$app" 2>&1)
+                  echo "$details" | grep -q '^Identifier=sh.sedge.helper$'
+                  echo "$details" | grep -q '^Authority=Developer ID Application:'
+                  codesign --verify --strict --verbose=2 "$app"
+                  xcrun stapler validate "$app"

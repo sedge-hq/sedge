@@ -36,6 +36,24 @@ describe('the OS notification command', () => {
         }
     });
 
+    it('on macOS with its helper passes the text in the environment', () => {
+        for (const text of HOSTILE) {
+            const command = notifyCommand(
+                'darwin',
+                which({}),
+                { id: 'problem:main', title: text, body: text },
+                '/x/sedge-helper',
+            )!;
+            expect(command.argv).toEqual(['/x/sedge-helper', 'show']);
+            expect(command.env).toEqual({
+                SEDGE_NOTICE_ID: 'problem:main',
+                SEDGE_NOTICE_TITLE: text,
+                SEDGE_NOTICE_BODY: text,
+            });
+            expect(command.otherwise!.argv[0]).toBe('/usr/bin/osascript');
+        }
+    });
+
     it('on Linux uses notify-send when it’s installed, and shows markup as text', () => {
         expect(notifyCommand('linux', which({}), { title: 't', body: 'b' })).toBeUndefined();
         const command = notifyCommand('linux', which({ 'notify-send': '/usr/bin/notify-send' }), {
@@ -152,6 +170,55 @@ describe('running it', () => {
         expect(result.whileStuck).toBe(1);
         expect(result.after).toBeLessThanOrEqual(9);
         expect(shown.at(-1)!.argv).toEqual(['notify', 'n49']);
+    });
+
+    /** What runs for two notices when the helper ends with `code`. */
+    const withHelper = async (code: number) => {
+        const ran: Array<string> = [];
+        await Effect.runPromise(
+            Effect.scoped(
+                Effect.gen(function* () {
+                    const notifier = yield* SystemNotifier.make(
+                        (popup) => ({
+                            argv: ['helper', 'show'],
+                            otherwise: { argv: ['osascript', popup.title] },
+                            ask: { argv: ['helper', 'ask'] },
+                        }),
+                        true,
+                        async ({ argv }) => {
+                            ran.push(argv.join(' '));
+                            return argv[1] === 'show' && code !== 0
+                                ? { ok: false, code, error: 'no' }
+                                : { ok: true };
+                        },
+                    );
+                    yield* notifier.show({ title: 'one', body: '' });
+                    yield* notifier.show({ title: 'two', body: '' });
+                    yield* Effect.sleep('30 millis');
+                }),
+            ),
+        );
+        return ran;
+    };
+
+    it('asks once whether it may, and shows the notices another way until it’s answered', async () => {
+        expect(await withHelper(4)).toEqual([
+            'helper show',
+            'helper ask',
+            'osascript one',
+            'helper show',
+            'osascript two',
+        ]);
+    });
+
+    it('shows them another way when its helper fails, but not when the user said no', async () => {
+        expect(await withHelper(1)).toEqual([
+            'helper show',
+            'osascript one',
+            'helper show',
+            'osascript two',
+        ]);
+        expect(await withHelper(3)).toEqual(['helper show', 'helper show']);
     });
 
     it('shows nothing where there’s no notifier', async () => {

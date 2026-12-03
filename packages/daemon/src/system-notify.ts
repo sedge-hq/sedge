@@ -1,26 +1,39 @@
 import { Context, Effect, Layer, Queue } from 'effect';
+import { notifyProgram } from './helper';
 
 /** What an OS notification shows. */
 export interface Popup {
     readonly title: string;
     readonly body: string;
+    /** What it's about: a newer one with the same id takes its place (macOS). */
+    readonly id?: string;
 }
 
 /** A program to run, as an argument array (never a shell line), and what to add to its environment. */
 export interface NotifyCommand {
     readonly argv: ReadonlyArray<string>;
     readonly env?: Readonly<Record<string, string>>;
+    /** What shows it when this command can't. */
+    readonly otherwise?: NotifyCommand;
+    /** What has the system ask the user whether sedge may show notifications. */
+    readonly ask?: NotifyCommand;
 }
 
 /** Runs a command to its end, or kills it after `timeout` ms; says how it went. */
 export type Spawn = (
     command: NotifyCommand,
     timeout: number,
-) => Promise<{ readonly ok: boolean; readonly error?: string }>;
+) => Promise<{ readonly ok: boolean; readonly error?: string; readonly code?: number }>;
+
+/** The helper's exit codes (packages/daemon/helper/main.m). */
+const OFF = 3;
+const UNASKED = 4;
 
 const TITLE_MAX = 64;
 const BODY_MAX = 240;
 const TIMEOUT = 5_000;
+/** macOS's question stays up until it's answered: it's only ever put once. */
+const ASK_TIMEOUT = 14 * 24 * 60 * 60_000;
 
 /**
  * Text fit for a notification: control characters (escape sequences included) become spaces, runs
@@ -68,20 +81,22 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 `;
 
 /**
- * The command that shows `popup` on this platform, or `undefined` where there's none: macOS's
- * osascript, `notify-send` on Linux when it's installed, a PowerShell toast on Windows. `which`
- * finds a program on PATH.
+ * The command that shows `popup` on this platform, or `undefined` where there's none: sedge's helper
+ * on macOS (`helper`), or osascript, whose notifications have Script Editor's icon, without one or
+ * until the user has said sedge may; `notify-send` on Linux when it's installed; a PowerShell toast
+ * on Windows. `which` finds a program on PATH.
  */
 export const notifyCommand = (
     platform: NodeJS.Platform,
     which: (program: string) => string | null,
     popup: Popup,
+    helper?: string,
 ): NotifyCommand | undefined => {
     const title = clip(popup.title, TITLE_MAX) || 'sedge';
     const body = clip(popup.body, BODY_MAX);
     if (platform === 'darwin') {
         // `--` ends osascript's options, so a title starting with `-` is still a title.
-        return {
+        const script: NotifyCommand = {
             argv: [
                 '/usr/bin/osascript',
                 ...APPLESCRIPT.flatMap((line) => ['-e', line]),
@@ -89,6 +104,17 @@ export const notifyCommand = (
                 title,
                 body,
             ],
+        };
+        if (!helper) return script;
+        return {
+            argv: [helper, 'show'],
+            env: {
+                SEDGE_NOTICE_ID: popup.id ?? '',
+                SEDGE_NOTICE_TITLE: title,
+                SEDGE_NOTICE_BODY: body,
+            },
+            otherwise: script,
+            ask: { argv: [helper, 'ask'] },
         };
     }
     if (platform === 'linux') {
@@ -130,6 +156,7 @@ export const bunSpawn: Spawn = async (command, timeout) => {
         if (code === 0) return { ok: true };
         return {
             ok: false,
+            code,
             error: proc.signalCode
                 ? `timed out after ${timeout / 1000}s`
                 : stderr.trim().slice(0, 200) || `exit ${code}`,
@@ -160,13 +187,24 @@ export class SystemNotifier extends Context.Service<
         Effect.gen(function* () {
             const queue = yield* Queue.sliding<Popup>(8);
             let failing = false;
+            let asked = false;
+            const run = async (built: NotifyCommand) => {
+                const result = await spawn(built, TIMEOUT);
+                // Turned off by the user: not shown some other way.
+                if (result.ok || result.code === OFF || !built.otherwise) return result;
+                if (result.code === UNASKED && built.ask && !asked) {
+                    asked = true;
+                    void spawn(built.ask, ASK_TIMEOUT);
+                }
+                return spawn(built.otherwise, TIMEOUT);
+            };
             yield* Effect.forkScoped(
                 Effect.forever(
                     Effect.gen(function* () {
                         const popup = yield* Queue.take(queue);
                         const built = command(popup);
                         if (!built) return;
-                        const result = yield* Effect.promise(() => spawn(built, TIMEOUT));
+                        const result = yield* Effect.promise(() => run(built));
                         if (result.ok) failing = false;
                         else if (!failing) {
                             failing = true;
@@ -191,7 +229,7 @@ export class SystemNotifier extends Context.Service<
             const which = (program: string) => Bun.which(program);
             const probe = notifyCommand(process.platform, which, { title: '', body: '' });
             return SystemNotifier.make(
-                (popup) => notifyCommand(process.platform, which, popup),
+                (popup) => notifyCommand(process.platform, which, popup, notifyProgram()),
                 probe !== undefined,
                 bunSpawn,
             );
