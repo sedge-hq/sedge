@@ -129,6 +129,29 @@ export const chatAttachments = signal<Attachment[]>([]);
 bindDraft(chatKey, chatDraft, caret, chatAttachments);
 /** The image shown full size (a chip's or a sent message's). */
 const previewImage = signal<{ src: string; name: string } | null>(null);
+
+/** What `startChat` last put in the composer. */
+let started = '';
+
+/**
+ * A new chat with `text` in its composer, to finish and send. What you had typed there and not sent
+ * stays above it, unless that's what this put there last time, unchanged.
+ */
+export async function startChat(text: string) {
+    screen.set('chat');
+    try {
+        await openIn(null);
+    } catch (e) {
+        pi.fail('start a new chat', e);
+        return;
+    }
+    const before = chatDraft() === started ? '' : chatDraft().trimEnd();
+    started = before ? `${before}\n\n${text}` : text;
+    chatDraft.set(started);
+    caret.at = started.length;
+    caret.restore.set(started.length);
+    setTimeout(() => caret.restore.set(null), 100);
+}
 const dataUri = (i: { data: string; mimeType: string }) => `data:${i.mimeType};base64,${i.data}`;
 
 /** Adds attachments, telling the user about any that can't go. */

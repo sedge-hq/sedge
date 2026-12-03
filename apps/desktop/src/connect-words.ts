@@ -94,6 +94,10 @@ const list = (text: string) =>
         .map((l) => l.trim())
         .filter(Boolean);
 
+/** The message that asks sedge to write a channel or signal of your own, with what you searched for. */
+export const customRequest = (type: 'channel' | 'signal', query: string) =>
+    `Make a ${type} for ${query.trim()}`;
+
 /** What the form still needs before it can connect, in words; empty when nothing is missing. */
 export function missing(kind: KindInfo, values: FormValues): string[] {
     const out: string[] = [];

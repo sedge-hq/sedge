@@ -13,16 +13,33 @@ const UNSUPPORTED: Array<[RegExp, string]> = [
     [/\b\d+(\.\d+)?(vw|vh|vmin|vmax|ch|ex)\b/, 'viewport or font-relative units'],
 ];
 
+const sources = async () => [
+    'App.tsx',
+    ...(await readdir(join(here, 'src'), { recursive: true }))
+        .filter((f) => /\.tsx?$/.test(f))
+        .map((f) => join('src', f)),
+];
+
+describe('components', () => {
+    // A component's body runs once. `const primary = props.tone === 'primary'` there kept a button
+    // green after you picked another one: what depends on a prop has to be a function.
+    it("don't work something out from a prop once and keep it", async () => {
+        const found: string[] = [];
+        for (const file of await sources()) {
+            const lines = (await Bun.file(join(here, file)).text()).split('\n');
+            lines.forEach((line, i) => {
+                if (/^    const \w+ = !*props\.\w+ (===|!==|[<>]=?|\?) /.test(line))
+                    found.push(`${file}:${i + 1}: ${line.trim()}`);
+            });
+        }
+        expect(found).toEqual([]);
+    });
+});
+
 describe('style values', () => {
     it('use only what NSH parses', async () => {
-        const files = [
-            'App.tsx',
-            ...(await readdir(join(here, 'src'), { recursive: true }))
-                .filter((f) => /\.tsx?$/.test(f))
-                .map((f) => join('src', f)),
-        ];
         const found: string[] = [];
-        for (const file of files) {
+        for (const file of await sources()) {
             const lines = (await Bun.file(join(here, file)).text()).split('\n');
             lines.forEach((line, i) => {
                 const code = line.trim();

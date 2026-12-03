@@ -3,11 +3,12 @@
 // confirmation. The same options the agent's connect, update_signal and disconnect tools take.
 // Secrets are typed into hidden fields and go to the daemon only (it puts them in the keychain);
 // the app neither logs nor keeps them.
-import { Scroll, signal, Text, View } from 'nsh';
+import { Scroll, signal, Text, View, windowSize } from 'nsh';
 import { AlertDialog, Input } from 'nsh/base';
 import { addAccount } from '../accounts';
 import {
     connectRequest,
+    customRequest,
     emptyForm,
     formFrom,
     isLongHelp,
@@ -16,6 +17,9 @@ import {
     updateRequest,
     type FormValues,
 } from '../connect-words';
+import { fuzzyFilter } from '../fuzzy';
+import { bindKeys } from '../keys';
+import { listScroller } from '../list-scroll';
 import { chooseFolder } from '../projects';
 import { screen } from '../shell';
 import {
@@ -34,6 +38,7 @@ import {
 import { Popup } from '../popup';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Muted } from '../ui';
+import { startChat } from './chat';
 import { connectorsTab } from './connectors';
 import { Switch } from './settings';
 
@@ -451,53 +456,163 @@ export function ConnectForm() {
     );
 }
 
-/** New signal, New channel: the installed kinds of that type to pick from. */
+const query = signal('');
+/** The highlighted row: a kind's place in the list, or the one after them, Custom. */
+const at = signal(0);
+/** A row's height: its name, and a line on what it does. */
+const ROW = () => z(50);
+
+function KindRow(props: { name: string; summary: string; index: number; onPress: () => void }) {
+    return (
+        <View
+            role="button"
+            onPress={props.onPress}
+            onMouseEnter={() => at.set(props.index)}
+            style={{
+                height: ROW(),
+                flexShrink: 0,
+                justifyContent: 'center',
+                paddingHorizontal: S.md,
+                borderRadius: R.sm,
+                gap: z(2),
+                backgroundColor: at() === props.index ? C().selected : 'transparent',
+            }}
+        >
+            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>{props.name}</Text>
+            <Text
+                style={{
+                    fontSize: T.meta,
+                    color: C().fg2,
+                    numberOfLines: 1,
+                    textOverflow: 'ellipsis',
+                }}
+            >
+                {props.summary}
+            </Text>
+        </View>
+    );
+}
+
+/**
+ * New signal, New channel: the installed kinds of that type, to search and pick from, and Custom,
+ * which asks sedge to write one. ↑↓ (Page Up/Down, Home, End) move the highlight, Return picks it.
+ */
 export function KindChooser() {
     const type = () => kindChooser()!;
-    const of = () => kinds().filter((k) => k.type === type());
+    query.set('');
+    at.set(0);
+    const all = () => kinds().filter((k) => k.type === type());
+    const found = () =>
+        query().trim() ? fuzzyFilter(all(), query(), (k) => [k.name, k.summary]) : all();
+    const custom = () => {
+        const text = customRequest(type(), query());
+        kindChooser.set(null);
+        void startChat(text);
+    };
+    const pick = () => (at() < found().length ? openAdd(found()[at()]!) : custom());
+    // Room for the title, the search and Custom, and the window's edge below.
+    const listHeight = () => Math.max(ROW() * 2, windowSize().height - z(90) - z(230));
+    const list = listScroller(listHeight);
+    const move = (to: number) => {
+        at.set(Math.max(0, Math.min(found().length, to)));
+        // Custom is under the list, always in view: the list shows its end then.
+        const row = Math.min(at(), found().length - 1);
+        if (row >= 0) list.show(row * ROW(), ROW());
+    };
+    bindKeys(
+        {
+            up: () => move(at() - 1),
+            down: () => move(at() + 1),
+            home: () => move(0),
+            end: () => move(found().length),
+            pageup: () => move(at() - list.rows(ROW())),
+            pagedown: () => move(at() + list.rows(ROW())),
+            enter: pick,
+        },
+        { when: 'always' },
+    );
     return (
         <Popup
             label={`New ${type()}`}
             onClose={() => kindChooser.set(null)}
-            width={480}
+            width={520}
             top={90}
-            style={{ padding: S.lg, gap: S.xs }}
+            style={{ padding: S.sm, gap: S.xs }}
         >
-            <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg, padding: S.sm }}>
+            <Text
+                style={{
+                    fontSize: T.title,
+                    fontWeight: '600',
+                    color: C().fg,
+                    paddingHorizontal: S.md,
+                    paddingTop: S.md,
+                    paddingBottom: S.xs,
+                }}
+            >
                 {`New ${type()}`}
             </Text>
-            <If when={of().length === 0}>
-                <View style={{ padding: S.sm, gap: S.sm }}>
-                    <Muted>{`No ${type()} kinds are installed: Connectors lists ones to add.`}</Muted>
-                    <View style={{ alignSelf: 'flex-start' }}>
-                        <Button
-                            label="Open Connectors"
-                            onPress={() => (
-                                connectorsTab.set(type() === 'channel' ? 'Channels' : 'Signals'),
-                                kindChooser.set(null),
-                                screen.set('connectors')
-                            )}
-                        />
-                    </View>
-                </View>
-            </If>
-            {/* A few packages bring more kinds than fit in the window. */}
-            <Scroll style={{ flexShrink: 1 }}>
-                <Each of={of()} key={(k: KindInfo) => k.name}>
-                    {(k) => (
-                        <View
-                            role="button"
-                            onPress={() => openAdd(k())}
-                            style={{ padding: S.sm, borderRadius: R.sm, gap: z(2) }}
-                        >
-                            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                                {k().name}
-                            </Text>
-                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>{k().summary}</Text>
+            <If
+                when={all().length}
+                else={
+                    <View style={{ paddingHorizontal: S.md, paddingBottom: S.sm, gap: S.sm }}>
+                        <Muted>{`No ${type()} kinds are installed: Connectors lists ones to add.`}</Muted>
+                        <View style={{ alignSelf: 'flex-start' }}>
+                            <Button
+                                label="Open Connectors"
+                                onPress={() => (
+                                    connectorsTab.set(
+                                        type() === 'channel' ? 'Channels' : 'Signals',
+                                    ),
+                                    kindChooser.set(null),
+                                    screen.set('connectors')
+                                )}
+                            />
                         </View>
-                    )}
-                </Each>
-            </Scroll>
+                    </View>
+                }
+            >
+                <Input
+                    autoFocus
+                    value={query()}
+                    onChange={({ value }) => (query.set(value), at.set(0), list.top())}
+                    submitBehavior="submit"
+                    accessibilityLabel={`Search the ${type()} kinds`}
+                    placeholder="Search"
+                    style={{ ...inputStyle(), marginHorizontal: S.md, marginBottom: S.xs }}
+                />
+                <If when={found().length === 0}>
+                    <View style={{ paddingHorizontal: S.md, paddingVertical: S.sm }}>
+                        <Muted>{`No installed ${type()} matches "${query().trim()}".`}</Muted>
+                    </View>
+                </If>
+                <Scroll
+                    ref={list.ref}
+                    onScroll={list.onScroll}
+                    style={{ maxHeight: listHeight(), flexShrink: 1 }}
+                >
+                    <Each of={found()} key={(k: KindInfo) => k.name}>
+                        {(k, i) => (
+                            <KindRow
+                                name={k().name}
+                                summary={k().summary}
+                                index={i()}
+                                onPress={() => openAdd(k())}
+                            />
+                        )}
+                    </Each>
+                </Scroll>
+            </If>
+            <View style={{ height: 1, flexShrink: 0, backgroundColor: C().border }} />
+            <KindRow
+                name="Custom…"
+                summary={
+                    query().trim()
+                        ? `Ask sedge to make a ${type()} for "${query().trim()}"`
+                        : `Ask sedge to make a ${type()} of your own`
+                }
+                index={found().length}
+                onPress={custom}
+            />
         </Popup>
     );
 }

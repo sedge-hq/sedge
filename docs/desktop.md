@@ -97,6 +97,10 @@ provider and picks sedge's model, and offers a channel to reach you on.
   test event, Turn off, Edit… for its agent, instruction and filters, and Remove…. Named values
   (`state.<name>` in conditions) can be set, edited and cleared there too. Channels and Signals
   have the same options as the agent's connect, update_signal, disconnect and set_value tools.
+- **New channel… and New signal…** list the installed kinds: type to search, ↑ and ↓ to move,
+  Return to pick. When none fits, **Custom…** opens a chat that asks sedge to
+  [make one](./channels-and-signals.md#your-own), starting from what you searched for; you finish the
+  message and send it. In the terminal, ask sedge the same way: "make a signal for …".
 - **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
   none of its own ([Agents](./agents.md#per-agent-settings)).

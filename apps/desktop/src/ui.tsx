@@ -23,14 +23,15 @@ export function Button(props: {
     /** Shown on hover: for a disabled button, why it can't run. */
     tooltip?: string;
 }) {
-    const primary = props.tone === 'primary';
-    const danger = props.tone === 'danger';
+    // Read each time: in a row of choices, the picked one's tone moves from button to button.
+    const primary = () => props.tone === 'primary';
+    const danger = () => props.tone === 'danger';
     return (
         <Press
             disabled={props.disabled}
             tooltip={props.tooltip ? tip(props.tooltip) : undefined}
             onPress={props.onPress}
-            hoverStyle={primary ? undefined : { backgroundColor: C().hover }}
+            hoverStyle={primary() ? undefined : { backgroundColor: C().hover }}
             focusVisibleStyle={focusRing()}
             disabledStyle={{ opacity: 0.45 }}
             style={{
@@ -40,23 +41,23 @@ export function Button(props: {
                 height: z(28),
                 paddingHorizontal: S.md - 2,
                 borderRadius: R.sm,
-                borderWidth: primary ? 0 : 1,
+                borderWidth: primary() ? 0 : 1,
                 borderColor: C().border,
-                backgroundColor: primary ? SEDGE : 'transparent',
+                backgroundColor: primary() ? SEDGE : 'transparent',
             }}
         >
             <If when={props.icon}>
                 <Icon
                     name={props.icon!}
                     size={14}
-                    color={primary ? C().onAccent : danger ? '#e5534b' : C().fg2}
+                    color={primary() ? C().onAccent : danger() ? '#e5534b' : C().fg2}
                 />
             </If>
             <Text
                 style={{
                     fontSize: T.ui,
-                    fontWeight: primary ? '600' : '400',
-                    color: primary ? C().onAccent : danger ? '#e5534b' : C().fg,
+                    fontWeight: primary() ? '600' : '400',
+                    color: primary() ? C().onAccent : danger() ? '#e5534b' : C().fg,
                 }}
             >
                 {props.label}

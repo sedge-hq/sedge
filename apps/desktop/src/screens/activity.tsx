@@ -305,17 +305,23 @@ export function Activity() {
                 </View>
                 <View style={{ flex: 1 }} />
                 <Text style={{ fontSize: T.meta, color: C().fg3 }}>Agent</Text>
-                {[null, ...agents().map((a) => a.name)].map((name) => (
-                    <Button
-                        label={
-                            name === null
-                                ? 'All'
-                                : threadLabel(name === 'main' ? 'main' : `agent:${name}`)
-                        }
-                        tone={agent() === name ? 'primary' : 'plain'}
-                        onPress={() => agent.set(name)}
-                    />
-                ))}
+                {/* Each, not map: the buttons stay the same ones when the agents are fetched again. */}
+                <Each
+                    of={[null, ...agents().map((a) => a.name)]}
+                    key={(name: string | null) => name ?? ''}
+                >
+                    {(name) => (
+                        <Button
+                            label={
+                                name() === null
+                                    ? 'All'
+                                    : threadLabel(name() === 'main' ? 'main' : `agent:${name()}`)
+                            }
+                            tone={agent() === name() ? 'primary' : 'plain'}
+                            onPress={() => agent.set(name())}
+                        />
+                    )}
+                </Each>
             </View>
             <Scroll style={{ flex: 1 }}>
                 <View
