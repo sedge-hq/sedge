@@ -1,0 +1,61 @@
+packages/telegram/src/telegram.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 5-7,90-98,105-116,167-170,181-190,193,195
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 45,57-58,245-249,836-847,851-852,1381-1388
+packages/telegram/src/telegram.test.ts
+  s_fe732417ee9cdb::t_f9457b2a15eac6 128-198
+packages/daemon/src/dispatcher.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 72,74
+.changeset/reply-quotes.md
+  s_fe732417ee9cdb::t_7491b399c6c0ca 1-15
+packages/slack/src/slack.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 51,236,315-318,394,400
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 261,437-445
+packages/telegram/src/bot.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 28-30,112,121-122,130-131,236-237,244,273-277,283-284
+packages/daemon/src/quotes.test.ts
+  s_fe732417ee9cdb::t_f9457b2a15eac6 1-178
+packages/slack/src/slack.test.ts
+  s_fe732417ee9cdb::t_f9457b2a15eac6 44,57,99,103-104,106-109
+  s_fe732417ee9cdb::t_83b7cd08a259ef 105,140-141
+  s_fe732417ee9cdb::t_f4da80cf3371e3 110
+packages/telegram/README.md
+  s_fe732417ee9cdb::t_7491b399c6c0ca 14-15
+packages/db/src/schema/index.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 92-95
+packages/kit/src/effect.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 176-187,196-197,241-243,247-251,419
+packages/kit/src/index.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 10,12,52-61,84-85,358-363,409
+apps/cli/scripts/e2e-telegram.ts
+  s_fe732417ee9cdb::t_7491b399c6c0ca 47,56,237-250,252-253,256
+  s_fe732417ee9cdb::t_1fd863431f982e 251,254-255
+  s_fe732417ee9cdb::t_7e3dff3af43d41 257
+packages/db/src/outbox.ts
+  s_fe732417ee9cdb::t_05926df2eddabc 1,20-23,66,69-78,82-95,138
+docs/security.md
+  s_fe732417ee9cdb::t_7491b399c6c0ca 104-107,109
+docs/channels-and-signals.md
+  s_fe732417ee9cdb::t_7491b399c6c0ca 46-49
+packages/daemon/src/quotes.ts
+  s_fe732417ee9cdb::t_2ebc3887b1ca03 1-63
+docs/kit.md
+  s_fe732417ee9cdb::t_7491b399c6c0ca 121-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0e870800ce40c01052a326f821824b0b1959d90",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
