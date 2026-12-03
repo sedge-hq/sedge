@@ -1,0 +1,90 @@
+packages/daemon/src/helper.ts
+  s_fe732417ee9cdb::t_e219b06c405070 1-33
+packages/daemon/src/notices.ts
+  s_fe732417ee9cdb::t_ad38aac44aa003 79-82,85,159-163
+  s_fe732417ee9cdb::t_c75c6883c77e1f 83-84
+docs/notifications.md
+  s_fe732417ee9cdb::t_26e5cac610bd5f 28-32
+  s_fe732417ee9cdb::t_b4dc32d99c3d7b 33-34
+scripts/build.ts
+  s_fe732417ee9cdb::t_e219b06c405070 5-6,64-69,71-77,112-115,248
+  s_fe732417ee9cdb::t_294b1fe8032de7 70
+apps/cli/src/pi.ts
+  s_fe732417ee9cdb::t_6309018a72a76c 2,21
+packages/daemon/src/daemon.ts
+  s_fe732417ee9cdb::t_6ae4d8833293a8 179-180,182,184-186,188-189,192-194,196-203,210
+  s_fe732417ee9cdb::t_6309018a72a76c 177-178,181,183,190-191
+  s_fe732417ee9cdb::t_d3ed04cf4e93e1 187
+  s_fe732417ee9cdb::t_b4ce8de4d4e753 27,195,205
+packages/daemon/src/service.test.ts
+  s_fe732417ee9cdb::t_c75c6883c77e1f 4-5,55-87
+  s_fe732417ee9cdb::t_fda03b264e6ddc 1,3,6-11,41-54
+apps/cli/src/client.ts
+  s_fe732417ee9cdb::t_fda03b264e6ddc 64-65
+  s_fe732417ee9cdb::t_6309018a72a76c 2-3,62-63,66-81,84,101,112-123
+docs/development.md
+  s_fe732417ee9cdb::t_26e5cac610bd5f 129-137
+.changeset/one-sedge.md
+  s_fe732417ee9cdb::t_3b69b607caf22c 1-4
+  s_fe732417ee9cdb::t_26e5cac610bd5f 5-9
+apps/cli/src/client.test.ts
+  s_fe732417ee9cdb::t_3b69b607caf22c 5-6,10,15-16,20,24-25
+  s_fe732417ee9cdb::t_fda03b264e6ddc 1-4,7-9,11-14,17-19,21-23,26-28
+.changeset/own-logo.md
+  s_fe732417ee9cdb::t_26e5cac610bd5f 1-6
+packages/daemon/src/system-notify.ts
+  s_fe732417ee9cdb::t_43e651e648aed0 35-36,196-197
+  s_fe732417ee9cdb::t_ad38aac44aa003 2,8-9,16-19,26-30,84-87,93,99,108-118,159,190-195,198-200,207,232
+scripts/macos-sign.ts
+  s_fe732417ee9cdb::t_e219b06c405070 57-65,72,76,82-83
+  s_fe732417ee9cdb::t_aaa75609e10cf2 84
+apps/desktop/scripts/package.ts
+  s_fe732417ee9cdb::t_e219b06c405070 17,20,168-175,182,200
+packages/daemon/helper/main.m
+  s_fe732417ee9cdb::t_889e558e146c0f 1-5,8-28,31-47,54-70,75-79,84-141
+  s_fe732417ee9cdb::t_43e651e648aed0 6-7,29-30,48-53,71-74,80-83
+packages/daemon/src/service.ts
+  s_fe732417ee9cdb::t_6309018a72a76c 4,14-22,144,195-210,212-221
+  s_fe732417ee9cdb::t_6ae4d8833293a8 3,33,45,57-58,60,62-67,69-98,103,105,125-128,130,140-142,191-194,222
+  s_fe732417ee9cdb::t_b4ce8de4d4e753 23-25,29,36,55-56,59,61,68,114,117-118,122-124,131-134,136-138
+  s_fe732417ee9cdb::t_8f3d073dbbb1c7 108
+  s_fe732417ee9cdb::t_e219b06c405070 7,99-102,104,106-107,109-113,115-116,119-121,129,139,211,239-242
+  s_fe732417ee9cdb::t_cd9dd73bfff9d8 26-28,40,48-50,135
+  s_fe732417ee9cdb::t_c75c6883c77e1f 41-44
+  s_fe732417ee9cdb::t_e72db7f3051871 143,223
+packages/daemon/src/index.ts
+  s_fe732417ee9cdb::t_6309018a72a76c 1
+packages/daemon/src/system-notify.test.ts
+  s_fe732417ee9cdb::t_c75c6883c77e1f 39-56,175-222
+  s_fe732417ee9cdb::t_b573e5ff778ddb 223
+apps/desktop/src/config.ts
+  s_fe732417ee9cdb::t_6ae4d8833293a8 76-88
+.github/workflows/signing-check.yml
+  s_fe732417ee9cdb::t_26e5cac610bd5f 46-53
+scripts/helper.ts
+  s_fe732417ee9cdb::t_e219b06c405070 1-106
+docs/commands.md
+  s_fe732417ee9cdb::t_da2014cf1f60b2 13
+packages/daemon/src/helper.test.ts
+  s_fe732417ee9cdb::t_c75c6883c77e1f 1-37
+AGENTS.md
+  s_fe732417ee9cdb::t_26e5cac610bd5f 71-74
+apps/cli/src/commands.ts
+  s_fe732417ee9cdb::t_6309018a72a76c 8,160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c8fd378dd5f24df754640658db0fa9118a360e8",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
