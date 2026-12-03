@@ -1,9 +1,6 @@
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isReserved, splitReserved } from '../src/chords';
-
-const here = join(import.meta.dirname, '..');
+import { READING, sources } from './sources';
 
 describe('keystrokes the platform keeps', () => {
     it('keeps the quit key on every desktop', () => {
@@ -30,17 +27,11 @@ describe('keystrokes the platform keeps', () => {
     });
 });
 
-describe("the app's own shortcuts", () => {
+describe("the app's own shortcuts", { timeout: READING }, () => {
     it('never use a keystroke any desktop keeps', async () => {
-        const files = [
-            'App.tsx',
-            ...(await readdir(join(here, 'src'), { recursive: true }))
-                .filter((f) => /\.tsx?$/.test(f))
-                .map((f) => join('src', f)),
-        ].filter((f) => !f.endsWith('chords.ts'));
         const used: string[] = [];
-        for (const file of files) {
-            const text = await Bun.file(join(here, file)).text();
+        for (const { file, text } of await sources()) {
+            if (file.endsWith('chords.ts')) continue;
             // Menu shortcuts and binding keys: 'mod+k', "ctrl+shift+p", 'f11', 'alt+f4'.
             for (const m of text.matchAll(
                 /['"`]((?:(?:mod|cmd|ctrl|alt|shift|cmdorctrl|control|command|option)\+)+[^'"`\s$]+|f\d{1,2})['"`]/gi,

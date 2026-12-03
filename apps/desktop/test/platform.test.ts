@@ -1,9 +1,6 @@
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { keyLabel, platformWords } from '../src/platform';
-
-const here = join(import.meta.dirname, '..');
+import { READING, sources } from './sources';
 
 describe('the words for where the app runs', () => {
     it('says this Mac, this PC or this computer', () => {
@@ -30,17 +27,12 @@ describe('the words for where the app runs', () => {
     });
 });
 
-describe("the app's own text", () => {
+describe("the app's own text", { timeout: READING }, () => {
     it('names no Mac-only thing outside src/platform.ts', async () => {
-        const files = [
-            'App.tsx',
-            ...(await readdir(join(here, 'src'), { recursive: true }))
-                .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('platform.ts'))
-                .map((f) => join('src', f)),
-        ];
         const found: string[] = [];
-        for (const file of files) {
-            const lines = (await Bun.file(join(here, file)).text()).split('\n');
+        for (const { file, text } of await sources()) {
+            if (file.endsWith('platform.ts')) continue;
+            const lines = text.split('\n');
             lines.forEach((line, i) => {
                 const code = line.trim();
                 // Comments, and search keywords (which may name any system's words), aside.

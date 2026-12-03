@@ -1,8 +1,5 @@
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const here = join(import.meta.dirname, '..');
+import { READING, sources } from './sources';
 
 // NSH parses style strings itself and drops what it can't read, with only a warning in the log
 // (0.17.4: `invalid value for style maskImage` for a gradient with calc()). It exposes no
@@ -13,20 +10,13 @@ const UNSUPPORTED: Array<[RegExp, string]> = [
     [/\b\d+(\.\d+)?(vw|vh|vmin|vmax|ch|ex)\b/, 'viewport or font-relative units'],
 ];
 
-const sources = async () => [
-    'App.tsx',
-    ...(await readdir(join(here, 'src'), { recursive: true }))
-        .filter((f) => /\.tsx?$/.test(f))
-        .map((f) => join('src', f)),
-];
-
-describe('components', () => {
+describe('components', { timeout: READING }, () => {
     // A component's body runs once. `const primary = props.tone === 'primary'` there kept a button
     // green after you picked another one: what depends on a prop has to be a function.
     it("don't work something out from a prop once and keep it", async () => {
         const found: string[] = [];
-        for (const file of await sources()) {
-            const lines = (await Bun.file(join(here, file)).text()).split('\n');
+        for (const { file, text } of await sources()) {
+            const lines = text.split('\n');
             lines.forEach((line, i) => {
                 if (/^    const \w+ = !*props\.\w+ (===|!==|[<>]=?|\?) /.test(line))
                     found.push(`${file}:${i + 1}: ${line.trim()}`);
@@ -36,11 +26,11 @@ describe('components', () => {
     });
 });
 
-describe('style values', () => {
+describe('style values', { timeout: READING }, () => {
     it('use only what NSH parses', async () => {
         const found: string[] = [];
-        for (const file of await sources()) {
-            const lines = (await Bun.file(join(here, file)).text()).split('\n');
+        for (const { file, text } of await sources()) {
+            const lines = text.split('\n');
             lines.forEach((line, i) => {
                 const code = line.trim();
                 if (/^(\/\/|\*|\/\*)/.test(code)) return;
