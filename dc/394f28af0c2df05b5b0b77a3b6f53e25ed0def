@@ -1,0 +1,43 @@
+docs/desktop.md
+  s_fe732417ee9cdb::t_d97465aa54fb6e 201-204
+apps/desktop/src/store.ts
+  s_fe732417ee9cdb::t_b175b13b493ca9 104-111
+packages/daemon/src/daemon.ts
+  s_fe732417ee9cdb::t_b175b13b493ca9 29,94
+packages/daemon/src/updater.test.ts
+  s_fe732417ee9cdb::t_b175b13b493ca9 6-26
+apps/cli/src/commands.ts
+  s_fe732417ee9cdb::t_d97465aa54fb6e 482
+.changeset/update-row.md
+  s_fe732417ee9cdb::t_57bfddf18a9a98 1-8
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_b175b13b493ca9 42,236,254
+apps/desktop/src/screens/settings.tsx
+  s_fe732417ee9cdb::t_d97465aa54fb6e 23,954
+  s_fe732417ee9cdb::t_57bfddf18a9a98 41,953,955-978
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_b175b13b493ca9 19-20,117-118
+packages/daemon/src/updater.ts
+  s_fe732417ee9cdb::t_25e3866b3f6be1 69-71,82,229,339
+  s_fe732417ee9cdb::t_b175b13b493ca9 291-301
+apps/desktop/src/update-words.ts
+  s_fe732417ee9cdb::t_57bfddf18a9a98 1-28
+apps/desktop/test/update-words.test.ts
+  s_fe732417ee9cdb::t_57bfddf18a9a98 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc394f28af0c2df05b5b0b77a3b6f53e25ed0def",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
