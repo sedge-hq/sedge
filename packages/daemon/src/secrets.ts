@@ -1,5 +1,6 @@
 import type { SedgePaths } from '@sedge-hq/core';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { chmod, readFile, rename, writeFile } from 'node:fs/promises';
 
 /**
@@ -39,27 +40,48 @@ const fileStore = (path: string): SecretStore => {
     };
 };
 
-export const openSecretStore = async (paths: SedgePaths): Promise<SecretStore> => {
+/** The keychain, as Bun.secrets has it. */
+export type Keychain = Pick<typeof Bun.secrets, 'get' | 'set' | 'delete'>;
+
+const TRIES = 4;
+
+export const openSecretStore = async (
+    paths: SedgePaths,
+    secrets: Keychain = Bun.secrets,
+    wait = 500,
+): Promise<SecretStore> => {
     // SEDGE_SECRET_STORE=file skips the keychain: for machines without one, and sandboxes that
     // must not touch yours.
     if (process.env.SEDGE_SECRET_STORE === 'file') return fileStore(paths.secrets);
     const service = `sh.sedge.${createHash('sha256').update(paths.home).digest('hex').slice(0, 12)}`;
     const keychain: SecretStore = {
         backend: 'keychain',
-        get: async (name) => (await Bun.secrets.get({ service, name })) ?? undefined,
-        set: (name, value) => Bun.secrets.set({ service, name, value }),
+        get: async (name) => (await secrets.get({ service, name })) ?? undefined,
+        set: (name, value) => secrets.set({ service, name, value }),
         delete: async (name) => {
-            await Bun.secrets.delete({ service, name });
+            await secrets.delete({ service, name });
         },
     };
-    try {
-        // A round trip proves a keychain is there and unlocked.
-        await keychain.set('sedge.probe', 'ok');
-        const ok = (await keychain.get('sedge.probe')) === 'ok';
-        await keychain.delete('sedge.probe');
-        if (ok) return keychain;
-    } catch {
-        // No secret service on this machine.
+    // A round trip proves a keychain is there and unlocked. Under a name of this process' own: two
+    // that start together would delete each other's. And more than once: a keychain that's busy for a
+    // moment, taken for none, would leave every connection without its secrets until the next start.
+    const probe = `sedge.probe.${process.pid}`;
+    // A machine that keeps them in the file has no keychain, and needn't wait for one.
+    const tries = existsSync(paths.secrets) ? 1 : TRIES;
+    let problem: unknown = 'it did not give back what was put in';
+    for (let attempt = 1; attempt <= tries; attempt++) {
+        try {
+            await keychain.set(probe, 'ok');
+            const ok = (await keychain.get(probe)) === 'ok';
+            await keychain.delete(probe);
+            if (ok) return keychain;
+        } catch (error) {
+            problem = error;
+        }
+        if (attempt < tries) await Bun.sleep(wait);
     }
+    console.warn(
+        `[secrets] No keychain (${problem instanceof Error ? problem.message : String(problem)}): using ${paths.secrets}`,
+    );
     return fileStore(paths.secrets);
 };
