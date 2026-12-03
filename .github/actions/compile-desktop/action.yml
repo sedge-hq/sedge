@@ -16,6 +16,13 @@ inputs:
 runs:
     using: composite
     steps:
+        # NSH also compiles the native module to read its types, with what it depends on optimised, for
+        # a fast development app. Nothing here runs that for long.
+        - shell: bash
+          run: |
+              mkdir -p "${CARGO_HOME:-$HOME/.cargo}"
+              printf '[profile.dev.package."*"]\nopt-level = 0\ndebug = false\n' \
+                  >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
         - id: key
           shell: bash
           run: |
@@ -33,6 +40,8 @@ runs:
                   apps/desktop/.nsh/rust
                   apps/desktop/target/runner
                   apps/desktop/target/*/runner
+                  apps/desktop/target/debug
+                  !apps/desktop/target/debug/incremental
               key: ${{ steps.key.outputs.tools }}-${{ steps.key.outputs.sources }}
               restore-keys: ${{ steps.key.outputs.tools }}-
         # Cargo goes by the files' dates, and a checkout makes them all new. These are the very files
@@ -51,4 +60,6 @@ runs:
                   apps/desktop/.nsh/rust
                   apps/desktop/target/runner
                   apps/desktop/target/*/runner
+                  apps/desktop/target/debug
+                  !apps/desktop/target/debug/incremental
               key: ${{ steps.key.outputs.tools }}-${{ steps.key.outputs.sources }}
