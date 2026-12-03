@@ -227,6 +227,8 @@ The app updates itself and the `sedge` inside it together. It checks the latest 
 and every six hours (Settings › sedge in the background › Check automatically turns that off),
 and Check for Updates… in Settings or the menu bar checks now. When there's a new version, the
 app asks, then installs it now (Install and Relaunch) or when you quit (Install on Quit).
+A new version reaches the app once it's built for every platform, up to an hour or so after npm has
+it. When a check fails, Settings says why and what to do.
 
 Each release's update is described by a signed manifest (`latest.json`): the app accepts only one
 signed with sedge's update key, and only an archive whose SHA-256 matches it. On macOS the new app

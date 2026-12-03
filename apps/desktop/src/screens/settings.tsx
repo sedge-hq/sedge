@@ -38,7 +38,7 @@ import {
 import { onboardingOpen, onboardingStep } from '../onboarding';
 import { askPermission, permission } from '../notices';
 import { appVersion, checkForUpdates, updatable, updateState } from '../updates';
-import { type UpdateAnswer, updatesItself, updateWords } from '../update-words';
+import { checkFailedWords, type UpdateAnswer, updatesItself, updateWords } from '../update-words';
 import { config as app } from '../config';
 import { openAgent } from './agent';
 
@@ -846,7 +846,7 @@ function settings(): Setting[] {
                 if (u.at === 'available') return `Sedge ${u.version} is out.`;
                 if (u.at === 'current')
                     return `Up to date. The app updates the sedge inside it too.`;
-                if (u.at === 'failed') return `Couldn't check: ${u.message}`;
+                if (u.at === 'failed') return checkFailedWords(u.message);
                 return 'The app updates itself and the sedge inside it.';
             })(),
             keywords: 'update version upgrade',

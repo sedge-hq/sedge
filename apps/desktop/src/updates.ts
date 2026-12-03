@@ -56,10 +56,10 @@ export async function checkForUpdates(quiet: boolean) {
         // NSH's prompt: the version and notes, then Install and Relaunch or Install on Quit.
         await promptForUpdate({ quiet });
     } catch (error) {
-        updateState.set({
-            at: 'failed',
-            message: error instanceof Error ? error.message : String(error),
-        });
+        const message = error instanceof Error ? error.message : String(error);
+        // Settings puts it in plain words (update-words.ts); the address and status are here.
+        console.warn(`updates: the check failed: ${message}`);
+        updateState.set({ at: 'failed', message });
     }
 }
 

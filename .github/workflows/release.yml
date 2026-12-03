@@ -73,8 +73,11 @@ jobs:
                   # Once signing is set up, a release that can't be signed and notarized fails
                   # rather than shipping unsigned.
                   SEDGE_REQUIRE_SIGNING: ${{ env.SIGNED == 'true' && '1' || '0' }}
+            # Also when a package after sedge failed to publish, or the job ran out of time: the
+            # release is out by then, and needs its desktop app and its "latest" mark.
             - name: Did this run release a version?
               id: released
+              if: always()
               run: if [ -f dist/released ]; then echo "version=$(cat dist/released)" >> "$GITHUB_OUTPUT"; fi
 
     # The desktop app (experimental), built after sedge is on npm and attached to the same GitHub
@@ -156,7 +159,7 @@ jobs:
     # The desktop app's update manifest (latest.json, signed with the updater key), from the
     # archives every desktop job attached: the app's updater reads it from the latest release.
     # Without the key (secrets.NSH_UPDATER_KEY, `nsh keygen`'s .secret, base64) there is none, and
-    # the app doesn't offer updates.
+    # the app doesn't offer updates. The manifest goes up last: where it is, its archives are.
     desktop-updates:
         needs: [release, desktop]
         if: ${{ !cancelled() && (needs.release.outputs.version != '' || github.event_name == 'workflow_dispatch') }}
@@ -200,4 +203,28 @@ jobs:
                       --base-url "https://github.com/sedge-hq/sedge/releases/download/v$version" \
                       -o manifest archives/*
                   rm "$RUNNER_TEMP/updater.secret"
-                  gh release upload "v$version" archives/* manifest/* --clobber
+                  gh release upload "v$version" archives/* --clobber
+                  gh release upload "v$version" manifest/* --clobber
+
+    # Marks the release "latest", which `bun run release` leaves to this job: until now the installer,
+    # the download links and the app's update check were served the previous release, which has all
+    # its files. It runs whatever became of the desktop jobs, cancelled ones included: a release
+    # without its own manifest gets the previous one, so the app's check always finds one. An older
+    # version never replaces a newer one. If this job fails, run it again, or the whole workflow by
+    # hand for the version.
+    latest:
+        needs: [release, desktop, desktop-updates]
+        if: ${{ always() && (needs.release.outputs.version != '' || github.event_name == 'workflow_dispatch') }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            # This workflow's own commit, not the version's tag: older tags don't have the script.
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - name: Mark the release latest
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ inputs.version || needs.release.outputs.version }}
+              run: bun apps/desktop/scripts/latest.ts "$VERSION"

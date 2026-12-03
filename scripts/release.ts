@@ -79,6 +79,8 @@ if (onNpm(CLI_PACKAGE, version) || (process.env.GITHUB_ACTIONS && tagged(`v${ver
         await run(['git', 'push', 'origin', tag]);
         // This version's changelog (each entry links its commit or PR and its author), followed by
         // GitHub's own notes: the merged PRs and a link to the full diff since the last release.
+        // Not "latest" yet: the workflow's last job marks it, once the desktop app's files and its
+        // update manifest are attached (apps/desktop/scripts/latest.ts).
         await run([
             'gh',
             'release',
@@ -90,6 +92,7 @@ if (onNpm(CLI_PACKAGE, version) || (process.env.GITHUB_ACTIONS && tagged(`v${ver
             await changelogFor(version),
             '--generate-notes',
             '--verify-tag',
+            '--latest=false',
             ...archives,
         ]);
         // Tells the workflow this run released a version, so the desktop app is built for it.

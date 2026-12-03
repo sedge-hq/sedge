@@ -126,6 +126,29 @@ hand, then run
 `npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
 A release that stops partway can be run again: what's already on npm is skipped.
 
+### When a release becomes the latest
+
+The GitHub release isn't marked "latest" when it's created. The desktop apps are built after it,
+which takes most of an hour, and installed apps read `latest.json` from the latest release. So the
+release before stays latest until the workflow's last job, `latest`
+(`apps/desktop/scripts/latest.ts`), marks the new one. Until then the installer, `sedge update` for
+an install made with it, the download links on sedge.sh and the app's update check all get the
+version before; npm already has the new one.
+
+The desktop jobs never block this. When a platform's build fails or is cancelled, or
+`NSH_UPDATER_KEY` isn't set, the release becomes latest with a copy of the last manifest there was:
+the app's check works and offers the version that manifest describes, and the run shows a warning.
+To build the desktop apps again and attach them with their own manifest, run the workflow for that
+version:
+
+```sh
+gh workflow run release.yml -f version=0.18.0
+```
+
+That also finishes a release that never became latest because the `latest` job failed. It never puts
+an older version over a newer one. If a macOS runner doesn't come, the release waits for it: cancel
+the run, and the `latest` job still marks the release.
+
 ### The macOS helper app
 
 Beside the macOS binaries is `Sedge.app`, a small app without a window
