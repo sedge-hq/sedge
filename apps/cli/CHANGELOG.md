@@ -1,5 +1,30 @@
 # sedge
 
+## 0.17.11
+
+### Patch Changes
+
+- [#60](https://github.com/sedge-hq/sedge/pull/60) [`2c8fd37`](https://github.com/sedge-hq/sedge/commit/2c8fd378dd5f24df754640658db0fa9118a360e8) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - On macOS the desktop app's Dock icon goes when you quit the app, while sedge keeps running: it's no
+  longer part of the app. With sedge set to start at login, only that one runs; after an update the
+  app's chat could start a second one. An older sedge (a terminal one beside the app, say) no longer
+  takes the place of a newer one that's running. A keychain that's busy for a moment as sedge starts no
+  longer leaves your channels and signals without their tokens ("Missing key at ["token"]").
+
+- [#60](https://github.com/sedge-hq/sedge/pull/60) [`2c8fd37`](https://github.com/sedge-hq/sedge/commit/2c8fd378dd5f24df754640658db0fa9118a360e8) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - On macOS, sedge's notifications have its own logo and come from Sedge, not Script Editor. macOS asks
+  once whether Sedge may show them.
+
+- [#60](https://github.com/sedge-hq/sedge/pull/60) [`6a0040d`](https://github.com/sedge-hq/sedge/commit/6a0040d08c032eaa0d63828be4b002ef1eac9aa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, MCP servers that didn't connect are a line by the message box, not a message that
+  takes the place of a new chat's welcome. It opens to what's wrong with each, with Try again or Sign in
+  beside it. Signing in to one from the chat works now; it was cancelled at once before.
+
+- [#60](https://github.com/sedge-hq/sedge/pull/60) [`6a0040d`](https://github.com/sedge-hq/sedge/commit/6a0040d08c032eaa0d63828be4b002ef1eac9aa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, a popup no longer jumps sideways the first time one opens, and a new chat shows
+  at once, also from New signal… › Custom…, instead of the chat that was open before it.
+
+- [#62](https://github.com/sedge-hq/sedge/pull/62) [`52dbfa9`](https://github.com/sedge-hq/sedge/commit/52dbfa9c88c87a1466b8aa1be14a10fb95cb6219) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app's update check no longer fails with "HTTP 404" while a new version is being built.
+  A version becomes the latest release once its desktop apps are attached, so until then the app, the
+  installer and the download links get the one before; npm has the new one first. A check that does
+  fail says what to do about it in Settings, instead of showing an address and a status code.
+
 ## 0.17.10
 
 ### Patch Changes
