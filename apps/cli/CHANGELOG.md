@@ -1,5 +1,26 @@
 # sedge
 
+## 0.17.9
+
+### Patch Changes
+
+- [`13bd324`](https://github.com/sedge-hq/sedge/commit/13bd324bded224d2a9c97c95adeee8a7014aa10f) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, Signals & channels is now two screens: **Channels**, where you and sedge talk,
+  and **Signals**, what wakes sedge, with their event logs and the named values their conditions read.
+  Each says what it's for when it's empty and offers to add the first one. The list of available types
+  is gone: New channel… and New signal… list the installed kinds, and Connectors what else can be
+  added. In the View menu, ⌘4 opens Channels and ⌘5 Signals, and the screens after them move down one.
+  A channel or signal whose package was uninstalled now shows on both screens, so you can remove it.
+
+- [#54](https://github.com/sedge-hq/sedge/pull/54) [`3b5f866`](https://github.com/sedge-hq/sedge/commit/3b5f8662dd89be5b595de3f98167d21bff115e7c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, a new chat has its composer in the middle of the window with the cursor already
+  in it, so you can start typing. A command you run with `!` shows its output right away, in a small
+  terminal with the exit code, Copy and Stop, and is still there when you open the chat again. `!!`
+  now runs a command without sedge seeing it, as in the terminal.
+
+- [#53](https://github.com/sedge-hq/sedge/pull/53) [`dc394f2`](https://github.com/sedge-hq/sedge/commit/dc394f28af0c2df05b5b0b77a3b6f53e25ed0def) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app's Settings no longer say "You have the latest" when a newer version is out. That
+  row asked the sedge inside the app, which doesn't check, because the app updates it; now it's there
+  only for a sedge installed from the terminal. A check that fails, with no network say, says so, in
+  Settings and in `sedge update`, instead of "up to date".
+
 ## 0.17.8
 
 ### Patch Changes
