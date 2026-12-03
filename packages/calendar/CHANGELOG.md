@@ -1,5 +1,12 @@
 # @sedge-hq/calendar
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [[`c0e8708`](https://github.com/sedge-hq/sedge/commit/c0e870800ce40c01052a326f821824b0b1959d90)]:
+  - @sedge-hq/kit@0.7.0
+
 ## 0.1.2
 
 ### Patch Changes

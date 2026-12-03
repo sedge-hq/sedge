@@ -1,5 +1,32 @@
 # sedge
 
+## 0.17.8
+
+### Patch Changes
+
+- [#51](https://github.com/sedge-hq/sedge/pull/51) [`b9f8775`](https://github.com/sedge-hq/sedge/commit/b9f877560b53879b82f0ba99d90d5c1f15912c0a) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Ask any of your agents to set sedge up, from your phone too: "make an agent for my CI", "install
+  the github package and watch my repo". They can create, change and remove agents, install
+  packages from npm, and connect, change and remove signals. Every such call waits for your approval
+  and says everything it would do, and you type any secret yourself as you approve, in the desktop
+  app or with `/sedge approve` in the terminal. A run woken by outside content never may. Approval
+  requests in the terminal and the app now show the whole call, not its first lines, and Enter on an
+  empty hidden field no longer closes it.
+
+- [#51](https://github.com/sedge-hq/sedge/pull/51) [`c0e8708`](https://github.com/sedge-hq/sedge/commit/c0e870800ce40c01052a326f821824b0b1959d90) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Reply to a message on Telegram, or in its thread on Slack, and sedge gets that message with yours,
+  so "what was this about?" says what "this" is: the whole message as it was sent, which agent sent
+  it, its files, and on Telegram the part you selected. A reply to a message written by a run woken by
+  outside content (an email, say) keeps that run's stricter approval rules.
+  
+  If you use Telegram or Slack, install the new version of its package too: `sedge install telegram`
+  or `sedge install slack`. Channels made with the kit can do the same: return the ids of the messages
+  `deliver` sent, and pass `repliedTo` with a message.
+
+- [#47](https://github.com/sedge-hq/sedge/pull/47) [`8c5f1c1`](https://github.com/sedge-hq/sedge/commit/8c5f1c1ce5c6da4952909ad3923b98d0d575ec56) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, long lists to choose from, such as the model providers, have a search like the
+  model list's, a line for each choice, and keep the one you move to in view.
+
+- [#50](https://github.com/sedge-hq/sedge/pull/50) [`80ed878`](https://github.com/sedge-hq/sedge/commit/80ed87838c7ab4c23fb7324602dfa5aa50f62803) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app's chats, a long command stays inside the column, cut with an ellipsis, and
+  opening it shows the whole command above its output.
+
 ## 0.17.7
 
 ### Patch Changes
