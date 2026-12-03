@@ -42,6 +42,10 @@ export type Item =
           output: string;
           state: 'running' | 'ok' | 'error';
           at: number;
+          /** A `!` command's: how it ended, and whether the model doesn't see it (`!!`). */
+          exitCode?: number;
+          stopped?: boolean;
+          unseen?: boolean;
       }
     | { kind: 'notice'; id: string; text: string; at: number }
     /** `/sedge help`: the commands as a table (packages/core sedge-help.ts). */
@@ -109,6 +113,12 @@ type Message = {
     toolName?: string;
     isError?: boolean;
     stopReason?: string;
+    /** A `!` command's (role `bashExecution`). */
+    command?: string;
+    output?: string;
+    exitCode?: number;
+    cancelled?: boolean;
+    excludeFromContext?: boolean;
 };
 type PiRecord = {
     type: string;
@@ -161,6 +171,8 @@ export class PiSession {
     /** The models picked with `/scoped-models`, as `provider/model`: listed first. */
     readonly firstModels = signal<string[]>([]);
     readonly state = signal<'starting' | 'ready' | 'exited'>('starting');
+    /** A saved chat is opening: nothing shows yet, and it isn't a new one. */
+    readonly opening = signal(false);
     readonly commands = signal<PiCommand[]>([]);
     readonly models = signal<PiModel[]>([]);
     readonly stderr = signal('');
@@ -242,6 +254,7 @@ export class PiSession {
             env: this.env,
         });
         this.child = child;
+        this.opening.set(!!resume);
         child.on('stdout', (line) => this.onLine(line));
         child.on('stderr', (line) => this.stderr.set((this.stderr() + line + '\n').slice(-4000)));
         child.on('exit', (result) => {
@@ -268,7 +281,8 @@ export class PiSession {
                 // A session that stayed up a minute counts as healthy again.
                 setTimeout(() => this.child === child && (this.restarts = 0), 60_000);
             })
-            .catch((e) => console.warn(`chat session: ${String(e)}`));
+            .catch((e) => console.warn(`chat session: ${String(e)}`))
+            .finally(() => this.child === child && this.opening.set(false));
     }
 
     stop() {
@@ -484,6 +498,19 @@ export class PiSession {
         for (const m of messages) {
             const at = m.timestamp ?? Date.now();
             if (m.role === 'user') items.push(userItem(m.content, at));
+            if (m.role === 'bashExecution')
+                items.push({
+                    kind: 'tool',
+                    id: nextId(),
+                    name: '!',
+                    args: m.command ?? '',
+                    output: m.output ?? '',
+                    state: m.exitCode || m.cancelled ? 'error' : 'ok',
+                    at,
+                    exitCode: m.exitCode,
+                    stopped: m.cancelled,
+                    unseen: m.excludeFromContext,
+                });
             if (m.role === 'assistant' && Array.isArray(m.content)) {
                 const thinking = m.content
                     .filter((c) => c.type === 'thinking')
@@ -820,8 +847,8 @@ export class PiSession {
         }
     }
 
-    /** `!cmd`: pi's own shell, streamed into a tool card. */
-    async bash(command: string) {
+    /** `!cmd`: pi's own shell, streamed into its block. `unseen` (`!!cmd`): not for the model. */
+    async bash(command: string, unseen = false) {
         const id = `r${this.requests + 1}`;
         this.push({
             kind: 'tool',
@@ -831,23 +858,30 @@ export class PiSession {
             output: '',
             state: 'running',
             at: Date.now(),
+            unseen,
         });
         try {
-            const result = (await this.request('bash', { command })) as {
-                output?: string;
-                exitCode?: number;
-            };
+            const result = (await this.request('bash', {
+                command,
+                excludeFromContext: unseen,
+            })) as { output?: string; exitCode?: number; cancelled?: boolean };
             this.update(
                 id,
                 (i) =>
                     ({
                         ...i,
                         output: result.output ?? (i as { output: string }).output,
-                        state: result.exitCode ? 'error' : 'ok',
+                        state: result.exitCode || result.cancelled ? 'error' : 'ok',
+                        exitCode: result.exitCode,
+                        stopped: result.cancelled,
                     }) as Item,
             );
         } catch (error) {
             this.update(id, (i) => ({ ...i, output: String(error), state: 'error' }) as Item);
         }
+    }
+    /** Stops the `!` command that's running. */
+    stopBash() {
+        void this.request('abort_bash').catch((e) => this.fail('stop the command', e));
     }
 }

@@ -9,6 +9,7 @@ import { baseName } from './paths';
 import { Paths } from 'sedge-native';
 import { run } from './run';
 import { prefs, setPref } from './prefs';
+import { newChats } from './shell';
 import { pi } from './store';
 
 /** Where chats without a project run: sedge's workspace (the throwaway home's here). */
@@ -143,14 +144,20 @@ export async function chooseFile(dir: string, prompt = 'Mention a file'): Promis
 export async function openIn(folder: string | null, session?: string) {
     if (folder === project() && pi.state() === 'ready') {
         if (session) await pi.openSession(session);
-        else await pi.newSession();
+        else {
+            await pi.newSession();
+            newChats.set(newChats() + 1);
+        }
         return;
     }
     const dir = sessionsFor(folder);
     await fs.mkdir(dir, { recursive: true }).catch(() => undefined);
     if (!folder) await sh(['mkdir', '-p', workspaceDir]).catch(() => undefined);
     project.set(folder);
-    await pi.relaunch(folder ?? workspaceDir, dir, session);
+    const started = pi.relaunch(folder ?? workspaceDir, dir, session);
+    // The empty chat shows at once: you can type while it starts.
+    if (!session) newChats.set(newChats() + 1);
+    await started;
 }
 
 /**

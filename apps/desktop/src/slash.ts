@@ -16,6 +16,7 @@ import { openExternal } from './run';
 import { settingsSection } from './screens/settings';
 import { sedgeCommand } from './sedge-command';
 import { connectorsTab } from './screens/connectors';
+import { shellCommand } from './command-output';
 import { screen } from './shell';
 import { appVersion } from './updates';
 
@@ -403,7 +404,8 @@ const hotkeys = () =>
         [key('escape'), 'Stop; twice on an empty box, go back to an earlier message'],
         ['/', 'Commands'],
         ['@', 'Mention a file'],
-        ['!', 'Run a shell command'],
+        ['!', 'Run a shell command; sedge sees it with your next message'],
+        ['!!', 'Run one sedge doesn’t see'],
         [key('mod+n'), 'New chat'],
         [key('mod+shift+n'), 'New chat in this project'],
         [key('mod+k'), 'Find a chat'],
@@ -510,7 +512,8 @@ export async function submit(
     ui: SlashUi,
     whileBusy: 'followUp' | 'steer' = 'followUp',
 ) {
-    if (text.startsWith('!')) return pi.bash(text.slice(1).trim());
+    const shell = shellCommand(text);
+    if (shell) return shell.command ? pi.bash(shell.command, shell.unseen) : undefined;
     if (text.startsWith('/')) {
         const [name = '', ...rest] = text.slice(1).split(' ');
         const builtin = builtins.find((b) => b.name === name);

@@ -2,7 +2,7 @@
 // the pi session file ("new" for a chat with nothing sent yet) or `thread:<id>` for a daemon
 // conversation, saved to a small file in the app's folder a moment after the last keystroke.
 import fs from 'fs/promises';
-import { effect, signal, type Signal } from 'nsh';
+import { effect, signal, untracked, type Signal } from 'nsh';
 import type { Attachment } from './attachments';
 import { config } from './config';
 
@@ -64,7 +64,7 @@ export function bindDraft(
         const a = attachments?.();
         if (k !== current) {
             current = k;
-            const d = drafts()[k];
+            const d = untracked(() => drafts()[k]);
             text.set(d?.text ?? '');
             attachments?.set(d?.attachments ?? []);
             caret.at = d?.cursor ?? d?.text.length ?? 0;
@@ -72,11 +72,14 @@ export function bindDraft(
             setTimeout(() => caret.restore.set(null), 100);
             return;
         }
-        saveDraft(k, {
-            ...drafts()[k],
-            text: t,
-            cursor: caret.at,
-            ...(attachments ? { attachments: a } : {}),
-        });
+        // Not a reader of what it saves: its own save would run it again.
+        untracked(() =>
+            saveDraft(k, {
+                ...drafts()[k],
+                text: t,
+                cursor: caret.at,
+                ...(attachments ? { attachments: a } : {}),
+            }),
+        );
     });
 }

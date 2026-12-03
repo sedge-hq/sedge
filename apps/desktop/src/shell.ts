@@ -17,6 +17,8 @@ export type Screen =
     | 'overview';
 export const screen = signal<Screen>('chat');
 export const sidebarOpen = signal(true);
+/** Bumped when a new chat starts, from wherever: the chat's composer takes the cursor. */
+export const newChats = signal(0);
 /**
  * Height of a screen's top bar: on macOS the hidden title bar's area, which the traffic lights sit
  * in; under a system title bar just a header.

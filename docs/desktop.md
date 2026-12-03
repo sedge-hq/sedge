@@ -142,6 +142,18 @@ way:
 
 `/llama` is the one that needs a terminal: pi draws a screen of its own there.
 
+## Shell commands in the app
+
+`!` runs a shell command in the folder the chat works in: `! git status`. It shows as a small
+terminal with the output open, its last 20 lines when it's long (Show earlier lines has the rest),
+the exit code when it failed, and buttons to copy the output, fold it, and stop the command while it
+runs. sedge sees the command and its output with your next message; `!!` keeps them from it. They're
+still there when you open the chat again. A shell command sedge ran itself is one line in the chat,
+and looks the same once you open it.
+
+Commands run without a terminal: output has no colours, and a program that asks for input or draws
+the whole screen (`vim`, `top`) needs your own terminal.
+
 ## Approvals
 
 When an agent wants to run something risky with nobody watching, the call waits for your answer

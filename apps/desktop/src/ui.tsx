@@ -1,6 +1,6 @@
 // Small pieces every screen uses, on one palette (theme.ts): 8 px grid, 13/14/16 type, quiet
 // neutrals, sedge's green only for primary actions and focus.
-import { Clipboard, signal, Text, View } from 'nsh';
+import { Clipboard, type InputRef, signal, Text, View } from 'nsh';
 import { Button as Press, Input } from 'nsh/base';
 import { titleBar } from 'nsh/desktop';
 import { Icon, type IconName } from './glyphs';
@@ -380,6 +380,8 @@ export function Composer(props: {
     onDrop?: (e: DropEvent) => void;
     /** Sendable with no text (attachments). */
     canSend?: () => boolean;
+    /** The text field, to put the cursor in it. */
+    field?: (ref: InputRef) => void;
 }) {
     // Files dropped on the conversation above don't arrive (NSH's scroll view doesn't report
     // them), so the box says it takes them, and lights up while one is dragged over it.
@@ -426,6 +428,7 @@ export function Composer(props: {
                 </If>
                 {props.above}
                 <Input
+                    ref={(r) => props.field?.(r)}
                     multiline
                     value={props.value()}
                     onChange={({ value }) => props.onChange(value)}
