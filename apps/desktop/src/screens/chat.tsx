@@ -27,6 +27,7 @@ import { Menu, type MenuItem } from 'nsh/desktop';
 import { clock, relative } from '../chats';
 import { CommandBlock } from '../command-block';
 import { Icon, type IconName } from '../glyphs';
+import { McpProblems } from '../mcp-problems';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import type { Item } from '../pi';
 import { suggest, submit, type SlashUi, type Suggestion } from '../slash';
@@ -137,20 +138,24 @@ let started = '';
  * A new chat with `text` in its composer, to finish and send. What you had typed there and not sent
  * stays above it, unless that's what this put there last time, unchanged.
  */
-export async function startChat(text: string) {
-    screen.set('chat');
-    try {
-        await openIn(null);
-    } catch (e) {
-        pi.fail('start a new chat', e);
-        return;
-    }
-    const before = chatDraft() === started ? '' : chatDraft().trimEnd();
+export function startChat(text: string) {
+    const here = chatKey() === 'new';
+    const draft = drafts()['new'];
+    const typed = here ? chatDraft() : (draft?.text ?? '');
+    const before = typed === started ? '' : typed.trimEnd();
     started = before ? `${before}\n\n${text}` : text;
-    chatDraft.set(started);
-    caret.at = started.length;
-    caret.restore.set(started.length);
-    setTimeout(() => caret.restore.set(null), 100);
+    saveDraft('new', { ...draft, text: started, cursor: started.length });
+    // Another chat was open: the new one's draft is put in the composer as it opens.
+    if (here) {
+        chatDraft.set(started);
+        caret.at = started.length;
+        caret.restore.set(started.length);
+        setTimeout(() => caret.restore.set(null), 100);
+    }
+    // Emptied before its screen shows, so the chat that was open never does.
+    const opened = openIn(null);
+    screen.set('chat');
+    opened.catch((e) => pi.fail('start a new chat', e));
 }
 /** The image shown full size (a chip's or a sent message's). */
 const previewImage = signal<{ src: string; name: string } | null>(null);
@@ -1413,6 +1418,10 @@ export function Chat() {
                         </Text>
                     </View>
                 </If>
+                {/* Above the box in a chat; under it in a new one, whose box doesn't move. */}
+                <If when={!fresh()}>
+                    <McpProblems maxWidth={COLUMN} />
+                </If>
                 <If when={queued().length > 0}>
                     <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
                         <View style={{ width: '100%', maxWidth: COLUMN, gap: S.xs }}>
@@ -1858,11 +1867,14 @@ export function Chat() {
                 <If when={fresh()}>
                     <View
                         onFileDrop={(e) => void attachFrom(e)}
-                        style={{ flex: 1, alignItems: 'center', paddingHorizontal: S.xl }}
+                        style={{ flex: 1, alignItems: 'center' }}
                     >
                         <Text style={{ fontSize: T.ui, color: C().fg3, textAlign: 'center' }}>
                             Type / for commands, @ to mention a file, ! to run a shell command.
                         </Text>
+                        <View style={{ width: '100%', marginTop: S.lg }}>
+                            <McpProblems maxWidth={COLUMN} />
+                        </View>
                     </View>
                 </If>
             </View>

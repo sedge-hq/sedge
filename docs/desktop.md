@@ -165,6 +165,9 @@ dots. A hidden answer goes to the command only: it isn't in the output, the chat
 model never gets it. Anything else you type shows in the output, as in a terminal, so the model reads
 it unless you used `!!`.
 
+When a chat can't connect to some of your MCP servers, a line by the message box says so. It opens to
+what's wrong with each, with Try again or Sign in (in your browser) beside it; × closes it.
+
 Only commands you type can ask you. The shell commands sedge runs have nobody to answer them, so a
 `sudo` there still fails.
 

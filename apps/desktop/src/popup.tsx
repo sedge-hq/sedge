@@ -25,6 +25,9 @@ export function Popup(props: {
     // Escape closes this popup and nothing under it (a chat's Escape stops its run).
     bindKeys({ escape: () => props.onClose() }, { when: 'always' });
     const top = () => (props.top === undefined ? z(40) : z(props.top));
+    // Placed from the window's size, not by auto margins: the first time one opens, the dialog is laid
+    // out for another size for a frame, and the card jumped sideways.
+    const left = () => Math.max(0, (windowSize().width - z(props.width)) / 2);
     const room = () => Math.max(z(160), windowSize().height - top() - z(props.bottom ?? 40));
     return (
         <Dialog
@@ -32,11 +35,16 @@ export function Popup(props: {
             accessibilityLabel={props.label}
             closeOnBackdropPress={props.backdropCloses ?? true}
             onOpenChange={({ open }) => !open && props.onClose()}
-            backdropStyle={{ backgroundColor: 'rgba(0,0,0,0.3)' }}
+            backdropStyle={{
+                backgroundColor: 'rgba(0,0,0,0.3)',
+                width: windowSize().width,
+                height: windowSize().height,
+            }}
             style={{
                 width: z(props.width),
                 maxHeight: Math.min(room(), z(props.maxHeight ?? 10_000)),
-                marginHorizontal: 'auto',
+                marginLeft: left(),
+                marginRight: 'auto',
                 marginTop: props.top === undefined ? 'auto' : top(),
                 marginBottom: 'auto',
                 borderRadius: z(14),

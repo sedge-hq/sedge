@@ -145,11 +145,14 @@ export async function openIn(folder: string | null, session?: string) {
     if (folder === project() && pi.state() === 'ready') {
         if (session) await pi.openSession(session);
         else {
-            await pi.newSession();
+            const started = pi.newSession();
             newChats.set(newChats() + 1);
+            await started;
         }
         return;
     }
+    // A new chat shows empty at once, not the one that was open.
+    if (!session) pi.items.set([]);
     const dir = sessionsFor(folder);
     await fs.mkdir(dir, { recursive: true }).catch(() => undefined);
     if (!folder) await sh(['mkdir', '-p', workspaceDir]).catch(() => undefined);

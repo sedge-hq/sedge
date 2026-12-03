@@ -12,7 +12,7 @@ import { config } from './config';
 export { SEDGE } from './theme';
 
 /** Where the keyboard is, on a button reached with Tab. */
-const focusRing = () => ({ outlineWidth: 2, outlineColor: SEDGE, outlineOffset: 1 });
+export const focusRing = () => ({ outlineWidth: 2, outlineColor: SEDGE, outlineOffset: 1 });
 
 export function Button(props: {
     label: string;

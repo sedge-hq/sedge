@@ -12,6 +12,7 @@ import {
     readShellInputTitle,
     type ShellWaiting,
 } from '../../../packages/core/src/shell-input';
+import { type McpProblem, readAnswer, readProblems } from './mcp-words';
 import { splitSent } from './attachments';
 import { Child } from './run';
 
@@ -143,6 +144,8 @@ type PiRecord = {
     result?: { content?: Block[] };
     isError?: boolean;
     method?: string;
+    /** A `notify`'s kind: info, warning or error. */
+    notifyType?: string;
     title?: string;
     options?: string[];
     statusKey?: string;
@@ -177,6 +180,12 @@ export class PiSession {
     readonly asksFirst = signal(false);
     /** The models picked with `/scoped-models`, as `provider/model`: listed first. */
     readonly firstModels = signal<string[]>([]);
+    /** The MCP servers this chat couldn't connect to (mcp-problems.tsx). */
+    readonly mcpProblems = signal<McpProblem[]>([]);
+    /** pi's question that stays open while you sign in to one, in the browser. */
+    private mcpSignIn: string | null = null;
+    /** When the one being connected was started. */
+    private mcpSince = 0;
     readonly state = signal<'starting' | 'ready' | 'exited'>('starting');
     /** A saved chat is opening: nothing shows yet, and it isn't a new one. */
     readonly opening = signal(false);
@@ -325,6 +334,7 @@ export class PiSession {
         this.current = null;
         this.shownUser = null;
         this.items.set([]);
+        this.mcpProblems.set([]);
         this.queue.set({ steering: [], followUp: [] });
         this.sessionFile.set(null);
         this.state.set('starting');
@@ -355,6 +365,71 @@ export class PiSession {
     /** Runs a command of sedge's or an extension's without showing it as a message of yours. */
     async command(text: string) {
         await this.request('prompt', { message: text });
+    }
+
+    /**
+     * Connects an MCP server again in this chat (`/mcp reconnect`), or signs in to it (`/mcp login`:
+     * pi opens the browser). One at a time: pi's answers don't all say which server they're about.
+     */
+    connectMcp(name: string, signIn = false) {
+        if (this.mcpBusy()) return;
+        this.mcpSince = Date.now();
+        this.updateMcp(name, { state: signIn ? 'signing-in' : 'connecting' });
+        this.command(`/mcp ${signIn ? 'login' : 'reconnect'} ${name}`).catch((e) =>
+            this.updateMcp(name, { state: 'failed', detail: String(e) }),
+        );
+    }
+
+    /** The server being connected or signed in to. */
+    mcpBusy() {
+        return this.mcpProblems().find((p) => p.state === 'connecting' || p.state === 'signing-in');
+    }
+
+    cancelMcpSignIn() {
+        if (this.mcpSignIn) this.decline(this.mcpSignIn);
+        this.mcpSignIn = null;
+    }
+
+    private updateMcp(name: string, change: Partial<McpProblem>) {
+        this.mcpProblems.set(
+            this.mcpProblems().map((p) => (p.name === name ? { ...p, ...change } : p)),
+        );
+        if (change.state !== 'connected') return;
+        setTimeout(
+            () =>
+                this.mcpProblems.set(
+                    this.mcpProblems().filter((p) => p.name !== name || p.state !== 'connected'),
+                ),
+            2500,
+        );
+    }
+
+    /** Whether a `notify` was about an MCP server the app shows itself, rather than a note. */
+    private mcpSaid(text: string, error: boolean) {
+        const found = readProblems(text);
+        if (found) {
+            const names = new Set(found.map((p) => p.name));
+            this.mcpProblems.set([
+                ...this.mcpProblems().filter((p) => !names.has(p.name)),
+                ...found,
+            ]);
+            return true;
+        }
+        const name = this.mcpBusy()?.name;
+        const answer = name ? readAnswer(name, text, error) : null;
+        if (!name || !answer) return false;
+        if (!answer.state) return true;
+        this.mcpSignIn = null;
+        // An answer that comes at once would look like nothing was tried.
+        const wait = Math.max(0, this.mcpSince + 600 - Date.now());
+        setTimeout(() => this.updateMcp(name, answer), wait);
+        return true;
+    }
+
+    private decline(id: string) {
+        this.child?.write(
+            `${JSON.stringify({ type: 'extension_ui_response', id, cancelled: true })}`,
+        );
     }
 
     /** The model, thinking level, commands and models pi offers now. */
@@ -422,6 +497,10 @@ export class PiSession {
      * follow-up (after the run) or a steer (after the current tool calls), and shows when pi takes it.
      */
     prompt(text: string, whileBusy: 'followUp' | 'steer' = 'followUp', images: Image[] = []) {
+        if (this.starting) {
+            void this.starting.then(() => this.prompt(text, whileBusy, images));
+            return;
+        }
         const withImages = images.length ? { images } : {};
         if (this.busy()) {
             if (whileBusy === 'steer') this.steered.add(text);
@@ -492,9 +571,27 @@ export class PiSession {
         this.thinking.set(level);
     }
 
+    /** Set while pi starts a new chat: what you send meanwhile waits for it. */
+    private starting: Promise<unknown> | null = null;
+
+    /** A new chat, empty at once: the one that was open doesn't show while pi starts it. */
     async newSession() {
-        await this.request('new_session');
+        const before = this.items();
         this.items.set([]);
+        this.mcpProblems.set([]);
+        const started = this.request('new_session');
+        const settled = started.catch(() => undefined);
+        this.starting = settled;
+        try {
+            await started;
+            // Whatever the old chat still said on its way out.
+            this.items.set([]);
+        } catch (error) {
+            this.items.set(before);
+            throw error;
+        } finally {
+            if (this.starting === settled) this.starting = null;
+        }
         await this.refreshSession();
     }
 
@@ -811,8 +908,10 @@ export class PiSession {
                 void this.refreshSession().catch(() => undefined);
                 return;
             case 'extension_ui_request':
-                if (r.method === 'notify')
-                    this.note(typeof r.message === 'string' ? r.message : (r.title ?? ''));
+                if (r.method === 'notify') {
+                    const text = typeof r.message === 'string' ? r.message : (r.title ?? '');
+                    if (!this.mcpSaid(text, r.notifyType === 'error')) this.note(text);
+                }
                 if (r.method === 'confirm')
                     this.push({
                         kind: 'dialog',
@@ -847,17 +946,20 @@ export class PiSession {
                     this.firstModels.set(JSON.parse(r.statusText ?? '[]') as string[]);
                 if (r.method === 'setStatus') this.shellWaiting(r.statusKey ?? '', r.statusText);
                 if (r.method === 'input' && this.shellInput(r.id!, r.title ?? '')) return;
+                // pi takes the browser's answer itself; a "no" here would cancel the sign-in.
+                if (r.method === 'input' && r.title?.startsWith('Waiting for sign-in to "')) {
+                    this.mcpSignIn = r.id!;
+                    return;
+                }
                 // Free text dialogs aren't built yet: decline, so pi doesn't wait.
-                if (r.method === 'input' || r.method === 'editor')
-                    this.child?.write(
-                        `${JSON.stringify({ type: 'extension_ui_response', id: r.id, cancelled: true })}`,
-                    );
+                if (r.method === 'input' || r.method === 'editor') this.decline(r.id!);
                 return;
         }
     }
 
     /** `!cmd`: pi's own shell, streamed into its block. `unseen` (`!!cmd`): not for the model. */
     async bash(command: string, unseen = false) {
+        if (this.starting) await this.starting;
         const id = `r${this.requests + 1}`;
         this.push({
             kind: 'tool',

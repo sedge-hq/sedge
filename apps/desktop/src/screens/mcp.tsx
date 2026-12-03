@@ -9,6 +9,7 @@ import { Icon } from '../glyphs';
 import { sh } from '../projects';
 import { prefs, setPref, words } from '../prefs';
 import { Popup } from '../popup';
+import { whyNot } from '../mcp-words';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
 import { Button, Muted, tip } from '../ui';
 import { config } from '../config';
@@ -73,16 +74,6 @@ export const mcpChecking = signal(false);
 const outside = (name: string) => prefs().mcpOutside?.[name] ?? true;
 const setOutside = (name: string, on: boolean) =>
     setPref('mcpOutside', { ...prefs().mcpOutside, [name]: on });
-
-/** Words for why a server isn't connected. */
-function why(s: McpServer) {
-    const e = s.error ?? '';
-    if (/ECONNREFUSED|Unable to connect/i.test(e)) return 'Nothing answered at that address.';
-    if (/connection closed/i.test(e)) return 'The command started and quit straight away.';
-    if (/401|unauthori[sz]ed|sign in|login/i.test(e)) return 'It needs you to sign in.';
-    if (/ENOENT|not found/i.test(e)) return "That command isn't installed.";
-    return e || "It didn't connect.";
-}
 
 export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy: () => boolean }) {
     const s = props.s;
@@ -158,7 +149,7 @@ export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy:
                                 ? `Connected, ${s().tools} tool${s().tools === 1 ? '' : 's'}`
                                 : s().state === 'disabled'
                                   ? 'Turned off'
-                                  : `Not connected: ${why(s())}`}
+                                  : `Not connected: ${whyNot(s().error ?? '')}`}
                         </Text>
                     </View>
                 </View>

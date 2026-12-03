@@ -507,7 +507,7 @@ export function KindChooser() {
     const custom = () => {
         const text = customRequest(type(), query());
         kindChooser.set(null);
-        void startChat(text);
+        startChat(text);
     };
     const pick = () => (at() < found().length ? openAdd(found()[at()]!) : custom());
     // Room for the title, the search and Custom, and the window's edge below.
