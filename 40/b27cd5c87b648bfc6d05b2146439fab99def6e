@@ -1,0 +1,61 @@
+.changeset/commands-that-ask.md
+  s_fe732417ee9cdb::t_3c017fac2bf8ad 1-8
+apps/cli/src/user-shell.test.ts
+  s_fe732417ee9cdb::t_3c017fac2bf8ad 1-157
+packages/core/src/shell-input.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 1-20
+docs/security.md
+  s_fe732417ee9cdb::t_3c017fac2bf8ad 33-34,36
+  s_fe732417ee9cdb::t_188208d5e91b9f 35
+apps/cli/src/user-shell.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 1-6,41-42,110-112
+  s_fe732417ee9cdb::t_67fb7c1a61b947 7-40,43-109,113-140
+apps/cli/src/terminal-run.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 55,65-69,106-109,121
+  s_fe732417ee9cdb::t_2bc87ce5cc0c50 75-76
+  s_fe732417ee9cdb::t_f180b05b2c9f38 1-54,56-64,70-74,77-105,110-120,122-165
+docs/configuration.md
+  s_fe732417ee9cdb::t_3c017fac2bf8ad 201
+apps/cli/src/secret-dialog.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 16-18,20,23-29,33-34,40,44,48,64,67-84
+apps/cli/src/terminal-run.test.ts
+  s_fe732417ee9cdb::t_0f1ebbed4c505e 1-34,42-98,101-107,109-129
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 35-41
+  s_fe732417ee9cdb::t_c96d8c9d0a0969 99-100,108
+apps/desktop/src/screens/chat.tsx
+  s_fe732417ee9cdb::t_dd796a9c1750ac 127-128,544,1120
+  s_fe732417ee9cdb::t_f4b5af8bc199fb 1708
+  s_fe732417ee9cdb::t_e8333c87cd0d3b 541-543
+  s_fe732417ee9cdb::t_9066ec9ab410cf 155-156
+apps/desktop/src/pi.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 10-14,54-55,848-849,886,890-925,927-951,953-963
+docs/desktop.md
+  s_fe732417ee9cdb::t_3c017fac2bf8ad 160-176
+apps/cli/src/extension.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 24,116
+apps/desktop/src/command-block.tsx
+  s_fe732417ee9cdb::t_311432f1bcb584 4,37-38,40-41,61-62,68
+  s_fe732417ee9cdb::t_f4b5af8bc199fb 157-158,160-162,277-279
+  s_fe732417ee9cdb::t_e8333c87cd0d3b 2-3,5,7-8,16-28,31-36,39,42-60,65-67,69-125,136-139,155-156,164,271-275,280-281
+  s_fe732417ee9cdb::t_dd796a9c1750ac 29-30,63-64,140-141,159,163,276
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 49
+apps/desktop/src/store.ts
+  s_fe732417ee9cdb::t_fcf5d85ae38c1e 27-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40b27cd5c87b648bfc6d05b2146439fab99def6e",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
