@@ -1,5 +1,20 @@
 # sedge
 
+## 0.17.10
+
+### Patch Changes
+
+- [#57](https://github.com/sedge-hq/sedge/pull/57) [`40b27cd`](https://github.com/sedge-hq/sedge/commit/40b27cd5c87b648bfc6d05b2146439fab99def6e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - A command you run with `!` can ask you things: `!sudo …`, `ssh`, `npm init`, a script's `[y/N]`. In
+  the desktop app its block has a line to type in while it runs; in the terminal a dialog opens when it
+  asks. A password is hidden and goes to the command only: never to the model, the chat or a file.
+  Commands the agent runs still can't ask. Not on Windows yet.
+
+- [#57](https://github.com/sedge-hq/sedge/pull/57) [`66cfb9d`](https://github.com/sedge-hq/sedge/commit/66cfb9d5572587413aae11ad78fe2c51e7cc193b) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, New channel… and New signal… have a search, and the arrow keys, Return and the
+  mouse highlight and pick a kind. **Custom…** at the end asks sedge to make one of your own, in a new
+  chat that starts from what you searched for. Where you pick one of several (which agent handles a
+  channel or signal, Activity's agent, log levels, Configuration), the green now moves to your choice at
+  once: it stayed on the old one, though the choice had been made.
+
 ## 0.17.9
 
 ### Patch Changes
