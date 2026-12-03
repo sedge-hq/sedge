@@ -130,6 +130,13 @@ jobs:
             - name: Rust for both Mac architectures
               if: runner.os == 'macOS'
               run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            # Before the signing secrets are here: what it saves can be read by pull requests. Versions
+            # from before this step compile as part of the build below.
+            - name: Compile the app's program, unless an earlier release has
+              if: hashFiles('.github/actions/compile-desktop/action.yml') != ''
+              uses: ./.github/actions/compile-desktop
+              with:
+                  args: ${{ matrix.args }}
             - name: Install Inno Setup
               if: runner.os == 'Windows'
               uses: ./.github/actions/install-inno-setup

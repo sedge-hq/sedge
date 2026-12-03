@@ -1,0 +1,54 @@
+name: Compile the desktop app's program
+description: >
+    Compiles the app's native program (NSH's runner with our native module in it), or takes it from an
+    earlier run. It takes most of the desktop jobs' time, and depends only on the native module, the
+    NSH version and the Rust version, not on the app's own code. scripts/package.ts finds it compiled.
+
+
+    Run it before any signing secret is in the job: pull requests can read what `main` saves. A run on
+    `main`, releases included, only finds what a run on `main` saved: GitHub keeps what pull requests
+    save apart.
+inputs:
+    args:
+        description: The arguments for scripts/package.ts that say what to build (--arch universal).
+        required: false
+        default: ''
+runs:
+    using: composite
+    steps:
+        - id: key
+          shell: bash
+          run: |
+              # Everything Cargo compiles from, by content: the module, and what picks NSH's version
+              # and the crates NSH writes around the module.
+              tools=$({ rustc -vV; git ls-files -s .github/actions/install-nsh; } | git hash-object --stdin)
+              sources=$(git ls-files -s apps/desktop/ext apps/desktop/nsh.lock \
+                  apps/desktop/nsh.base.json apps/desktop/scripts/manifest.ts | git hash-object --stdin)
+              echo "tools=desktop-$RUNNER_OS-$RUNNER_ARCH-${tools:0:16}" >> "$GITHUB_OUTPUT"
+              echo "sources=${sources:0:16}" >> "$GITHUB_OUTPUT"
+        - id: cache
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: |
+                  apps/desktop/.nsh/rust
+                  apps/desktop/target/runner
+                  apps/desktop/target/*/runner
+              key: ${{ steps.key.outputs.tools }}-${{ steps.key.outputs.sources }}
+              restore-keys: ${{ steps.key.outputs.tools }}-
+        # Cargo goes by the files' dates, and a checkout makes them all new. These are the very files
+        # the program was compiled from. With another version's program they stay new, and what
+        # depends on them is compiled again.
+        - if: steps.cache.outputs.cache-hit == 'true'
+          shell: bash
+          run: find apps/desktop/ext -type f -not -path '*/target/*' -exec touch -t 200001010000 {} +
+        - shell: bash
+          working-directory: apps/desktop
+          run: bun scripts/package.ts --compile-only ${{ inputs.args }}
+        - if: steps.cache.outputs.cache-hit != 'true'
+          uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: |
+                  apps/desktop/.nsh/rust
+                  apps/desktop/target/runner
+                  apps/desktop/target/*/runner
+              key: ${{ steps.key.outputs.tools }}-${{ steps.key.outputs.sources }}

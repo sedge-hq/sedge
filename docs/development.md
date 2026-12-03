@@ -54,11 +54,19 @@ push that fails them.
 The scripts run [Turborepo](https://turborepo.dev) with its anonymous telemetry turned off
 (`TURBO_TELEMETRY_DISABLED=1`), here and in CI.
 
-CI runs these checks on Linux, macOS and Windows for every pull request and every push to `main`.
+CI runs these checks on Linux, macOS and Windows for every pull request, and for a push to `main` of a
+commit whose pull request hasn't passed them.
 A pull request that changes the desktop app or what goes into it (`apps/desktop`, `packages/core`,
 `packages/protocol`, the release build, the workflows' actions or the dependencies) also builds the
 app on all three, starts it, and on Windows installs and uninstalls it
-(`.github/workflows/desktop.yml`; run it by hand from the Actions tab for any branch).
+(`.github/workflows/desktop.yml`; run it by hand from the Actions tab for any branch). Pull requests
+build the macOS app for Apple silicon only; a release, and a run by hand, build it for Intel too.
+
+Most of a desktop build is compiling the app's native program: NSH's runner with our native module
+(`apps/desktop/ext`) in it. The jobs keep it between runs (`.github/actions/compile-desktop`) and
+compile it again when the module, NSH or Rust changes. What a pull request saves never reaches a
+release: GitHub gives a run on `main` only what runs on `main` saved. Releases save it before any
+signing secret is in the job.
 
 ## The repository
 

@@ -4,6 +4,7 @@
  *
  *   bun scripts/package.ts --sedge <dir> [--arch arm64|x64|universal] [--out dist] [--smoke]
  *   bun scripts/package.ts --dev [--smoke]      the dev build, packaged, to try on this machine
+ *   bun scripts/package.ts --compile-only [--arch …]   only the native program, for what comes after
  *
  * `--sedge` is the folder scripts/build.ts makes for this platform (`dist/npm/sedge-<os>-<cpu>/bin`:
  * the binary and pi's assets beside it). macOS: a universal build takes two such folders,
@@ -28,11 +29,15 @@ const flag = (name: string) => {
 };
 // `--dev`: the dev build (a throwaway home, sedge from this repo's source, its own app id), packaged
 // as a release would be but unsigned, with no disk image or installer, to try the real package
-// on this machine. `--smoke`: then start it with scripts/smoke.ts, as CI does.
+// on this machine. `--smoke`: then start it with scripts/smoke.ts, as CI does. `--compile-only`: stop
+// once the app's native program is compiled, which is most of the work; the next run finds it
+// (.github/actions/compile-desktop).
 const dev = args.includes('--dev');
 const smoke = args.includes('--smoke');
+const compileOnly = args.includes('--compile-only');
 const sedgeDir = flag('sedge');
-if (!sedgeDir && !dev) throw new Error('--sedge <dir with the sedge binary> is required');
+if (!sedgeDir && !dev && !compileOnly)
+    throw new Error('--sedge <dir with the sedge binary> is required');
 const out = resolve(flag('out') ?? join(here, 'out'));
 const os =
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux';
@@ -70,6 +75,10 @@ await sh([
     build,
     ...(os === 'macos' ? ['--arch', arch === 'x64' ? 'x86_64' : arch] : []),
 ]);
+if (compileOnly) {
+    await rm(out, { recursive: true, force: true });
+    process.exit(0);
+}
 
 /**
  * The .dmg as an installer window: the app on the left, an Applications link on the right to drag

@@ -9,7 +9,9 @@ on:
             - apps/desktop/**
             - packages/core/**
             - packages/protocol/**
+            - packages/daemon/helper/**
             - scripts/build.ts
+            - scripts/helper.ts
             - scripts/macos-sign.ts
             - scripts/entitlements.plist
             - .github/actions/**
@@ -29,12 +31,14 @@ jobs:
         continue-on-error: true
         strategy:
             fail-fast: false
-            # The same builds a release makes: the macOS app universal, with both sedges inside.
+            # The builds a release makes, but the macOS app for Apple silicon only: compiling it for
+            # Intel too is a third of the job. A release builds it universal; so does running this
+            # workflow by hand.
             matrix:
                 include:
                     - os: macos-latest
-                      build: --all
-                      args: --arch universal --sedge ../../dist/npm/sedge-darwin-arm64/bin --sedge-x64 ../../dist/npm/sedge-darwin-x64/bin
+                      build: ${{ github.event_name == 'workflow_dispatch' && '--all' || '' }}
+                      args: ${{ github.event_name == 'workflow_dispatch' && '--arch universal --sedge ../../dist/npm/sedge-darwin-arm64/bin --sedge-x64 ../../dist/npm/sedge-darwin-x64/bin' || '--arch arm64 --sedge ../../dist/npm/sedge-darwin-arm64/bin' }}
                     - os: ubuntu-latest
                       build: ''
                       args: --sedge ../../dist/npm/sedge-linux-x64/bin
@@ -55,14 +59,24 @@ jobs:
             - name: Install Inno Setup
               if: runner.os == 'Windows'
               uses: ./.github/actions/install-inno-setup
-            # The macOS app is universal: its native module is built for Intel too.
             - name: Rust for both Mac architectures
-              if: runner.os == 'macOS'
+              if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
               run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            - name: Compile the app's program, unless an earlier run has
+              uses: ./.github/actions/compile-desktop
+              with:
+                  args: ${{ matrix.args }}
             # The sedge to go inside the app (both Mac ones on macOS).
             - run: bun scripts/build.ts ${{ matrix.build }}
             # The app's types come from nsh (.nsh, which nsh check makes), and the type-aware lint
             # rules need them: the root lint skips apps/desktop (package.json), and it's linted here.
+            # It compiles the native module to read its types. NSH has what that depends on compiled
+            # fully optimised, for a fast development app; nothing here runs it for long.
+            - name: Don't optimise what the type check compiles
+              run: |
+                  mkdir -p "${CARGO_HOME:-$HOME/.cargo}"
+                  printf '[profile.dev.package."*"]\nopt-level = 0\ndebug = false\n' \
+                      >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
             - name: Type-check the app
               working-directory: apps/desktop
               run: bun scripts/configure.ts release && nsh check .

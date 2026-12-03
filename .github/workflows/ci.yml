@@ -10,7 +10,30 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
+    # A merge moves main to the pull request's own commits, so most pushes here are of a commit whose
+    # checks have passed. Those aren't run again: macOS machines can take long to come.
+    passed:
+        if: github.event_name == 'push'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: read
+        outputs:
+            already: ${{ steps.look.outputs.already }}
+        steps:
+            - id: look
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+                  found=$(gh api "$runs?head_sha=$GITHUB_SHA&event=pull_request&status=success" --jq .total_count)
+                  echo "$found passed run(s) of $GITHUB_SHA"
+                  if [ "$found" -gt 0 ]; then echo "already=true" >> "$GITHUB_OUTPUT"; fi
+
     check:
+        needs: passed
+        # Also when looking failed: then they run.
+        if: ${{ !cancelled() && needs.passed.outputs.already != 'true' }}
         runs-on: ${{ matrix.os }}
         timeout-minutes: 20
         # Windows is new: it reports, but doesn't block, until it has passed for a while.
