@@ -1,0 +1,41 @@
+apps/desktop/src/updates.ts
+  s_4189cc8e681a50::t_1f6ba48591138e 59-62
+.changeset/update-check-404.md
+  s_4189cc8e681a50::t_3213a8af7c3d28 1-8
+docs/development.md
+  s_4189cc8e681a50::t_3213a8af7c3d28 129-151
+.github/workflows/release.yml
+  s_4189cc8e681a50::t_1f6ba48591138e 76-77,80
+  s_4189cc8e681a50::t_3c184bc44b1160 162,206-230
+docs/desktop.md
+  s_4189cc8e681a50::t_3213a8af7c3d28 230-231
+apps/desktop/test/update-words.test.ts
+  s_4189cc8e681a50::t_1f6ba48591138e 2,19-29
+  s_4189cc8e681a50::t_6f44d808142d8a 30-31
+apps/desktop/scripts/latest.ts
+  s_4189cc8e681a50::t_6643dd0461f6fd 1-129
+apps/desktop/test/latest.test.ts
+  s_4189cc8e681a50::t_1f6ba48591138e 1-91
+apps/desktop/src/update-words.ts
+  s_4189cc8e681a50::t_1f6ba48591138e 1-3,19-37,44
+scripts/release.ts
+  s_4189cc8e681a50::t_3c184bc44b1160 82-83,95
+apps/desktop/src/screens/settings.tsx
+  s_4189cc8e681a50::t_1f6ba48591138e 41,849
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52dbfa9c88c87a1466b8aa1be14a10fb95cb6219",
+  "prompts": {},
+  "sessions": {
+    "s_4189cc8e681a50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4784621-4630-41e9-8321-a691acf51731",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
