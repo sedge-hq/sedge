@@ -39,7 +39,7 @@ import { metrics, Telemetry } from './telemetry';
 import { Limits } from './limits';
 import { State, STATE_NAME } from './state';
 import { agentOf, MAIN, postable, threadOf } from './threads';
-import { Updater } from './updater';
+import { askForUpdate, Updater } from './updater';
 
 export interface ShutdownRequest {
     readonly restart: boolean;
@@ -233,13 +233,7 @@ const HandlersLive = SedgeRpcs.toLayer(
 
             CheckUpdate: ({ apply }) =>
                 Effect.gen(function* () {
-                    const latest = yield* updater.check.pipe(
-                        Effect.catch((error) =>
-                            Effect.logWarning(`Update check failed: ${error.message}`).pipe(
-                                Effect.as(null),
-                            ),
-                        ),
-                    );
+                    const { latest, problem } = yield* askForUpdate(updater.check);
                     let applied = false;
                     if (apply && latest) {
                         applied = yield* updater.apply(latest).pipe(
@@ -257,6 +251,7 @@ const HandlersLive = SedgeRpcs.toLayer(
                         latest,
                         installMethod: updater.installMethod,
                         applied,
+                        problem,
                     });
                 }),
 

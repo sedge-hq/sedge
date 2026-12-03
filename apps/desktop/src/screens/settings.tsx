@@ -20,6 +20,7 @@ import {
     pi,
     refreshSettings,
     stats,
+    status,
 } from '../store';
 import { C, R, S, SEDGE, T, z, zoom, ZOOMS } from '../theme';
 import { Header, Muted, RowAction } from '../ui';
@@ -37,6 +38,7 @@ import {
 import { onboardingOpen, onboardingStep } from '../onboarding';
 import { askPermission, permission } from '../notices';
 import { appVersion, checkForUpdates, updatable, updateState } from '../updates';
+import { type UpdateAnswer, updatesItself, updateWords } from '../update-words';
 import { config as app } from '../config';
 import { openAgent } from './agent';
 
@@ -948,31 +950,32 @@ function settings(): Setting[] {
                 />
             ),
         },
-        {
-            section: 'sedge in the background',
-            title: 'Updates',
-            detail: update() || 'sedge checks once a day and tells you when one is ready.',
-            control: () => (
-                <RowAction
-                    label="Check now"
-                    onPress={() =>
-                        void daemon
-                            .call<{ current: string; latest: string | null }>('CheckUpdate', {
-                                apply: false,
-                            })
-                            .then(
-                                (u) =>
-                                    update.set(
-                                        u.latest && u.latest !== u.current
-                                            ? `Version ${u.latest} is ready (you have ${u.current}).`
-                                            : `You have the latest (${u.current}).`,
-                                    ),
-                                () => update.set("Couldn't check just now."),
-                            )
-                    }
-                />
-            ),
-        },
+        // Only for a sedge that came from the terminal: the app's own is in the Updates group.
+        ...(status() && updatesItself(status()!.info.installMethod)
+            ? [
+                  {
+                      section: 'sedge in the background',
+                      title: "The sedge command's updates",
+                      detail:
+                          update() ||
+                          'The sedge running came from the terminal and updates itself: it checks every six hours.',
+                      keywords: 'update version upgrade cli terminal',
+                      control: () => (
+                          <RowAction
+                              label="Check now"
+                              onPress={() =>
+                                  void daemon
+                                      .call<UpdateAnswer>('CheckUpdate', { apply: false })
+                                      .then(
+                                          (found) => update.set(updateWords(found)),
+                                          () => update.set("Couldn't check just now."),
+                                      )
+                              }
+                          />
+                      ),
+                  },
+              ]
+            : []),
         {
             section: 'sedge in the background',
             title: 'The sedge command',

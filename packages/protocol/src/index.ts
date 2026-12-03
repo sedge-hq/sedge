@@ -16,6 +16,8 @@ export class DaemonInfo extends Schema.Class<DaemonInfo>('sedge/protocol/DaemonI
     home: Schema.String,
     /** Fingerprint of the RPC set; optional so an older daemon still answers `Hello`. */
     protocol: Schema.optional(Schema.String),
+    /** How it got here, which decides what updates it: `app` is the desktop app's own sedge. */
+    installMethod: Schema.optional(Schema.String),
 }) {}
 
 export class DaemonStatus extends Schema.Class<DaemonStatus>('sedge/protocol/DaemonStatus')({
@@ -112,6 +114,8 @@ export class UpdateInfo extends Schema.Class<UpdateInfo>('sedge/protocol/UpdateI
     latest: Schema.NullOr(Schema.String),
     installMethod: Schema.String,
     applied: Schema.Boolean,
+    /** Why the check failed. `latest` is null then too, which doesn't mean it's up to date. */
+    problem: Schema.optional(Schema.String),
 }) {}
 
 /** Where people sign in with OAuth, and how its tokens behave (the kit's `Provider`). */

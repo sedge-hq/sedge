@@ -26,7 +26,7 @@ import { ensureMemory } from './memory';
 import { Runtime, WorkerWake } from './runtime';
 import { DaemonControl, ServerLive, type ShutdownRequest } from './server';
 import { Settings } from './settings';
-import { Updater } from './updater';
+import { detectInstallMethod, Updater } from './updater';
 
 const UPDATE_INTERVAL = Duration.hours(6);
 
@@ -91,6 +91,7 @@ export const runDaemon = (
                 startedAt: Date.now(),
                 home: paths.home,
                 protocol: PROTOCOL,
+                installMethod: detectInstallMethod(paths),
             }),
             shutdown,
             pendingUpdate: yield* Ref.make<string | null>(null),

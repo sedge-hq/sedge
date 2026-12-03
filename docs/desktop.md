@@ -198,6 +198,10 @@ must also carry a valid signature, or it isn't installed. A sedge the app starte
 service, restarts into the new version once its current run is done; a sedge you started in a
 terminal is left as it is.
 
+When the sedge running came from the terminal instead (the installer, npm, bun or pnpm), it updates
+itself, and Settings › sedge in the background has a row, The sedge command's updates, that checks
+for a newer one.
+
 ## Known limits
 
 - Installing packages of channels and signals: from Connectors, or ask sedge in a chat (it

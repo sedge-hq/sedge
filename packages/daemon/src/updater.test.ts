@@ -3,7 +3,27 @@ import { mkdir, mkdtemp, realpath, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { detectInstallMethod, installedVersions, onRegistry } from './updater';
+import { Effect } from 'effect';
+import {
+    askForUpdate,
+    detectInstallMethod,
+    installedVersions,
+    onRegistry,
+    UpdateError,
+} from './updater';
+
+describe('asking for an update', () => {
+    it('says a check that failed did, rather than that there’s nothing newer', async () => {
+        const ask = (check: Effect.Effect<string | null, UpdateError>) =>
+            Effect.runPromise(askForUpdate(check));
+        expect(await ask(Effect.fail(new UpdateError({ message: 'no network' })))).toEqual({
+            latest: null,
+            problem: 'no network',
+        });
+        expect(await ask(Effect.succeed(null))).toEqual({ latest: null });
+        expect(await ask(Effect.succeed('9.9.9'))).toEqual({ latest: '9.9.9' });
+    });
+});
 
 describe('how sedge was installed', () => {
     it('is the standalone install when the binary is in sedge’s bin, even through a link', async () => {

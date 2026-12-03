@@ -479,6 +479,7 @@ const update = Command.make(
             return yield* Console.log(
                 `sedge ${info.current} is updated with the desktop app: check for updates there.`,
             );
+        if (info.problem) return yield* refuse(`Couldn't check for a newer sedge: ${info.problem}`);
         if (!info.latest)
             return yield* Console.log(
                 `sedge ${info.current} is up to date (${info.installMethod}).`,

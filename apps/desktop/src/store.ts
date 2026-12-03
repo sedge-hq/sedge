@@ -101,7 +101,14 @@ export type KindInfo = {
     actions?: Array<{ name: string; description: string }>;
 };
 export type DaemonStatus = {
-    info: { version: string; pid: number; home: string; startedAt: number };
+    info: {
+        version: string;
+        pid: number;
+        home: string;
+        startedAt: number;
+        /** `app`: this app's own sedge, updated with it. Missing from an older sedge. */
+        installMethod?: string;
+    };
     running: string[];
     pending: number;
     timers: number;

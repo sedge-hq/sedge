@@ -66,6 +66,9 @@ export class UpdateError extends Schema.TaggedError<UpdateError>()('UpdateError'
     message: Schema.String,
 }) {}
 
+/** An error in its own words, without the names of the classes it went through. */
+const inWords = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
 const fetchJson = (url: string) =>
     Effect.tryPromise({
         try: async (signal) => {
@@ -76,7 +79,7 @@ const fetchJson = (url: string) =>
             if (!response.ok) throw new Error(`${url} answered ${response.status}`);
             return (await response.json()) as unknown;
         },
-        catch: (cause) => new UpdateError({ message: String(cause) }),
+        catch: (cause) => new UpdateError({ message: inWords(cause) }),
     });
 
 const LatestManifest = Schema.Struct({ version: Schema.String });
@@ -223,7 +226,7 @@ const Release = Schema.Struct({
 const fetchRelease = (path: string) =>
     fetchJson(`${GITHUB_API}/repos/${REPOSITORY}/releases/${path}`).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Release)),
-        Effect.mapError((e) => new UpdateError({ message: String(e) })),
+        Effect.mapError((e) => new UpdateError({ message: inWords(e) })),
     );
 
 /** The release archive for this machine, as `scripts/release.ts` names them. */
@@ -285,6 +288,17 @@ const replaceStandalone = (version: string) =>
         }).pipe(Effect.ensuring(Effect.promise(() => rm(dir, { recursive: true, force: true }))));
     });
 
+/** Asks for a newer version, keeping "couldn't ask" apart from "there's nothing newer". */
+export const askForUpdate = (check: Effect.Effect<string | null, UpdateError>) =>
+    check.pipe(
+        Effect.map((latest): { latest: string | null; problem?: string } => ({ latest })),
+        Effect.catch((error) =>
+            Effect.logWarning(`Update check failed: ${error.message}`).pipe(
+                Effect.as({ latest: null, problem: error.message }),
+            ),
+        ),
+    );
+
 export class Updater extends Context.Service<
     Updater,
     {
@@ -322,7 +336,7 @@ export class Updater extends Context.Service<
                     ? fetchRelease('latest').pipe(Effect.map((r) => r.tag_name.replace(/^v/, '')))
                     : fetchJson(`${REGISTRY}/${registryPath(CLI_PACKAGE)}/latest`).pipe(
                           Effect.flatMap(Schema.decodeUnknownEffect(LatestManifest)),
-                          Effect.mapError((e) => new UpdateError({ message: String(e) })),
+                          Effect.mapError((e) => new UpdateError({ message: inWords(e) })),
                           Effect.map(({ version }) => version),
                       );
             const check = canUpdate
