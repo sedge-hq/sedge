@@ -59,9 +59,6 @@ jobs:
             - name: Install Inno Setup
               if: runner.os == 'Windows'
               uses: ./.github/actions/install-inno-setup
-            - name: Rust for both Mac architectures
-              if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
-              run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
             - name: Compile the app's program, unless an earlier run has
               uses: ./.github/actions/compile-desktop
               with:

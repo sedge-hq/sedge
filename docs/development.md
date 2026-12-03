@@ -64,7 +64,7 @@ build the macOS app for Apple silicon only; a release, and a run by hand, build 
 
 Most of a desktop build is compiling the app's native program: NSH's runner with our native module
 (`apps/desktop/ext`) in it. The jobs keep it between runs (`.github/actions/compile-desktop`) and
-compile it again when the module, NSH or Rust changes. What a pull request saves never reaches a
+compile it again when the module, NSH or Rust changes; that action pins the Rust version. What a pull request saves never reaches a
 release: GitHub gives a run on `main` only what runs on `main` saved. Releases save it before any
 signing secret is in the job.
 

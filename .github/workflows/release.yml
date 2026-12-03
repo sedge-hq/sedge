@@ -126,9 +126,10 @@ jobs:
                   done
             - name: Install Native Shell
               uses: ./.github/actions/install-nsh
-            # The macOS app is universal: its native module is built for Intel too.
+            # The macOS app is universal: its native module is built for Intel too. For versions from
+            # before compile-desktop, which brings its own Rust.
             - name: Rust for both Mac architectures
-              if: runner.os == 'macOS'
+              if: runner.os == 'macOS' && hashFiles('.github/actions/compile-desktop/action.yml') == ''
               run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
             # Before the signing secrets are here: what it saves can be read by pull requests. Versions
             # from before this step compile as part of the build below.

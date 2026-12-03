@@ -16,6 +16,19 @@ inputs:
 runs:
     using: composite
     steps:
+        # One Rust for every run and release: GitHub's machines have different ones for weeks at a time,
+        # and what one compiled is no use to another. The steps after this use it too.
+        - shell: bash
+          env:
+              RUST_VERSION: 1.100.1
+          run: |
+              rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+              case "$RUNNER_OS ${{ inputs.args }}" in
+                  macOS*universal*)
+                      rustup target add --toolchain "$RUST_VERSION" \
+                          aarch64-apple-darwin x86_64-apple-darwin ;;
+              esac
+              echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
         # NSH also compiles the native module to read its types, with what it depends on optimised, for
         # a fast development app. Nothing here runs that for long.
         - shell: bash
