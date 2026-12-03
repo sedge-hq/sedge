@@ -30,6 +30,10 @@ with that setting it refuses those calls.
 It covers the chat's own tools. A command you type yourself (`!…`) runs, and so does a task you
 hand over with `/sedge run` or `/sedge tell`; when the chat wants to hand one over, it asks first.
 
+A command you type can ask for a password (`!sudo …`). What you type while it hides the answer goes to
+that command only: sedge doesn't keep it, and it isn't in the output the model reads. The agent's own
+commands have no terminal, so they can't ask you for one.
+
 ## The permission policy
 
 | Tool                                                                          | Unwatched runs                              | Runs woken by outside content                     |

@@ -24,7 +24,8 @@ export const pi = new PiSession(
     // The chat never starts the daemon itself (SEDGE_NO_AUTOSTART): the app does that once, at
     // start (lifecycle.ts). A chat process restarted after sedge was stopped on purpose (by
     // `sedge stop`, or an uninstaller) must not bring it back.
-    { ...config.env, SEDGE_NO_AUTOSTART: '1' },
+    // SEDGE_SHELL_INPUT: this app can type into a `!` command (packages/core shell-input.ts).
+    { ...config.env, SEDGE_NO_AUTOSTART: '1', SEDGE_SHELL_INPUT: '1' },
 );
 export const sessionsDir = sessionFolder(config.workspace);
 export const sedgeHome = config.sedgeHome;

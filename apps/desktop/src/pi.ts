@@ -7,6 +7,11 @@
 // clone, bash, and the extension UI responses. Events: message_*, tool_execution_*, queue_update,
 // agent_start / agent_settled, bash_execution_update, extension_ui_request.
 import { signal } from 'nsh';
+import {
+    readShellInputStatus,
+    readShellInputTitle,
+    type ShellWaiting,
+} from '../../../packages/core/src/shell-input';
 import { splitSent } from './attachments';
 import { Child } from './run';
 
@@ -46,6 +51,8 @@ export type Item =
           exitCode?: number;
           stopped?: boolean;
           unseen?: boolean;
+          /** While it runs: it reads what you type, and whether it asks for something. */
+          input?: ShellWaiting & { run: string };
       }
     | { kind: 'notice'; id: string; text: string; at: number }
     /** `/sedge help`: the commands as a table (packages/core sedge-help.ts). */
@@ -838,6 +845,8 @@ export class PiSession {
                     this.asksFirst.set(!!r.statusText);
                 if (r.method === 'setStatus' && r.statusKey === 'sedge-models')
                     this.firstModels.set(JSON.parse(r.statusText ?? '[]') as string[]);
+                if (r.method === 'setStatus') this.shellWaiting(r.statusKey ?? '', r.statusText);
+                if (r.method === 'input' && this.shellInput(r.id!, r.title ?? '')) return;
                 // Free text dialogs aren't built yet: decline, so pi doesn't wait.
                 if (r.method === 'input' || r.method === 'editor')
                     this.child?.write(
@@ -874,12 +883,84 @@ export class PiSession {
                         state: result.exitCode || result.cancelled ? 'error' : 'ok',
                         exitCode: result.exitCode,
                         stopped: result.cancelled,
+                        input: undefined,
                     }) as Item,
             );
         } catch (error) {
-            this.update(id, (i) => ({ ...i, output: String(error), state: 'error' }) as Item);
+            this.update(
+                id,
+                (i) => ({ ...i, output: String(error), state: 'error', input: undefined }) as Item,
+            );
         }
     }
+
+    /** For each running command: the dialog that takes what you type, or what waits for the next. */
+    private shellDialogs = new Map<string, { dialog?: string; typed: string }>();
+
+    /** A `!` command takes input now: its block gets a line to type in. */
+    private shellInput(dialog: string, title: string) {
+        const input = readShellInputTitle(title);
+        if (!input) return false;
+        const { run, command } = input;
+        const known = this.shellDialogs.get(run);
+        this.shellDialogs.set(run, { dialog, typed: known?.typed ?? '' });
+        if (known) this.sendTyped(run);
+        else {
+            const item = this.items().find(
+                (i) =>
+                    i.kind === 'tool' &&
+                    i.name === '!' &&
+                    i.state === 'running' &&
+                    !i.input &&
+                    i.args === command,
+            );
+            if (item)
+                this.update(
+                    item.id,
+                    (i) =>
+                        ({
+                            ...i,
+                            input: { run, hidden: false, asking: false, prompt: '' },
+                        }) as Item,
+                );
+        }
+        return true;
+    }
+
+    private shellWaiting(key: string, text: string | undefined) {
+        const run = readShellInputStatus(key);
+        if (!run) return;
+        if (!text) this.shellDialogs.delete(run);
+        const waiting = text ? (JSON.parse(text) as ShellWaiting) : undefined;
+        for (const item of this.items())
+            if (item.kind === 'tool' && item.input?.run === run)
+                this.update(
+                    item.id,
+                    (i) => ({ ...i, input: waiting ? { run, ...waiting } : undefined }) as Item,
+                );
+    }
+
+    /**
+     * Types `text` into the running command (Return is `\r`). It may be a password: it goes to the
+     * command and is kept nowhere.
+     */
+    typeInto(run: string, text: string) {
+        const at = this.shellDialogs.get(run);
+        if (!at) return;
+        at.typed += text;
+        this.sendTyped(run);
+    }
+
+    private sendTyped(run: string) {
+        const at = this.shellDialogs.get(run);
+        if (!at?.dialog || !at.typed) return;
+        this.child?.write(
+            JSON.stringify({ type: 'extension_ui_response', id: at.dialog, value: at.typed }),
+        );
+        at.dialog = undefined;
+        at.typed = '';
+    }
+
     /** Stops the `!` command that's running. */
     stopBash() {
         void this.request('abort_bash').catch((e) => this.fail('stop the command', e));

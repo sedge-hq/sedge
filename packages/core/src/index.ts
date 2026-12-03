@@ -46,3 +46,4 @@ export {
     type SedgeHelpGroup,
     type SedgeHelpRow,
 } from './sedge-help';
+export * from './shell-input';

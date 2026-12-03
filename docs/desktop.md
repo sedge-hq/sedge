@@ -157,8 +157,23 @@ runs. sedge sees the command and its output with your next message; `!!` keeps t
 still there when you open the chat again. A shell command sedge ran itself is one line in the chat,
 and looks the same once you open it.
 
-Commands run without a terminal: output has no colours, and a program that asks for input or draws
-the whole screen (`vim`, `top`) needs your own terminal.
+A command can ask you things: `sudo`, `ssh`, `npm init`, a script's `[y/N]`. While it runs, its block
+has a line to type in, and the cursor goes there when the command asks (unless you're writing a
+message). Return sends the line; ⌃D, or the button at its end, ends the input, for a command such as
+`cat` that reads until then. When the command hides what you type, as for a password, the line shows
+dots. A hidden answer goes to the command only: it isn't in the output, the chat or any file, and the
+model never gets it. Anything else you type shows in the output, as in a terminal, so the model reads
+it unless you used `!!`.
+
+Only commands you type can ask you. The shell commands sedge runs have nobody to answer them, so a
+`sudo` there still fails.
+
+Output has no colours, and a program that draws the whole screen or a menu to move through (`vim`,
+`top`) needs your own terminal. On Windows, commands can't ask for input yet.
+
+In the terminal, `!` commands ask the same way, in a dialog that opens when the command prints a
+question or hides what you type; Esc closes it, and Esc again stops the command. One that waits
+without asking (`cat`) can't be answered there.
 
 ## Approvals
 

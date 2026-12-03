@@ -21,6 +21,7 @@ import { askSecret } from './secret-dialog';
 import { openDashboard, type Tab, TABS } from './dashboard';
 import { terminalNotification, wantsTerminal } from './terminal-notify';
 import { registerTheme } from './theme';
+import { registerUserShell } from './user-shell';
 
 /** A tuft of sedge, three rows tall, beside the name and the keys worth knowing. */
 const headerLines = (theme: Theme) => {
@@ -112,6 +113,7 @@ export const sedgeExtension = (
         registerGoal(pi, withDaemon);
         registerPermissions(pi, withDaemon);
         registerAppCommands(pi);
+        registerUserShell(pi);
         registerTheme(pi, paths);
 
         // The agent here knows pi; this is what it needs to know about sedge.

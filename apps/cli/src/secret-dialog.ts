@@ -13,37 +13,39 @@ const isPrintable = (text: string) => {
 };
 
 /**
- * A text field that shows dots instead of what is typed, for a bot token or a password. What is
- * typed goes from this dialog to the daemon and into ~/.sedge/.env; it is never part of the
- * conversation, so the model never sees it. Enter saves, Esc cancels. Enter on an empty field does
- * nothing unless the secret is optional: closing on a stray Enter would send what is typed next, the
- * secret, to the chat.
+ * A text field that shows dots instead of what is typed. Enter gives exactly what was typed, Esc (or
+ * `signal`) nothing. Enter on an empty field does nothing unless `empty`: closing on a stray Enter
+ * would send what is typed next, the secret, to the chat.
  */
-export const askSecret = (
+export const askHidden = (
     ctx: ExtensionContext,
     title: string,
-    detail?: string,
-    optional = false,
+    options: {
+        readonly detail?: string | undefined;
+        /** The line that says what the keys do. */
+        readonly keys: string;
+        readonly empty?: boolean;
+        readonly signal?: AbortSignal;
+    },
 ) =>
     ctx.ui.custom<string | undefined>((tui, theme, _keys, done) => {
         let value = '';
+        const close = () => done(undefined);
+        options.signal?.addEventListener('abort', close, { once: true });
         return {
             render: (width: number) =>
                 [
                     '',
                     theme.bold(title),
-                    ...(detail ? [theme.fg('muted', detail)] : []),
+                    ...(options.detail ? [theme.fg('muted', options.detail)] : []),
                     '',
                     `${theme.fg('accent', '›')} ${'•'.repeat(value.length)}${theme.inverse(' ')}`,
                     '',
-                    theme.fg(
-                        'dim',
-                        'enter save · esc cancel · hidden, and never sent to the model',
-                    ),
+                    theme.fg('dim', options.keys),
                 ].map((line) => truncateToWidth(line, width)),
             handleInput: (data: string) => {
                 if (matchesKey(data, 'enter')) {
-                    if (value.trim() || optional) done(value.trim() || undefined);
+                    if (value.trim() || options.empty) done(value);
                     return;
                 }
                 if (matchesKey(data, 'escape')) return done(undefined);
@@ -59,5 +61,24 @@ export const askSecret = (
                 tui.requestRender();
             },
             invalidate: () => {},
+            dispose: () => options.signal?.removeEventListener('abort', close),
         };
     });
+
+/**
+ * Asks for a secret to keep: a bot token or a password. What is typed goes from this dialog to the
+ * daemon and into ~/.sedge/.env; it is never part of the conversation, so the model never sees it.
+ */
+export const askSecret = async (
+    ctx: ExtensionContext,
+    title: string,
+    detail?: string,
+    optional = false,
+) =>
+    (
+        await askHidden(ctx, title, {
+            detail,
+            keys: 'enter save · esc cancel · hidden, and never sent to the model',
+            empty: optional,
+        })
+    )?.trim() || undefined;

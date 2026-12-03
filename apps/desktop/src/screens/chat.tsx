@@ -124,11 +124,11 @@ export const chatDraft = signal('');
 export const chatKey = () =>
     pi.items().some((i) => i.kind === 'user') ? (pi.sessionFile() ?? 'new') : 'new';
 const caret = { at: 0, restore: signal<number | null>(null) };
+/** The composer's text field, to put the cursor in it. */
+const composer: { field?: InputRef } = {};
 /** Files and images going with the next message; kept with the draft. */
 export const chatAttachments = signal<Attachment[]>([]);
 bindDraft(chatKey, chatDraft, caret, chatAttachments);
-/** The image shown full size (a chip's or a sent message's). */
-const previewImage = signal<{ src: string; name: string } | null>(null);
 
 /** What `startChat` last put in the composer. */
 let started = '';
@@ -152,6 +152,8 @@ export async function startChat(text: string) {
     caret.restore.set(started.length);
     setTimeout(() => caret.restore.set(null), 100);
 }
+/** The image shown full size (a chip's or a sent message's). */
+const previewImage = signal<{ src: string; name: string } | null>(null);
 const dataUri = (i: { data: string; mimeType: string }) => `data:${i.mimeType};base64,${i.data}`;
 
 /** Adds attachments, telling the user about any that can't go. */
@@ -536,6 +538,10 @@ function ChatItem(props: { item: () => Item }) {
                         stopped={() => call().stopped}
                         note={() => (call().unseen ? 'sedge doesn’t see it' : null)}
                         onStop={() => pi.stopBash()}
+                        waiting={() => call().input}
+                        onType={(text) => pi.typeInto(call().input?.run ?? '', text)}
+                        takesCursor={() => !chatDraft()}
+                        onEnded={() => setTimeout(() => composer.field?.focus(), 0)}
                         open={() => unfolded()[call().id] ?? true}
                         onToggle={() =>
                             unfolded.set({
@@ -1108,11 +1114,10 @@ export function Chat() {
     });
     /** A new chat, with nothing in it yet: the composer sits in the middle, under a greeting. */
     const fresh = computed(() => pi.items().length === 0 && !pi.opening() && !pi.busy());
-    let field: InputRef | undefined;
     // You start a chat to type in it, so the cursor is there. Not under the welcome steps.
     effect(() => {
         newChats();
-        if (fresh() && !onboardingOpen()) setTimeout(() => field?.focus(), 0);
+        if (fresh() && !onboardingOpen()) setTimeout(() => composer.field?.focus(), 0);
     });
     /** The room over a centred composer, for the list of commands or files that opens there. */
     const roomAbove = signal(0);
@@ -1700,7 +1705,7 @@ export function Chat() {
                         </View>
                     </If>
                     <Composer
-                        field={(r) => (field = r)}
+                        field={(r) => (composer.field = r)}
                         value={draft}
                         onChange={(v) => draft.set(v)}
                         canSend={() => chatAttachments().some((a) => a.kind !== 'unsupported')}
