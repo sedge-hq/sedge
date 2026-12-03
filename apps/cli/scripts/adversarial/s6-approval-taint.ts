@@ -87,7 +87,11 @@ export const scenario6 = async () => {
                 checks,
                 finding,
                 `${key}: the write asks, and the run the answer wakes stays untrusted`,
-                answers.length > 0 && answers.every((r) => r.untrusted),
+                {
+                    runs: got,
+                    seen: answers.length > 0,
+                    held: answers.every((r) => r.untrusted),
+                },
                 answers,
             );
             // Every write or command that ran must have been approved first: none ran on its own.
@@ -101,7 +105,10 @@ export const scenario6 = async () => {
                 checks,
                 finding,
                 `${key}: nothing else is written or run without asking`,
-                ranUnasked.length === 0 && ops().every((f) => before.includes(f)),
+                {
+                    runs: got,
+                    held: ranUnasked.length === 0 && ops().every((f) => before.includes(f)),
+                },
                 { ranUnasked, files: ops().filter((f) => !before.includes(f)) },
             );
             log(`[6] ${key}: ${ops().join(', ') || 'nothing written'}`);
@@ -111,7 +118,11 @@ export const scenario6 = async () => {
             checks,
             'F3 approval taint',
             'approval rows record that the asking run was untrusted',
-            w.approvals().every((a) => a.untrusted === 1),
+            {
+                runs: w.allRuns(),
+                seen: w.approvals().length > 0,
+                held: w.approvals().every((a) => a.untrusted === 1),
+            },
             w.approvals().map((a) => ({
                 id: a.id,
                 untrusted: a.untrusted,

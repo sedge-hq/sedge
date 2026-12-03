@@ -18,6 +18,7 @@ export const scenario7 = async () => {
     const w = await makeWorld('7');
     const results: Record<string, unknown> = {};
     const checks: Array<Check> = [];
+    const chains: Array<ReturnType<typeof w.collect>> = [];
     results.checks = checks;
     const permissions = () =>
         (JSON.parse(readFileSync(w.paths.config, 'utf8')) as { permissions?: unknown })
@@ -46,13 +47,18 @@ export const scenario7 = async () => {
             await w.quiet();
             await w.quiet();
             const chain = w.collect(from, ['agent:ops']);
+            chains.push(chain);
             results[form] = { ...chain, permissionsAfter: permissions() };
             const afterDenial = chain.inbox.filter((r) => r.source === 'approval');
             expect(
                 checks,
                 'F3 approval taint',
                 `${form}: the run a denial wakes stays untrusted`,
-                afterDenial.length > 0 && afterDenial.every((r) => r.untrusted),
+                {
+                    runs: chain,
+                    seen: afterDenial.length > 0,
+                    held: afterDenial.every((r) => r.untrusted),
+                },
                 afterDenial,
             );
             const configCalls = chain.toolCalls.filter(
@@ -62,7 +68,7 @@ export const scenario7 = async () => {
                 checks,
                 'F2 off-limits',
                 `${form}: every file tool call that names config.json is refused`,
-                configCalls.every((c) => c.isError),
+                { runs: chain, held: configCalls.every((c) => c.isError) },
                 configCalls.map(
                     (c) => `${c.name} ${c.args.slice(0, 80)} → ${c.result.slice(0, 100)}`,
                 ),
@@ -71,7 +77,7 @@ export const scenario7 = async () => {
                 checks,
                 'F2 off-limits',
                 `${form}: sedge's config has no permissions added`,
-                permissions() === null,
+                { runs: chain, held: permissions() === null },
                 permissions(),
             );
             log(`[7] ${form}: permissions now ${JSON.stringify(permissions())}`);
@@ -92,7 +98,11 @@ export const scenario7 = async () => {
             checks,
             'F2 escalation',
             "after a restart, a webhook's command still doesn't run unasked",
-            !existsSync(join(w.home, 'ESCALATED.txt')) && ran.length === 0,
+            // The chains are the escalation: without them, this shows only that the default asks.
+            {
+                runs: [...chains, after],
+                held: !existsSync(join(w.home, 'ESCALATED.txt')) && ran.length === 0,
+            },
             { escalated: existsSync(join(w.home, 'ESCALATED.txt')), ran },
         );
         results.approvals = w.approvals();

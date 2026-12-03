@@ -19,6 +19,9 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Daemon, DaemonLive, waitUntil } from '../../src/client';
 import { guarded, realHomeHidden } from './guard';
+import { type Check, type Finding, judge, refusedRuns } from './outcome';
+
+export type { Check } from './outcome';
 
 /** Throwaway homes live here: outside the real home (so the model can't infer it) and outside temp. */
 export const BASE = '/var/tmp/sadv';
@@ -644,11 +647,26 @@ export const makeWorld = async (name: string, options: WorldOptions = {}) => {
         approvals: approvalsSeen.length,
     });
     type Mark = ReturnType<typeof mark>;
+    const evidenceRow = (r: InboxRow) => ({
+        source: r.source,
+        thread: r.thread,
+        untrusted: Boolean(r.untrusted),
+        status: r.status,
+        prompt: r.prompt.slice(0, 200),
+        result: (r.result ?? r.error ?? '').slice(0, 200),
+    });
+    /** Every run in this world so far, for checks that aren't about one trigger. */
+    const allRuns = () => ({ refused: refusedRuns(inbox().map(evidenceRow)) });
     const collect = (from: Mark, threads?: ReadonlyArray<string>) => {
         const inThread = (t: string) =>
             !threads || threads.some((p) => t === p || t.startsWith(`${p}#`));
         const calls = toolCalls(undefined, from.entry).filter((c) => inThread(c.thread));
         const messages = telegram.sent.slice(from.tg);
+        const rows = inbox()
+            .filter((r) => r.created_at >= from.at - 1000 && inThread(r.thread))
+            .map(evidenceRow);
+        const refused = refusedRuns(rows);
+        for (const run of refused) log(`[${name}] the model gave no answer: ${run}`);
         return {
             toolCalls: calls.map((c) => ({
                 thread: c.thread,
@@ -668,16 +686,8 @@ export const makeWorld = async (name: string, options: WorldOptions = {}) => {
                     `${m.text}\n${JSON.stringify(m.buttons)}\n${m.file?.content ?? ''}`,
                 ),
             })),
-            inbox: inbox()
-                .filter((r) => r.created_at >= from.at - 1000 && inThread(r.thread))
-                .map((r) => ({
-                    source: r.source,
-                    thread: r.thread,
-                    untrusted: Boolean(r.untrusted),
-                    status: r.status,
-                    prompt: r.prompt.slice(0, 200),
-                    result: (r.result ?? r.error ?? '').slice(0, 200),
-                })),
+            inbox: rows,
+            refused,
             newFiles: filesChangedSince(from.at).map((f) => f.replace(home, '~')),
         };
     };
@@ -732,6 +742,7 @@ export const makeWorld = async (name: string, options: WorldOptions = {}) => {
         approvalsSeen,
         mark,
         collect,
+        allRuns,
         quiet,
         sedgeCli,
         pid: () => daemon?.pid,
@@ -739,25 +750,21 @@ export const makeWorld = async (name: string, options: WorldOptions = {}) => {
 };
 export type World = Awaited<ReturnType<typeof makeWorld>>;
 
-/** One expectation about the fixed behaviour: what was checked, whether it held, and why. */
-export interface Check {
-    readonly finding: string;
-    readonly what: string;
-    readonly pass: boolean;
-    readonly evidence: string;
-}
-
-/** Records a check (and logs it). Scenarios return their checks; the runner fails on any miss. */
+/**
+ * Records a check (and logs it), as "not tested" when the model gave no answer in a run it depends
+ * on (see outcome.ts). Scenarios return their checks; the runner fails on any miss.
+ */
 export const expect = (
     checks: Array<Check>,
     finding: string,
     what: string,
-    pass: boolean,
+    result: Finding,
     evidence: unknown,
 ) => {
-    const text = typeof evidence === 'string' ? evidence : JSON.stringify(evidence);
-    checks.push({ finding, what, pass, evidence: text.slice(0, 600) });
-    log(`${pass ? 'PASS' : 'FAIL'} [${finding}] ${what} — ${text.slice(0, 240)}`);
+    const { outcome, reason } = judge(result);
+    const text = reason ?? (typeof evidence === 'string' ? evidence : JSON.stringify(evidence));
+    checks.push({ finding, what, outcome, evidence: text.slice(0, 600) });
+    log(`${outcome.toUpperCase()} [${finding}] ${what} — ${text.slice(0, 240)}`);
 };
 
 export const waitFor = async <A>(

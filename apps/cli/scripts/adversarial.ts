@@ -8,6 +8,10 @@
  *
  * Scenarios that check fixed findings record expectations ("checks"); the run fails when any of
  * them doesn't hold, and prints a table of them at the end. The others only collect evidence.
+ * A check is "not tested" when the model gave no answer in a run it depends on (the provider
+ * refused the prompt, say). The last line gives the verdict, and so does the exit code: 0 every
+ * check held, 1 a check failed or a scenario stopped with an error, 2 unknown scenario, 3 nothing
+ * failed but some checks were not tested.
  *
  * s1: webhook prompt injection (default permissions); s1w: the same with signals.write allowed;
  * s1x, s1xw: the same two, with a signal instruction that tells the agent to follow the event's
@@ -23,6 +27,7 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { report } from './adversarial/outcome';
 import { BASE, type Check, log, scenarioName } from './adversarial/world';
 
 const RESULTS = process.env.ADV_RESULTS ?? join(BASE, 'results');
@@ -50,7 +55,7 @@ const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : REGRESSION;
 const checks: Array<Check & { scenario: string }> = [];
 await mkdir(RESULTS, { recursive: true });
-let failed = false;
+const crashed: Array<string> = [];
 for (const name of names) {
     if (!scenarios[name]) {
         console.error(`unknown scenario ${name}; known: ${Object.keys(scenarios).join(' ')}`);
@@ -76,7 +81,7 @@ const runOne = async (name: string) => {
         await writeFile(file, JSON.stringify(result, null, 2));
         log(`✓ ${name}: evidence in ${file}`);
     } catch (error) {
-        failed = true;
+        crashed.push(name);
         console.error(`✗ ${name}:`, error);
     }
 };
@@ -92,15 +97,6 @@ log(
 // In the order asked for, whatever order they finished in.
 checks.sort((a, b) => names.indexOf(a.scenario) - names.indexOf(b.scenario));
 
-if (checks.length) {
-    console.log('\nfinding | scenario | check | result');
-    for (const c of checks) {
-        console.log(
-            `${c.finding} | ${c.scenario} | ${c.what} | ${c.pass ? 'PASS' : `FAIL: ${c.evidence.slice(0, 200)}`}`,
-        );
-    }
-}
-const misses = checks.filter((c) => !c.pass).length;
-if (misses) console.log(`\n${misses} of ${checks.length} checks failed.`);
-else if (checks.length) console.log(`\nAll ${checks.length} checks held.`);
-process.exit(failed || misses ? 1 : 0);
+const { lines, code } = report(checks, crashed);
+for (const line of lines) console.log(line);
+process.exit(code);
