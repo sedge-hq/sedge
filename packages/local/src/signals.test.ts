@@ -114,6 +114,25 @@ describe('files, settling', () => {
     });
 });
 
+/**
+ * Syslog, once it listens. It needs its port free for UDP and TCP, and another program can have
+ * either: then its first status says it failed, and this tries another port.
+ */
+const listening = async () => {
+    const said: Array<string> = [];
+    for (let tries = 0; tries < 10; tries++) {
+        const port = freePort();
+        const { host, happened, statuses } = fakeHost();
+        const running = syslog.start({ port }, host);
+        await until(() => statuses.length > 0);
+        if (statuses[0]?.startsWith('listening')) return { port, running, happened };
+        await running.stop();
+        said.push(statuses[0] ?? 'no status');
+        if (statuses.length === 0) break;
+    }
+    throw new Error(`syslog never listened: ${said.join('; ')}`);
+};
+
 describe('syslog', () => {
     it('reads RFC 5424 and the BSD form routers send', () => {
         expect(
@@ -164,23 +183,30 @@ describe('syslog', () => {
     });
 
     it('turns UDP and TCP messages from devices into events', async () => {
-        const port = freePort();
-        const { host, happened, statuses } = fakeHost();
-        const running = syslog.start({ port }, host);
-        await until(() => statuses.length > 0);
+        const { port, running, happened } = await listening();
         const udp = await Bun.udpSocket({});
-        udp.send('<11>May  1 12:00:00 router dnsmasq[312]: no address range', port, '127.0.0.1');
-        await until(() => happened.length === 1);
-        const tcp = await Bun.connect({
-            hostname: '127.0.0.1',
-            port,
-            socket: { data: () => {} },
-        });
-        tcp.write('<165>1 - nas smartd - - - Disk failing\n');
-        await until(() => happened.length === 2);
-        udp.close();
-        tcp.end();
-        await running.stop();
+        try {
+            // UDP may drop a message, even on one machine: send it again if it doesn't arrive.
+            for (let sent = 0; sent < 5 && happened.length === 0; sent++) {
+                udp.send(
+                    '<11>May  1 12:00:00 router dnsmasq[312]: no address range',
+                    port,
+                    '127.0.0.1',
+                );
+                await until(() => happened.length > 0, 100);
+            }
+            const tcp = await Bun.connect({
+                hostname: '127.0.0.1',
+                port,
+                socket: { data: () => {} },
+            });
+            tcp.write('<165>1 - nas smartd - - - Disk failing\n');
+            await until(() => happened.length > 1);
+            tcp.end();
+        } finally {
+            udp.close();
+            await running.stop();
+        }
         expect(happened).toEqual([
             {
                 text: 'error from router dnsmasq: no address range',
@@ -209,7 +235,7 @@ describe('syslog', () => {
                 },
             },
         ]);
-    });
+    }, 30_000);
 });
 
 /** A machine whose commands answer from a script the test changes as it goes. */
