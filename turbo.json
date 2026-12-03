@@ -16,7 +16,7 @@
             "outputs": []
         },
         "test": {
-            "outputs": []
+            "cache": false
         }
     }
 }
