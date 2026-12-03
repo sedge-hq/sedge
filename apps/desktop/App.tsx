@@ -63,11 +63,19 @@ import {
     sendComposer,
 } from './src/screens/chat';
 import { fromText } from './src/attachments';
+import { problemScreen } from './src/connect-words';
 import { startNotices } from './src/notices';
 import { logFile, step } from './src/log';
 import { checkForUpdates, installUpdateForTest, startUpdates } from './src/updates';
 import { prefs, setPref } from './src/prefs';
-import { Connections, logFor, logPaused, testRequest } from './src/screens/connections';
+import { Channels } from './src/screens/channels';
+import {
+    logFor,
+    logPaused,
+    page as signalsPage,
+    Signals,
+    testRequest,
+} from './src/screens/signals';
 import { Conversations, post, selected } from './src/screens/conversations';
 import { Memory } from './src/screens/memory';
 import { Configuration } from './src/screens/configuration';
@@ -98,6 +106,7 @@ import {
     switcherOpen,
 } from './src/sidebar';
 import {
+    accounts,
     approvals,
     daemon,
     connections,
@@ -111,7 +120,6 @@ import {
     threads,
     windowFocused,
 } from './src/store';
-import { page as connectionsPage } from './src/screens/connections';
 import { Popup } from './src/popup';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
@@ -131,7 +139,7 @@ step('notifications', () =>
         } else if (target.to === 'conversation') {
             selected.set(target.thread);
             showWindow('conversations');
-        } else showWindow('connections');
+        } else showWindow(problemScreen(target, connections(), accounts()));
     }),
 );
 // Use the sedge that's running, or start the one inside the app; the welcome on first run.
@@ -147,7 +155,8 @@ const SCREENS: Array<[Screen, string]> = [
     ['chat', 'Chat'],
     ['overview', 'Overview'],
     ['activity', 'Activity'],
-    ['connections', 'Signals & channels'],
+    ['channels', 'Channels'],
+    ['signals', 'Signals'],
     ['memory', 'Memory'],
     ['connectors', 'Connectors'],
     ['configuration', 'Configuration'],
@@ -592,16 +601,19 @@ type DemoCmd = {
     addModel?: boolean;
     /** Opens sedge's model list (`open`), or moves its highlight down `down` rows as ↓ does. */
     modelPicker?: { open?: boolean; down?: number; close?: boolean };
-    /** Opens Signals & channels' add form for a kind, or the edit form of a connection; false closes it. */
-    connectForm?: { kind?: string; edit?: string } | false;
-    /** DEV: scrolls Signals & channels to its end (Named values). */
-    connectionsEnd?: boolean;
+    /**
+     * Opens the choice of kinds (New signal…, New channel…), the add form for a kind, or the edit
+     * form of a connection; false closes it.
+     */
+    connectForm?: { choose?: 'signal' | 'channel'; kind?: string; edit?: string } | false;
+    /** DEV: scrolls Signals to its end (Named values). */
+    signalsEnd?: boolean;
     /** Presses the background card's Start, Stop or Restart. */
     daemonAction?: 'start' | 'stop' | 'restart';
     noBrowser?: boolean;
     startAtLogin?: boolean;
     extSearch?: string;
-    /** Opens a signal's event log on Signals & channels. */
+    /** Opens a signal's event log on Signals. */
     eventLog?: string;
     activityAgent?: string | null;
     logPause?: boolean;
@@ -720,7 +732,7 @@ async function devCommand() {
         if (p && m) startSignIn(p, m);
     }
     if (cmd.extInstall) devInstall(cmd.extInstall);
-    if (cmd.eventLog) (logFor.set(cmd.eventLog), screen.set('connections'));
+    if (cmd.eventLog) (logFor.set(cmd.eventLog), screen.set('signals'));
     if (cmd.logPause !== undefined) logPaused.set(cmd.logPause);
     if (cmd.logTest) testRequest.set(testRequest() + 1);
     if (cmd.extSearch !== undefined)
@@ -729,7 +741,8 @@ async function devCommand() {
         await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
     if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
-    if (cmd.connectForm === false) connectForm.set(null);
+    if (cmd.connectForm === false) (connectForm.set(null), kindChooser.set(null));
+    else if (cmd.connectForm?.choose) kindChooser.set(cmd.connectForm.choose);
     else if (cmd.connectForm?.kind) {
         const want = cmd.connectForm.kind;
         const kind = kinds().find((k) => k.name === want);
@@ -739,7 +752,7 @@ async function devCommand() {
         const c = connections().find((x) => x.name === want);
         if (c) openEdit(c);
     }
-    if (cmd.connectionsEnd) setTimeout(() => connectionsPage.ref?.scrollTo({ y: 1e7 }), 300);
+    if (cmd.signalsEnd) setTimeout(() => signalsPage.ref?.scrollTo({ y: 1e7 }), 300);
     if (cmd.daemonAction === 'start') void startNow();
     if (cmd.daemonAction === 'stop') void stopNow();
     if (cmd.daemonAction === 'restart') void restartNow();
@@ -841,8 +854,10 @@ function App() {
                             return <Conversations />;
                         case 'chat':
                             return <Chat />;
-                        case 'connections':
-                            return <Connections />;
+                        case 'channels':
+                            return <Channels />;
+                        case 'signals':
+                            return <Signals />;
                         case 'memory':
                             return <Memory />;
                         case 'settings':

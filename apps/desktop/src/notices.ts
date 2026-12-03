@@ -29,7 +29,7 @@ export type Notice = {
 export type Target =
     | { to: 'approval'; id: string }
     | { to: 'conversation'; thread: string }
-    | { to: 'connection'; name: string | null };
+    | { to: 'connection'; name: string | null; account: string | null };
 
 /** The notification's id: what it's about, so a newer one replaces it and a press finds it. */
 export const noticeId = (n: Notice) => `${n.kind}:${n.approvalId ?? n.itemId ?? n.thread}`;
@@ -94,7 +94,7 @@ export function targetOf(id: string): Target {
     if (kind === 'approval') return { to: 'approval', id: n?.approvalId ?? key };
     if (kind === 'problem')
         return n?.connection || n?.account
-            ? { to: 'connection', name: n.connection ?? null }
+            ? { to: 'connection', name: n.connection ?? null, account: n.account ?? null }
             : { to: 'conversation', thread: n?.thread ?? key };
     return { to: 'conversation', thread: n?.thread ?? key };
 }

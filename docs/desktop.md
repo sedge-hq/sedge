@@ -86,19 +86,21 @@ provider and picks sedge's model, and offers a channel to reach you on.
   rewinding a chat (and its files) to before a message.
 - **sedge's own conversations**: each agent's, a signal's, a subagent's; posting into them, with
   files.
-- **Signals & channels**: Add one of an installed kind (New signal…, New channel…, or Add… on the
-  kind) with a form built from its settings: secrets in hidden fields that go to the keychain, an
-  account picker that offers to sign in, a folder chooser for a path, which agent handles it
-  (sedge or one of its agents), and for a signal its instruction and filters (match, ignore,
-  when, debounce, throttle, batch, triage and labels). Edit… changes a signal's agent,
-  instruction and filters, Remove… disconnects one after you confirm, and a channel shows its
-  invite link once it's connected. Named values (`state.<name>` in conditions) can be set, edited
-  and cleared there too. The same options as the agent's connect, update_signal, disconnect and
-  set_value tools.
+- **Channels**: where you and sedge talk. New channel… adds one of an installed kind with a form
+  built from its settings: secrets in hidden fields that go to the keychain, an account picker that
+  offers to sign in, and which agent handles it (sedge or one of its agents). A channel shows its
+  invite link once it's connected, New invite link makes another, and Remove… disconnects it after
+  you confirm.
+- **Signals**: what wakes sedge when something happens. New signal… opens the same kind of form,
+  with a folder chooser for a path and the signal's instruction and filters (match, ignore, when,
+  debounce, throttle, batch, triage and labels). Each signal has its event log, a dry run and a
+  test event, Turn off, Edit… for its agent, instruction and filters, and Remove…. Named values
+  (`state.<name>` in conditions) can be set, edited and cleared there too. Channels and Signals
+  have the same options as the agent's connect, update_signal, disconnect and set_value tools.
 - **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
   none of its own ([Agents](./agents.md#per-agent-settings)).
-- **Activity**, channels and signals, MCP servers and extensions, each on its own page.
+- **Activity**, MCP servers and extensions, each on its own page.
 - **Memory**: each agent's files in a Markdown editor, with find and replace (Ctrl/⌘F); Ctrl/⌘S
   saves.
 - **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
@@ -110,7 +112,7 @@ provider and picks sedge's model, and offers a channel to reach you on.
 
 ![A chat in a project: the tool call it made, its answer, and the composer with the model, thinking and project chips](./screenshots/desktop-chat.png)
 
-![Signals & channels with the form for a new files signal: the folder to watch, its options, and the instruction](./screenshots/desktop-signals.png)
+![Signals with the form for a new files signal: the folder to watch, its options, and the instruction](./screenshots/desktop-signals.png)
 
 ![An agent's page: its purpose, today's use against its budget, its model, workspace and permissions](./screenshots/desktop-agent.png)
 

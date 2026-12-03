@@ -23,7 +23,8 @@ const AT = [1200, 2300, 3700, 6200, 7100, 7500, 10600];
 const NAV = [
     ['gauge', 'Overview'],
     ['inbox', 'Activity'],
-    ['signal', 'Signals & channels'],
+    ['chat', 'Channels'],
+    ['signal', 'Signals'],
     ['memory', 'Memory'],
 ] as const;
 

@@ -302,13 +302,13 @@ await shot('chat', { screen: 'chat' }, 4);
 await shot('overview', { screen: 'overview' });
 await shot('approval', { screen: 'conversations', thread: 'agent:ci' });
 await shot('approvals', { tab: 'Approvals' });
-await shot('signals', { screen: 'connections', connectForm: { kind: 'files' } }, 4);
+await shot('signals', { screen: 'signals', connectForm: { kind: 'files' } }, 4);
 await command({ connectForm: false }, 1);
 // SHOTS_CHECK=1: a look at what the docs don't show (the edit form, Named values), into /tmp only.
 if (process.env.SHOTS_CHECK) {
     for (const [name, cmd] of [
         ['check-edit', { connectForm: { edit: 'ci' } }],
-        ['check-values', { connectForm: false, connectionsEnd: true }],
+        ['check-values', { connectForm: false, signalsEnd: true }],
     ] as const) {
         await command(cmd, 4);
         const id = Bun.spawnSync([winid, 'sedge-native-macos-host']).stdout.toString().trim();

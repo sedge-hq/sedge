@@ -1,14 +1,13 @@
-// Signals and channels: what is connected and how it's doing (Connections), what kinds are
-// installed (Kinds) with Add for each, Edit (UpdateSignal) and Remove (Disconnect) on each card
-// (connect-form.tsx), a signal's recent verdicts (SignalEvents), a dry run (TestSignal), a manual
-// event (Emit), on/off (UpdateSignal), a channel's invite (Invite) and the named values (State).
+// Signals: what wakes sedge and how each is doing (Connections), New, Edit (UpdateSignal) and
+// Remove (Disconnect) (connect-form.tsx), its recent verdicts (SignalEvents), a dry run
+// (TestSignal), a manual event (Emit), on/off (UpdateSignal), and the named values its conditions
+// read (State). Channels have their own screen (channels.tsx).
 import { cleanup, effect, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
 import { Input } from 'nsh/base';
 import { C, S, T, z } from '../theme';
 import {
     connections,
     daemon,
-    kinds,
     namedValues,
     refresh,
     refreshSettings,
@@ -18,7 +17,8 @@ import {
 import { Button, Card, Dot, Empty, Header, Muted, Row, time } from '../ui';
 import { parseValue, testExample, validValueName, valueText } from '../connect-words';
 import { AlertDialog } from 'nsh/base';
-import { kindChooser, openAdd, openEdit, remove } from './connect-form';
+import { NoneYet, ReloadKinds, unknown, UnknownCards } from './channels';
+import { kindChooser, openEdit, remove } from './connect-form';
 
 type Verdict = { at: number; text: string; outcome: string; result?: string | null };
 
@@ -247,38 +247,6 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
     );
 }
 
-function ChannelCard(props: { c: () => ConnectionInfo }) {
-    const c = props.c;
-    const invite = signal('');
-    return (
-        <Card>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                    <Dot on={c().running} label={`${c().name} · ${c().kind}`} />
-                </View>
-                <Button
-                    label="New invite link"
-                    onPress={() =>
-                        void daemon.call<string>('Invite', { name: c().name }).then(
-                            (url) => invite.set(url),
-                            (e) => invite.set(String(e)),
-                        )
-                    }
-                />
-                <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
-            </View>
-            <Row label="status" value={c().status} />
-            <Row
-                label="handled by"
-                value={c().agent && c().agent !== 'main' ? c().agent! : 'sedge'}
-            />
-            <If when={invite()}>
-                <Row label="invite" value={invite()} />
-            </If>
-        </Card>
-    );
-}
-
 /** Named values (`state.<name>` in signals' conditions): Set a value…, and Edit and Clear on each. */
 function NamedValues() {
     const editing = signal<{ name: string; value: string; fixed: boolean } | null>(null);
@@ -402,74 +370,32 @@ function NamedValues() {
     );
 }
 
-/** A section's heading, with its action (New signal…, New channel…). */
-function Section(props: { title: string; action: string; onAction: () => void }) {
-    return (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text class="text-foreground" style={{ flex: 1, fontSize: 13, fontWeight: '600' }}>
-                {props.title}
-            </Text>
-            <Button label={props.action} onPress={props.onAction} />
-        </View>
-    );
-}
-
 /** DEV: the page's scroll view, so the dev command file can show its end (Named values). */
 export const page: { ref?: ScrollRef } = {};
 
-export function Connections() {
+export function Signals() {
     void refreshSettings();
-    const of = (type: string) => connections().filter((c) => c.type === type);
+    const signals = () => connections().filter((c) => c.type === 'signal');
     return (
         <View style={{ flex: 1 }}>
-            <Header title="Signals & channels">
-                <Button
-                    label="Reload"
-                    onPress={() => void daemon.call('ReloadKinds').then(refreshSettings)}
-                />
+            <Header title="Signals">
+                <ReloadKinds />
+                <Button label="New signal…" onPress={() => kindChooser.set('signal')} />
             </Header>
             <Scroll ref={(r) => (page.ref = r)} style={{ flex: 1 }}>
                 <View style={{ padding: 12, gap: 12 }}>
-                    <Section
-                        title={`Signals (${of('signal').length})`}
-                        action="New signal…"
-                        onAction={() => kindChooser.set('signal')}
-                    />
-                    <Each of={of('signal')} key={(c: ConnectionInfo) => c.name}>
+                    <If when={signals().length + unknown().length === 0}>
+                        <NoneYet
+                            title="No signals yet"
+                            text="A signal wakes sedge when something happens: a file changes, a build fails, mail arrives."
+                            action="New signal…"
+                            onAction={() => kindChooser.set('signal')}
+                        />
+                    </If>
+                    <Each of={signals()} key={(c: ConnectionInfo) => c.name}>
                         {(c) => <SignalCard c={c} />}
                     </Each>
-                    <Section
-                        title={`Channels (${of('channel').length})`}
-                        action="New channel…"
-                        onAction={() => kindChooser.set('channel')}
-                    />
-                    <Each of={of('channel')} key={(c: ConnectionInfo) => c.name}>
-                        {(c) => <ChannelCard c={c} />}
-                    </Each>
-                    <Card title={`Available types (${kinds().length})`}>
-                        <Each of={kinds()}>
-                            {(k) => (
-                                <View
-                                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                                >
-                                    <View style={{ flex: 1 }}>
-                                        <Row
-                                            label={`${k().name} (${k().type})`}
-                                            value={`${k().summary} · from ${k().origin} · settings: ${
-                                                k()
-                                                    .fields.map(
-                                                        (f) =>
-                                                            f.name + (f.secret ? ' (secret)' : ''),
-                                                    )
-                                                    .join(', ') || 'none'
-                                            }`}
-                                        />
-                                    </View>
-                                    <Button label="Add…" onPress={() => openAdd(k())} />
-                                </View>
-                            )}
-                        </Each>
-                    </Card>
+                    <UnknownCards />
                     <NamedValues />
                 </View>
             </Scroll>

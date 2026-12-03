@@ -1,7 +1,28 @@
-// The add and edit forms of Signals & channels, as data: which fields a kind asks for, what's
+// The add and edit forms of Channels and Signals, as data: which fields a kind asks for, what's
 // missing, and the Connect or UpdateSignal request the form makes. No NSH imports, so the tests
 // can run it.
 import type { ConnectionInfo, FieldInfo, KindInfo } from './store';
+
+/** The screen that shows a connection: one whose kind is missing is on both. */
+export const screenOf = (type: ConnectionInfo['type']): 'channels' | 'signals' =>
+    type === 'channel' ? 'channels' : 'signals';
+
+/**
+ * The screen for a problem with a connection, or with an account: the screen of what uses the
+ * account, Channels first (that's how sedge reaches you).
+ */
+export function problemScreen(
+    about: { name: string | null; account: string | null },
+    connections: ReadonlyArray<Pick<ConnectionInfo, 'name' | 'type'>>,
+    accounts: ReadonlyArray<{ name: string; usedBy: string[] }>,
+): 'channels' | 'signals' {
+    const names = about.name
+        ? [about.name]
+        : (accounts.find((a) => a.name === about.account)?.usedBy ?? []);
+    return connections.some((c) => names.includes(c.name) && screenOf(c.type) === 'channels')
+        ? 'channels'
+        : 'signals';
+}
 
 /** What the form holds: each setting by name, and the signal's own options. */
 export type FormValues = {

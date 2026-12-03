@@ -5,6 +5,8 @@ import {
     formFrom,
     isPathField,
     missing,
+    problemScreen,
+    screenOf,
     testExample,
     updateRequest,
 } from '../src/connect-words';
@@ -124,5 +126,34 @@ describe('test events', () => {
     it('suggests one that fits the kind, else a neutral one', () => {
         expect(testExample('files')).toMatch(/added to the folder/);
         expect(testExample('mssql-table')).toBe('Text for a test event');
+    });
+});
+
+describe('where a connection is shown', () => {
+    const connections = [
+        { name: 'telegram', type: 'channel' },
+        { name: 'ci', type: 'signal' },
+        { name: 'mailbox', type: 'signal' },
+        { name: 'email', type: 'channel' },
+    ] as const;
+    const accounts = [
+        { name: 'github', usedBy: ['ci'] },
+        { name: 'google', usedBy: ['mailbox', 'email'] },
+        { name: 'spare', usedBy: [] },
+    ];
+    const opens = (name: string | null, account: string | null = null) =>
+        problemScreen({ name, account }, connections, accounts);
+
+    it('opens Channels for a channel and Signals for a signal', () => {
+        expect(screenOf('channel')).toBe('channels');
+        expect(screenOf('signal')).toBe('signals');
+        expect(opens('telegram')).toBe('channels');
+        expect(opens('ci')).toBe('signals');
+    });
+
+    it("opens the screen of what uses an account that's signed out", () => {
+        expect(opens(null, 'github')).toBe('signals');
+        expect(opens(null, 'google')).toBe('channels');
+        expect(opens(null, 'spare')).toBe('signals');
     });
 });

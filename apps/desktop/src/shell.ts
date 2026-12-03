@@ -5,7 +5,8 @@ import { config } from './config';
 export type Screen =
     | 'conversations'
     | 'chat'
-    | 'connections'
+    | 'channels'
+    | 'signals'
     | 'memory'
     | 'settings'
     | 'connectors'

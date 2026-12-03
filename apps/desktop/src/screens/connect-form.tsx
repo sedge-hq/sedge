@@ -17,6 +17,7 @@ import {
     type FormValues,
 } from '../connect-words';
 import { chooseFolder } from '../projects';
+import { screen } from '../shell';
 import {
     accounts,
     agents,
@@ -33,6 +34,7 @@ import {
 import { Popup } from '../popup';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Muted } from '../ui';
+import { connectorsTab } from './connectors';
 import { Switch } from './settings';
 
 /** The open form: a new connection of `kind`, or `edit` of an existing signal. */
@@ -71,7 +73,7 @@ export function openEdit(c: ConnectionInfo) {
 export async function remove(c: ConnectionInfo) {
     const { action } = await AlertDialog.show({
         title: `Remove ${c.name}?`,
-        description: `The ${c.type === 'channel' ? 'channel' : 'signal'} stops, and its settings and secrets are deleted.`,
+        description: `The ${c.type === 'unknown' ? 'connection' : c.type} stops, and its settings and secrets are deleted.`,
         actions: [
             { id: 'cancel', label: 'Cancel', role: 'cancel' },
             { id: 'remove', label: 'Remove', role: 'destructive' },
@@ -465,22 +467,37 @@ export function KindChooser() {
                 {`New ${type()}`}
             </Text>
             <If when={of().length === 0}>
-                <Muted>{`No ${type()} kinds are installed: Connectors lists ones to add.`}</Muted>
-            </If>
-            <Each of={of()} key={(k: KindInfo) => k.name}>
-                {(k) => (
-                    <View
-                        role="button"
-                        onPress={() => openAdd(k())}
-                        style={{ padding: S.sm, borderRadius: R.sm, gap: z(2) }}
-                    >
-                        <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                            {k().name}
-                        </Text>
-                        <Text style={{ fontSize: T.meta, color: C().fg2 }}>{k().summary}</Text>
+                <View style={{ padding: S.sm, gap: S.sm }}>
+                    <Muted>{`No ${type()} kinds are installed: Connectors lists ones to add.`}</Muted>
+                    <View style={{ alignSelf: 'flex-start' }}>
+                        <Button
+                            label="Open Connectors"
+                            onPress={() => (
+                                connectorsTab.set(type() === 'channel' ? 'Channels' : 'Signals'),
+                                kindChooser.set(null),
+                                screen.set('connectors')
+                            )}
+                        />
                     </View>
-                )}
-            </Each>
+                </View>
+            </If>
+            {/* A few packages bring more kinds than fit in the window. */}
+            <Scroll style={{ flexShrink: 1 }}>
+                <Each of={of()} key={(k: KindInfo) => k.name}>
+                    {(k) => (
+                        <View
+                            role="button"
+                            onPress={() => openAdd(k())}
+                            style={{ padding: S.sm, borderRadius: R.sm, gap: z(2) }}
+                        >
+                            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                                {k().name}
+                            </Text>
+                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>{k().summary}</Text>
+                        </View>
+                    )}
+                </Each>
+            </Scroll>
         </Popup>
     );
 }

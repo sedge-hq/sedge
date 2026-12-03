@@ -6,6 +6,7 @@ import { activityTab } from './activity';
 import { openAgent } from './agent';
 import { selected } from './conversations';
 import { clock, relative } from '../chats';
+import { screenOf } from '../connect-words';
 import { screen } from '../shell';
 import {
     agents,
@@ -74,22 +75,25 @@ function Tile(props: {
     );
 }
 
-function Block(props: { title: string; more?: string; onMore?: () => void; children: any }) {
+/** A part of the page, with links to the pages that have the rest. */
+function Block(props: { title: string; more?: Array<[string, () => void]>; children: any }) {
     return (
         <View style={{ gap: S.sm }}>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.md }}>
                 <Text style={{ flex: 1, fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>
                     {props.title}
                 </Text>
-                <If when={props.more}>
-                    <Text
-                        role="button"
-                        onPress={props.onMore}
-                        style={{ fontSize: T.meta, color: SEDGE }}
-                    >
-                        {props.more!}
-                    </Text>
-                </If>
+                <Each of={props.more ?? []}>
+                    {(link) => (
+                        <Text
+                            role="button"
+                            onPress={() => link()[1]()}
+                            style={{ fontSize: T.meta, color: SEDGE }}
+                        >
+                            {link()[0]}
+                        </Text>
+                    )}
+                </Each>
             </View>
             <View
                 style={{
@@ -259,8 +263,10 @@ export function Overview() {
                     </Block>
                     <Block
                         title={troubled().length ? 'Connections with a problem' : 'Connections'}
-                        more="Signals & channels"
-                        onMore={() => screen.set('connections')}
+                        more={[
+                            ['Channels', () => screen.set('channels')],
+                            ['Signals', () => screen.set('signals')],
+                        ]}
                     >
                         <If when={connections().length === 0}>
                             <Empty
@@ -286,15 +292,16 @@ export function Overview() {
                                     }
                                     title={`${c().name} · ${c().type}`}
                                     detail={shortPaths(c().status)}
-                                    onPress={() => screen.set('connections')}
+                                    onPress={() => screen.set(screenOf(c().type))}
                                 />
                             )}
                         </Each>
                     </Block>
                     <Block
                         title="Latest"
-                        more="Activity"
-                        onMore={() => (activityTab.set('Inbox'), screen.set('activity'))}
+                        more={[
+                            ['Activity', () => (activityTab.set('Inbox'), screen.set('activity'))],
+                        ]}
                     >
                         <If when={inbox().length === 0}>
                             <View style={{ padding: S.md }}>
