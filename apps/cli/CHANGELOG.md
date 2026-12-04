@@ -1,5 +1,15 @@
 # sedge
 
+## 0.17.12
+
+### Patch Changes
+
+- [#64](https://github.com/sedge-hq/sedge/pull/64) [`bff0bae`](https://github.com/sedge-hq/sedge/commit/bff0baed67024264ffa6aeaa35414706454fd310) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Channels and signals keep their tokens after an update. When the desktop app updated, an old sedge
+  could go on running without its program's files, and macOS no longer gave it the keychain:
+  "telegram couldn't start: Missing key at ["token"]". sedge now restarts into the new version by itself
+  once it's idle, and an old one that waited in the background never takes over. A token that's missing
+  says what to do about it.
+
 ## 0.17.11
 
 ### Patch Changes
