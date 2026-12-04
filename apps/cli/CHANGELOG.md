@@ -75,7 +75,7 @@
 
 ### Patch Changes
 
-- [#51](https://github.com/sedge-hq/sedge/pull/51) [`b9f8775`](https://github.com/sedge-hq/sedge/commit/b9f877560b53879b82f0ba99d90d5c1f15912c0a) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Ask any of your agents to set sedge up, from your phone too: "make an agent for my CI", "install
+- [#47](https://github.com/sedge-hq/sedge/pull/47) [`b9f8775`](https://github.com/sedge-hq/sedge/commit/b9f877560b53879b82f0ba99d90d5c1f15912c0a) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Ask any of your agents to set sedge up, from your phone too: "make an agent for my CI", "install
   the github package and watch my repo". They can create, change and remove agents, install
   packages from npm, and connect, change and remove signals. Every such call waits for your approval
   and says everything it would do, and you type any secret yourself as you approve, in the desktop
@@ -92,10 +92,10 @@
   or `sedge install slack`. Channels made with the kit can do the same: return the ids of the messages
   `deliver` sent, and pass `repliedTo` with a message.
 
-- [#47](https://github.com/sedge-hq/sedge/pull/47) [`8c5f1c1`](https://github.com/sedge-hq/sedge/commit/8c5f1c1ce5c6da4952909ad3923b98d0d575ec56) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, long lists to choose from, such as the model providers, have a search like the
+- [#50](https://github.com/sedge-hq/sedge/pull/50) [`8c5f1c1`](https://github.com/sedge-hq/sedge/commit/8c5f1c1ce5c6da4952909ad3923b98d0d575ec56) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, long lists to choose from, such as the model providers, have a search like the
   model list's, a line for each choice, and keep the one you move to in view.
 
-- [#50](https://github.com/sedge-hq/sedge/pull/50) [`80ed878`](https://github.com/sedge-hq/sedge/commit/80ed87838c7ab4c23fb7324602dfa5aa50f62803) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app's chats, a long command stays inside the column, cut with an ellipsis, and
+- [#49](https://github.com/sedge-hq/sedge/pull/49) [`80ed878`](https://github.com/sedge-hq/sedge/commit/80ed87838c7ab4c23fb7324602dfa5aa50f62803) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app's chats, a long command stays inside the column, cut with an ellipsis, and
   opening it shows the whole command above its output.
 
 ## 0.17.7
