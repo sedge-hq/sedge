@@ -3,6 +3,7 @@
 // only runs programs listed in nsh.json, which can't name the `sedge` inside the app.
 import { Proc } from 'sedge-native';
 import { config } from './config';
+import { openCommand } from './platform';
 
 const pairs = (env: Record<string, string> = {}) =>
     Object.entries(env).map(([k, v]) => `${k}=${v}`);
@@ -87,7 +88,6 @@ export class Child {
 
 /** Opens a page or file with the system's default app. */
 export function openExternal(target: string) {
-    if (config.os === 'macos') return run('open', [target]);
-    if (config.os === 'windows') return run('cmd', ['/c', 'start', '', target]);
-    return run('xdg-open', [target]);
+    const [command, ...args] = openCommand(config.os, target);
+    return run(command, args);
 }

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { kindChoices, OFFICIAL_KINDS } from '../src/official-kinds';
+import { READING } from './sources';
 
 const packages = join(import.meta.dirname, '..', '..', '..', 'packages');
 
@@ -24,20 +25,24 @@ const kindsOf = async (name: string) => {
         }));
 };
 
-it("offers every kind sedge's own packages bring, in their words", async () => {
-    const names = [...new Set(OFFICIAL_KINDS.map((kind) => kind.package))];
-    const real = (await Promise.all(names.map(kindsOf))).flat();
-    const key = (k: { type: unknown; name: unknown }) => `${String(k.type)} ${String(k.name)}`;
-    const sorted = <K extends { type: unknown; name: unknown }>(list: K[]) =>
-        list.toSorted((a, b) => key(a).localeCompare(key(b)));
-    const offered = OFFICIAL_KINDS.map((k) => ({
-        package: k.package,
-        type: k.type,
-        name: k.name,
-        summary: k.summary,
-    }));
-    expect(sorted(offered)).toEqual(sorted(real));
-});
+it(
+    "offers every kind sedge's own packages bring, in their words",
+    { timeout: READING },
+    async () => {
+        const names = [...new Set(OFFICIAL_KINDS.map((kind) => kind.package))];
+        const real = (await Promise.all(names.map(kindsOf))).flat();
+        const key = (k: { type: unknown; name: unknown }) => `${String(k.type)} ${String(k.name)}`;
+        const sorted = <K extends { type: unknown; name: unknown }>(list: K[]) =>
+            list.toSorted((a, b) => key(a).localeCompare(key(b)));
+        const offered = OFFICIAL_KINDS.map((k) => ({
+            package: k.package,
+            type: k.type,
+            name: k.name,
+            summary: k.summary,
+        }));
+        expect(sorted(offered)).toEqual(sorted(real));
+    },
+);
 
 it('what is installed is used, what is not is fetched, and your own kinds are there too', () => {
     const installed = [

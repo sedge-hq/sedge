@@ -64,3 +64,14 @@ export function keyLabel(keystroke: string, os: Os): string {
     const mods = [...new Set(order.filter((m) => parts.includes(m)).map((m) => OTHER_NAMES[m]))];
     return [...mods, name].join('+');
 }
+
+/**
+ * What opens a page or file with the system's default app. Never through a shell: to Windows' `cmd` an
+ * `&` ends the command, so a sign-in page opened without most of its address ("invalid request").
+ */
+export const openCommand = (os: Os, target: string): [string, ...string[]] =>
+    os === 'macos'
+        ? ['open', target]
+        : os === 'windows'
+          ? ['rundll32', 'url.dll,FileProtocolHandler', target]
+          : ['xdg-open', target];

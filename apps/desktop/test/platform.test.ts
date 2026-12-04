@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyLabel, platformWords } from '../src/platform';
+import { keyLabel, openCommand, platformWords } from '../src/platform';
 import { READING, sources } from './sources';
 
 describe('the words for where the app runs', () => {
@@ -24,6 +24,17 @@ describe('the words for where the app runs', () => {
         expect(keyLabel('mod+enter', 'windows')).toBe('Ctrl+Enter');
         expect(keyLabel('mod+\\', 'windows')).toBe('Ctrl+\\');
         expect(platformWords('windows').sendHint).toBe('Enter send · Shift+Enter new line');
+    });
+});
+
+describe('opening a page', () => {
+    it('hands over the whole address, and never to a shell that would cut it at &', () => {
+        const url = 'https://example.com/authorize?code=true&client_id=1&scope=a+b';
+        for (const os of ['macos', 'windows', 'linux'] as const) {
+            const [command, ...args] = openCommand(os, url);
+            expect(args.at(-1)).toBe(url);
+            expect(command).not.toMatch(/^(cmd|powershell|sh)/);
+        }
     });
 });
 
