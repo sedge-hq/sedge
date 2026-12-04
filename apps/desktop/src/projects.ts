@@ -9,15 +9,16 @@ import { baseName } from './paths';
 import { Paths } from 'sedge-native';
 import { run } from './run';
 import { prefs, setPref } from './prefs';
-import { newChats } from './shell';
-import { pi } from './store';
+import type { PiSession } from './pi';
+import { front, sessions } from './sessions';
+import { openChatTab, setOpener } from './tabs';
 
 /** Where chats without a project run: sedge's workspace (the throwaway home's here). */
 export const workspaceDir = config.workspace;
 export const plainSessions = sessionFolder(config.workspace);
 
-/** The folder the open chat runs in; null for sedge's workspace. */
-export const project = signal<string | null>(null);
+/** The folder the chat in front runs in; null for sedge's workspace. */
+export const project = () => front().folder();
 
 export const projectList = () => prefs().projects ?? [];
 /** The folder's own name. */
@@ -71,7 +72,7 @@ export async function relocate(from: string, to: string) {
     );
     if (info) setProjectInfo(to, info);
     setProjectInfo(from, { name: '', emoji: '', color: '' });
-    if (project() === from) project.set(to);
+    for (const chat of sessions()) if (chat.folder() === from) chat.folder.set(to);
     await checkMissing();
 }
 /** A project's session folder, named as pi names its own per-folder session folders. */
@@ -138,30 +139,28 @@ export async function chooseFile(dir: string, prompt = 'Mention a file'): Promis
 }
 
 /**
- * Runs the chat in `folder` (null: sedge's workspace): a new chat there, or `session` (a file in
- * that folder's session folder). Same folder and a session: just opens it.
+ * A chat in `folder` (null: sedge's workspace), in a tab: the one `session` is open in already, else
+ * one of its own. Without a session it's a new chat.
  */
-export async function openIn(folder: string | null, session?: string) {
-    if (folder === project() && pi.state() === 'ready') {
-        if (session) await pi.openSession(session);
-        else {
-            const started = pi.newSession();
-            newChats.set(newChats() + 1);
-            await started;
-        }
-        return;
+export const openIn = (folder: string | null, session?: string) => openChatTab(folder, session);
+
+/** Has a chat's process run in `folder`, on a saved session or empty. */
+async function openInto(chat: PiSession, folder: string | null, session?: string) {
+    if (session && folder === chat.folder() && chat.state() === 'ready') {
+        chat.opening.set(true);
+        return chat.openSession(session).finally(() => chat.opening.set(false));
     }
-    // A new chat shows empty at once, not the one that was open.
-    if (!session) pi.items.set([]);
     const dir = sessionsFor(folder);
+    chat.folder.set(folder);
     await fs.mkdir(dir, { recursive: true }).catch(() => undefined);
     if (!folder) await sh(['mkdir', '-p', workspaceDir]).catch(() => undefined);
-    project.set(folder);
-    const started = pi.relaunch(folder ?? workspaceDir, dir, session);
-    // The empty chat shows at once: you can type while it starts.
-    if (!session) newChats.set(newChats() + 1);
-    await started;
+    await chat.relaunch(folder ?? workspaceDir, dir, session);
 }
+setOpener((chat, folder, session) =>
+    openInto(chat, folder, session).catch((e) =>
+        chat.fail(session ? 'open that chat' : 'start a new chat', e),
+    ),
+);
 
 /**
  * Moves a chat to another folder: pi keeps a session's folder in its header, so the header is

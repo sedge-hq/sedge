@@ -18,6 +18,7 @@ import { Icon } from '../glyphs';
 import { chooseOption } from '../modelpicker';
 import { openExternal } from '../run';
 import { daemon, models, pi, refreshSettings } from '../store';
+import { chatsSignedIn } from '../tabs';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
 import { Button, Muted } from '../ui';
 import { words } from '../prefs';
@@ -111,7 +112,7 @@ daemon.onConnect(() => void loadLocalModels());
 /** A model just came: chats can pick it, and a sedge that had none thinks with it. */
 async function arrive(model: Here) {
     await refreshSettings();
-    if (models()?.daemon) await pi.signedIn();
+    if (models()?.daemon) await chatsSignedIn();
     else await useModel(model.id);
 }
 
@@ -124,7 +125,7 @@ export async function useModel(id: string) {
             model: `${PROVIDER}/${id}`,
         });
         await refreshSettings();
-        await pi.signedIn();
+        await chatsSignedIn();
         // A chat nothing was said in yet thinks with it too.
         if (!pi.items().some((item) => item.kind === 'user')) await pi.setModel(PROVIDER, id);
     } catch (e) {

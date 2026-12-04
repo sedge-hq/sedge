@@ -62,7 +62,9 @@ import {
 import { showToast } from '../chatmeta';
 import { bindDraft, drafts, saveDraft } from '../drafts';
 import { onboardingOpen } from '../onboarding';
+import { front } from '../sessions';
 import { pi } from '../store';
+import { chatMoved } from '../tabs';
 import { switcherOpen } from '../sidebar';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
@@ -152,10 +154,7 @@ export function startChat(text: string) {
         caret.restore.set(started.length);
         setTimeout(() => caret.restore.set(null), 100);
     }
-    // Emptied before its screen shows, so the chat that was open never does.
-    const opened = openIn(null);
-    screen.set('chat');
-    opened.catch((e) => pi.fail('start a new chat', e));
+    void openIn(null);
 }
 /** The image shown full size (a chip's or a sent message's). */
 const previewImage = signal<{ src: string; name: string } | null>(null);
@@ -1015,18 +1014,20 @@ export async function sendComposer(text: string, other = false) {
     if (!trimmed && !atts.length) return;
     const problem = problemWith(atts);
     if (problem) return showToast(problem);
+    // Whatever comes to the front meanwhile, this goes to the chat it was typed in.
+    const chat = front();
     chatDraft.set('');
     if (atts.length || chatAttachments().length) chatAttachments.set([]);
     const edit = editing();
     if (edit) {
         editing.set(null);
-        return tryIt(pi.editAndResend(edit.id, trimmed), 'resend that message');
+        return tryIt(chat.editAndResend(edit.id, trimmed), 'resend that message');
     }
     // A turn that starts from idle in a project: snapshot its files first, for rewinding them.
     const folder = project();
-    if (folder && !pi.busy() && !/^[/!]/.test(trimmed)) {
+    if (folder && !chat.busy() && !/^[/!]/.test(trimmed)) {
         const n = userMessages().length;
-        const session = pi.sessionFile();
+        const session = chat.sessionFile();
         const commit = await snapshot(folder).catch(
             (e) => (console.warn(`snapshot: ${String(e)}`), null),
         );
@@ -1034,9 +1035,9 @@ export async function sendComposer(text: string, other = false) {
     }
     if (atts.length) {
         const { message, images } = toPrompt(trimmed, atts);
-        return pi.prompt(message, modeFor(other), images);
+        return chat.prompt(message, modeFor(other), images);
     }
-    void submit(pi, trimmed, ui, modeFor(other));
+    void submit(chat, trimmed, ui, modeFor(other));
 }
 
 const titleOf = () => {
@@ -1085,8 +1086,8 @@ export function chooseProject() {
                 }
                 if (to === project()) return;
                 if (started && pi.sessionFile()) {
-                    const moved = await moveChat(pi.sessionFile()!, to);
-                    await openIn(to, moved);
+                    const from = pi.sessionFile()!;
+                    await chatMoved(from, to, await moveChat(from, to));
                 } else await openIn(to);
                 screen.set('chat');
             })().catch((e) => pi.fail("change the chat's folder", e)),

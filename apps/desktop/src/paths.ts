@@ -63,6 +63,7 @@ export function appPaths({ os, home, appData, sedgeHome, agentDir }: PathsInput)
             drafts: join(appData, '.drafts.json'),
             titles: join(appData, '.titles-v2.json'),
             chats: join(appData, '.chats.json'),
+            tabs: join(appData, '.tabs.json'),
             snapshots: join(appData, '.snapshots'),
             /** A PDF being read, for the moment `sedge read-pdf` takes. */
             pdf: (stamp: number) => join(appData, `.pdf-${stamp}.pdf`),
@@ -89,6 +90,7 @@ export function writtenPaths(paths: AppPaths, project: string): string[] {
         files.drafts,
         files.titles,
         files.chats,
+        files.tabs,
         join(files.snapshots, 'index.json'),
         join(files.snapshots, 'project.git'),
         files.pdf(1),

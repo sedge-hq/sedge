@@ -166,7 +166,12 @@ const textOf = (content?: string | Block[]) =>
 let seq = 0;
 const nextId = () => `i${++seq}`;
 
+let sessions = 0;
+
 export class PiSession {
+    readonly id = ++sessions;
+    /** The project it's in: the folder it runs in; null for sedge's workspace (projects.ts). */
+    readonly folder = signal<string | null>(null);
     readonly items = signal<Item[]>([]);
     readonly busy = signal(false);
     /** What's queued while a run goes (queue_update): steering first, then follow-ups. */
@@ -186,7 +191,8 @@ export class PiSession {
     private mcpSignIn: string | null = null;
     /** When the one being connected was started. */
     private mcpSince = 0;
-    readonly state = signal<'starting' | 'ready' | 'exited'>('starting');
+    /** `new`: not started yet. `asleep`: ended on purpose while it's in the background (sleep). */
+    readonly state = signal<'new' | 'starting' | 'ready' | 'exited' | 'asleep'>('new');
     /** A saved chat is opening: nothing shows yet, and it isn't a new one. */
     readonly opening = signal(false);
     readonly commands = signal<PiCommand[]>([]);
@@ -253,6 +259,7 @@ export class PiSession {
     /** The model's friendly name ("Claude Haiku 5.5"), or its id. */
     modelName() {
         const id = this.model();
+        if (/(^|\/)unknown$/.test(id)) return 'No model yet';
         return (
             this.models().find((m) => `${m.provider}/${m.id}` === id)?.name ??
             id.split('/').pop() ??
@@ -270,7 +277,10 @@ export class PiSession {
             env: this.env,
         });
         this.child = child;
-        this.opening.set(!!resume);
+        this.stopping = false;
+        this.state.set('starting');
+        // What it showed before it slept stays on screen until it's read again.
+        this.opening.set(!!resume && this.items().length === 0);
         child.on('stdout', (line) => this.onLine(line));
         child.on('stderr', (line) => this.stderr.set((this.stderr() + line + '\n').slice(-4000)));
         child.on('exit', (result) => {
@@ -304,6 +314,18 @@ export class PiSession {
     stop() {
         this.stopping = true;
         this.child?.end();
+    }
+
+    /**
+     * Ends the process of a chat nobody is looking at, keeping what it shows: each takes memory.
+     * `start` with its file brings it back.
+     */
+    sleep() {
+        if (this.busy() || this.state() !== 'ready') return;
+        const old = this.child;
+        this.child = null;
+        this.state.set('asleep');
+        old?.end();
     }
 
     /** The folder the session runs in. */

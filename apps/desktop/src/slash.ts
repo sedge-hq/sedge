@@ -11,7 +11,7 @@ import { modelRows } from './model-order';
 import { chooseModels, chooseOption } from './modelpicker';
 import type { PiCommand, PiSession } from './pi';
 import { key, words } from './prefs';
-import { chooseFile, projectName, sh } from './projects';
+import { chooseFile, openIn, project, projectName, sh } from './projects';
 import { openExternal } from './run';
 import { settingsSection } from './screens/settings';
 import { sedgeCommand } from './sedge-command';
@@ -112,7 +112,7 @@ const builtins: Builtin[] = [
             pi.note(`thinking: ${arg}`);
         },
     },
-    { name: 'new', hint: 'Start a new session', run: (pi) => pi.newSession() },
+    { name: 'new', hint: 'Start a new session', run: () => openIn(project()) },
     {
         name: 'permissions',
         hint: 'Ask first or run freely: whether this chat asks before it runs tools',
@@ -413,7 +413,11 @@ const hotkeys = () =>
         [key('mod+]'), 'Next conversation'],
         [key('mod+\\'), 'Show or hide the sidebar'],
         [key('mod+,'), 'Settings'],
-        [key('mod+w'), 'Close the window'],
+        [key('mod+t'), 'New chat in a tab'],
+        [key('mod+w'), 'Close the tab'],
+        [key('mod+shift+t'), 'Open the last closed tab'],
+        [`${key('mod+1')} to ${key('mod+9')}`, 'Go to a tab by its place'],
+        [key('mod+shift+w'), 'Close the window'],
     ]
         .map(([k, what]) => `${k!.padEnd(16)}${what}`)
         .join('\n');

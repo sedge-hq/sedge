@@ -5,28 +5,9 @@ import type { AgentSettings } from './agent-words';
 import { AnswerGate } from './answer-gate';
 import { config, sessionFolder } from './config';
 import { Daemon } from './daemon';
-import { PiSession } from './pi';
 
 export const daemon = new Daemon(config.socket);
-// The chat is sedge's own TUI in RPC mode, in sedge's workspace to begin with; projects.ts moves it.
-export const pi = new PiSession(
-    {
-        command: config.sedge.command,
-        args: [
-            ...config.sedge.prefix,
-            '--mode',
-            'rpc',
-            '--session-dir',
-            sessionFolder(config.workspace),
-        ],
-        cwd: config.workspace,
-    },
-    // The chat never starts the daemon itself (SEDGE_NO_AUTOSTART): the app does that once, at
-    // start (lifecycle.ts). A chat process restarted after sedge was stopped on purpose (by
-    // `sedge stop`, or an uninstaller) must not bring it back.
-    // SEDGE_SHELL_INPUT: this app can type into a `!` command (packages/core shell-input.ts).
-    { ...config.env, SEDGE_NO_AUTOSTART: '1', SEDGE_SHELL_INPUT: '1' },
-);
+export { pi } from './sessions';
 export const sessionsDir = sessionFolder(config.workspace);
 export const sedgeHome = config.sedgeHome;
 

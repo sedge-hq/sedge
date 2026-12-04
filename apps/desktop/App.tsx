@@ -16,7 +16,7 @@ import { chats } from './src/chats';
 import { toast } from './src/chatmeta';
 import { setZoom, stepZoom } from './src/zoom';
 import { config } from './src/config';
-import { Icon } from './src/glyphs';
+import { Icon, type IconName } from './src/glyphs';
 import { closePopovers, devKeys, ModelPicker } from './src/modelpicker';
 import { pickModel } from './src/pickers';
 import {
@@ -120,6 +120,19 @@ import {
     threads,
     windowFocused,
 } from './src/store';
+import { front, sessions } from './src/sessions';
+import {
+    activate,
+    activeTab,
+    canReopen,
+    closeTab,
+    reopenTab,
+    startTabs,
+    stepTab,
+    tabAt,
+    tabs,
+} from './src/tabs';
+import { TabBar, tabIcon, tabTitle } from './src/tabbar';
 import { Popup } from './src/popup';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
@@ -145,7 +158,7 @@ step('notifications', () =>
 // Use the sedge that's running, or start the one inside the app; the welcome on first run.
 void ensureDaemon()
     .catch((e) => console.error(`starting sedge: ${String(e)}`))
-    .finally(() => pi.start());
+    .finally(() => void startTabs());
 void prefsLoaded.then(() => !prefs().onboarded && onboardingOpen.set(true));
 step('app icon', () => followAppIcon());
 
@@ -263,8 +276,8 @@ step('second launch', () =>
 step('quit', () =>
     Application.on('quit', async () => {
         // The chat process ends with the app, and isn't started again.
-        console.log('quit: ending the chat process');
-        pi.stop();
+        console.log('quit: ending the chats');
+        for (const chat of sessions()) chat.stop();
         if (prefs().quitStopsSedge) stoppingWithTheApp();
         if (prefs().quitStopsSedge)
             await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
@@ -296,11 +309,15 @@ const newProjectChat = () => (
     showWindow('chat')
 );
 const openSettings = () => showWindow('settings');
+/** ⌘W: the tab; with only an empty chat left, the window. */
+const closeFront = () => {
+    const only = tabs().length === 1 && !pi.items().length && screen() === 'chat';
+    if (only || !activeTab()) return Window.get('main')?.close();
+    closeTab(activeTab()!);
+};
 effect(() => {
-    const go = SCREENS.map(([id, label], i) => ({
+    const go = SCREENS.map(([id, label]) => ({
         label,
-        // ⌘1 to ⌘9 for the first nine; the rest are in the menu only.
-        ...(i < 9 ? { shortcut: `mod+${i + 1}` } : {}),
         checked: screen() === id,
         onSelect: () => showWindow(id),
     }));
@@ -325,6 +342,7 @@ effect(() => {
                 label: 'File',
                 submenu: [
                     { label: 'New Chat', shortcut: 'mod+n', onSelect: newChat },
+                    { label: 'New Tab', shortcut: 'mod+t', onSelect: newChat },
                     {
                         label: 'New Chat in Project',
                         shortcut: 'mod+shift+n',
@@ -346,8 +364,13 @@ effect(() => {
                     { label: 'Archived Chats…', onSelect: () => archivedOpen.set(true) },
                     { type: 'separator' },
                     {
-                        label: 'Close Window',
+                        label: 'Close Tab',
                         shortcut: 'mod+w',
+                        onSelect: closeFront,
+                    },
+                    {
+                        label: 'Close Window',
+                        shortcut: 'mod+shift+w',
                         onSelect: () => Window.get('main')?.close(),
                     },
                 ],
@@ -400,10 +423,51 @@ effect(() => {
                     { role: 'toggleFullScreen' },
                 ],
             },
-            { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
+            {
+                label: 'Window',
+                submenu: [
+                    { role: 'minimize' },
+                    { role: 'zoom' },
+                    { type: 'separator' },
+                    {
+                        label: 'Next Tab',
+                        shortcut: 'mod+shift+]',
+                        onSelect: () => stepTab(1),
+                    },
+                    {
+                        label: 'Previous Tab',
+                        shortcut: 'mod+shift+[',
+                        onSelect: () => stepTab(-1),
+                    },
+                    {
+                        label: 'Open the Last Closed Tab',
+                        shortcut: 'mod+shift+t',
+                        disabled: !canReopen(),
+                        onSelect: reopenTab,
+                    },
+                    { type: 'separator' },
+                    ...tabs()
+                        .slice(0, 9)
+                        .map((tab, i) => ({
+                            label: tabTitle(tab).slice(0, 60),
+                            shortcut: `mod+${i + 1}`,
+                            checked: tab.id === activeTab(),
+                            onSelect: () => (showWindow(), activate(tab.id)),
+                        })),
+                ],
+            },
         ]),
     );
 });
+bindKeys(
+    {
+        'ctrl+tab': () => stepTab(1),
+        'ctrl+shift+tab': () => stepTab(-1),
+        // Bound here too: macOS has a menu item of its own for it, which would win over ours.
+        'mod+shift+t': reopenTab,
+    },
+    { when: 'always' },
+);
 bindKeys({ escape: () => pi.busy() && pi.abort() }, { when: 'always' });
 if (!isMac) {
     bindKeys({
@@ -411,7 +475,12 @@ if (!isMac) {
         'mod+n': newChat,
         'mod+shift+n': newProjectChat,
         'mod+k': () => switcherOpen.set(true),
-        'mod+w': () => Window.get('main')?.close(),
+        'mod+t': newChat,
+        'mod+w': closeFront,
+        'mod+shift+w': () => Window.get('main')?.close(),
+        ...Object.fromEntries(
+            Array.from({ length: 9 }, (_, i) => [`mod+${i + 1}`, () => tabAt(i + 1)]),
+        ),
         'mod+[': () => moveThread(-1),
         'mod+]': () => moveThread(1),
         'mod+\\': () => sidebarOpen.set(!sidebarOpen()),
@@ -429,14 +498,30 @@ function Switcher() {
     const ROW = z(32);
     const list = listScroller(() => z(384));
     const all = () => [
+        ...tabs().map((t) => ({
+            label: tabTitle(t),
+            kind: 'Open tab',
+            icon: tabIcon(t),
+            go: () => activate(t.id),
+        })),
+        ...SCREENS.filter(([id]) => id !== 'chat' && !tabs().some((t) => t.page === id)).map(
+            ([id, label]) => ({
+                label,
+                kind: 'Page',
+                icon: 'file' as IconName,
+                go: () => screen.set(id),
+            }),
+        ),
         ...chats().map((c) => ({
             label: c.title,
             kind: 'Chat',
-            go: () => (screen.set('chat'), void pi.openSession(c.path)),
+            icon: 'chat' as IconName,
+            go: () => void openIn(c.project, c.path),
         })),
         ...threads().map((t) => ({
             label: threadLabel(t),
             kind: 'Conversation',
+            icon: 'thread' as IconName,
             go: () => (selected.set(t), screen.set('conversations')),
         })),
     ];
@@ -504,7 +589,7 @@ function Switcher() {
                                 backgroundColor: i() === at() ? C().selected : 'transparent',
                             }}
                         >
-                            <Icon name={m().kind === 'Chat' ? 'chat' : 'thread'} size={14} />
+                            <Icon name={m().icon} size={14} />
                             <Text
                                 style={{
                                     fontSize: T.ui,
@@ -848,7 +933,10 @@ function App() {
                 <Sidebar onNewChat={newChat} onSettings={openSettings} />
             </If>
             <View style={{ flex: 1, backgroundColor: C().bg }}>
+                <TabBar />
                 {() => {
+                    // Each chat has a screen of its own: nothing of one shows in the next.
+                    if (screen() === 'chat') front();
                     switch (screen()) {
                         case 'conversations':
                             return <Conversations />;

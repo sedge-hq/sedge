@@ -17,6 +17,7 @@ import {
     providerName,
 } from '../provider-words';
 import { openExternal } from '../run';
+import { chatsSignedIn } from '../tabs';
 import { LocalModels } from './local-models';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
@@ -182,7 +183,7 @@ export function startSignIn(provider: ModelProvider, method: Method, how: Flow['
                 void loadProviders(),
                 void refreshSettings(),
                 // The chat is a process of its own, which only looks for logins when it starts.
-                void pi.signedIn()
+                void chatsSignedIn()
             ),
             (e) => update((x) => ({ ...x, error: messageOf(e), questions: [] })),
         );

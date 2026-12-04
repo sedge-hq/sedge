@@ -8,7 +8,8 @@ import { effect, signal } from 'nsh';
 import { config, sessionFolder } from './config';
 import { prefs } from './prefs';
 import { plainLine } from './plain';
-import { daemon, pi, sessionsDir } from './store';
+import { anyChanged } from './sessions';
+import { daemon, sessionsDir } from './store';
 
 /**
  * The session folders to list: plain chats', then each project's, where projects.ts starts them
@@ -203,7 +204,7 @@ export const clock = signal(Date.now());
 setInterval(() => clock.set(Date.now()), 30_000);
 
 effect(() => {
-    pi.sessionsChanged();
+    anyChanged();
     prefs().projects;
     void loadChats();
 });

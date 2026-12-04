@@ -7,7 +7,7 @@ import { signal } from 'nsh';
 import { AlertDialog } from 'nsh/base';
 import { type Chat, loadChats } from './chats';
 import { config } from './config';
-import { pi } from './store';
+import { closeChats } from './tabs';
 
 const file = config.files.chats;
 export const meta = signal<{ pinned: string[]; archived: string[] }>({ pinned: [], archived: [] });
@@ -37,8 +37,7 @@ export async function setPinned(chat: Chat, on: boolean) {
 export async function setArchived(chat: Chat, on: boolean, quiet = false) {
     meta.set({ ...meta(), archived: toggle(meta().archived, chat.path, on) });
     await save();
-    // Archiving the open chat leaves it: a new one takes its place.
-    if (on && pi.sessionFile() === chat.path) await pi.newSession();
+    if (on) closeChats([chat.path]);
     if (on && !quiet)
         showToast(`Archived “${chat.title}”`, () => void setArchived(chat, false, true));
 }
@@ -57,7 +56,7 @@ export async function deleteChat(chat: Chat) {
     });
     if (action !== 'delete') return false;
     const paths = [chat.path, ...chat.branches.map((b) => b.path)];
-    if (paths.includes(pi.sessionFile() ?? '')) await pi.newSession();
+    closeChats(paths);
     for (const path of paths)
         await fs.unlink(path).catch((e) => console.warn(`delete ${path}: ${String(e)}`));
     for (const path of paths) dropDraft(path);

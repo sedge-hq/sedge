@@ -2,9 +2,7 @@
 // neutrals, sedge's green only for primary actions and focus.
 import { Clipboard, type InputRef, signal, Text, View } from 'nsh';
 import { Button as Press, Input } from 'nsh/base';
-import { titleBar } from 'nsh/desktop';
 import { Icon, type IconName } from './glyphs';
-import { BAR, sidebarOpen } from './shell';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from './theme';
 import { key, words } from './prefs';
 import { config } from './config';
@@ -158,39 +156,20 @@ export function Header(props: {
     summary?: string;
     children?: any;
 }) {
-    const toggle = () => !config.hiddenTitleBar || !sidebarOpen();
     return (
         <View
-            desktop={config.hiddenTitleBar ? { windowDrag: true } : undefined}
             style={{
-                height: BAR,
+                height: z(44),
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: S.sm,
                 paddingRight: S.lg,
                 overflow: 'hidden',
-                paddingLeft: !config.hiddenTitleBar
-                    ? S.sm
-                    : sidebarOpen()
-                      ? S.xl
-                      : titleBar().left + S.sm,
+                paddingLeft: S.xl,
                 borderBottomWidth: 1,
                 borderColor: C().border,
             }}
         >
-            <If when={toggle()}>
-                <View
-                    tooltip={tip(
-                        `${sidebarOpen() ? 'Hide' : 'Show'} the sidebar (${key('mod+\\')})`,
-                    )}
-                >
-                    <IconButton
-                        name="sidebar"
-                        label={sidebarOpen() ? 'Hide the sidebar' : 'Show the sidebar'}
-                        onPress={() => sidebarOpen.set(!sidebarOpen())}
-                    />
-                </View>
-            </If>
             {/* Title and subtitle stay inside their pane: one line each, truncated; a summary under them. */}
             <View style={{ flexShrink: 1, minWidth: 0, gap: z(1), overflow: 'hidden' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.sm }}>

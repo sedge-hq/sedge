@@ -37,6 +37,8 @@ import { activityTab } from './screens/activity';
 import { openAgent } from './screens/agent';
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
+import { front } from './sessions';
+import { chatMoved } from './tabs';
 import { agents, approvals, ownerOf, pi, threadLabel, threads } from './store';
 import { Popup } from './popup';
 import { C, R, S, SEDGE, T, z } from './theme';
@@ -438,11 +440,7 @@ function Section(props: {
 }
 
 const openChat = (c: Chat) => {
-    screen.set('chat');
-    if (pi.sessionFile() === c.path) return;
-    void (c.project !== project() ? openIn(c.project, c.path) : pi.openSession(c.path)).catch((e) =>
-        pi.fail('open that chat', e),
-    );
+    void openIn(c.project, c.path);
 };
 
 /** Moves a chat (not the open one, or the open one) to another project, or out of projects. */
@@ -462,10 +460,9 @@ function moveToProject(chat: Chat) {
             void (async () => {
                 const to = value || null;
                 if (to === chat.project) return;
-                const open = pi.sessionFile() === chat.path;
                 const moved = await moveChat(chat.path, to);
-                if (open) await openIn(to, moved);
-                else pi.sessionsChanged.set(pi.sessionsChanged() + 1);
+                await chatMoved(chat.path, to, moved);
+                pi.sessionsChanged.set(pi.sessionsChanged() + 1);
             })().catch((e) => pi.fail('move that chat', e)),
     );
 }
@@ -489,9 +486,10 @@ async function renameChat(chat: Chat) {
     });
     if (action !== 'ok' || !value?.trim()) return;
     // The session names the chat it has open, so open it first.
-    if (pi.sessionFile() !== chat.path) await pi.openSession(chat.path);
-    await pi.request('set_session_name', { name: value.trim() });
-    await pi.refreshSession();
+    await openIn(chat.project, chat.path);
+    const open = front();
+    await open.request('set_session_name', { name: value.trim() });
+    await open.refreshSession();
 }
 
 export function chatMenu(chat: Chat): MenuItem[] {
@@ -502,14 +500,12 @@ export function chatMenu(chat: Chat): MenuItem[] {
         {
             label: 'Branch',
             onSelect: () =>
-                void (async () => (
-                    await (pi.sessionFile() === chat.path
-                        ? Promise.resolve()
-                        : pi.openSession(chat.path)),
-                    await pi.request('clone'),
-                    await pi.reload(),
-                    screen.set('chat')
-                ))(),
+                void (async () => {
+                    await openIn(chat.project, chat.path);
+                    const open = front();
+                    await open.request('clone');
+                    await open.reload();
+                })(),
         },
         { label: pinned ? 'Unpin' : 'Pin', onSelect: () => void setPinned(chat, !pinned) },
         { label: 'Move to project…', onSelect: () => moveToProject(chat) },
