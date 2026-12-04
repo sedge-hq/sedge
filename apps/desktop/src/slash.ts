@@ -14,6 +14,7 @@ import { key, words } from './prefs';
 import { chooseFile, openIn, project, projectName, sh } from './projects';
 import { openExternal } from './run';
 import { settingsSection } from './screens/settings';
+import { openFinder } from './screens/local-models';
 import { sedgeCommand } from './sedge-command';
 import { connectorsTab } from './screens/connectors';
 import { shellCommand } from './command-output';
@@ -330,6 +331,14 @@ const builtins: Builtin[] = [
     },
     { name: 'settings', hint: 'Open Settings', run: () => screen.set('settings') },
     { name: 'login', hint: 'Sign in to an AI model provider', run: () => openAccounts() },
+    {
+        name: 'local-models',
+        hint: 'Models that run on this computer: find, download, delete',
+        run: (_pi, arg) => {
+            screen.set('models');
+            openFinder(arg.trim());
+        },
+    },
     { name: 'logout', hint: 'Sign out of an AI model provider', run: () => openAccounts() },
     { name: 'hotkeys', hint: 'The keyboard shortcuts', run: (pi) => pi.note(hotkeys()) },
     {

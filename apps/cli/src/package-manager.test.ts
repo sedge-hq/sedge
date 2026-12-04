@@ -31,5 +31,13 @@ test("npm's view is bun's info, so updates are found", () => {
         'version',
         '--json',
     ]);
-    expect(bunArgs(['install', 'pi-foo'])).toEqual(['install', 'pi-foo']);
+    expect(bunArgs(['uninstall', 'pi-foo'])).toEqual(['uninstall', 'pi-foo']);
+});
+
+test('an install asks the registry afresh, so an update is not missed', () => {
+    expect(bunArgs(['install', 'pi-foo@latest'])).toEqual([
+        'install',
+        'pi-foo@latest',
+        '--no-cache',
+    ]);
 });

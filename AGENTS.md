@@ -55,6 +55,14 @@
 - `bun run e2e:telegram` walks install, connect, invite pairing, a reply, an approval and
   disconnect against a fake Bot API (`SEDGE_BIN=…` for a compiled binary). Run it after changing
   channels, signals or the daemon.
+- Models on this computer (`packages/daemon/src/local-models`): the list comes live from Hugging
+  Face, sedge downloads the files and runs llama.cpp's server for them (one pinned build, checked by
+  checksum: change `BUILD` and the checksums together). What's there is written to
+  `~/.sedge/models/models.json`, which the TUI, the app's chats and the daemon's runs offer as the
+  provider `sedge-local`. pi's own `models.json` is never touched.
+- In the desktop app everything opens in a tab (`src/tabs.ts`): setting `screen` goes to that page's
+  tab, `openIn` to a chat's. Each chat has a process of its own (`src/sessions.ts`), and `pi` is always
+  the one in front, so work that outlasts a moment takes `front()` first and stays with it.
 - All agent work in the daemon goes through the inbox (`packages/db/src/inbox.ts`); never call the
   agent directly from an RPC handler.
 - Schema changes: edit `packages/db/src/schema`, run `bun run db:generate -- --name <what>`, commit

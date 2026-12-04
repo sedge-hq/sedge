@@ -17,9 +17,16 @@ export const installWithoutNpm = (settings: { getNpmCommand: () => Array<string>
     };
 };
 
-/** pi's npm calls in Bun's words: `npm view` is `bun info`, the rest are the same. */
+/**
+ * pi's npm calls in Bun's words: `npm view` is `bun info`, and installing asks the registry afresh. Bun
+ * remembers what it said for a few minutes, so an update right after an install found nothing new.
+ */
 export const bunArgs = (args: ReadonlyArray<string>): ReadonlyArray<string> =>
-    args[0] === 'view' ? ['info', ...args.slice(1)] : args;
+    args[0] === 'view'
+        ? ['info', ...args.slice(1)]
+        : args[0] === 'install'
+          ? [...args, '--no-cache']
+          : args;
 
 /** `sedge package-manager -- bun …`: this binary as Bun. Resolves to its exit code. */
 export const runPackageManager = async (args: ReadonlyArray<string>) => {

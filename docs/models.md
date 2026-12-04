@@ -33,6 +33,8 @@ computer. They're slower than the big ones and know less, so they suit simple wo
 - **In the app**: Models › Find a model…, or **Run a model on this Mac…** in the welcome.
 - **In the TUI**: `/local-models`, or `/local-models coder` to search at once.
 
+![Models: the ones that suit this computer, with their size, speed and what they can do](./screenshots/desktop-local-models.png)
+
 You see what suits your computer, or search by name. The models come from
 [Hugging Face](https://huggingface.co/models?library=gguf), so new ones appear as they come out. For
 each, sedge says how it would do here:

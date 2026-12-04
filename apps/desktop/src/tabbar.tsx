@@ -1,7 +1,7 @@
 // The row of tabs along the top of the window: a press goes to one, a drag moves it, × (or a middle
 // click's menu) closes it. At its end: a new chat, and the list of everything open. NSH's dock area
 // does the dragging; it's only ever one row here, what a tab shows is drawn below it (App.tsx).
-import { Text, View } from 'nsh';
+import { Text, View, windowSize } from 'nsh';
 import { DockArea } from 'nsh/base';
 import { Menu, type MenuItem, titleBar } from 'nsh/desktop';
 import { chats } from './chats';
@@ -120,6 +120,14 @@ const menuOf = (tab: Tab): MenuItem[] => {
     ];
 };
 
+/** As wide as fits, down to where a title still says something; beyond that the row scrolls. */
+const tabWidth = () => {
+    const room = windowSize().width - (sidebarOpen() ? z(244) : z(90)) - z(96);
+    const pinned = tabs().filter((t) => t.pinned).length;
+    const wide = (room - pinned * z(40)) / Math.max(1, tabs().length - pinned) - z(4);
+    return Math.max(z(104), Math.min(z(168), Math.floor(wide)));
+};
+
 function TabView(props: { id: string }) {
     const tab = () => tabs().find((t) => t.id === props.id);
     const active = () => activeTab() === props.id;
@@ -138,7 +146,7 @@ function TabView(props: { id: string }) {
                 alignItems: 'center',
                 gap: S.sm,
                 height: z(28),
-                width: tab()?.pinned ? undefined : z(168),
+                width: tab()?.pinned ? undefined : tabWidth(),
                 paddingLeft: S.md - 2,
                 paddingRight: tab()?.pinned ? S.md - 2 : S.xs,
                 borderRadius: R.sm,

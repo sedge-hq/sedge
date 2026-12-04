@@ -2,7 +2,10 @@
 // which sedge when one is already running), signing in to an AI model provider and choosing sedge's
 // model, and which channel to reach it on (only the kinds actually installed; skippable).
 // Shown until finished; Settings can show it again.
-import { Scroll, signal, Text, View } from 'nsh';
+import { Image, Scroll, signal, Text, View } from 'nsh';
+import { kindMark, markSource } from './brand';
+import { type KindChoice, kindChoices } from './official-kinds';
+import { chooseKind } from './screens/connect-form';
 import { Icon } from './glyphs';
 import { loginSupported, origin, originWords, setStartAtLogin } from './lifecycle';
 import { prefs, setPref, words } from './prefs';
@@ -370,7 +373,7 @@ function Providers() {
                                 ? 'See the download…'
                                 : `Run a model on ${words.computer}…`
                         }
-                        onPress={openFinder}
+                        onPress={() => openFinder()}
                     />
                 </View>
             </If>
@@ -379,17 +382,14 @@ function Providers() {
 }
 
 function Reach() {
-    const channels = () => kinds().filter((k) => k.type === 'channel' && k.name !== 'desktop');
+    const channels = () => kindChoices('channel', kinds());
     return (
         <View style={{ gap: S.md, width: '100%' }}>
             <Title
                 text="Where should sedge reach you?"
                 sub="Connect a channel and sedge messages you there: answers, approvals, what happened while you were out. You can do this later in Connectors."
             />
-            <If when={channels().length === 0}>
-                <Muted>No channels are installed yet. Connectors lists the ones you can add.</Muted>
-            </If>
-            <Each of={channels()} key={(k: KindInfo) => k.name}>
+            <Each of={channels()} key={(k: KindChoice<KindInfo>) => k.name}>
                 {(k) => (
                     <View
                         style={{
@@ -403,19 +403,24 @@ function Reach() {
                             backgroundColor: C().raised,
                         }}
                     >
-                        <Icon name="chat" size={18} color={C().fg2} />
+                        <Image
+                            src={markSource(kindMark(k().name), C().fg)}
+                            style={{ width: z(18), height: z(18) }}
+                        />
                         <View style={{ flex: 1 }}>
                             <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                                {k().name}
+                                {k().title}
                             </Text>
-                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>{k().summary}</Text>
+                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                                {k().summary.replace(/^./, (c) => c.toUpperCase())}
+                            </Text>
                         </View>
                         <Button
                             label="Connect…"
                             onPress={() => (
                                 finish(),
-                                connectorsTab.set('Channels'),
-                                screen.set('connectors')
+                                screen.set('channels'),
+                                void chooseKind(k(), 'channel')
                             )}
                         />
                     </View>

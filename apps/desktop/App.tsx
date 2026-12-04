@@ -126,6 +126,7 @@ import {
     activeTab,
     canReopen,
     closeTab,
+    closeTabs,
     reopenTab,
     startTabs,
     stepTab,
@@ -133,6 +134,7 @@ import {
     tabs,
 } from './src/tabs';
 import { TabBar, tabIcon, tabTitle } from './src/tabbar';
+import { finding, openFinder } from './src/screens/local-models';
 import { Popup } from './src/popup';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
@@ -704,6 +706,10 @@ type DemoCmd = {
     logPause?: boolean;
     logTest?: boolean;
     extInstall?: { confirm?: string; install?: string };
+    /** Closes the pages that aren't in front, so a picture shows the chats and what it's of. */
+    tidyTabs?: boolean;
+    /** Opens Find a model… on Models, or closes it. */
+    findModel?: boolean;
     modelSignIn?: { provider: string; method: 'oauth' | 'api_key' } | false;
     hover?: string | null;
     attachPaths?: string[];
@@ -808,6 +814,13 @@ async function devCommand() {
     if (cmd.openChat) (await openIn(cmd.openChat.project, cmd.openChat.path), screen.set('chat'));
     if (cmd.rewindAnswer) answerRewind(cmd.rewindAnswer);
     if (cmd.noBrowser !== undefined) openBrowser.set(!cmd.noBrowser);
+    if (cmd.tidyTabs)
+        closeTabs(
+            tabs()
+                .filter((t) => t.page && t.id !== activeTab())
+                .map((t) => t.id),
+        );
+    if (cmd.findModel !== undefined) cmd.findModel ? openFinder() : finding.set(false);
     if (cmd.modelSignIn === false) closeSignIn();
     if (cmd.modelSignIn) {
         const p = providers().find(

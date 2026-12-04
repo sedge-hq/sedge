@@ -72,8 +72,9 @@ terminal or at login, it uses that one. Quitting the app leaves sedge running un
 off in Settings, which can also start sedge at login. The sedge inside the app is
 updated with the app: `sedge update` says so instead of updating it.
 
-The first time it opens, a short setup asks how sedge should run, signs you in to a model
-provider and picks sedge's model, and offers a channel to reach you on.
+The first time it opens, a short setup asks how sedge should run, signs you in to an AI model
+provider (or downloads a [model that runs on your computer](./models.md)), picks sedge's model, and
+offers a channel to reach you on.
 
 ![The setup's first step: use the sedge already running or the app's own, start at login, keep running after quitting](./screenshots/desktop-onboarding.png)
 
@@ -86,8 +87,8 @@ provider and picks sedge's model, and offers a channel to reach you on.
   rewinding a chat (and its files) to before a message.
 - **sedge's own conversations**: each agent's, a signal's, a subagent's; posting into them, with
   files.
-- **Channels**: where you and sedge talk. New channel… adds one of an installed kind with a form
-  built from its settings: secrets in hidden fields that go to the keychain, an account picker that
+- **Channels**: where you and sedge talk. New channel… adds one with a form
+  built from its settings (the rarer ones under More settings): secrets in hidden fields that go to the keychain, an account picker that
   offers to sign in, and which agent handles it (sedge or one of its agents). A channel shows its
   invite link once it's connected, New invite link makes another, and Remove… disconnects it after
   you confirm.
@@ -97,8 +98,9 @@ provider and picks sedge's model, and offers a channel to reach you on.
   test event, Turn off, Edit… for its agent, instruction and filters, and Remove…. Named values
   (`state.<name>` in conditions) can be set, edited and cleared there too. Channels and Signals
   have the same options as the agent's connect, update_signal, disconnect and set_value tools.
-- **New channel… and New signal…** list the installed kinds: type to search, ↑ and ↓ to move,
-  Return to pick. When none fits, **Custom…** opens a chat that asks sedge to
+- **New channel… and New signal…** list every kind there is, sedge's own and the ones you added: type
+  to search, ↑ and ↓ to move, Return to pick. One that isn't installed yet is installed first, and its
+  form opens. When none fits, **Something else…** opens a chat that asks sedge to
   [make one](./channels-and-signals.md#your-own), starting from what you searched for; you finish the
   message and send it. In the terminal, ask sedge the same way: "make a signal for …".
 - **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
@@ -128,6 +130,33 @@ provider and picks sedge's model, and offers a channel to reach you on.
 
 ![The manual: the docs' pages grouped in the sidebar, and the open page with its outline](./screenshots/desktop-manual.png)
 
+## Tabs
+
+Chats and pages open in tabs along the top of the window, so you can ask in one chat while another
+works. What you open from the sidebar goes to its tab if it has one. + starts a new chat, and ⌄ lists
+everything open.
+
+A chat's tab shows how it's doing: green while it works, yellow when it waits for your answer, blue
+when it has an answer you haven't seen. Drag tabs to rearrange them; right-click one to pin it (it stays
+in front, as an icon) or to close the others.
+
+Closing a tab closes only the tab: the chat stays in the sidebar, with what you typed and didn't send,
+and one that's working goes on until it's done. The tabs you had open are there again the next time you
+open the app.
+
+| On macOS    | On Windows and Linux     | Does                         |
+| ----------- | ------------------------ | ---------------------------- |
+| ⌘T, ⌘N      | Ctrl+T, Ctrl+N           | A new chat                   |
+| ⌘W          | Ctrl+W                   | Close the tab                |
+| ⇧⌘T         | Ctrl+Shift+T             | Open the last closed tab     |
+| ⌃Tab, ⌃⇧Tab | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous tab     |
+| ⌘1 to ⌘9    | Ctrl+1 to Ctrl+9         | A tab by its place           |
+| ⌘K          | Ctrl+K                   | Search tabs, pages and chats |
+| ⇧⌘W         | Ctrl+Shift+W             | Close the window             |
+
+Four chats besides the one you're in stay ready; the others take a moment when you go back to them, so
+that many tabs don't fill your memory.
+
 ## Commands in the app
 
 `/` lists the commands, sedge's and pi's, and typing narrows the list loosely (`/sm` finds
@@ -140,6 +169,7 @@ way:
 | `/permissions`                                | Ask first or run freely, as the button below the message box.                                      |
 | `/model`, `/thinking`                         | Open their lists; with a name, switch to it.                                                       |
 | `/scoped-models`                              | Pick the models listed first, as **Your models** (the one new chats use is always among them).     |
+| `/local-models`                               | Models that run on your computer, on the Models page.                                              |
 | `/settings`, `/login`, `/logout`, `/mcp`      | Open Settings, Settings › Accounts, or the MCP servers. `/mcp login` and the like run in the chat. |
 | `/new`, `/resume`, `/fork`, `/clone`, `/name` | A new chat, finding one, going back to before a message, a copy, a name.                           |
 | `/tree`                                       | Every branch of the chat: pick a point to go to.                                                   |

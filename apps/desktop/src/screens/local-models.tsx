@@ -163,12 +163,12 @@ function type(text: string) {
     typing = setTimeout(() => void look(text.trim()), 450);
 }
 
-export function openFinder() {
+/** Opens the search: on what suits this computer, or what's searched for already. */
+export function openFinder(text = '') {
     finding.set(true);
-    if (asked() !== '' || query()) {
-        query.set('');
-        void look('');
-    }
+    if (asked() === text && query() === text) return;
+    query.set(text);
+    void look(text);
 }
 
 const FIT_COLOR: Record<Fit, () => string> = {
@@ -489,7 +489,7 @@ export function LocalModels(props: { compact?: boolean }) {
                         </Text>
                     </View>
                     <If when={!finding()}>
-                        <Button label="Find a model…" onPress={openFinder} />
+                        <Button label="Find a model…" onPress={() => openFinder()} />
                     </If>
                 </View>
             </If>

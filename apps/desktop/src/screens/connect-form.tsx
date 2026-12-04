@@ -3,7 +3,7 @@
 // confirmation. The same options the agent's connect, update_signal and disconnect tools take.
 // Secrets are typed into hidden fields and go to the daemon only (it puts them in the keychain);
 // the app neither logs nor keeps them.
-import { Scroll, signal, Text, View, windowSize } from 'nsh';
+import { Image, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { AlertDialog, Input } from 'nsh/base';
 import { addAccount } from '../accounts';
 import {
@@ -17,11 +17,13 @@ import {
     updateRequest,
     type FormValues,
 } from '../connect-words';
+import { kindMark, markSource } from '../brand';
 import { fuzzyFilter } from '../fuzzy';
+import { Icon } from '../glyphs';
 import { bindKeys } from '../keys';
 import { listScroller } from '../list-scroll';
+import { type KindChoice, kindChoices, OFFICIAL_KINDS } from '../official-kinds';
 import { chooseFolder } from '../projects';
-import { screen } from '../shell';
 import {
     accounts,
     agents,
@@ -39,7 +41,7 @@ import { Popup } from '../popup';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Muted } from '../ui';
 import { startChat } from './chat';
-import { connectorsTab } from './connectors';
+import { run } from './connectors';
 import { Switch } from './settings';
 
 /** The open form: a new connection of `kind`, or `edit` of an existing signal. */
@@ -51,8 +53,11 @@ const values = signal<FormValues | null>(null);
 const error = signal<string | null>(null);
 const invite = signal<string | null>(null);
 const saving = signal(false);
+/** Whether the settings few need show. */
+const more = signal(false);
 
 export function openAdd(kind: KindInfo) {
+    more.set(false);
     kindChooser.set(null);
     values.set(
         emptyForm(
@@ -66,6 +71,7 @@ export function openAdd(kind: KindInfo) {
 }
 
 export function openEdit(c: ConnectionInfo) {
+    more.set(true);
     const kind = kinds().find((k) => k.name === c.kind);
     if (!kind) return;
     values.set(formFrom(c));
@@ -167,7 +173,10 @@ function Field(props: { field: FieldInfo }) {
         );
     return (
         <View style={{ gap: z(4) }}>
-            <Label text={f.name} optional={f.optional || !!f.instead} />
+            <Label
+                text={f.name.replace(/^./, (c) => c.toUpperCase())}
+                optional={f.optional || !!f.instead}
+            />
             <If when={long || f.instead}>
                 <Help
                     text={`${f.description}${f.instead ? ` Or give ${f.instead} instead.` : ''}`}
@@ -272,13 +281,6 @@ function SignalOptions() {
     return (
         <View style={{ gap: S.md }}>
             <TextOption
-                label="Instruction"
-                help="What sedge should do when it fires, in your words."
-                placeholder="Tell me what changed and whether it needs me"
-                get={() => v().instruction}
-                set={(x) => set({ instruction: x })}
-            />
-            <TextOption
                 label="Only events matching"
                 help="A word or pattern its events must contain."
                 placeholder="error|failed"
@@ -353,10 +355,18 @@ export function ConnectForm() {
     const kind = () => form().kind;
     const editing = () => !!form().edit;
     const signalKind = () => kind().type === 'signal';
+    // What it can't do without, and a choice between two of those; the rest waits under More settings.
+    const isNeeded = (f: FieldInfo) => !f.optional || !!f.account || !!f.instead;
+    const needed = () => kind().fields.filter(isNeeded);
+    const rare = () => kind().fields.filter((f) => !isNeeded(f));
+    const title = () =>
+        editing()
+            ? `Edit ${form().edit!.name}`
+            : `New ${kind().type}: ${OFFICIAL_KINDS.find((k) => k.name === kind().name && k.type === kind().type)?.title ?? kind().name}`;
     const gaps = () => (editing() || !values() ? [] : missing(kind(), values()!));
     return (
         <Popup
-            label={editing() ? `Edit ${form().edit!.name}` : `New ${kind().type}: ${kind().name}`}
+            label={title()}
             onClose={() => connectForm.set(null)}
             width={600}
             top={48}
@@ -365,10 +375,10 @@ export function ConnectForm() {
         >
             <View style={{ padding: S.xl, paddingBottom: S.md, gap: z(4) }}>
                 <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
-                    {editing() ? `Edit ${form().edit!.name}` : `New ${kind().type}: ${kind().name}`}
+                    {title()}
                 </Text>
                 <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                    {`${kind().summary} · from ${kind().origin}`}
+                    {`${kind().summary.replace(/^./, (c) => c.toUpperCase())} · from ${kind().origin}`}
                 </Text>
             </View>
             <If when={invite()}>
@@ -400,14 +410,46 @@ export function ConnectForm() {
                                 get={() => values()?.name ?? ''}
                                 set={(x) => set({ name: x })}
                             />
-                            <Each of={kind().fields} key={(f: FieldInfo) => f.name}>
+                            <Each of={needed()} key={(f: FieldInfo) => f.name}>
                                 {(f) => <Field field={f()} />}
                             </Each>
+                        </If>
+                        <If when={signalKind()}>
+                            <TextOption
+                                label="Instruction"
+                                help="What sedge should do when it fires, in your words."
+                                placeholder="Tell me what changed and whether it needs me"
+                                get={() => values()?.instruction ?? ''}
+                                set={(x) => set({ instruction: x })}
+                            />
                         </If>
                         <If when={!editing() || signalKind()}>
                             <AgentPicker />
                         </If>
-                        <If when={signalKind()}>
+                        <If when={signalKind() || rare().length > 0}>
+                            <View
+                                role="button"
+                                onPress={() => more.set(!more())}
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    alignSelf: 'flex-start',
+                                    gap: S.sm,
+                                    height: z(28),
+                                }}
+                            >
+                                <Icon name={more() ? 'chevronDown' : 'chevronRight'} size={12} />
+                                <Text style={{ fontSize: T.ui, color: C().fg2 }}>
+                                    {more() ? 'Fewer settings' : 'More settings'}
+                                </Text>
+                            </View>
+                        </If>
+                        <If when={more() && !editing()}>
+                            <Each of={rare()} key={(f: FieldInfo) => f.name}>
+                                {(f) => <Field field={f()} />}
+                            </Each>
+                        </If>
+                        <If when={more() && signalKind()}>
                             <SignalOptions />
                         </If>
                         <If when={!signalKind() && editing()}>
@@ -462,7 +504,35 @@ const at = signal(0);
 /** A row's height: its name, and a line on what it does. */
 const ROW = () => z(50);
 
-function KindRow(props: { name: string; summary: string; index: number; onPress: () => void }) {
+/** The kind being installed before its form opens, and why it couldn't be. */
+const adding = signal<string | null>(null);
+const addError = signal('');
+
+type Choice = KindChoice<KindInfo>;
+/** Opens a kind's form. One that isn't here yet is installed first: you only said what you want. */
+export async function chooseKind(choice: Choice, type: 'channel' | 'signal') {
+    if (adding()) return;
+    if (choice.kind) return openAdd(choice.kind);
+    kindChooser.set(type);
+    adding.set(choice.name);
+    addError.set('');
+    const problem = await run(`Installing ${choice.title}`, ['install', choice.package!]);
+    adding.set(null);
+    const kind = kinds().find((k) => k.type === type && k.name === choice.name);
+    if (problem || !kind)
+        return addError.set(`${choice.title} couldn't be installed: ${problem ?? 'try again.'}`);
+    // Closed meanwhile: it's installed, and you went on to something else.
+    if (kindChooser()) openAdd(kind);
+}
+
+function KindRow(props: {
+    name: string;
+    mark?: string;
+    title: string;
+    summary: string;
+    index: number;
+    onPress: () => void;
+}) {
     return (
         <View
             role="button"
@@ -471,45 +541,57 @@ function KindRow(props: { name: string; summary: string; index: number; onPress:
             style={{
                 height: ROW(),
                 flexShrink: 0,
-                justifyContent: 'center',
+                flexDirection: 'row',
+                alignItems: 'center',
                 paddingHorizontal: S.md,
                 borderRadius: R.sm,
-                gap: z(2),
+                gap: S.md,
                 backgroundColor: at() === props.index ? C().selected : 'transparent',
             }}
         >
-            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>{props.name}</Text>
-            <Text
-                style={{
-                    fontSize: T.meta,
-                    color: C().fg2,
-                    numberOfLines: 1,
-                    textOverflow: 'ellipsis',
-                }}
-            >
-                {props.summary}
-            </Text>
+            <Image
+                src={markSource(props.mark ?? kindMark(props.name), C().fg)}
+                style={{ width: z(18), height: z(18), flexShrink: 0 }}
+            />
+            <View style={{ flex: 1, minWidth: 0, gap: z(2) }}>
+                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                    {props.title}
+                </Text>
+                <Text
+                    style={{
+                        fontSize: T.meta,
+                        color: C().fg2,
+                        numberOfLines: 1,
+                        textOverflow: 'ellipsis',
+                    }}
+                >
+                    {adding() === props.name
+                        ? 'Installing… its settings open in a moment.'
+                        : props.summary.replace(/^./, (c) => c.toUpperCase())}
+                </Text>
+            </View>
         </View>
     );
 }
 
 /**
- * New signal, New channel: the installed kinds of that type, to search and pick from, and Custom,
- * which asks sedge to write one. ↑↓ (Page Up/Down, Home, End) move the highlight, Return picks it.
+ * New signal, New channel: every kind of that type, sedge's own whether installed or not and the ones
+ * you added, to search and pick from; and Custom, which asks sedge to write one. ↑↓ (Page Up/Down, Home, End) move the highlight, Return picks it.
  */
 export function KindChooser() {
     const type = () => kindChooser()!;
     query.set('');
     at.set(0);
-    const all = () => kinds().filter((k) => k.type === type());
+    addError.set('');
+    const all = () => kindChoices(type(), kinds());
     const found = () =>
-        query().trim() ? fuzzyFilter(all(), query(), (k) => [k.name, k.summary]) : all();
+        query().trim() ? fuzzyFilter(all(), query(), (k) => [k.title, k.name, k.summary]) : all();
     const custom = () => {
         const text = customRequest(type(), query());
         kindChooser.set(null);
         startChat(text);
     };
-    const pick = () => (at() < found().length ? openAdd(found()[at()]!) : custom());
+    const pick = () => (at() < found().length ? void chooseKind(found()[at()]!, type()) : custom());
     // Room for the title, the search and Custom, and the window's edge below.
     const listHeight = () => Math.max(ROW() * 2, windowSize().height - z(90) - z(230));
     const list = listScroller(listHeight);
@@ -551,60 +633,55 @@ export function KindChooser() {
             >
                 {`New ${type()}`}
             </Text>
-            <If
-                when={all().length}
-                else={
-                    <View style={{ paddingHorizontal: S.md, paddingBottom: S.sm, gap: S.sm }}>
-                        <Muted>{`No ${type()} kinds are installed: Connectors lists ones to add.`}</Muted>
-                        <View style={{ alignSelf: 'flex-start' }}>
-                            <Button
-                                label="Open Connectors"
-                                onPress={() => (
-                                    connectorsTab.set(
-                                        type() === 'channel' ? 'Channels' : 'Signals',
-                                    ),
-                                    kindChooser.set(null),
-                                    screen.set('connectors')
-                                )}
-                            />
-                        </View>
-                    </View>
-                }
+            <Input
+                autoFocus
+                value={query()}
+                onChange={({ value }) => (query.set(value), at.set(0), list.top())}
+                submitBehavior="submit"
+                accessibilityLabel={`Search the ${type()} kinds`}
+                placeholder="Search"
+                style={{ ...inputStyle(), marginHorizontal: S.md, marginBottom: S.xs }}
+            />
+            <If when={found().length === 0}>
+                <View style={{ paddingHorizontal: S.md, paddingVertical: S.sm }}>
+                    <Muted>{`No ${type()} matches “${query().trim()}”. sedge can make one.`}</Muted>
+                </View>
+            </If>
+            <Scroll
+                ref={list.ref}
+                onScroll={list.onScroll}
+                style={{ maxHeight: listHeight(), flexShrink: 1 }}
             >
-                <Input
-                    autoFocus
-                    value={query()}
-                    onChange={({ value }) => (query.set(value), at.set(0), list.top())}
-                    submitBehavior="submit"
-                    accessibilityLabel={`Search the ${type()} kinds`}
-                    placeholder="Search"
-                    style={{ ...inputStyle(), marginHorizontal: S.md, marginBottom: S.xs }}
-                />
-                <If when={found().length === 0}>
-                    <View style={{ paddingHorizontal: S.md, paddingVertical: S.sm }}>
-                        <Muted>{`No installed ${type()} matches "${query().trim()}".`}</Muted>
-                    </View>
-                </If>
-                <Scroll
-                    ref={list.ref}
-                    onScroll={list.onScroll}
-                    style={{ maxHeight: listHeight(), flexShrink: 1 }}
+                <Each of={found()} key={(k: Choice) => k.name}>
+                    {(k, i) => (
+                        <KindRow
+                            name={k().name}
+                            title={k().title}
+                            summary={k().summary}
+                            index={i()}
+                            onPress={() => void chooseKind(k(), type())}
+                        />
+                    )}
+                </Each>
+            </Scroll>
+            <If when={addError()}>
+                <Text
+                    style={{
+                        fontSize: T.meta,
+                        color: '#e5534b',
+                        userSelect: 'text',
+                        paddingHorizontal: S.md,
+                        paddingVertical: S.xs,
+                    }}
                 >
-                    <Each of={found()} key={(k: KindInfo) => k.name}>
-                        {(k, i) => (
-                            <KindRow
-                                name={k().name}
-                                summary={k().summary}
-                                index={i()}
-                                onPress={() => openAdd(k())}
-                            />
-                        )}
-                    </Each>
-                </Scroll>
+                    {addError()}
+                </Text>
             </If>
             <View style={{ height: 1, flexShrink: 0, backgroundColor: C().border }} />
             <KindRow
-                name="Custom…"
+                name="custom"
+                mark="sparkle"
+                title="Something else…"
                 summary={
                     query().trim()
                         ? `Ask sedge to make a ${type()} for "${query().trim()}"`

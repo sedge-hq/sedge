@@ -275,6 +275,7 @@ const taken: string[] = [];
 let previous: Buffer | undefined;
 const shot = async (name: string, cmd: Record<string, unknown>, wait = 4) => {
     await command(cmd, wait);
+    await command({ tidyTabs: true }, 1.5);
     const id = Bun.spawnSync([winid, 'sedge-native-macos-host']).stdout.toString().trim();
     if (!id) throw new Error('the app window was not found');
     const raw = join(HOME, `${name}.png`);
@@ -317,6 +318,9 @@ if (process.env.SHOTS_CHECK) {
 }
 await shot('agent', { agentPage: 'ci' });
 await shot('models', { screen: 'models' });
+// What suits this computer, live from Hugging Face.
+await shot('local-models', { screen: 'models', findModel: true }, 8);
+await command({ findModel: false }, 1);
 await shot('notifications', { settings: 'Notifications' });
 await shot('connectors', { screen: 'connectors' });
 await shot('manual', { screen: 'manual', manual: { read: 'channels-and-signals' } }, 5);
