@@ -21,12 +21,49 @@ permissions:
     id-token: write # npm provenance and trusted publishing
 
 jobs:
+    # With pending changesets, opens or updates the "chore: release" PR. Once that's merged there are
+    # none left, and it looks whether a version isn't published yet. On Linux: macOS machines can take
+    # long to come, and only publishing needs one.
+    version:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        if: github.event_name == 'push'
+        permissions:
+            contents: write # the PR's branch
+            pull-requests: write
+        outputs:
+            publish: ${{ steps.unpublished.outputs.publish }}
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  fetch-depth: 0
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - run: bun install --frozen-lockfile
+            - uses: changesets/action@v1
+              id: changesets
+              with:
+                  version: bun run version
+                  title: 'chore: release'
+                  commit: 'chore: release'
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - name: Is there a version to publish?
+              id: unpublished
+              if: steps.changesets.outputs.hasChangesets == 'false'
+              run: |
+                  publish=$(bun scripts/release.ts --check)
+                  echo "to publish: $publish"
+                  echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
     release:
+        needs: version
         # macOS, to sign and notarize the macOS binaries; Bun builds the other platforms from here.
         runs-on: macos-latest
         # Room for Apple's notary service, which can take a while.
         timeout-minutes: 90
-        if: github.event_name == 'push'
+        if: needs.version.outputs.publish == 'true'
         outputs:
             # The version this run released, if it released one (scripts/release.ts says so).
             version: ${{ steps.released.outputs.version }}
@@ -55,16 +92,11 @@ jobs:
                   certificate: ${{ secrets.APPLE_CERTIFICATE }}
                   certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
                   api-key: ${{ secrets.APPLE_API_KEY }}
-            # With pending changesets this opens or updates the "Version Packages" PR. Once that PR
-            # is merged there are none left, so it runs `bun run release`, which publishes the new
-            # version (and does nothing when that version is already on npm).
+            # No changesets are pending here, so it only runs `bun run release`, signed in to npm by
+            # this workflow's identity.
             - uses: changesets/action@v1
-              id: changesets
               with:
-                  version: bun run version
                   publish: bun run release
-                  title: 'chore: release'
-                  commit: 'chore: release'
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}

@@ -127,6 +127,10 @@ Every user-facing change has a changeset (`bun run changeset`). Merging to `main
 a release PR; merging that publishes to npm, tags the version and creates a GitHub release whose
 notes link each change's commit and PR.
 
+The release PR is made on Linux, within a minute or two of a merge. Publishing needs macOS, to sign
+and notarize, so it can wait for a machine; it only asks for one when there's a version to publish
+(`bun scripts/release.ts --check`).
+
 Publishing uses npm's trusted publishing, with no token: each `@sedge-hq` package trusts
 `.github/workflows/release.yml` in this repository. A new package needs that too before the release
 can publish it, and npm only sets it up for a package that exists: publish its first version by
