@@ -1,0 +1,21 @@
+packages/daemon/src/local-models/llama.ts
+  s_fe732417ee9cdb::t_a5f0e42d7ff55d 101-102
+packages/daemon/src/local-models/store.test.ts
+  s_fe732417ee9cdb::t_f8a8929256d3b6 7,46-47,53-73,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6984649826398653b3524d610a918f7800a17c9",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
