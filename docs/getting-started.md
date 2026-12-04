@@ -33,8 +33,9 @@ This opens the TUI and starts the daemon in the background if it isn't running.
 
 ![The sedge TUI, waiting for a message](./screenshots/tui.svg)
 The first time,
-log in to a model provider with `/login` (an API key, or a subscription such as Claude). The
-daemon uses the same logins and the same default model, so you only do this once.
+log in to an AI model provider with `/login` (an API key, or a subscription such as Claude or
+ChatGPT), or download a model that runs on your computer with `/local-models`. The daemon uses the
+same logins and the same default model, so you only do this once ([Models](./models.md)).
 
 Ask it anything, as you would any coding agent. For one answer without the TUI:
 

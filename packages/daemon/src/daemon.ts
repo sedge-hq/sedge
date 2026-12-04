@@ -12,6 +12,7 @@ import { DispatcherLive } from './dispatcher';
 import { ApprovalWatch } from './approval-answers';
 import { makeHost } from './host';
 import { Limits } from './limits';
+import { LocalModelStore } from './local-models';
 import { AccountProblemsLive } from './account-problems';
 import { Notices } from './notices';
 import { SystemNotifier } from './system-notify';
@@ -184,6 +185,7 @@ export const runDaemon = (
         ).pipe(
             Layer.provide(core),
             Layer.provide(Updater.layer(paths)),
+            Layer.provide(LocalModelStore.layer(paths)),
             Layer.provide(Layer.succeed(DaemonControl, control)),
         );
 

@@ -15,7 +15,8 @@ Three ways to give the agent more to work with, and where each one works:
 
 The TUI is pi, so extensions, MCP servers and skills work exactly as in pi: install packages with
 `sedge pi install …`, manage MCP servers with `/mcp` or `sedge pi mcp …`, and settings with
-`sedge pi config`.
+`sedge pi config`. The desktop app installs packages in Connectors › Extensions: search for one, or
+paste its `npm:` or `git:` address. npm isn't needed; sedge installs packages itself when it's not there.
 
 ## In the daemon's runs
 

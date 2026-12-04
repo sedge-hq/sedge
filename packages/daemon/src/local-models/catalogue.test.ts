@@ -1,0 +1,173 @@
+import { expect, test } from 'vitest';
+import {
+    bestChoice,
+    type Listed,
+    modelName,
+    sortFiles,
+    suggest,
+    toHit,
+    usedShare,
+    worthAsking,
+} from './catalogue';
+import { appleBandwidth, appleShare, fitOf, type Machine, parseNvidia, speedOf } from './machine';
+
+const GB = 1024 ** 3;
+const mac = (gigabytes: number, chip = 'Apple M3 Pro'): Machine => ({
+    name: chip,
+    memory: gigabytes * GB,
+    fast: appleShare(gigabytes * GB),
+    graphics: true,
+    bandwidth: appleBandwidth(chip),
+});
+
+const file = (rfilename: string, gigabytes: number) => ({
+    rfilename,
+    size: gigabytes * 1e9,
+    lfs: { sha256: 'a'.repeat(64) },
+});
+
+const listed = (over: Partial<Listed> & { params?: number; template?: string } = {}): Listed => ({
+    id: 'unsloth/Good-9B-it-GGUF',
+    downloads: 1000,
+    createdAt: '2026-10-01T00:00:00Z',
+    gguf: {
+        total: (over.params ?? 9) * 1e9,
+        context_length: 262_144,
+        chat_template: over.template ?? '{% if tools %}{{ enable_thinking }}{% endif %}',
+        architecture: 'good',
+    },
+    siblings: [
+        file('Good-9B-Q2_K.gguf', 3.5),
+        file('Good-9B-Q4_K_M.gguf', 5.6),
+        file('Good-9B-Q8_0.gguf', 9.5),
+        file('Good-9B-BF16.gguf', 18),
+        file('mmproj-F16.gguf', 0.9),
+    ],
+    ...over,
+});
+
+test("a model's parts stay together, and what isn't the model is left out", () => {
+    const { quants, vision } = sortFiles([
+        file('BF16/Big-BF16-00002-of-00002.gguf', 4),
+        file('BF16/Big-BF16-00001-of-00002.gguf', 50),
+        file('Big-UD-Q4_K_M.gguf', 16),
+        // Another version of it at the same size isn't another part of it.
+        file('special/Big-other-UD-Q4_K_M.gguf', 17),
+        file('MTP/mtp-Big-Q4_0.gguf', 1),
+        file('imatrix_unsloth.gguf', 0.01),
+        file('mmproj-BF16.gguf', 0.9),
+        file('mmproj-F16.gguf', 0.9),
+        { rfilename: 'README.md', size: 1 },
+    ]);
+    expect(quants.map(({ quant, files }) => [quant, files.map((f) => f.path)])).toEqual([
+        ['UD-Q4_K_M', ['Big-UD-Q4_K_M.gguf']],
+        ['BF16', ['BF16/Big-BF16-00001-of-00002.gguf', 'BF16/Big-BF16-00002-of-00002.gguf']],
+    ]);
+    expect(vision.map((f) => f.path)).toEqual(['mmproj-F16.gguf']);
+});
+
+test('the usual choice is the middle size, and a smaller one only when that is too big', () => {
+    expect(toHit(listed(), mac(36))?.best).toBe('Q4_K_M');
+    const tight = toHit(
+        listed({
+            params: 27,
+            siblings: [
+                file('Good-27B-Q2_K.gguf', 8),
+                file('Good-27B-Q3_K_M.gguf', 12),
+                file('Good-27B-Q4_K_M.gguf', 16.5),
+            ],
+        }),
+        // Fast enough for any of them: only the memory counts.
+        { ...mac(24), bandwidth: 800e9 },
+    );
+    expect(tight?.best).toBe('Q3_K_M');
+    expect(bestChoice([], 9)).toBeUndefined();
+});
+
+test("what can't hold a conversation, or needs an account, isn't offered", () => {
+    const here = mac(36);
+    expect(toHit(listed({ gguf: { total: 1e9 } }), here)).toBeUndefined();
+    expect(toHit(listed({ gated: 'auto' }), here)).toBeUndefined();
+    expect(toHit(listed({ pipeline_tag: 'text-to-image' }), here)).toBeUndefined();
+    expect(toHit(listed({ siblings: [] }), here)).toBeUndefined();
+});
+
+test('what a model can do is read from its template and files', () => {
+    expect(toHit(listed(), mac(36))).toMatchObject({
+        name: 'Good 9B',
+        by: 'unsloth',
+        tools: true,
+        thinking: true,
+    });
+    expect(toHit(listed(), mac(36))?.vision).toHaveLength(1);
+    expect(toHit(listed({ template: '{{ messages }}' }), mac(36))).toMatchObject({
+        tools: false,
+        thinking: false,
+    });
+});
+
+test('fit says what would happen here', () => {
+    expect(fitOf(5.6e9, mac(36))).toBe('good');
+    expect(fitOf(200e9, mac(36))).toBe('no');
+    // It would fit, but slower than you can read.
+    expect(fitOf(17e9, mac(36))).toBe('slow');
+    // The same size made of experts reads a fraction of itself for each word.
+    expect(fitOf(17e9, mac(36), 0.13)).toBe('good');
+    expect(fitOf(4e9, { ...mac(16), graphics: false, fast: 0 })).toBe('slow');
+});
+
+test('speed follows the memory of the machine', () => {
+    expect(appleBandwidth('Apple M3 Pro')).toBe(150e9);
+    expect(appleBandwidth('Apple M1')).toBe(68e9);
+    // A chip newer than the list is taken to be as fast as the last in it.
+    expect(appleBandwidth('Apple M9 Max')).toBe(appleBandwidth('Apple M5 Max'));
+    expect(speedOf(9e9, 1, mac(36))).toBeCloseTo(10);
+    expect(usedShare(listed({ id: 'x/Some-35B-A3B-GGUF', params: 35 }))).toBeCloseTo(0.129, 2);
+    expect(usedShare(listed())).toBe(1);
+});
+
+test('graphics cards are counted together', () => {
+    expect(parseNvidia('NVIDIA GeForce RTX 4090, 24564\nNVIDIA GeForce RTX 4090, 24564\n')).toEqual(
+        {
+            name: 'NVIDIA GeForce RTX 4090',
+            memory: 2 * 24564 * 1024 ** 2,
+        },
+    );
+    expect(parseNvidia('')).toBeUndefined();
+});
+
+test('suggestions run well here, can use tools, and name each model once', () => {
+    const here = mac(36);
+    const hit = (over: Parameters<typeof listed>[0]) => toHit(listed(over), here)!;
+    const names = suggest(
+        [
+            hit({ id: 'unsloth/Good-9B-GGUF' }),
+            hit({ id: 'ggml-org/Good-9B-GGUF' }),
+            hit({ id: 'ggml-org/Good-9B-MTP-GGUF' }),
+            hit({ id: 'unsloth/Old-9B-GGUF', createdAt: '2024-01-01T00:00:00Z' }),
+            hit({ id: 'unsloth/Talker-9B-GGUF', template: '{{ messages }}' }),
+            hit({ id: 'unsloth/Huge-9B-GGUF', siblings: [file('Huge-Q4_K_M.gguf', 90)] }),
+        ],
+        Date.parse('2026-12-01'),
+    ).map((each) => each.name);
+    expect(names).toEqual(['Good 9B', 'Old 9B']);
+});
+
+test('only what could be suggested is asked about', () => {
+    const asked = worthAsking(
+        [
+            listed({ id: 'a/Good-9B-GGUF' }),
+            listed({ id: 'b/Good-9B-GGUF' }),
+            listed({ id: 'a/Huge-700B-GGUF', params: 700 }),
+            listed({ id: 'a/Plain-9B-GGUF', template: '{{ messages }}' }),
+        ],
+        mac(36),
+    );
+    expect(asked.map((each) => each.id)).toEqual(['a/Good-9B-GGUF']);
+});
+
+test("names read like names, not like a folder's", () => {
+    expect(modelName('unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF')).toBe('Qwen3 Coder 30B A3B');
+    expect(modelName('unsloth/gemma-4-12b-it-GGUF')).toBe('gemma 4 12b');
+    expect(modelName('ggml-org/gpt-oss-20b-GGUF')).toBe('gpt-oss 20b');
+});

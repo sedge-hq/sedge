@@ -20,6 +20,7 @@ import {
     SignInPanel,
     type ModelProvider,
 } from './screens/models';
+import { finding, LocalModels, localInfo, openFinder } from './screens/local-models';
 import { connectorsTab } from './screens/connectors';
 import { screen } from './shell';
 import { daemon, kinds, models, refreshSettings, status, type KindInfo } from './store';
@@ -230,7 +231,8 @@ function Running() {
 
 /** Every provider, not just the featured ones (in place: nothing on this step leaves it). */
 const allProviders = signal(false);
-export const modelChosen = () => !!models()?.daemon;
+/** Or on its way: sedge uses a model that's being downloaded as soon as it's there. */
+export const modelChosen = () => !!models()?.daemon || !!localInfo()?.downloads.length;
 
 /**
  * A sign-in runs here, in the step, not over the app: the page to open, the code or the
@@ -238,11 +240,31 @@ export const modelChosen = () => !!models()?.daemon;
  */
 function SignIn() {
     return (
-        <If when={flow()} else={<Providers />}>
+        <If
+            when={flow()}
+            else={
+                <If when={finding()} else={<Providers />}>
+                    <Local />
+                </If>
+            }
+        >
             <View style={{ width: '100%', alignItems: 'center' }}>
                 <SignInPanel width="100%" onDone={chooseModelIfNone} />
             </View>
         </If>
+    );
+}
+
+/** Instead of signing in: a model that runs here. Closing the search goes back to the providers. */
+function Local() {
+    return (
+        <View style={{ gap: S.md, width: '100%' }}>
+            <Title
+                text={`Run a model on ${words.computer}`}
+                sub="Free, private, and it works without a connection. It's slower than the big ones and knows less. The download goes on while you finish setting up."
+            />
+            <LocalModels compact />
+        </View>
     );
 }
 
@@ -323,7 +345,9 @@ function Providers() {
                                   ?.name ??
                               models()?.daemon ??
                               'Not chosen yet')
-                            : 'Sign in first; its models appear here.'}
+                            : localInfo()?.downloads.length
+                              ? `${localInfo()!.downloads[0]!.name} is on its way; sedge uses it once it's here.`
+                              : 'Sign in first; its models appear here.'}
                     </Text>
                 </View>
                 <Button
@@ -332,11 +356,23 @@ function Providers() {
                     onPress={chooseSedgeModel}
                 />
             </View>
-            <If when={!allProviders() && providersLoaded()}>
-                <Button
-                    label={`All ${providers().length} providers…`}
-                    onPress={() => allProviders.set(true)}
-                />
+            <If when={providersLoaded()}>
+                <View style={{ flexDirection: 'row', gap: S.sm }}>
+                    <If when={!allProviders()}>
+                        <Button
+                            label={`All ${providers().length} providers…`}
+                            onPress={() => allProviders.set(true)}
+                        />
+                    </If>
+                    <Button
+                        label={
+                            localInfo()?.downloads.length
+                                ? 'See the download…'
+                                : `Run a model on ${words.computer}…`
+                        }
+                        onPress={openFinder}
+                    />
+                </View>
             </If>
         </View>
     );
@@ -403,6 +439,7 @@ function finish() {
         void daemon.call('Shutdown', { restart: false }).catch(() => undefined);
     onboardingOpen.set(false);
     onboardingStep.set(0);
+    finding.set(false);
 }
 
 export function Onboarding() {

@@ -74,6 +74,7 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                    |
 | `/permissions [ask\|free]`   | Whether this chat asks you before it runs tools ([Security](./security.md#chats-that-ask-first)). `/permissions default ask` or `free` sets it for every chat.          |
 | `/goal stop`                 | Stop working toward the goal.                                                                                                                                           |
+| `/local-models [words]`      | Models that run on your computer: what suits it, search, downloads, delete ([Models](./models.md)).                                                                     |
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …), in the desktop app's chat as well:
 see [Commands in the app](./desktop.md#commands-in-the-app).

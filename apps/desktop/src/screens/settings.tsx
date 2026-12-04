@@ -290,7 +290,7 @@ function modelSetting(
     };
 }
 
-/** How a model provider is signed in: "Subscription", "API key from ANTHROPIC_API_KEY". */
+/** How an AI model provider is signed in: "Subscription", "API key from ANTHROPIC_API_KEY". */
 function howSignedIn(p: ModelProvider): string {
     const how = p.signedIn!;
     if (how.type === 'api_key') {

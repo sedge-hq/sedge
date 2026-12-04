@@ -17,6 +17,7 @@ import {
     providerName,
 } from '../provider-words';
 import { openExternal } from '../run';
+import { LocalModels } from './local-models';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
@@ -763,6 +764,7 @@ export function Models() {
                                 />
                             </View>
                         </View>
+                        <LocalModels />
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
                             <Text
                                 style={{
@@ -772,7 +774,7 @@ export function Models() {
                                     color: C().fg,
                                 }}
                             >
-                                Providers
+                                AI model providers
                             </Text>
                             <Text
                                 style={{ fontSize: T.meta, color: C().fg3 }}

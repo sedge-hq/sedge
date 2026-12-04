@@ -3,7 +3,14 @@ import { Agent, fallbackTitle, type SignInStep } from '@sedge-hq/agent';
 import { applyChanges, EDITABLE, MODEL_KEYS, ON_RESTART } from './config-edit';
 import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
-import { loadConfig, saveConfig, type SedgePaths, splitModel, VERSION } from '@sedge-hq/core';
+import {
+    loadConfig,
+    LOCAL_PROVIDER,
+    saveConfig,
+    type SedgePaths,
+    splitModel,
+    VERSION,
+} from '@sedge-hq/core';
 import { Approvals, Inbox, Outbox, Timers } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
 import {
@@ -37,6 +44,7 @@ import { Notices } from './notices';
 import { Settings } from './settings';
 import { metrics, Telemetry } from './telemetry';
 import { Limits } from './limits';
+import { type LocalModelError, LocalModelStore } from './local-models';
 import { State, STATE_NAME } from './state';
 import { agentOf, MAIN, postable, threadOf } from './threads';
 import { askForUpdate, Updater } from './updater';
@@ -93,6 +101,7 @@ const HandlersLive = SedgeRpcs.toLayer(
         const outbox = yield* Outbox;
         const telemetry = yield* Telemetry;
         const limits = yield* Limits;
+        const localModels = yield* LocalModelStore;
         const state = yield* State;
         const memory = memoryFiles(paths, async () =>
             Object.keys((await loadConfig(paths)).agents ?? {}),
@@ -681,6 +690,45 @@ const HandlersLive = SedgeRpcs.toLayer(
                 agent
                     .signOut(provider)
                     .pipe(Effect.mapError((error) => new AgentError({ message: error.message }))),
+            LocalModels: () =>
+                localModels.status.pipe(
+                    Effect.map((status) => ({
+                        ...status,
+                        models: status.models.map((model) => ({
+                            ...model,
+                            vision: model.vision !== undefined,
+                        })),
+                    })),
+                    Effect.mapError(localModelError),
+                ),
+            SearchLocalModels: ({ query }) =>
+                localModels.search(query ?? '').pipe(
+                    Effect.map((hits) =>
+                        hits.map((hit) => ({ ...hit, vision: hit.vision.length > 0 })),
+                    ),
+                    Effect.mapError(localModelError),
+                ),
+            DownloadLocalModel: ({ repo, quant }) =>
+                localModels.download(repo, quant).pipe(
+                    Effect.map((id) => ({ id })),
+                    Effect.mapError(localModelError),
+                ),
+            PauseLocalModel: ({ id, resume }) =>
+                (resume ? localModels.resume(id) : localModels.pause(id)).pipe(
+                    Effect.mapError(localModelError),
+                ),
+            RemoveLocalModel: ({ id }) =>
+                localModels.remove(id).pipe(
+                    Effect.mapError(localModelError),
+                    // sedge can't go on thinking with it: back to having none, which the app says.
+                    Effect.andThen(
+                        Effect.promise(async () => {
+                            const { model, ...config } = await loadConfig(paths);
+                            if (model && splitModel(model).id === `${LOCAL_PROVIDER}/${id}`)
+                                await saveConfig(paths, config);
+                        }),
+                    ),
+                ),
             JudgeGoal: ({ goal, answer }) =>
                 Effect.gen(function* () {
                     const judged = yield* judgeGoal(
@@ -708,6 +756,8 @@ const HandlersLive = SedgeRpcs.toLayer(
         });
     }),
 );
+
+const localModelError = (error: LocalModelError) => new AgentError({ message: error.message });
 
 /** A sign-in step as the protocol carries it. */
 const signInStep = (step: SignInStep): ModelSignInStep =>

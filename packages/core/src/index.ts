@@ -47,3 +47,12 @@ export {
     type SedgeHelpRow,
 } from './sedge-help';
 export * from './shell-input';
+export {
+    LOCAL_PROVIDER,
+    type LocalModel,
+    type LocalModels,
+    localModelsDir,
+    localModelsFile,
+    localProvider,
+    readLocalModels,
+} from './local-models';

@@ -1,6 +1,12 @@
 import type * as PiModule from '@earendil-works/pi-coding-agent';
 import type { AuthType, Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
-import { VERSION } from '@sedge-hq/core';
+import {
+    LOCAL_PROVIDER,
+    type LocalModels,
+    localProvider,
+    readLocalModels,
+    VERSION,
+} from '@sedge-hq/core';
 import { AgentRunError, type AgentEvent } from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Semaphore } from 'effect';
 import { join } from 'node:path';
@@ -51,6 +57,8 @@ export interface AgentConfig {
     /** Models and the model choice, for tests; pi's logins and default model otherwise. */
     readonly models?: () => Promise<{
         readonly models: Models;
+        /** Brings `models` up to date with what changed since. */
+        readonly refresh?: () => void;
         readonly choose: (cwd: string) => Promise<ModelChoice | undefined>;
         readonly skills?: (cwd: string) => string | undefined;
         readonly mcp?: { readonly file: string; readonly version: string };
@@ -59,6 +67,8 @@ export interface AgentConfig {
     }>;
     /** pi extensions to load in the daemon's runs, by name or package; none unless listed. */
     readonly piExtensions?: ReadonlyArray<string> | undefined;
+    /** The models sedge runs on this computer, read for every run as the logins are. */
+    readonly localModels?: (() => LocalModels | undefined) | undefined;
     /**
      * More folders the sandbox lets a thread's runs write to (its agent's own workspace), besides
      * the run's folder and what the sandbox always allows.
@@ -79,6 +89,7 @@ export const defaultAgentConfig = (
     workspace,
     loadPi,
     host,
+    localModels: () => readLocalModels(home),
 });
 
 export interface RunInput extends RunContext {
@@ -107,6 +118,17 @@ const piModels = async (config: AgentConfig) => {
         authPath: join(agentDir, 'auth.json'),
         modelsPath: join(agentDir, 'models.json'),
     });
+    // They come and go while sedge runs, so they're looked at again before anything is asked of it.
+    let offered: string | undefined;
+    const refresh = () => {
+        const local = localProvider(config.localModels?.());
+        const now = local && JSON.stringify(local);
+        if (now === offered) return;
+        offered = now;
+        if (local) models.registerProvider(LOCAL_PROVIDER, local);
+        else models.unregisterProvider(LOCAL_PROVIDER);
+    };
+    refresh();
     // Before the model is chosen: a default model can come from an extension's provider.
     const piExtensions = config.piExtensions?.length
         ? await loadPiExtensions({
@@ -144,6 +166,7 @@ const piModels = async (config: AgentConfig) => {
     };
     return {
         models: models as unknown as Models,
+        refresh,
         choose,
         skills,
         mcp: { file: join(agentDir, 'mcp.json'), version: VERSION },
@@ -231,12 +254,18 @@ export class Agent extends Context.Service<
                         return lock;
                     });
                 let opening: Promise<Durable> | undefined;
-                const open = () =>
+                let refresh: (() => void) | undefined;
+                const open = async () => {
+                    const durable = await openOnce();
+                    refresh?.();
+                    return durable;
+                };
+                const openOnce = () =>
                     (opening ??= (async () => {
                         const { openDurable } = await import('./durable');
-                        const { models, choose, skills, mcp, piExtensions, deviceId } = await (
-                            config.models ?? (() => piModels(config))
-                        )();
+                        const from = await (config.models ?? (() => piModels(config)))();
+                        const { models, choose, skills, mcp, piExtensions, deviceId } = from;
+                        refresh = from.refresh;
                         return openDurable({
                             file: config.file,
                             workspace: config.workspace,

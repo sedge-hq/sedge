@@ -5,6 +5,7 @@ import type {
     AuthType,
     Models,
 } from '@earendil-works/pi-ai';
+import { LOCAL_PROVIDER } from '@sedge-hq/core';
 
 /** One way to sign in to a model provider: a subscription or account (OAuth), or an API key. */
 export interface SignInMethod {
@@ -48,7 +49,8 @@ const CHECK_TIMEOUT = 5_000;
  * interactive key prompt (keys only from the environment) lists no methods.
  */
 export const modelProviders = async (models: Models): Promise<ReadonlyArray<ModelProvider>> => {
-    const providers = models.getProviders();
+    // The models on this computer need no sign-in.
+    const providers = models.getProviders().filter(({ id }) => id !== LOCAL_PROVIDER);
     const listed = await Promise.all(
         providers.map(async (provider) => {
             const methods: Array<SignInMethod> = [];

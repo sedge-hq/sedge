@@ -214,8 +214,9 @@ and from where, and each agent's page can change them for that agent
 
 Settings › Accounts has two parts:
 
-- **Models**: the model providers sedge and your chats think with, how each is signed in
-  (subscription or API key), and Add a model provider…, which signs in in the app.
+- **Models**: the AI model providers sedge and your chats think with, how each is signed in
+  (subscription or API key), and Add an AI model provider…, which signs in in the app
+  ([Models](./models.md), which also has the ones that run on your computer).
 - **Services**: the accounts your features sign in to, with what uses each and what it may do.
   Add a service account… offers Google, Microsoft, GitHub, Slack and Custom… for any OAuth 2.0
   service, and shows the redirect address to register for your own app

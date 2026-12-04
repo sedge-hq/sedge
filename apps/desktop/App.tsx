@@ -597,7 +597,7 @@ type DemoCmd = {
     agentPage?: string;
     /** Saves settings on the open agent's page, as its controls do. */
     agentSave?: Record<string, unknown>;
-    /** Opens Add a model provider… (Settings › Accounts). */
+    /** Opens Add an AI model provider… (Settings › Accounts). */
     addModel?: boolean;
     /** Opens sedge's model list (`open`), or moves its highlight down `down` rows as ↓ does. */
     modelPicker?: { open?: boolean; down?: number; close?: boolean };

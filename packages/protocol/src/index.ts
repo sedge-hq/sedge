@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
+export * from './local-words';
 export * from './setup-words';
 
 /**
@@ -604,6 +605,90 @@ export const ModelSignInStep = Schema.Union([
 ]);
 export type ModelSignInStep = typeof ModelSignInStep.Type;
 
+/**
+ * How a model will run on this computer: `good` with room to spare, `tight` when little else fits
+ * beside it, `slow` when it has to use the processor or is slower than reading, `no` when it doesn't
+ * fit.
+ */
+export const ModelFit = Schema.Literals(['good', 'tight', 'slow', 'no']);
+export type ModelFit = typeof ModelFit.Type;
+
+/** A model sedge downloaded and runs on this computer, as `sedge-local/<id>`. */
+export const LocalModelInfo = Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    repo: Schema.String,
+    quant: Schema.String,
+    /** Bytes on disk. */
+    size: Schema.Number,
+    /** Tokens of context it's run with. */
+    context: Schema.Number,
+    tools: Schema.Boolean,
+    thinking: Schema.Boolean,
+    vision: Schema.Boolean,
+    /** Tokens a second, measured once after the download. */
+    speed: Schema.optional(Schema.Number),
+});
+export type LocalModelInfo = typeof LocalModelInfo.Type;
+
+export const LocalDownload = Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    /** `checking`: it's here, and being tried once. `paused` also after sedge restarted. */
+    state: Schema.Literals(['downloading', 'checking', 'paused', 'failed']),
+    received: Schema.Number,
+    total: Schema.Number,
+    problem: Schema.optional(Schema.String),
+});
+export type LocalDownload = typeof LocalDownload.Type;
+
+/** This computer, the models on it and the ones on their way. Sizes are in bytes. */
+export const LocalModelsInfo = Schema.Struct({
+    machine: Schema.Struct({
+        name: Schema.String,
+        memory: Schema.Number,
+        /** What a model can use at full speed: the graphics card's, or its share of a Mac's. */
+        fast: Schema.Number,
+        graphics: Schema.Boolean,
+    }),
+    /** Free on the disk the models go to. */
+    free: Schema.Number,
+    /** What the first download brings besides the model: llama.cpp, which runs them. */
+    extra: Schema.Number,
+    models: Schema.Array(LocalModelInfo),
+    downloads: Schema.Array(LocalDownload),
+});
+export type LocalModelsInfo = typeof LocalModelsInfo.Type;
+
+/** A model on Hugging Face that can be downloaded, and how it would do here. */
+export const LocalModelHit = Schema.Struct({
+    repo: Schema.String,
+    name: Schema.String,
+    /** Who put it up. */
+    by: Schema.String,
+    /** Billions of parameters. */
+    params: Schema.Number,
+    context: Schema.Number,
+    downloads: Schema.Number,
+    /** Without them it can talk, but not do anything. */
+    tools: Schema.Boolean,
+    thinking: Schema.Boolean,
+    vision: Schema.Boolean,
+    /** It comes in several sizes; smaller ones know a little less. `size` is the whole download. */
+    choices: Schema.Array(
+        Schema.Struct({
+            quant: Schema.String,
+            size: Schema.Number,
+            fit: ModelFit,
+            /** Tokens a second, estimated from this computer's memory. */
+            speed: Schema.Number,
+        }),
+    ),
+    /** The size to take unless you know better. */
+    best: Schema.String,
+});
+export type LocalModelHit = typeof LocalModelHit.Type;
+
 export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('Hello', { success: DaemonInfo }),
     Rpc.make('Status', { success: DaemonStatus }),
@@ -945,6 +1030,27 @@ export class SedgeRpcs extends RpcGroup.make(
     }),
     /** Forgets your stored login or key for a provider; one from the environment stays. */
     Rpc.make('SignOutModel', { payload: { provider: Schema.String }, error: AgentError }),
+    /** The models on this computer and the downloads under way; ask again to follow those. */
+    Rpc.make('LocalModels', { success: LocalModelsInfo, error: AgentError }),
+    /** Models to download: found by name or address, or suggested for this computer without one. */
+    Rpc.make('SearchLocalModels', {
+        payload: { query: Schema.optional(Schema.String) },
+        success: Schema.Array(LocalModelHit),
+        error: AgentError,
+    }),
+    /** Starts downloading a model; it's used from `LocalModels` once it's there and runs. */
+    Rpc.make('DownloadLocalModel', {
+        payload: { repo: Schema.String, quant: Schema.String },
+        success: Schema.Struct({ id: Schema.String }),
+        error: AgentError,
+    }),
+    /** Pauses a download, or goes on with one that was paused or failed. */
+    Rpc.make('PauseLocalModel', {
+        payload: { id: Schema.String, resume: Schema.optional(Schema.Boolean) },
+        error: AgentError,
+    }),
+    /** Deletes a model from the disk, or cancels its download. */
+    Rpc.make('RemoveLocalModel', { payload: { id: Schema.String }, error: AgentError }),
     /** The accounts signed in to, and what uses each. */
     Rpc.make('Accounts', { success: Schema.Array(AccountInfo), error: ConnectionError }),
     /**
