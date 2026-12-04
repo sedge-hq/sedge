@@ -5,8 +5,11 @@ import { CLI_PACKAGE } from '../packages/core/src/packages';
 
 /*
  * Publishes the version in apps/cli/package.json, which `changeset version` has just bumped.
- * The release workflow runs this on every push to main; when that version is already on npm it
- * does nothing, so only merging the "Version Packages" PR actually ships.
+ * When that version is already on npm it does nothing, so only merging the "chore: release" PR
+ * actually ships.
+ *
+ * `--check` publishes nothing and prints `true` or `false`: whether there's something to publish. The
+ * workflow asks on Linux first, and only then for a macOS machine.
  *
  * Order matters: platform packages first, the `sedge` launcher last, so nobody can install a
  * launcher whose binaries aren't on the registry yet. Then a git tag and a GitHub release.
@@ -46,7 +49,43 @@ const tagged = (tag: string) =>
     Bun.spawnSync(['git', 'ls-remote', '--exit-code', '--tags', 'origin', tag], { cwd: root })
         .exitCode === 0;
 
-if (onNpm(CLI_PACKAGE, version) || (process.env.GITHUB_ACTIONS && tagged(`v${version}`))) {
+const released = () =>
+    onNpm(CLI_PACKAGE, version) || (!!process.env.GITHUB_ACTIONS && tagged(`v${version}`));
+
+/*
+ * The kit and the packages built on it (`@sedge-hq/kit`, then oauth, telegram, slack, github, web, local, mqtt, mail and calendar) version on their own,
+ * kit first since the others depend on it.
+ */
+const PACKAGES = [
+    'packages/kit',
+    'packages/oauth',
+    'packages/telegram',
+    'packages/slack',
+    'packages/github',
+    'packages/web',
+    'packages/local',
+    'packages/mqtt',
+    'packages/mail',
+    'packages/calendar',
+];
+const packageAt = async (dir: string) =>
+    (await Bun.file(join(root, dir, 'package.json')).json()) as {
+        name: string;
+        version: string;
+        private?: boolean;
+    };
+
+if (process.argv.includes('--check')) {
+    let publish = !released();
+    for (const dir of PACKAGES) {
+        const pkg = await packageAt(dir);
+        publish ||= !pkg.private && !onNpm(pkg.name, pkg.version);
+    }
+    console.log(publish);
+    process.exit(0);
+}
+
+if (released()) {
     console.log(`${CLI_PACKAGE}@${version} is already released.`);
 } else {
     await run(['bun', 'scripts/build.ts', '--all']);
@@ -101,29 +140,11 @@ if (onNpm(CLI_PACKAGE, version) || (process.env.GITHUB_ACTIONS && tagged(`v${ver
     console.log(`Released ${CLI_PACKAGE}@${version}`);
 }
 
-/*
- * The kit and the packages built on it (`@sedge-hq/kit`, then oauth, telegram, slack, github, web, local, mqtt, mail and calendar) version on their own,
- * kit first since the others depend on it. Each is packed the way bun publishes (workspace
- * references rewritten) and published when its version is new.
- */
+// Each is packed the way bun publishes (workspace references rewritten) and published when its version
+// is new.
 await mkdir(out, { recursive: true });
-for (const dir of [
-    'packages/kit',
-    'packages/oauth',
-    'packages/telegram',
-    'packages/slack',
-    'packages/github',
-    'packages/web',
-    'packages/local',
-    'packages/mqtt',
-    'packages/mail',
-    'packages/calendar',
-]) {
-    const pkg = (await Bun.file(join(root, dir, 'package.json')).json()) as {
-        name: string;
-        version: string;
-        private?: boolean;
-    };
+for (const dir of PACKAGES) {
+    const pkg = await packageAt(dir);
     if (pkg.private || onNpm(pkg.name, pkg.version)) continue;
     const pack = Bun.spawnSync(['bun', 'pm', 'pack', '--destination', out, '--quiet'], {
         cwd: join(root, dir),
