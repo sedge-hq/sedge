@@ -1,18 +1,21 @@
 // First run, three steps, each asking something: how sedge runs (at login, after quitting, and
-// which sedge when one is already running), signing in to a model provider and choosing sedge's
+// which sedge when one is already running), signing in to an AI model provider and choosing sedge's
 // model, and which channel to reach it on (only the kinds actually installed; skippable).
 // Shown until finished; Settings can show it again.
 import { Scroll, signal, Text, View } from 'nsh';
 import { Icon } from './glyphs';
-import { loginSupported, origin, setStartAtLogin } from './lifecycle';
-import { pickModel } from './pickers';
+import { loginSupported, origin, originWords, setStartAtLogin } from './lifecycle';
 import { prefs, setPref, words } from './prefs';
 import { sedgeRun } from './run';
+import { byFamiliarity, FEATURED, providerName } from './provider-words';
 import {
+    chooseModelIfNone,
+    chooseSedgeModel,
     flow,
     loadProviders,
     ProviderRow,
     providers,
+    providersLoaded,
     signedIn,
     SignInPanel,
     type ModelProvider,
@@ -27,7 +30,6 @@ import { askPermission } from './notices';
 export const onboardingOpen = signal(false);
 export const onboardingStep = signal(0);
 const STEPS = ['How sedge runs', 'Sign in and choose a model', 'Where to reach you'];
-const FEATURED = ['anthropic', 'openai-codex', 'openai', 'google', 'openrouter'];
 /** The app's own sedge version, to set beside one already running. */
 const appVersion = signal<string | null>(null);
 /** Which sedge to use when one is already running. */
@@ -220,23 +222,12 @@ function Running() {
                 set={(on) => setPref('quitStopsSedge', !on)}
             />
             <Muted>
-                {`Its chats, memory and settings stay on ${words.computer}. Nothing leaves it except what you send to your model provider and channels.`}
+                {`Its chats, memory and settings stay on ${words.computer}. Nothing leaves it except what you send to your AI model provider and channels.`}
             </Muted>
         </View>
     );
 }
 
-/** sedge's model, chosen from the signed-in providers' models. */
-const chooseModel = () =>
-    pickModel(
-        (models()?.available ?? []).map((m) => m.id),
-        models()?.daemon?.split(':')[0] ?? null,
-        (id) =>
-            id &&
-            void daemon
-                .call('SetModel', { agent: null, connection: null, model: id })
-                .then(refreshSettings),
-    );
 /** Every provider, not just the featured ones (in place: nothing on this step leaves it). */
 const allProviders = signal(false);
 export const modelChosen = () => !!models()?.daemon;
@@ -249,14 +240,7 @@ function SignIn() {
     return (
         <If when={flow()} else={<Providers />}>
             <View style={{ width: '100%', alignItems: 'center' }}>
-                <SignInPanel
-                    width="100%"
-                    onDone={() =>
-                        void refreshSettings().then(() => {
-                            if (!modelChosen() && models()?.available.length) chooseModel();
-                        })
-                    }
-                />
+                <SignInPanel width="100%" onDone={chooseModelIfNone} />
             </View>
         </If>
     );
@@ -265,41 +249,56 @@ function SignIn() {
 function Providers() {
     const anySignedIn = () => providers().some(signedIn);
     const shown = () =>
-        allProviders()
-            ? [...providers()].sort(
-                  (a, b) =>
-                      Number(FEATURED.includes(b.id)) - Number(FEATURED.includes(a.id)) ||
-                      a.name.localeCompare(b.name),
-              )
-            : providers()
-                  .filter((p) => FEATURED.includes(p.id))
-                  .sort((a, b) => FEATURED.indexOf(a.id) - FEATURED.indexOf(b.id));
+        providers()
+            .filter((p) => allProviders() || FEATURED.includes(p.id))
+            .sort(byFamiliarity);
     return (
         <View style={{ gap: S.md, width: '100%' }}>
             <Title
-                text="Sign in to a model provider"
+                text="Sign in to an AI model provider"
                 sub={
                     anySignedIn()
                         ? `You're signed in to ${providers()
                               .filter(signedIn)
-                              .map((p) => p.name)
+                              .map(providerName)
                               .join(', ')}.`
                         : 'sedge needs one to think with. Use your account, or paste an API key.'
                 }
             />
-            <Scroll
-                style={{
-                    maxHeight: z(300),
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    borderRadius: R.md,
-                    backgroundColor: C().raised,
-                }}
+            <If
+                when={providersLoaded()}
+                else={
+                    <View
+                        style={{
+                            padding: S.lg,
+                            borderWidth: 1,
+                            borderColor: C().border,
+                            borderRadius: R.md,
+                            backgroundColor: C().raised,
+                        }}
+                    >
+                        <Muted>
+                            {origin() === 'failed'
+                                ? originWords()
+                                : 'Starting sedge. The providers appear here in a moment.'}
+                        </Muted>
+                    </View>
+                }
             >
-                <Each of={shown()} key={(p: ModelProvider) => p.id}>
-                    {(p, i) => <ProviderRow p={p} first={() => i() === 0} />}
-                </Each>
-            </Scroll>
+                <Scroll
+                    style={{
+                        maxHeight: z(300),
+                        borderWidth: 1,
+                        borderColor: C().border,
+                        borderRadius: R.md,
+                        backgroundColor: C().raised,
+                    }}
+                >
+                    <Each of={shown()} key={(p: ModelProvider) => p.id}>
+                        {(p, i) => <ProviderRow p={p} first={() => i() === 0} />}
+                    </Each>
+                </Scroll>
+            </If>
             <View
                 style={{
                     flexDirection: 'row',
@@ -330,10 +329,10 @@ function Providers() {
                 <Button
                     label="Choose…"
                     disabled={!models()?.available.length}
-                    onPress={chooseModel}
+                    onPress={chooseSedgeModel}
                 />
             </View>
-            <If when={!allProviders()}>
+            <If when={!allProviders() && providersLoaded()}>
                 <Button
                     label={`All ${providers().length} providers…`}
                     onPress={() => allProviders.set(true)}

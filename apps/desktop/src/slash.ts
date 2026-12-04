@@ -329,8 +329,8 @@ const builtins: Builtin[] = [
             ),
     },
     { name: 'settings', hint: 'Open Settings', run: () => screen.set('settings') },
-    { name: 'login', hint: 'Sign in to a model provider', run: () => openAccounts() },
-    { name: 'logout', hint: 'Sign out of a model provider', run: () => openAccounts() },
+    { name: 'login', hint: 'Sign in to an AI model provider', run: () => openAccounts() },
+    { name: 'logout', hint: 'Sign out of an AI model provider', run: () => openAccounts() },
     { name: 'hotkeys', hint: 'The keyboard shortcuts', run: (pi) => pi.note(hotkeys()) },
     {
         name: 'changelog',

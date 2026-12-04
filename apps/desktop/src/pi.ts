@@ -362,6 +362,19 @@ export class PiSession {
         await this.loaded;
     }
 
+    /**
+     * After signing in to a provider: a chat started without one has no model and knows of none. An
+     * idle one starts again, on the same chat; a busy one only reads the models.
+     */
+    async signedIn() {
+        try {
+            if (this.busy() || !this.child) await this.refreshMeta();
+            else await this.restart();
+        } catch (error) {
+            console.warn(`the chat didn't take the new sign-in: ${String(error)}`);
+        }
+    }
+
     /** Runs a command of sedge's or an extension's without showing it as a message of yours. */
     async command(text: string) {
         await this.request('prompt', { message: text });

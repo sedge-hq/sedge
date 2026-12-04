@@ -8,6 +8,7 @@ import { Input } from 'nsh/base';
 import { Icon } from '../glyphs';
 import { Paths } from 'sedge-native';
 import { sh } from '../projects';
+import { listedPackages, packageName, pastedSource } from '../pi-packages';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
 import { Button, Muted } from '../ui';
 import { AGENT_DIR, sedge } from './connectors';
@@ -26,19 +27,22 @@ const hits = signal<Hit[]>([]);
 const suggested = signal<Hit[]>([]);
 const query = signal('');
 const searching = signal(false);
+/** What the results are for, so "nothing found" is only said once it was looked for. */
+const searched = signal('');
+const searchError = signal('');
 const removing = signal<string | null>(null);
 /** The package the user pressed Install on, waiting for them to confirm. */
 const confirming = signal<string | null>(null);
 const installing = signal<string | null>(null);
 const installError = signal<{ name: string; message: string } | null>(null);
 
-/** Installs a pi package from npm into pi's agent folder (what `sedge pi install` does). */
+/** Installs a pi package into pi's agent folder (what `sedge pi install` does): its npm name, or a source. */
 export async function install(name: string) {
     confirming.set(null);
     installing.set(name);
     installError.set(null);
     try {
-        const r = await sedge(['pi', 'install', `npm:${name}`], 300_000);
+        const r = await sedge(['pi', 'install', pastedSource(name) ?? `npm:${name}`], 300_000);
         if (r.code !== 0)
             installError.set({
                 name,
@@ -83,12 +87,8 @@ async function describeFile(path: string) {
 export async function loadExtensions() {
     const list: Installed[] = [];
     const p = await sedge(['pi', 'list'], 60_000).catch(() => null);
-    for (const line of (p?.stdout ?? '')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith('No packages'))) {
-        const source = line.split(/\s+/)[0]!;
-        const name = source.replace(/^npm:/, '').replace(/@[\d.]+.*$/, '');
+    for (const source of listedPackages(p?.stdout ?? '')) {
+        const name = packageName(source);
         const pkg = Paths.readBytes(`${AGENT_DIR}/npm/node_modules/${name}/package.json`, 100_000);
         const meta = pkg
             ? (JSON.parse(new TextDecoder().decode(pkg)) as {
@@ -122,8 +122,29 @@ export async function loadExtensions() {
 
 async function search() {
     searching.set(true);
+    searchError.set('');
     try {
-        hits.set(query().trim() ? await npmSearch(query()) : []);
+        const pasted = pastedSource(query());
+        hits.set(
+            pasted
+                ? [
+                      {
+                          name: pasted,
+                          description: 'Installs from where you pasted.',
+                          version: '',
+                          publisher: '',
+                      },
+                  ]
+                : query().trim()
+                  ? await npmSearch(query())
+                  : [],
+        );
+        searched.set(query().trim());
+    } catch {
+        hits.set([]);
+        searchError.set(
+            "The package list couldn't be reached. Check your connection and try again.",
+        );
     } finally {
         searching.set(false);
     }
@@ -218,7 +239,7 @@ function HitRow(props: { h: () => Hit; first: () => boolean }) {
             first={props.first()}
             icon="package"
             title={props.h().name}
-            meta={`${props.h().version} · ${props.h().publisher}`}
+            meta={[props.h().version, props.h().publisher].filter(Boolean).join(' · ')}
             line={props.h().description || 'No description.'}
             right={
                 <Button
@@ -239,7 +260,7 @@ function HitRow(props: { h: () => Hit; first: () => boolean }) {
                             }}
                         >
                             <Text style={{ fontSize: T.meta, color: C().fg }}>
-                                {`Install ${props.h().name} ${props.h().version} by ${props.h().publisher}? It runs its own code in your chats, with the access they have. New chats load it.`}
+                                {`Install ${props.h().name}${props.h().publisher ? ` ${props.h().version} by ${props.h().publisher}` : ''}? It runs its own code in your chats, with the access they have. New chats load it.`}
                             </Text>
                             <View style={{ flexDirection: 'row', gap: S.sm }}>
                                 <Button
@@ -263,7 +284,7 @@ function HitRow(props: { h: () => Hit; first: () => boolean }) {
 }
 
 const isInstalled = (name: string) =>
-    (installed() ?? []).some((e) => e.name === name || e.source === `npm:${name}`);
+    (installed() ?? []).some((e) => e.name === packageName(name) || e.source === name);
 
 const card = () =>
     ({
@@ -411,7 +432,12 @@ export function Extensions() {
                     </View>
                 </If>
                 <If when={query().trim() && !searching() && hits().length === 0}>
-                    <Muted>Press Return to search.</Muted>
+                    <Muted>
+                        {searchError() ||
+                            (searched() === query().trim()
+                                ? `Nothing found for “${searched()}”. You can also paste a package's npm: or git: address.`
+                                : 'Press Return to search.')}
+                    </Muted>
                 </If>
             </View>
         </View>

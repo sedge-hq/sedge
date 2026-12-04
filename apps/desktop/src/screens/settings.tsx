@@ -26,6 +26,7 @@ import { C, R, S, SEDGE, T, z, zoom, ZOOMS } from '../theme';
 import { Header, Muted, RowAction } from '../ui';
 import { setZoom } from '../zoom';
 import { accountUses, addAccount, permissionPoints, signOut, signOutMessage } from '../accounts';
+import { byFamiliarity, providerLine, providerName } from '../provider-words';
 import { loadProviders, providers, startSignIn, type ModelProvider } from './models';
 import {
     daemonWords,
@@ -303,7 +304,7 @@ function howSignedIn(p: ModelProvider): string {
     return subscription ? 'Subscription' : 'Signed in with your account';
 }
 
-/** Add a model provider…: pick one not signed in, then how (if it has several ways), then sign in. */
+/** Add an AI model provider…: pick one not signed in, then how (if it has several ways), then sign in. */
 /** The notifications block of sedge's settings, changed key by key (UpdateConfig merges it). */
 const notifications = () =>
     (config().notifications ?? {}) as {
@@ -429,17 +430,15 @@ function notificationSettings(): Setting[] {
 }
 
 export function addModelProvider() {
-    const open = providers().filter((p) => !p.signedIn);
+    const open = providers()
+        .filter((p) => !p.signedIn)
+        .sort(byFamiliarity);
     chooseOption(
-        'Add a model provider',
+        'Add an AI model provider',
         open.map((p) => ({
             value: p.id,
-            label: p.name,
-            detail: p.methods
-                .map((m) =>
-                    m.type === 'api_key' ? 'API key' : m.subscription ? 'Subscription' : 'Sign in',
-                )
-                .join(' or '),
+            label: providerName(p),
+            detail: providerLine(p),
         })),
         null,
         (id) => {
@@ -449,16 +448,15 @@ export function addModelProvider() {
             setTimeout(
                 () =>
                     chooseOption(
-                        `Sign in to ${p.name}`,
+                        `Sign in to ${providerName(p)}`,
                         p.methods.map((m) => ({
                             value: m.name,
                             label:
-                                m.label ??
-                                (m.type === 'api_key'
+                                m.type === 'api_key'
                                     ? 'API key'
                                     : m.subscription
-                                      ? 'Your subscription'
-                                      : 'Sign in'),
+                                      ? `Your ${providerName(p)} plan`
+                                      : 'Your account',
                             detail:
                                 m.type === 'api_key'
                                     ? 'Paste a key from the provider'
@@ -766,7 +764,7 @@ function settings(): Setting[] {
             .map((p) => ({
                 section: 'Accounts',
                 group: 'Models',
-                title: p.name,
+                title: providerName(p),
                 detail: `${howSignedIn(p)} · ${p.models} model${p.models === 1 ? '' : 's'}`,
                 keywords: 'model provider sign in login key subscription',
                 control: p.signedIn?.source
@@ -786,11 +784,13 @@ function settings(): Setting[] {
             section: 'Accounts',
             group: 'Models',
             title: providers().some((p) => p.signedIn)
-                ? 'Add a model provider'
-                : 'No model provider yet',
+                ? 'Add an AI model provider'
+                : 'No AI model provider yet',
             detail: 'sedge and your chats think with these. The same sign-ins as sedge in Terminal.',
             keywords: 'model provider sign in login key subscription',
-            control: () => <RowAction label="Add a model provider…" onPress={addModelProvider} />,
+            control: () => (
+                <RowAction label="Add an AI model provider…" onPress={addModelProvider} />
+            ),
         },
         ...accounts().map((a) => ({
             section: 'Accounts',

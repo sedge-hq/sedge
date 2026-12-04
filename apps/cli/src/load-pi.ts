@@ -2,6 +2,7 @@ import { isCompiled, sedgeHome, VERSION } from '@sedge-hq/core';
 import { mkdir, readlink, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { installWithoutNpm } from './package-manager';
 
 /**
  * pi names the app after the package.json it finds beside its own code: "pi" when run from
@@ -46,5 +47,7 @@ const brandSourceRun = async () => {
 export const loadPi = async () => {
     await brandSourceRun();
     await import('./pi-setup');
-    return import('@earendil-works/pi-coding-agent');
+    const pi = await import('@earendil-works/pi-coding-agent');
+    installWithoutNpm(pi.SettingsManager.prototype);
+    return pi;
 };

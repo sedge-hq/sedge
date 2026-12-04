@@ -28,6 +28,17 @@ export interface ModelProvider {
     readonly models: number;
 }
 
+/**
+ * How you're signed in, and where the key came from when it isn't a login of yours: the environment, or
+ * models.json. pi names a source for its stored logins too, which can be signed out of.
+ */
+const signedInBy = (check: { readonly type: AuthType; readonly source?: string | undefined }) => ({
+    type: check.type,
+    ...(check.type === 'api_key' && check.source && !/^stored\b/.test(check.source)
+        ? { source: check.source }
+        : {}),
+});
+
 /** How long a provider may take to say whether you're signed in before it counts as not. */
 const CHECK_TIMEOUT = 5_000;
 
@@ -56,14 +67,7 @@ export const modelProviders = async (models: Models): Promise<ReadonlyArray<Mode
                 id: provider.id,
                 name: provider.name ?? provider.id,
                 methods,
-                ...(check
-                    ? {
-                          signedIn: {
-                              type: check.type,
-                              ...(check.source ? { source: check.source } : {}),
-                          },
-                      }
-                    : {}),
+                ...(check ? { signedIn: signedInBy(check) } : {}),
                 models: models.getModels(provider.id).length,
             };
         }),
@@ -158,9 +162,7 @@ export const makeSignIns = () => {
             for (const id of asked) open.get(id)?.reject(new Error('The sign-in ended.'));
         }
         const check = await models.checkAuth(provider).catch(() => undefined);
-        return check
-            ? { type: check.type, ...(check.source ? { source: check.source } : {}) }
-            : { type };
+        return check ? signedInBy(check) : { type };
     };
 
     /** Answers an open question; false when there's none by that id (answered, or gone). */

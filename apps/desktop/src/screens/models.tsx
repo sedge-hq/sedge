@@ -8,6 +8,14 @@ import { Input } from 'nsh/base';
 import { markSource, providerMark } from '../brand';
 import { Icon } from '../glyphs';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
+import {
+    byFamiliarity,
+    methodName,
+    otherWay,
+    providerLine,
+    providerMatches,
+    providerName,
+} from '../provider-words';
 import { openExternal } from '../run';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
@@ -53,17 +61,26 @@ type Step =
     | { _tag: 'SignedIn'; type: string; source?: string };
 
 export const providers = signal<ModelProvider[]>([]);
+/** Whether the list has been read: an empty one before that says nothing. */
+export const providersLoaded = signal(false);
 const query = signal('');
 const onlySignedIn = signal(false);
 const note = signal<{ text: string; tone: 'ok' | 'error' } | null>(null);
 
 export async function loadProviders() {
-    providers.set(await daemon.call<ModelProvider[]>('ModelProviders').catch(() => providers()));
+    const list = await daemon.call<ModelProvider[]>('ModelProviders').catch(() => null);
+    if (!list) return;
+    providers.set(list);
+    providersLoaded.set(true);
 }
+// Also whenever sedge comes up: on a first run the setup is open before there's one to ask.
+daemon.onConnect(() => void loadProviders());
 export const signedIn = (p: ModelProvider) => !!p.signedIn;
 
 /** A running sign-in: what it has shown and what it asks now. */
 type Flow = {
+    /** Which sign-in this is: an earlier one's late steps aren't this one's. */
+    run: number;
     provider: ModelProvider;
     method: Method;
     streamId: string | null;
@@ -71,8 +88,12 @@ type Flow = {
     questions: Array<{ id: string; question: Question }>;
     done: boolean;
     error: string | null;
+    /** The way it signs in, when it has two: in the browser, or with a code to type there. */
+    how: 'browser' | 'code';
+    canUseCode: boolean;
 };
 export const flow = signal<Flow | null>(null);
+let runs = 0;
 const answer = signal('');
 
 const messageOf = (e: unknown) =>
@@ -80,9 +101,20 @@ const messageOf = (e: unknown) =>
         /"message":"((?:[^"\\]|\\.)*)"/.exec(String(e))?.[1] ?? String(e).replace(/^Error: /, '')
     ).replace(/\\"/g, '"');
 
-export function startSignIn(provider: ModelProvider, method: Method) {
+/** Which of a login's ways `how` means; null when it isn't a question about that. */
+const wayOf = (question: Question, how: Flow['how']) => {
+    if (question.type !== 'select' || !question.options.some((o) => o.id === 'browser'))
+        return null;
+    return question.options.find((o) => (o.id === 'browser') === (how === 'browser'))?.id ?? null;
+};
+
+export function startSignIn(provider: ModelProvider, method: Method, how: Flow['how'] = 'browser') {
+    closeSignIn();
     answer.set('');
+    let opened = false;
+    const run = ++runs;
     flow.set({
+        run,
         provider,
         method,
         streamId: null,
@@ -90,14 +122,32 @@ export function startSignIn(provider: ModelProvider, method: Method) {
         questions: [],
         done: false,
         error: null,
+        how,
+        canUseCode: false,
     });
-    const update = (f: (x: Flow) => Flow) => flow() && flow.set(f(flow()!));
+    const update = (f: (x: Flow) => Flow) => {
+        const now = flow();
+        if (now?.run === run) flow.set(f(now));
+    };
     void daemon
         .stream<Step>(
             'StartModelSignIn',
             { provider: provider.id, method: method.type },
             (steps) => {
-                for (const step of steps)
+                for (const step of steps) {
+                    // pi asks "browser or code" first: the browser, unless you chose a code.
+                    const way = step._tag === 'Question' ? wayOf(step.question, how) : null;
+                    if (way && step._tag === 'Question') {
+                        update((x) => ({ ...x, canUseCode: true }));
+                        void daemon
+                            .call('AnswerModelSignIn', { id: step.id, value: way })
+                            .catch((e) => update((x) => ({ ...x, error: messageOf(e) })));
+                        continue;
+                    }
+                    if (step._tag === 'Notice' && step.notice.type === 'auth_url' && !opened) {
+                        opened = true;
+                        void openExternal(step.notice.url);
+                    }
                     update((x) => {
                         if (step._tag === 'Notice')
                             return {
@@ -121,6 +171,7 @@ export function startSignIn(provider: ModelProvider, method: Method) {
                             return { ...x, questions: x.questions.filter((q) => q.id !== step.id) };
                         return { ...x, done: true, questions: [] };
                     });
+                }
             },
             (id) => update((x) => ({ ...x, streamId: id })),
         )
@@ -128,7 +179,9 @@ export function startSignIn(provider: ModelProvider, method: Method) {
             () => (
                 update((x) => ({ ...x, done: true })),
                 void loadProviders(),
-                void refreshSettings()
+                void refreshSettings(),
+                // The chat is a process of its own, which only looks for logins when it starts.
+                void pi.signedIn()
             ),
             (e) => update((x) => ({ ...x, error: messageOf(e), questions: [] })),
         );
@@ -165,10 +218,6 @@ async function signOut(p: ModelProvider) {
     await loadProviders();
 }
 
-const methodLabel = (m: Method) =>
-    m.label ??
-    (m.type === 'api_key' ? 'API key…' : m.subscription ? 'Sign in with your plan' : 'Sign in');
-
 export function ProviderRow(props: { p: () => ModelProvider; first: () => boolean }) {
     const p = props.p;
     return (
@@ -199,7 +248,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                     when={providerMark(p().id)}
                     else={
                         <Text style={{ fontSize: T.ui, fontWeight: '700', color: C().fg2 }}>
-                            {p().name.slice(0, 1)}
+                            {providerName(p()).slice(0, 1)}
                         </Text>
                     }
                 >
@@ -221,7 +270,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                             flexShrink: 1,
                         }}
                     >
-                        {p().name}
+                        {providerName(p())}
                     </Text>
                     <If when={p().signedIn}>
                         <View
@@ -252,22 +301,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                         textOverflow: 'ellipsis',
                     }}
                 >
-                    {[
-                        p().models ? `${p().models} models` : '',
-                        p().methods.length
-                            ? p()
-                                  .methods.map((m) =>
-                                      m.type === 'api_key'
-                                          ? 'API key'
-                                          : m.subscription
-                                            ? 'your plan'
-                                            : 'account',
-                                  )
-                                  .join(' or ')
-                            : 'key from the environment only',
-                    ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    {providerLine(p())}
                 </Text>
             </View>
             <If
@@ -277,7 +311,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                         <Each of={p().methods}>
                             {(m) => (
                                 <RowAction
-                                    label={methodLabel(m())}
+                                    label={methodName(m())}
                                     onPress={() => startSignIn(p(), m())}
                                 />
                             )}
@@ -318,13 +352,12 @@ function NoticeView(props: { n: () => Notice }) {
                         return (
                             <View style={{ gap: S.sm }}>
                                 <Text style={{ fontSize: T.ui, color: C().fg2 }}>
-                                    {x.instructions ??
-                                        "Sign in on the provider's page, then come back."}
+                                    The sign-in page is open in your browser. Sign in there: this
+                                    goes on by itself.
                                 </Text>
                                 <View style={{ alignSelf: 'flex-start' }}>
                                     <Button
-                                        label="Open the sign-in page"
-                                        tone="primary"
+                                        label="Open the page again"
                                         onPress={() => void openExternal(x.url)}
                                     />
                                 </View>
@@ -430,10 +463,14 @@ function QuestionView(props: { q: () => { id: string; question: Question } }) {
                     );
                 return (
                     <View style={{ gap: S.xs }}>
-                        <Text style={{ fontSize: T.ui, color: C().fg }}>{question.message}</Text>
+                        <Text style={{ fontSize: T.ui, color: C().fg }}>
+                            {question.type === 'manual_code'
+                                ? "Signed in, but nothing happened here? Paste the address of the page you ended on, even if it didn't load:"
+                                : question.message}
+                        </Text>
                         <View style={{ flexDirection: 'row', gap: S.sm }}>
                             <Input
-                                autoFocus
+                                autoFocus={question.type !== 'manual_code'}
                                 masked={question.type === 'secret'}
                                 value={answer()}
                                 onChange={({ value }) => answer.set(value)}
@@ -442,8 +479,10 @@ function QuestionView(props: { q: () => { id: string; question: Question } }) {
                                 placeholder={
                                     question.placeholder ??
                                     (question.type === 'manual_code'
-                                        ? 'Paste the code or the address it sent you to'
-                                        : '')
+                                        ? 'http://localhost…'
+                                        : question.type === 'secret'
+                                          ? 'Paste the key'
+                                          : '')
                                 }
                                 style={{ ...field, flex: 1 }}
                             />
@@ -461,12 +500,33 @@ function QuestionView(props: { q: () => { id: string; question: Question } }) {
     );
 }
 
-/** The sign-in sheet: the steps the daemon streams, as they come. */
+/** sedge's model, chosen from the signed-in providers' models. */
+export const chooseSedgeModel = () =>
+    pickModel(
+        (models()?.available ?? []).map((m) => m.id),
+        models()?.daemon?.split(':')[0] ?? null,
+        (id) => {
+            if (!id) return;
+            void daemon
+                .call('SetModel', { agent: null, connection: null, model: id })
+                .then(refreshSettings);
+            // A chat nothing was said in yet thinks with it too.
+            if (pi.items().some((item) => item.kind === 'user')) return;
+            const at = id.indexOf('/');
+            void pi.setModel(id.slice(0, at), id.slice(at + 1)).catch(() => undefined);
+        },
+    );
+/** Right after signing in: without a model of its own, sedge still couldn't do anything. */
+export const chooseModelIfNone = () =>
+    void refreshSettings().then(() => {
+        if (!models()?.daemon && models()?.available.length) chooseSedgeModel();
+    });
+
 /** The Models page's sign-in: the panel over a scrim (onboarding shows the same panel in place). */
 export function SignInSheet() {
     return (
         <Popup
-            label={`Sign in to ${flow()!.provider.name}`}
+            label={`Sign in to ${providerName(flow()!.provider)}`}
             onClose={closeSignIn}
             width={480}
             top={90}
@@ -474,7 +534,7 @@ export function SignInSheet() {
             // The panel is its own card (onboarding shows it in place).
             style={{ borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none' }}
         >
-            <SignInPanel width="100%" />
+            <SignInPanel width="100%" onDone={chooseModelIfNone} />
         </Popup>
     );
 }
@@ -486,6 +546,8 @@ export function SignInSheet() {
  */
 export function SignInPanel(props: { width: number | '100%'; onDone?: () => void }) {
     const f = () => flow()!;
+    /** Another provider's login for the same account, when this one failed. */
+    const fallback = () => providers().find((p) => p.id === otherWay(f().provider.id));
     return (
         <View
             style={{
@@ -501,8 +563,10 @@ export function SignInPanel(props: { width: number | '100%'; onDone?: () => void
         >
             <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
                 {f().done
-                    ? `Signed in to ${f().provider.name}`
-                    : `${f().provider.name}: ${methodLabel(f().method).replace(/…$/, '')}`}
+                    ? `Signed in to ${providerName(f().provider)}`
+                    : f().method.type === 'api_key'
+                      ? `${providerName(f().provider)}: API key`
+                      : `Sign in to ${providerName(f().provider)}`}
             </Text>
             <If when={!f().done && !f().error}>
                 <Each of={f().notices}>{(n) => <NoticeView n={n} />}</Each>
@@ -534,10 +598,33 @@ export function SignInPanel(props: { width: number | '100%'; onDone?: () => void
                 </View>
             </If>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
+                <If when={f().canUseCode && !f().done}>
+                    <Button
+                        label={f().how === 'browser' ? 'Use a code instead' : 'Use the browser'}
+                        onPress={() =>
+                            startSignIn(
+                                f().provider,
+                                f().method,
+                                f().how === 'browser' ? 'code' : 'browser',
+                            )
+                        }
+                    />
+                </If>
+                <If when={f().error && f().method.type === 'oauth' && fallback()}>
+                    <Button
+                        label="Try another way"
+                        onPress={() =>
+                            startSignIn(
+                                fallback()!,
+                                fallback()!.methods.find((m) => m.type === 'oauth')!,
+                            )
+                        }
+                    />
+                </If>
                 <If when={f().error}>
                     <Button
                         label="Try again"
-                        onPress={() => startSignIn(f().provider, f().method)}
+                        onPress={() => startSignIn(f().provider, f().method, f().how)}
                     />
                 </If>
                 <Button
@@ -571,12 +658,8 @@ export function Models() {
     const list = () => {
         const q = query().trim().toLowerCase();
         return providers()
-            .filter(
-                (p) =>
-                    (!q || `${p.name} ${p.id}`.toLowerCase().includes(q)) &&
-                    (!onlySignedIn() || signedIn(p)),
-            )
-            .sort((a, b) => Number(signedIn(b)) - Number(signedIn(a)));
+            .filter((p) => providerMatches(p, q) && (!onlySignedIn() || signedIn(p)))
+            .sort((a, b) => Number(signedIn(b)) - Number(signedIn(a)) || byFamiliarity(a, b));
     };
     const daemonSetting = () => split(models()?.daemon);
     const setDefault = (model: string | null) =>

@@ -1,6 +1,6 @@
 import { fauxProvider, type Models } from '@earendil-works/pi-ai';
 import { createModels } from '@earendil-works/pi-ai/models';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeSignIns, modelProviders, type SignInStep } from './sign-in';
 
 /**
@@ -57,8 +57,10 @@ const setup = () => {
                 }),
                 resolve: async ({ credential }) =>
                     credential?.key
-                        ? { auth: { apiKey: credential.key }, source: 'stored key' }
-                        : undefined,
+                        ? { auth: { apiKey: credential.key }, source: 'stored credential' }
+                        : process.env.ACME_TEST_KEY
+                          ? { auth: { apiKey: process.env.ACME_TEST_KEY }, source: 'ACME_TEST_KEY' }
+                          : undefined,
             },
         },
     });
@@ -116,7 +118,8 @@ describe('signing in to model providers', () => {
         });
         expect((await models.getAuth('acme'))?.auth.apiKey).toBe('token-code-42');
         const [acme] = (await modelProviders(models)).filter((p) => p.id === 'acme');
-        expect(acme?.signedIn).toEqual({ type: 'oauth', source: expect.any(String) });
+        // No source: it's a login of yours, which the app can sign out of.
+        expect(acme?.signedIn).toEqual({ type: 'oauth' });
     });
 
     it('withdraws the code question when the browser comes back first', async () => {
@@ -143,10 +146,18 @@ describe('signing in to model providers', () => {
         const done = await signIns.start(models, 'acme', 'api_key', onStep, {
             signal: new AbortController().signal,
         });
-        expect(done).toEqual({ type: 'api_key', source: 'stored key' });
+        expect(done).toEqual({ type: 'api_key' });
         expect(seen[0]).toMatchObject({ _tag: 'Ask', prompt: { type: 'secret' } });
         await models.logout('acme');
         expect(await models.getAuth('acme')).toBeUndefined();
+    });
+
+    it('says which key from the environment it uses: that one can’t be signed out of', async () => {
+        vi.stubEnv('ACME_TEST_KEY', 'sk-env');
+        const { models } = setup();
+        const [acme] = (await modelProviders(models)).filter((p) => p.id === 'acme');
+        vi.unstubAllEnvs();
+        expect(acme?.signedIn).toEqual({ type: 'api_key', source: 'ACME_TEST_KEY' });
     });
 
     it('ends without signing in when you cancel a question or close the sign-in', async () => {

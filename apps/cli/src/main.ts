@@ -60,7 +60,8 @@ if (
     first !== 'completions' &&
     first !== '--completions' &&
     first !== 'manual' &&
-    first !== 'read-pdf'
+    first !== 'read-pdf' &&
+    first !== 'package-manager'
 ) {
     const { refreshCompletions } = await import('./completions');
     try {
@@ -82,6 +83,9 @@ if (first === '--version' || first === '-v') {
 } else if (first === 'read-pdf') {
     const { runReadPdf } = await import('./read-pdf');
     await runReadPdf(args.slice(1));
+} else if (first === 'package-manager') {
+    const { runPackageManager } = await import('./package-manager');
+    process.exitCode = await runPackageManager(args.slice(1));
 } else if (first === 'manual') {
     const { runManual } = await import('./manual-command');
     runManual(args.slice(1));
