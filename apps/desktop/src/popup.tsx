@@ -11,7 +11,7 @@ export function Popup(props: {
     label: string;
     onClose: () => void;
     width: number;
-    /** Points from the window's top; centred without it. */
+    /** Points from the window's top. */
     top?: number;
     /** Never taller than this (nor than the window has room for). */
     maxHeight?: number;
@@ -24,9 +24,10 @@ export function Popup(props: {
 }) {
     // Escape closes this popup and nothing under it (a chat's Escape stops its run).
     bindKeys({ escape: () => props.onClose() }, { when: 'always' });
-    const top = () => (props.top === undefined ? z(40) : z(props.top));
-    // Placed from the window's size, not by auto margins: the first time one opens, the dialog is laid
-    // out for another size for a frame, and the card jumped sideways.
+    // Placed from the window's top and size, never by auto margins: the first time one opens, the dialog
+    // is laid out for another size for a frame, and a centred card jumped, down or sideways. It also
+    // stays put when what's in it grows.
+    const top = () => z(props.top ?? 90);
     const left = () => Math.max(0, (windowSize().width - z(props.width)) / 2);
     const room = () => Math.max(z(160), windowSize().height - top() - z(props.bottom ?? 40));
     return (
@@ -45,7 +46,7 @@ export function Popup(props: {
                 maxHeight: Math.min(room(), z(props.maxHeight ?? 10_000)),
                 marginLeft: left(),
                 marginRight: 'auto',
-                marginTop: props.top === undefined ? 'auto' : top(),
+                marginTop: top(),
                 marginBottom: 'auto',
                 borderRadius: z(14),
                 borderWidth: 1,

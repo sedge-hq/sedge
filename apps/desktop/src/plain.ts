@@ -26,3 +26,17 @@ export function middle(text: string, max: number): string {
     const head = Math.ceil(keep / 2);
     return `${text.slice(0, head)}…${text.slice(text.length - (keep - head))}`;
 }
+
+/** Why a command failed, from what it printed: its last line, with the error before it, if any. */
+export function whyFailed(output: string): string {
+    const lines = output
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    const last = lines.pop() ?? '';
+    // `error: …`, or the system's own: `EACCES: …`.
+    const cause = lines
+        .find((line) => /^(error:|E[A-Z]{3,}:)/.test(line))
+        ?.replace(/^error:\s*/, '');
+    return cause ? `${last.replace(/[.:]$/, '')}: ${cause}` : last;
+}

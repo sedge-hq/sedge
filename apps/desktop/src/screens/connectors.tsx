@@ -19,7 +19,9 @@ import {
     refreshSettings,
     type KindInfo,
 } from '../store';
+import { whyFailed } from '../plain';
 import { Popup } from '../popup';
+import { showToast } from '../chatmeta';
 import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import { addAccount } from '../accounts';
@@ -75,13 +77,6 @@ const FIRST_PARTY: Array<[string, Item['kind'], string]> = [
  * variable that counts is SEDGE_CODING_AGENT_DIR (PI_CODING_AGENT_DIR is set too, for plain pi).
  */
 export const AGENT_DIR = config.agentDir;
-
-/**
- * What the CLI may change from this page. MCP add/remove write only mcp.json in AGENT_DIR
- * (verified); installing packages downloads and runs npm code, so it stays off for now.
- */
-const WRITES = { mcp: true, extensions: false, packages: false };
-const OFF = "Installing from the app isn't ready yet: run sedge install in Terminal";
 
 /** Runs the `sedge` CLI on the throwaway home and agent folder. */
 export function sedge(args: string[], timeoutMs = 120_000) {
@@ -153,13 +148,18 @@ async function search() {
     piHits.set(await searchNpm('pi-package', query()).catch(() => []));
 }
 
-export async function run(label: string, args: string[]) {
+/** Runs a `sedge` command and shows its progress as `label`; says why it failed, if it did. */
+export async function run(label: string, args: string[]): Promise<string | null> {
     busy.set(label);
     try {
-        const { code, stderr } = await sedge(args);
+        const { code, stdout, stderr } = await sedge(args, 300_000);
         if (code !== 0) console.warn(`${label}: ${stderr}`);
         await daemon.call('ReloadKinds').catch(() => undefined);
         await Promise.all([refreshSettings(), refresh(), loadCli()]);
+        return code === 0 ? null : whyFailed(stderr || stdout) || "It didn't work.";
+    } catch (e) {
+        console.warn(`${label}: ${String(e)}`);
+        return "It didn't work.";
     } finally {
         busy.set(null);
     }
@@ -413,7 +413,8 @@ function CardView(props: { item: () => Item }) {
 
 /** The detail sheet: what it is and does, its settings (secrets hidden), and its actions. */
 function Sheet() {
-    const i = () => sheet()!;
+    // As it is now, not as it was when pressed: an install changes it while it's open.
+    const i = () => items().find((item) => item.id === sheet()!.id) ?? sheet()!;
     const kind = (): KindInfo | undefined =>
         kinds().find(
             (k) => k.name === i().id || k.origin === `@sedge-hq/${i().id}` || k.origin === i().pkg,
@@ -426,6 +427,16 @@ function Sheet() {
     );
     const error = signal('');
     const invite = signal('');
+    /** A package from someone else: pressed Install, not confirmed yet. */
+    const confirming = signal(false);
+    const act = async (label: string, args: string[], closes = false) => {
+        confirming.set(false);
+        error.set('');
+        const why = await run(label, args);
+        if (why) error.set(why);
+        else if (closes) sheet.set(null);
+    };
+    const install = () => void act(`Installing ${i().name}`, ['install', i().pkg!]);
     const connection = () => connections().find((c) => c.kind === kind()?.name);
     const connect = async () => {
         const k = kind()!;
@@ -573,15 +584,10 @@ function Sheet() {
                             />
                         </View>
                     </If>
-                    <If
-                        when={
-                            (i().kind === 'extension' && !WRITES.extensions) ||
-                            ((i().kind === 'channel' || i().kind === 'signal') &&
-                                !kind() &&
-                                !WRITES.packages)
-                        }
-                    >
-                        <Muted>{OFF}</Muted>
+                    <If when={confirming()}>
+                        <Text style={{ fontSize: T.ui, color: C().fg, lineHeight: z(19) }}>
+                            {`${i().pkg} is published on npm by ${i().publisher}, not by sedge. Its code runs on this machine as you. Install it only if you trust them.`}
+                        </Text>
                     </If>
                     <If when={invite()}>
                         <Text
@@ -606,11 +612,9 @@ function Sheet() {
                         <Button
                             label="Uninstall"
                             tone="danger"
-                            disabled={!!busy() || !WRITES.packages}
+                            disabled={!!busy()}
                             onPress={() =>
-                                void run(`Uninstalling ${i().name}`, ['uninstall', i().pkg!]).then(
-                                    () => sheet.set(null),
-                                )
+                                void act(`Uninstalling ${i().name}`, ['uninstall', i().pkg!], true)
                             }
                         />
                     </If>
@@ -627,11 +631,15 @@ function Sheet() {
                     </If>
                     <If when={!kind() && i().pkg}>
                         <Button
-                            label={busy() ? `${busy()}…` : 'Install'}
+                            label={
+                                busy() ? `${busy()}…` : confirming() ? 'Install anyway' : 'Install'
+                            }
                             tone="primary"
-                            disabled={!!busy() || !WRITES.packages}
+                            disabled={!!busy()}
                             onPress={() =>
-                                void run(`Installing ${i().name}`, ['install', i().pkg!])
+                                i().section === 'By sedge' || confirming()
+                                    ? install()
+                                    : confirming.set(true)
                             }
                         />
                     </If>
@@ -639,50 +647,17 @@ function Sheet() {
                         <Button label="Connect" tone="primary" onPress={() => void connect()} />
                     </If>
                 </If>
-                <If when={i().kind === 'extension'}>
-                    <If
-                        when={i().state}
-                        else={
-                            <Button
-                                label="Install"
-                                tone="primary"
-                                disabled={!!busy() || !WRITES.extensions}
-                                onPress={() =>
-                                    void run(`Installing ${i().name}`, [
-                                        'pi',
-                                        'install',
-                                        `npm:${i().pkg}`,
-                                    ])
-                                }
-                            />
-                        }
-                    >
-                        <Button
-                            label="Remove"
-                            tone="danger"
-                            disabled={!!busy() || !WRITES.extensions}
-                            onPress={() =>
-                                void run(`Removing ${i().name}`, [
-                                    'pi',
-                                    'remove',
-                                    `npm:${i().pkg}`,
-                                ]).then(() => sheet.set(null))
-                            }
-                        />
-                    </If>
-                </If>
                 <If when={i().kind === 'mcp'}>
                     <Button
                         label="Remove"
                         tone="danger"
-                        disabled={!!busy() || !WRITES.mcp}
+                        disabled={!!busy()}
                         onPress={() =>
-                            void run(`Removing ${i().name}`, [
-                                'pi',
-                                'mcp',
-                                'remove',
-                                i().name,
-                            ]).then(() => sheet.set(null))
+                            void act(
+                                `Removing ${i().name}`,
+                                ['pi', 'mcp', 'remove', i().name],
+                                true,
+                            )
                         }
                     />
                 </If>
@@ -941,7 +916,9 @@ export function Connectors() {
                     busy={() => !!busy()}
                     onClose={() => addingMcp.set(false)}
                     onAdd={(args, name) =>
-                        void run(`Adding ${name}`, args).then(() => addingMcp.set(false))
+                        void run(`Adding ${name}`, args).then((why) =>
+                            why ? showToast(why) : addingMcp.set(false),
+                        )
                     }
                 />
             </If>

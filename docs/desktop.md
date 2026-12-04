@@ -105,6 +105,10 @@ provider and picks sedge's model, and offers a channel to reach you on.
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
   none of its own ([Agents](./agents.md#per-agent-settings)).
 - **Activity**, MCP servers and extensions, each on its own page.
+- **Connectors**: the channels and signals you can add, your MCP servers, extensions and accounts.
+  Install gets a package from npm and then offers its settings; Uninstall removes one that isn't
+  connected. A package that isn't sedge's own, and any extension, says who published it and asks
+  first. Asking sedge in a chat, or `sedge install` in a terminal, does the same.
 - **Memory**: each agent's files in a Markdown editor, with find and replace (Ctrl/⌘F); Ctrl/⌘S
   saves.
 - **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
@@ -242,9 +246,6 @@ for a newer one.
 
 ## Known limits
 
-- Installing packages of channels and signals: from Connectors, or ask sedge in a chat (it
-  shows the install's progress); `sedge install` in the terminal. Extensions (pi packages)
-  install from Connectors › Extensions, after you confirm.
 - Windows: the file panel and file snapshots need Git on the `PATH`, and the app isn't signed.
 - Linux: no AppImage; notifications and the tray depend on your desktop.
 - Choosing a folder with a dialog uses the system's own: on Linux that needs `zenity`; without
