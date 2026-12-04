@@ -44,7 +44,7 @@ import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
 import { withQuote } from './quotes';
 import { saveReceived } from './received';
-import { openSecretStore } from './secrets';
+import { missingSecrets, openSecretStore } from './secrets';
 import { Settings } from './settings';
 import { sedgeSandbox } from './sandbox';
 import { State, STATE_NAME } from './state';
@@ -654,9 +654,11 @@ export class Connections extends Context.Service<
                     return;
                 }
                 const settings: Record<string, unknown> = { ...signedIn.resolved };
+                const missing: Array<string> = [];
                 for (const field of entry.secrets ?? []) {
                     const value = await secrets.get(`${name}.${field}`);
                     if (value !== undefined) settings[field] = value;
+                    else missing.push(field);
                 }
                 const memo = (key: string) => `memo:${name}:${key}`;
                 try {
@@ -865,7 +867,11 @@ export class Connections extends Context.Service<
                     state.host = host;
                     state.running = kind.plugin.start(settings, host);
                 } catch (error) {
-                    state.status = `could not start: ${describe(error)}`;
+                    // Without a secret it was connected with, that's why, whatever the kind says.
+                    const why = missing.length
+                        ? missingSecrets(missing, secrets.backend)
+                        : describe(error);
+                    state.status = `could not start: ${why}`;
                     noteStatus(name, state);
                 }
             };

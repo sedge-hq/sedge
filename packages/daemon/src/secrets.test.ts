@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Keychain, openSecretStore } from './secrets';
+import { type Keychain, missingSecrets, openSecretStore } from './secrets';
 
 /** A keychain in memory, never yours; `broken` uses of it fail first. */
 const keychain = (broken = 0) => {
@@ -59,5 +59,15 @@ describe('where secrets are kept', () => {
         expect(vi.mocked(console.warn).mock.calls[0]![0]).toContain('the keychain is busy');
         await store.set('telegram.token', '1:abc');
         expect(await store.get('telegram.token')).toBe('1:abc');
+    });
+
+    // It was 'Missing key at ["token"]', which says neither what's wrong nor what to do.
+    it('says what to do about a token that is missing', () => {
+        expect(missingSecrets(['token'], 'file')).toMatch(
+            /^its token isn't there\..*restart sedge/,
+        );
+        expect(missingSecrets(['id', 'token'], 'keychain')).toBe(
+            "its id and token aren't in the keychain. Disconnect it and connect it again",
+        );
     });
 });

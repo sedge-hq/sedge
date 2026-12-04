@@ -40,6 +40,14 @@ const fileStore = (path: string): SecretStore => {
     };
 };
 
+/** Why a connection has no value for secrets it was connected with, and what to do about it. */
+export const missingSecrets = (fields: ReadonlyArray<string>, backend: SecretStore['backend']) => {
+    const what = `its ${fields.join(' and ')} ${fields.length === 1 ? "isn't" : "aren't"}`;
+    return backend === 'keychain'
+        ? `${what} in the keychain. Disconnect it and connect it again`
+        : `${what} there. sedge may not have reached the keychain when it started: restart sedge, and if that doesn't help, disconnect it and connect it again`;
+};
+
 /** The keychain, as Bun.secrets has it. */
 export type Keychain = Pick<typeof Bun.secrets, 'get' | 'set' | 'delete'>;
 

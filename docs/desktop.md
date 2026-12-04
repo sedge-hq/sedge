@@ -233,8 +233,8 @@ it. When a check fails, Settings says why and what to do.
 Each release's update is described by a signed manifest (`latest.json`): the app accepts only one
 signed with sedge's update key, and only an archive whose SHA-256 matches it. On macOS the new app
 must also carry a valid signature, or it isn't installed. A sedge the app started, or the login
-service, restarts into the new version once its current run is done; a sedge you started in a
-terminal is left as it is.
+service, restarts into the new version once its current run is done, also when the app installs the
+update on quitting; a sedge you started in a terminal is left as it is.
 
 When the sedge running came from the terminal instead (the installer, npm, bun or pnpm), it updates
 itself, and Settings › sedge in the background has a row, The sedge command's updates, that checks

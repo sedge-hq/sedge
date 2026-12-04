@@ -22,6 +22,7 @@ import { privateGuard } from './private';
 import { sedgeSandbox } from './sandbox';
 import { State } from './state';
 import { ensureMemory } from './memory';
+import { ownProgram, type Program, untilReplaced } from './program';
 import { Runtime, WorkerWake } from './runtime';
 import { DaemonControl, ServerLive, type ShutdownRequest } from './server';
 import { daemonLog, startLoginService, startOnce } from './service';
@@ -29,6 +30,24 @@ import { Settings } from './settings';
 import { detectInstallMethod, Updater } from './updater';
 
 const UPDATE_INTERVAL = Duration.hours(6);
+
+/** Until no run is going and nothing waits in the inbox, so that a restart cuts nothing short. */
+const untilIdle = Effect.gen(function* () {
+    const runtime = yield* Runtime;
+    const inbox = yield* Inbox;
+    while ((yield* runtime.running).length > 0 || (yield* inbox.pendingCount) > 0) {
+        yield* Effect.sleep('5 seconds');
+    }
+});
+
+/** Restarts the daemon once its program was replaced by something other than its own updater. */
+const restartWhenReplaced = (program: Program) =>
+    Effect.gen(function* () {
+        const control = yield* DaemonControl;
+        const context = yield* Effect.context<Runtime | Inbox>();
+        yield* untilReplaced(program, untilIdle.pipe(Effect.provideContext(context), Effect.orDie));
+        yield* Deferred.succeed(control.shutdown, { restart: true });
+    });
 
 /**
  * Checks the registry on start and every six hours. A newer version is installed straight away
@@ -38,8 +57,6 @@ const UPDATE_INTERVAL = Duration.hours(6);
 const autoUpdate = Effect.gen(function* () {
     const updater = yield* Updater;
     const control = yield* DaemonControl;
-    const runtime = yield* Runtime;
-    const inbox = yield* Inbox;
     const enabled = !process.env.SEDGE_NO_UPDATE;
 
     const once = Effect.gen(function* () {
@@ -50,9 +67,7 @@ const autoUpdate = Effect.gen(function* () {
         yield* Effect.logInfo(`Updating sedge ${VERSION} → ${latest}`);
         yield* updater.apply(latest);
         yield* Ref.set(control.pendingUpdate, latest);
-        while ((yield* runtime.running).length > 0 || (yield* inbox.pendingCount) > 0) {
-            yield* Effect.sleep('5 seconds');
-        }
+        yield* untilIdle;
         yield* Deferred.succeed(control.shutdown, { restart: true });
     }).pipe(Effect.catch((error) => Effect.logWarning(`Update check failed: ${error.message}`)));
 
@@ -69,6 +84,7 @@ export const runDaemon = (
     options: { readonly loadPi?: AgentConfig['loadPi'] } = {},
 ) =>
     Effect.gen(function* () {
+        const program = yield* ownProgram();
         const replaces = Number.parseInt(process.env.SEDGE_REPLACES_PID ?? '', 10);
         if (replaces) yield* waitForExit(replaces);
 
@@ -82,6 +98,13 @@ export const runDaemon = (
                   })
                 : (self) => self,
         );
+        // One that waited may be from before an update: the new one takes over, not this one.
+        if (yield* program.replaced) {
+            yield* Effect.logInfo(
+                `sedge was updated while ${VERSION} waited: starting the new one`,
+            );
+            return true;
+        }
 
         const shutdown = yield* Deferred.make<ShutdownRequest>();
         const control = DaemonControl.of({
@@ -157,6 +180,7 @@ export const runDaemon = (
             ServerLive(paths),
             AccountProblemsLive,
             Layer.effectDiscard(Effect.forkScoped(autoUpdate)),
+            Layer.effectDiscard(Effect.forkScoped(restartWhenReplaced(program))),
         ).pipe(
             Layer.provide(core),
             Layer.provide(Updater.layer(paths)),
