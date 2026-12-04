@@ -1,5 +1,14 @@
 # sedge
 
+## 0.17.13
+
+### Patch Changes
+
+- [#66](https://github.com/sedge-hq/sedge/pull/66) [`a3ca797`](https://github.com/sedge-hq/sedge/commit/a3ca797d45d435e52ae5d358c6bdc76a6e48cc87) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, Connectors installs and uninstalls channels and signals: Install was switched off
+  and sent you to the terminal. A package that isn't sedge's own says who published it and asks first,
+  and one that can't be installed says why. The window that Manage, Connect and Add open no longer jumps
+  down as it appears.
+
 ## 0.17.12
 
 ### Patch Changes
