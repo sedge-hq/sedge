@@ -98,7 +98,8 @@ export const installServer = async (
 
 /** The router's list of models, in its own format. */
 export const preset = (home: string, models: ReadonlyArray<LocalModel>) => {
-    const at = (file: string) => join(localModelsDir(home), file);
+    // Forward slashes on Windows too: a backslash can mean something in such a file.
+    const at = (file: string) => join(localModelsDir(home), file).replaceAll('\\', '/');
     return [
         'version = 1',
         '',

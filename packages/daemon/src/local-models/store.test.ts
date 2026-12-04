@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { Machine } from './machine';
 import { makeLocalModels } from './store';
 
@@ -43,10 +43,33 @@ Bun.serve({ port: Number(arg('--port')), hostname: '127.0.0.1', async fetch(requ
 `;
 
 let home: string;
+let fakes: string;
+let fakeServer: string;
 let hub: ReturnType<typeof Bun.serve>;
 let ranges: Array<string | null>;
 let broken: boolean;
 const env = { ...process.env };
+
+beforeAll(async () => {
+    fakes = await mkdtemp(join(tmpdir(), 'sedge-fake-llama-'));
+    const script = join(fakes, 'fake-llama-server.js');
+    await writeFile(script, FAKE_SERVER);
+    await chmod(script, 0o755);
+    fakeServer = script;
+    if (process.platform !== 'win32') return;
+    // Windows runs no scripts by their first line: a program of it, as the real one is.
+    fakeServer = join(fakes, 'fake-llama-server.exe');
+    const built = Bun.spawnSync([
+        process.execPath,
+        'build',
+        '--compile',
+        script,
+        '--outfile',
+        fakeServer,
+    ]);
+    if (!built.success) throw new Error(built.stderr.toString());
+}, 120_000);
+afterAll(() => rm(fakes, { recursive: true, force: true }));
 
 beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), 'sedge-models-'));
@@ -89,11 +112,8 @@ beforeEach(async () => {
             return new Response(body, { status: range ? 206 : 200 });
         },
     });
-    const server = join(home, 'fake-llama-server');
-    await writeFile(server, FAKE_SERVER);
-    await chmod(server, 0o755);
+    process.env.SEDGE_LLAMA_SERVER = fakeServer;
     process.env.HF_ENDPOINT = `http://127.0.0.1:${hub.port}`;
-    process.env.SEDGE_LLAMA_SERVER = server;
 });
 
 afterEach(async () => {
