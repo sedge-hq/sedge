@@ -1,0 +1,38 @@
+packages/daemon/src/program.ts
+  s_fe732417ee9cdb::t_a2b9058b81c493 1-50
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_d40889fc947ee8 47,657,661,870-874
+packages/daemon/src/daemon.ts
+  s_fe732417ee9cdb::t_a2b9058b81c493 25,34-51,70,87,101-102,106-107,183
+  s_fe732417ee9cdb::t_32da6986ed6292 103-105
+.changeset/after-an-update.md
+  s_fe732417ee9cdb::t_1c5585a7a6b4b6 1-9
+packages/daemon/src/program.test.ts
+  s_fe732417ee9cdb::t_1c5585a7a6b4b6 1-70
+packages/daemon/src/secrets.test.ts
+  s_fe732417ee9cdb::t_32da6986ed6292 66-68
+  s_fe732417ee9cdb::t_1c5585a7a6b4b6 6,63-65,69-71
+  s_fe732417ee9cdb::t_9895ad9c809039 72
+docs/desktop.md
+  s_fe732417ee9cdb::t_32da6986ed6292 236-237
+packages/daemon/src/secrets.ts
+  s_fe732417ee9cdb::t_d40889fc947ee8 43-46,49
+  s_fe732417ee9cdb::t_1c5585a7a6b4b6 47-48
+  s_fe732417ee9cdb::t_252ff9b8ace43a 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bff0baed67024264ffa6aeaa35414706454fd310",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
