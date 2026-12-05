@@ -62,7 +62,7 @@ import {
 import { showToast } from '../chatmeta';
 import { bindDraft, drafts, saveDraft } from '../drafts';
 import { onboardingOpen } from '../onboarding';
-import { front } from '../sessions';
+import { draftKey, front } from '../sessions';
 import { pi } from '../store';
 import { chatMoved } from '../tabs';
 import { switcherOpen } from '../sidebar';
@@ -124,8 +124,7 @@ export function pickPermissions() {
 /** The composer's text, module-wide so the dev command file can type into it. */
 export const chatDraft = signal('');
 /** Which draft the box holds: the session's, or "new" while nothing has been sent in it. */
-export const chatKey = () =>
-    pi.items().some((i) => i.kind === 'user') ? (pi.sessionFile() ?? 'new') : 'new';
+export const chatKey = () => draftKey(front());
 const caret = { at: 0, restore: signal<number | null>(null) };
 /** The composer's text field, to put the cursor in it. */
 const composer: { field?: InputRef } = {};

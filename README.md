@@ -49,7 +49,13 @@ durable ([pi-durable](https://github.com/earendil-works/pi/tree/main/packages/du
 restart cuts short picks up where it stopped. The agent is [pi](https://github.com/earendil-works/pi),
 bundled; your logins are in `~/.pi/agent`.
 
-**[Read the docs](docs/index.md)**: getting started, use cases, channels and signals, agents,
+It thinks with the model you choose: sign in to Claude, ChatGPT, Gemini, GitHub Copilot and about
+forty others, add a server that speaks OpenAI's API (your company's, Azure, Ollama, LM Studio,
+llama.cpp), or download a model that suits your computer and runs on it, free and offline
+([Models](docs/models.md)). The [desktop app](docs/desktop.md) has all of it in a window, with your
+chats and its pages in tabs.
+
+**[Read the docs](docs/index.md)**: getting started, models, use cases, channels and signals, agents,
 memory, extensions, MCP and skills, how it works, logs and runs, limits and costs, security, the
 sandbox, commands, configuration, writing your own, and development.
 

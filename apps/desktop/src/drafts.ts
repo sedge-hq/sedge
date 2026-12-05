@@ -15,7 +15,13 @@ const loaded = signal(false);
 void fs
     .readFile(file, 'utf8')
     .then(
-        (t) => drafts.set({ ...(JSON.parse(t as string) as Record<string, Draft>), ...drafts() }),
+        (t) => {
+            // An empty tab's own draft ("new:…") was its tab's; the tabs are new now.
+            const kept = Object.entries(JSON.parse(t as string) as Record<string, Draft>).filter(
+                ([key]) => !key.startsWith('new:'),
+            );
+            drafts.set({ ...Object.fromEntries(kept), ...drafts() });
+        },
         () => undefined,
     )
     .finally(() => loaded.set(true));

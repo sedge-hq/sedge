@@ -305,7 +305,11 @@ export function TabBar() {
                 style={{ flex: 1, height: z(40), minWidth: 0 }}
             />
             <View tooltip={tip(`New chat (${key('mod+t')})`)}>
-                <IconButton name="plus" label="New tab" onPress={() => void openChatTab(null)} />
+                <IconButton
+                    name="plus"
+                    label="New tab"
+                    onPress={() => void openChatTab(null, undefined, true)}
+                />
             </View>
             <View tooltip={tip('Everything open')}>
                 <IconButton name="chevronDown" label="Open tabs" onPress={listOpen} />

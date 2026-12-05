@@ -321,6 +321,8 @@ await shot('models', { screen: 'models' });
 // What suits this computer, live from Hugging Face.
 await shot('local-models', { screen: 'models', findModel: true }, 8);
 await command({ findModel: false }, 1);
+await shot('endpoints', { screen: 'models', addEndpoint: 'Microsoft Foundry' }, 3);
+await command({ addEndpoint: false }, 1);
 await shot('notifications', { settings: 'Notifications' });
 await shot('connectors', { screen: 'connectors' });
 await shot('manual', { screen: 'manual', manual: { read: 'channels-and-signals' } }, 5);

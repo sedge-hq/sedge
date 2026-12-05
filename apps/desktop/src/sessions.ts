@@ -53,6 +53,20 @@ export const anyChanged = () => sessions().reduce((sum, chat) => sum + chat.sess
 
 export const chatWith = (file: string) => sessions().find((chat) => chat.sessionFile() === file);
 
+const blank = (chat: PiSession) => !chat.items().some((i) => i.kind === 'user');
+
+/**
+ * Where a chat's unsent text is kept: its file once something was said in it. Of the empty ones, the
+ * first has "new" (the sidebar's Draft, and what a new chat starts with); the others have their own.
+ */
+export const draftKey = (chat: PiSession) => {
+    if (!blank(chat)) return chat.sessionFile() ?? 'new';
+    const first = sessions()
+        .filter(blank)
+        .reduce<PiSession | undefined>((a, b) => (a && a.id < b.id ? a : b), undefined);
+    return !first || first === chat ? 'new' : `new:${chat.id}`;
+};
+
 /** Ends a chat for good. */
 export function endChat(chat: PiSession) {
     chat.stop();

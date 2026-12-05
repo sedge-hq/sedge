@@ -10,7 +10,7 @@ timer, your CI failing), does the work, tells you what matters, and goes back to
 ![How sedge works: events go into the inbox, a durable run handles them, and what it says leaves through the outbox](./architecture-light.svg#gh-light-mode-only)
 ![How sedge works: events go into the inbox, a durable run handles them, and what it says leaves through the outbox](./architecture-dark.svg#gh-dark-mode-only)
 
-It has two halves:
+It has two halves, and a desktop app that shows both in one window ([Desktop app](./desktop.md)):
 
 - **The TUI** (`sedge`): a coding agent in your terminal, built on
   [pi](https://github.com/earendil-works/pi). Everything pi does works here, plus tools to set
@@ -49,6 +49,9 @@ you were waiting on comes out. sedge is the coding agent that's still there.
 - **It stays within bounds.** Optional limits cap runs per hour, tokens and money per day, and
   subagents at once. An optional OS sandbox keeps its commands to the folders you allow and away
   from your credentials. See [Limits and costs](./limits.md) and [Sandbox](./sandbox.md).
+- **It thinks with what you choose.** Your Claude, ChatGPT, Gemini or GitHub Copilot account, a key
+  for one of about forty providers, a server of your own (Azure, Ollama, LM Studio, llama.cpp), or a
+  model that runs on your computer, free and offline. See [Models](./models.md).
 - **It's yours.** It runs on your machine, with your model logins, MCP servers and skills. There
   is no sedge server, and it sends no telemetry.
 
@@ -56,7 +59,7 @@ you were waiting on comes out. sedge is the coding agent that's still there.
 
 ## Use it
 
-[Getting started](./getting-started.md) · [Use cases](./use-cases.md) · [Channels and signals](./channels-and-signals.md) ·
+[Getting started](./getting-started.md) · [Models](./models.md) · [Use cases](./use-cases.md) · [Channels and signals](./channels-and-signals.md) ·
 [Agents](./agents.md) · [Memory](./memory.md) · [Extensions, MCP and skills](./mcp-and-skills.md)
 
 ## Understand it

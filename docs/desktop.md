@@ -133,7 +133,8 @@ offers a channel to reach you on.
 ## Tabs
 
 Chats and pages open in tabs along the top of the window, so you can ask in one chat while another
-works. What you open from the sidebar goes to its tab if it has one. + starts a new chat, and ⌄ lists
+works. What you open from the sidebar goes to its tab if it has one. + starts a new chat in a tab of its
+own, and ⌄ lists
 everything open.
 
 A chat's tab shows how it's doing: green while it works, yellow when it waits for your answer, blue
@@ -144,15 +145,15 @@ Closing a tab closes only the tab: the chat stays in the sidebar, with what you 
 and one that's working goes on until it's done. The tabs you had open are there again the next time you
 open the app.
 
-| On macOS    | On Windows and Linux     | Does                         |
-| ----------- | ------------------------ | ---------------------------- |
-| ⌘T, ⌘N      | Ctrl+T, Ctrl+N           | A new chat                   |
-| ⌘W          | Ctrl+W                   | Close the tab                |
-| ⇧⌘T         | Ctrl+Shift+T             | Open the last closed tab     |
-| ⌃Tab, ⌃⇧Tab | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous tab     |
-| ⌘1 to ⌘9    | Ctrl+1 to Ctrl+9         | A tab by its place           |
-| ⌘K          | Ctrl+K                   | Search tabs, pages and chats |
-| ⇧⌘W         | Ctrl+Shift+W             | Close the window             |
+| On macOS    | On Windows and Linux     | Does                                              |
+| ----------- | ------------------------ | ------------------------------------------------- |
+| ⌘T, ⌘N      | Ctrl+T, Ctrl+N           | A new chat                                        |
+| ⌘W          | Ctrl+W                   | Close the tab (the last one leaves an empty chat) |
+| ⇧⌘T         | Ctrl+Shift+T             | Open the last closed tab                          |
+| ⌃Tab, ⌃⇧Tab | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous tab                          |
+| ⌘1 to ⌘9    | Ctrl+1 to Ctrl+9         | A tab by its place                                |
+| ⌘K          | Ctrl+K                   | Search tabs, pages and chats                      |
+| ⇧⌘W         | Ctrl+Shift+W             | Close the window                                  |
 
 Four chats besides the one you're in stay ready; the others take a moment when you go back to them, so
 that many tabs don't fill your memory.
@@ -246,7 +247,9 @@ and from where, and each agent's page can change them for that agent
 Settings › Accounts has two parts:
 
 - **Models**: the AI model providers sedge and your chats think with, how each is signed in
-  (subscription or API key), and Add an AI model provider…, which signs in in the app
+  (subscription or API key), and Add an AI model provider…, which signs in in the app or adds
+  an endpoint (Ollama, LM Studio, llama.cpp, Unsloth, vLLM, Azure OpenAI, Microsoft Foundry). Search
+  finds a provider by any of its names: "claude" finds Claude by Anthropic
   ([Models](./models.md), which also has the ones that run on your computer).
 - **Services**: the accounts your features sign in to, with what uses each and what it may do.
   Add a service account… offers Google, Microsoft, GitHub, Slack and Custom… for any OAuth 2.0

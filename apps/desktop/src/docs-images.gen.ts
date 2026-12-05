@@ -13,15 +13,16 @@ import shot10 from '../assets/docs/desktop-approvals.png';
 import shot11 from '../assets/docs/desktop-chat.png';
 import shot12 from '../assets/docs/desktop-connectors.png';
 import shot13 from '../assets/docs/desktop-dmg.png';
-import shot14 from '../assets/docs/desktop-local-models.png';
-import shot15 from '../assets/docs/desktop-manual.png';
-import shot16 from '../assets/docs/desktop-models.png';
-import shot17 from '../assets/docs/desktop-notifications.png';
-import shot18 from '../assets/docs/desktop-onboarding.png';
-import shot19 from '../assets/docs/desktop-overview.png';
-import shot20 from '../assets/docs/desktop-signals.png';
-import shot21 from '../assets/docs/tui-sedge-inbox.svg';
-import shot22 from '../assets/docs/tui.svg';
+import shot14 from '../assets/docs/desktop-endpoints.png';
+import shot15 from '../assets/docs/desktop-local-models.png';
+import shot16 from '../assets/docs/desktop-manual.png';
+import shot17 from '../assets/docs/desktop-models.png';
+import shot18 from '../assets/docs/desktop-notifications.png';
+import shot19 from '../assets/docs/desktop-onboarding.png';
+import shot20 from '../assets/docs/desktop-overview.png';
+import shot21 from '../assets/docs/desktop-signals.png';
+import shot22 from '../assets/docs/tui-sedge-inbox.svg';
+import shot23 from '../assets/docs/tui.svg';
 
 /** By file name, as the docs' Markdown names them (`./screenshots/<name>`). */
 export const DOCS_IMAGES: Record<string, typeof shot0> = {
@@ -39,13 +40,14 @@ export const DOCS_IMAGES: Record<string, typeof shot0> = {
     "desktop-chat.png": shot11,
     "desktop-connectors.png": shot12,
     "desktop-dmg.png": shot13,
-    "desktop-local-models.png": shot14,
-    "desktop-manual.png": shot15,
-    "desktop-models.png": shot16,
-    "desktop-notifications.png": shot17,
-    "desktop-onboarding.png": shot18,
-    "desktop-overview.png": shot19,
-    "desktop-signals.png": shot20,
-    "tui-sedge-inbox.svg": shot21,
-    "tui.svg": shot22,
+    "desktop-endpoints.png": shot14,
+    "desktop-local-models.png": shot15,
+    "desktop-manual.png": shot16,
+    "desktop-models.png": shot17,
+    "desktop-notifications.png": shot18,
+    "desktop-onboarding.png": shot19,
+    "desktop-overview.png": shot20,
+    "desktop-signals.png": shot21,
+    "tui-sedge-inbox.svg": shot22,
+    "tui.svg": shot23,
 };

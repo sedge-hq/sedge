@@ -27,7 +27,14 @@ import { Header, Muted, RowAction } from '../ui';
 import { setZoom } from '../zoom';
 import { accountUses, addAccount, permissionPoints, signOut, signOutMessage } from '../accounts';
 import { byFamiliarity, providerLine, providerName } from '../provider-words';
-import { loadProviders, providers, startSignIn, type ModelProvider } from './models';
+import { openEndpoint } from './endpoints';
+import {
+    chooseModelIfNone,
+    loadProviders,
+    providers,
+    startSignIn,
+    type ModelProvider,
+} from './models';
 import {
     daemonWords,
     originWords,
@@ -216,6 +223,8 @@ export type Setting = {
     control?: () => any;
     below?: () => any;
     keywords?: string;
+    /** Shown only for a search: one of many you could add. */
+    searchOnly?: boolean;
 };
 
 const SECTIONS: Array<[string, IconName]> = [
@@ -429,48 +438,79 @@ function notificationSettings(): Setting[] {
     ];
 }
 
+/** Servers you add yourself, by the names people know them by (screens/endpoints.tsx has each). */
+const ENDPOINT_KINDS = [
+    'Ollama',
+    'LM Studio',
+    'llama.cpp',
+    'Unsloth',
+    'vLLM',
+    'Azure OpenAI',
+    'Microsoft Foundry',
+];
+
 export function addModelProvider() {
     const open = providers()
         .filter((p) => !p.signedIn)
         .sort(byFamiliarity);
     chooseOption(
         'Add an AI model provider',
-        open.map((p) => ({
-            value: p.id,
-            label: providerName(p),
-            detail: providerLine(p),
-        })),
+        [
+            ...open.map((p) => ({
+                value: p.id,
+                label: providerName(p),
+                detail: providerLine(p),
+            })),
+            ...ENDPOINT_KINDS.map((name) => ({
+                value: `endpoint:${name}`,
+                label: name,
+                detail: `Your own server · ${/azure|foundry/i.test(name) ? 'a key or your Microsoft account' : 'on this computer or your network'}`,
+            })),
+            {
+                value: 'endpoint:',
+                label: 'Another endpoint…',
+                detail: "Any server that speaks OpenAI's API",
+            },
+        ],
         null,
         (id) => {
+            if (id.startsWith('endpoint:'))
+                return openEndpoint(id.slice('endpoint:'.length) || undefined, chooseModelIfNone);
             const p = open.find((x) => x.id === id);
-            if (!p) return;
-            if (p.methods.length === 1) return startSignIn(p, p.methods[0]!);
-            setTimeout(
-                () =>
-                    chooseOption(
-                        `Sign in to ${providerName(p)}`,
-                        p.methods.map((m) => ({
-                            value: m.name,
-                            label:
-                                m.type === 'api_key'
-                                    ? 'API key'
-                                    : m.subscription
-                                      ? `Your ${providerName(p)} plan`
-                                      : 'Your account',
-                            detail:
-                                m.type === 'api_key'
-                                    ? 'Paste a key from the provider'
-                                    : 'Sign in in your browser',
-                        })),
-                        null,
-                        (name) => {
-                            const m = p.methods.find((x) => x.name === name);
-                            if (m) startSignIn(p, m);
-                        },
-                    ),
-                0,
-            );
+            if (p) signInTo(p);
         },
+    );
+}
+
+/** Signs in to a provider: at once with its one way, or after asking which. */
+function signInTo(p: ModelProvider) {
+    // Its key is nothing without the address of your resource.
+    if (p.id === 'azure') return openEndpoint('Azure OpenAI', chooseModelIfNone);
+    if (p.methods.length === 1) return startSignIn(p, p.methods[0]!);
+    setTimeout(
+        () =>
+            chooseOption(
+                `Sign in to ${providerName(p)}`,
+                p.methods.map((m) => ({
+                    value: m.name,
+                    label:
+                        m.type === 'api_key'
+                            ? 'API key'
+                            : m.subscription
+                              ? `Your ${providerName(p)} plan`
+                              : 'Your account',
+                    detail:
+                        m.type === 'api_key'
+                            ? 'Paste a key from the provider'
+                            : 'Sign in in your browser',
+                })),
+                null,
+                (name) => {
+                    const m = p.methods.find((x) => x.name === name);
+                    if (m) startSignIn(p, m);
+                },
+            ),
+        0,
     );
 }
 
@@ -780,6 +820,34 @@ function settings(): Setting[] {
                           />
                       ),
             })),
+        // Each one you could sign in to, for a search: "claude" finds Claude.
+        ...providers()
+            .filter((p) => !p.signedIn)
+            .map((p) => ({
+                section: 'Accounts',
+                group: 'Models',
+                title: providerName(p),
+                detail: providerLine(p),
+                keywords: `${p.id} ${p.name} model provider sign in`,
+                searchOnly: true,
+                control: () => (
+                    <RowAction
+                        label={p.methods.some((m) => m.type === 'oauth') ? 'Sign in…' : 'API key…'}
+                        onPress={() => signInTo(p)}
+                    />
+                ),
+            })),
+        ...ENDPOINT_KINDS.map((name) => ({
+            section: 'Accounts',
+            group: 'Models',
+            title: name,
+            detail: "A server that speaks OpenAI's API",
+            keywords: 'endpoint local server microsoft azure foundry openai compatible',
+            searchOnly: true,
+            control: () => (
+                <RowAction label="Add…" onPress={() => openEndpoint(name, chooseModelIfNone)} />
+            ),
+        })),
         {
             section: 'Accounts',
             group: 'Models',
@@ -787,7 +855,7 @@ function settings(): Setting[] {
                 ? 'Add an AI model provider'
                 : 'No AI model provider yet',
             detail: 'sedge and your chats think with these. The same sign-ins as sedge in Terminal.',
-            keywords: 'model provider sign in login key subscription',
+            keywords: `model provider sign in login key subscription endpoint ${ENDPOINT_KINDS.join(' ')}`,
             control: () => (
                 <RowAction label="Add an AI model provider…" onPress={addModelProvider} />
             ),
@@ -1169,6 +1237,7 @@ export function Settings() {
                                                         settings().filter(
                                                             (s) =>
                                                                 s.section === settingsSection() &&
+                                                                !s.searchOnly &&
                                                                 (s.group ?? '') === g(),
                                                         )
                                                     }

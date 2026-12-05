@@ -5,10 +5,19 @@
 import fs from 'fs/promises';
 import { effect, signal, untracked } from 'nsh';
 import { Paths } from 'sedge-native';
-import { hasDraft } from './drafts';
+import { dropDraft, hasDraft } from './drafts';
 import type { PiSession } from './pi';
 import { config } from './config';
-import { anyChanged, bringToFront, chatWith, endChat, front, makeChat, sessions } from './sessions';
+import {
+    anyChanged,
+    bringToFront,
+    chatWith,
+    draftKey,
+    endChat,
+    front,
+    makeChat,
+    sessions,
+} from './sessions';
 import { newChats, screen, type Screen } from './shell';
 import * as list from './tab-list';
 import type { Open, Tab } from './tab-list';
@@ -32,6 +41,11 @@ export const fileOf = (tab: Tab) => sessionOf(tab)?.sessionFile() ?? tab.file ??
 /** Answering, or running a command you gave it with `!`. */
 const works = (chat: PiSession) =>
     chat.busy() || chat.items().some((i) => i.kind === 'tool' && i.state === 'running');
+/** The draft of an empty tab's chat. */
+const blankDraft = (tab: Tab) => {
+    const chat = sessionOf(tab);
+    return chat ? draftKey(chat) : 'new';
+};
 const said = (chat: PiSession) => chat.items().some((i) => i.kind === 'user');
 /** A chat tab with nothing said in it: the next new or opened chat takes its place. */
 const isBlank = (tab: Tab) => {
@@ -123,8 +137,11 @@ let openInto: (chat: PiSession, folder: string | null, file?: string) => Promise
     Promise.resolve();
 export const setOpener = (opener: typeof openInto) => (openInto = opener);
 
-/** Goes to a chat's tab, opening one if it has none. Done once the chat is on its way. */
-export async function openChatTab(folder: string | null, file?: string) {
+/**
+ * Goes to a chat's tab, opening one if it has none. Done once the chat is on its way. A new chat
+ * (no `file`) takes an empty tab's place, unless `fresh` asks for a tab of its own.
+ */
+export async function openChatTab(folder: string | null, file?: string, fresh = false) {
     if (file) {
         const there = tabs().find((t) => list.isChat(t) && fileOf(t) === file);
         if (there) return activate(there.id);
@@ -138,9 +155,9 @@ export async function openChatTab(folder: string | null, file?: string) {
         }
     }
     const here = tabs().find((t) => t.id === activeTab());
-    const blank = here && isBlank(here) ? here : tabs().find(isBlank);
+    const blank = fresh ? undefined : here && isBlank(here) ? here : tabs().find(isBlank);
     // What's typed and not sent stays in its own tab when you open another chat.
-    if (blank && !(file && hasDraft('new'))) {
+    if (blank && !(file && hasDraft(blankDraft(blank)))) {
         const chat = sessionOf(blank);
         if (chat) {
             const same = chat.folder() === folder && chat.state() !== 'exited';
@@ -179,6 +196,8 @@ export function closeTabs(which: string[], end = false) {
             );
         chats.delete(tab.id);
         if (!chat) continue;
+        // An empty one's own draft goes with it; the first one's stays, as the sidebar's Draft.
+        if (!said(chat) && draftKey(chat) !== 'new') dropDraft(draftKey(chat));
         // An empty one that's the last stays for the next new chat: something is always in front.
         if (chat === front() && !tabs().some(list.isChat) && !said(chat) && !works(chat)) continue;
         if (end || !works(chat)) endChat(chat);
@@ -299,7 +318,7 @@ export async function startTabs() {
     });
     mayStart.set(true);
     const asked = tabs().find((t) => t.id === now.active && t.page);
-    if (asked) return activate(asked.id);
+    if (asked) return (activate(asked.id), wakeFront());
     const blank = tabs().find(isBlank);
     if (kept.active) {
         // The empty chat the window opened on goes, unless you have something typed in it.
@@ -309,12 +328,18 @@ export async function startTabs() {
             chats.delete(blank.id);
         }
         activate(kept.active);
-        if (!owned(front())) wake(front(), null);
+        wakeFront();
         return;
     }
     if (blank) activate(blank.id);
     else void openChatTab(null);
 }
+/** The chat in front starts even while a page is: the pages show its model. */
+function wakeFront() {
+    const tab = tabs().find((t) => sessionOf(t) === front());
+    wake(front(), tab?.file ?? null);
+}
+
 // The window opens on an empty chat, before anything is read.
 const first: Tab = { id: newId(), file: null, folder: null };
 give(first, front());

@@ -87,6 +87,8 @@ Foundry, or Ollama, LM Studio, llama.cpp, Unsloth and vLLM on your computer or n
 - **In the app**: Models › Add an endpoint…, or **Another endpoint…** in the welcome.
 - **In the TUI**: `/endpoints`, or `/endpoints https://api.example.com/v1` to add one at once.
 
+![Add an endpoint: Azure OpenAI, Microsoft Foundry, Ollama, LM Studio, llama.cpp, Unsloth and vLLM to start from, and the name, address, key and models](./screenshots/desktop-endpoints.png)
+
 Give it a name, its address and its API key, if it wants one. sedge asks it for its models, and they're in
 the list of models everywhere. Name the models yourself when the server doesn't list them, or when you want
 only a few of many. Adding one with the same name again replaces it: that's how to change its key, and how

@@ -76,6 +76,22 @@ const PRESETS: Array<Pick<Form, 'name' | 'url'> & { hint: string; example?: stri
     },
 ];
 
+/** The kind of server a search names: "ollama" is Ollama, "azure" Azure OpenAI. */
+export const endpointNamed = (query: string) => {
+    const q = query
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    return q
+        ? PRESETS.find((each) =>
+              each.name
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]/g, '')
+                  .startsWith(q),
+          )?.name
+        : undefined;
+};
+
 export function openEndpoint(preset?: string, done?: () => void) {
     const start = PRESETS.find((each) => each.name === preset);
     error.set('');

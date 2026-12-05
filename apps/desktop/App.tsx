@@ -127,6 +127,7 @@ import {
     canReopen,
     closeTab,
     closeTabs,
+    openChatTab,
     reopenTab,
     startTabs,
     stepTab,
@@ -134,7 +135,7 @@ import {
     tabs,
 } from './src/tabs';
 import { TabBar, tabIcon, tabTitle } from './src/tabbar';
-import { endpointForm, EndpointSheet } from './src/screens/endpoints';
+import { endpointForm, EndpointSheet, openEndpoint } from './src/screens/endpoints';
 import { finding, openFinder } from './src/screens/local-models';
 import { Popup } from './src/popup';
 import { C, R, S, SEDGE, T, z } from './src/theme';
@@ -303,20 +304,17 @@ const moveThread = (by: number) => {
     screen.set('conversations');
 };
 /** ⌘N: a plain chat (sedge's workspace); ⇧⌘N: a new chat in the open chat's project. */
-const newChat = () => (
-    void openIn(null).catch((e) => pi.fail('start a new chat', e)),
-    showWindow('chat')
-);
+const newChat = () => (void openChatTab(null, undefined, true), showWindow('chat'));
 const newProjectChat = () => (
     void openIn(project()).catch((e) => pi.fail('start a new chat', e)),
     showWindow('chat')
 );
 const openSettings = () => showWindow('settings');
-/** ⌘W: the tab; with only an empty chat left, the window. */
+/** ⌘W: the tab. */
 const closeFront = () => {
-    const only = tabs().length === 1 && !pi.items().length && screen() === 'chat';
-    if (only || !activeTab()) return Window.get('main')?.close();
-    closeTab(activeTab()!);
+    // The last one leaves an empty chat behind it: closing the window is ⇧⌘W.
+    if (tabs().length === 1 && !pi.items().length && screen() === 'chat') return;
+    if (activeTab()) closeTab(activeTab()!);
 };
 effect(() => {
     const go = SCREENS.map(([id, label]) => ({
@@ -709,6 +707,8 @@ type DemoCmd = {
     extInstall?: { confirm?: string; install?: string };
     /** Closes the pages that aren't in front, so a picture shows the chats and what it's of. */
     tidyTabs?: boolean;
+    /** Opens Add an endpoint with a kind's address filled in, or closes it. */
+    addEndpoint?: string | false;
     /** Opens Find a model… on Models, or closes it. */
     findModel?: boolean;
     modelSignIn?: { provider: string; method: 'oauth' | 'api_key' } | false;
@@ -821,6 +821,8 @@ async function devCommand() {
                 .filter((t) => t.page && t.id !== activeTab())
                 .map((t) => t.id),
         );
+    if (cmd.addEndpoint !== undefined)
+        cmd.addEndpoint === false ? endpointForm.set(null) : openEndpoint(cmd.addEndpoint);
     if (cmd.findModel !== undefined) cmd.findModel ? openFinder() : finding.set(false);
     if (cmd.modelSignIn === false) closeSignIn();
     if (cmd.modelSignIn) {

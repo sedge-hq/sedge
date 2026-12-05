@@ -268,6 +268,12 @@ function Local() {
                 sub="Free, private, and it works without a connection. It's slower than the big ones and knows less. The download goes on while you finish setting up."
             />
             <LocalModels compact />
+            <View style={{ alignSelf: 'flex-start' }}>
+                <Button
+                    label="Sign in to an AI model provider instead"
+                    onPress={() => finding.set(false)}
+                />
+            </View>
         </View>
     );
 }
@@ -454,6 +460,8 @@ function finish() {
 }
 
 export function Onboarding() {
+    // It starts on signing in, whatever was open on the Models page.
+    finding.set(false);
     void loadProviders();
     void refreshSettings();
     if (!appVersion())

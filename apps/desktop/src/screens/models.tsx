@@ -19,7 +19,7 @@ import {
 } from '../provider-words';
 import { openExternal } from '../run';
 import { chatsSignedIn } from '../tabs';
-import { Endpoints, openEndpoint } from './endpoints';
+import { endpointNamed, Endpoints, openEndpoint } from './endpoints';
 import { LocalModels } from './local-models';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
@@ -843,11 +843,31 @@ export function Models() {
                                 {(p, i) => <ProviderRow p={p} first={() => i() === 0} />}
                             </Each>
                             <If when={providers().length > 0 && list().length === 0}>
-                                <Text style={{ fontSize: T.ui, color: C().fg3, padding: S.lg }}>
-                                    {query().trim()
-                                        ? `No provider matches “${query().trim()}”.`
-                                        : 'None signed in yet.'}
-                                </Text>
+                                <View
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: S.md,
+                                        padding: S.lg,
+                                    }}
+                                >
+                                    <Text style={{ flex: 1, fontSize: T.ui, color: C().fg3 }}>
+                                        {query().trim()
+                                            ? `No provider matches “${query().trim()}”. A server of your own, such as Ollama or Azure, is an endpoint.`
+                                            : 'None signed in yet.'}
+                                    </Text>
+                                    <If when={query().trim()}>
+                                        <Button
+                                            label="Add an endpoint…"
+                                            onPress={() =>
+                                                openEndpoint(
+                                                    endpointNamed(query()),
+                                                    chooseModelIfNone,
+                                                )
+                                            }
+                                        />
+                                    </If>
+                                </View>
                             </If>
                             <If when={providers().length === 0}>
                                 <Text style={{ fontSize: T.ui, color: C().fg3, padding: S.lg }}>
