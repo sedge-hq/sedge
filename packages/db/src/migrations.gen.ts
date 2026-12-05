@@ -86,5 +86,18 @@ export const migrations: Array<MigrationMeta> = [
         "folderMillis": 1796229924000,
         "hash": "a031992d546825138eb1ae88143d694d7f44527fc13daeaee0f4628aeda1958c",
         "name": "20261202164524_approvals-detail"
+    },
+    {
+        "sql": [
+            "CREATE TABLE `workflow_runs` (\n\t`id` text PRIMARY KEY,\n\t`workflow` text NOT NULL,\n\t`status` text DEFAULT 'running' NOT NULL,\n\t`event` text NOT NULL,\n\t`frontier` text NOT NULL,\n\t`outputs` text NOT NULL,\n\t`wait_until` integer,\n\t`waiting_for` text,\n\t`untrusted` integer DEFAULT false NOT NULL,\n\t`error` text,\n\t`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL,\n\t`finished_at` integer\n);\n",
+            "\nCREATE TABLE `workflow_steps` (\n\t`id` text PRIMARY KEY,\n\t`run_id` text NOT NULL,\n\t`node` text NOT NULL,\n\t`outcome` text NOT NULL,\n\t`output` text,\n\t`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL\n);\n",
+            "\nCREATE INDEX `workflow_runs_status_idx` ON `workflow_runs` (`status`,`wait_until`);",
+            "\nCREATE INDEX `workflow_runs_workflow_idx` ON `workflow_runs` (`workflow`,`created_at`);",
+            "\nCREATE INDEX `workflow_steps_run_idx` ON `workflow_steps` (`run_id`,`created_at`);"
+        ],
+        "bps": true,
+        "folderMillis": 1796458142000,
+        "hash": "b16eabdcce09cf030651e9ea5b4f9da28fec1674a9ca01682d788ef4449f8f34",
+        "name": "20261205080902_workflows"
     }
 ];

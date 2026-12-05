@@ -129,6 +129,8 @@ export interface AgentHost {
     ) => Promise<string>;
     /** The signals connected, and the kinds of signals that can be. */
     readonly signals: (run: RunContext) => Promise<string>;
+    /** The workflows, as outlines, with their latest runs. */
+    readonly workflows: (run: RunContext) => Promise<string>;
     /** Packages of channels and signals on npm. */
     readonly findPackages: (run: RunContext, query?: string) => Promise<string>;
     readonly checkTool: (

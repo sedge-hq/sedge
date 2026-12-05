@@ -10,7 +10,7 @@ import type { AgentHost, RunContext } from './host';
 import { loadPiExtensions, type PiExtensions } from './pi-extensions';
 import type { Sandbox } from './sandbox';
 import type { ModelProvider, SignInStep } from './sign-in';
-import type { Triage, TriageEvent } from './triage';
+import type { Decision, Triage, TriageEvent } from './triage';
 import type { CallToJudge, Verdict } from './judge';
 import type { McpAnswer, McpServerState } from './mcp';
 
@@ -20,7 +20,7 @@ export type { Triage, TriageEvent } from './triage';
 export { judgeCall, judgeModel, type CallToJudge, type Verdict } from './judge';
 export type { McpAnswer, McpServerState } from './mcp';
 export type { ModelProvider, SignInMethod, SignInStep } from './sign-in';
-export { cleanTitle, fallbackTitle } from './triage';
+export { cleanTitle, decideAnswer, fallbackTitle, type Decision } from './triage';
 export {
     type Sandbox,
     type SandboxPolicy,
@@ -208,6 +208,15 @@ export class Agent extends Context.Service<
             call: CallToJudge,
             model?: string,
         ) => Effect.Effect<Verdict, AgentRunError>;
+        /** A workflow's Decide node: one of `answers` (or `unsure`), by `model` or the judge's. */
+        readonly decide: (
+            input: {
+                readonly question: string;
+                readonly answers: ReadonlyArray<string>;
+                readonly text: string;
+            },
+            model?: string,
+        ) => Effect.Effect<Decision, AgentRunError>;
         /** The decision models you're signed in to: for judging and triage, as `provider/model`. */
         readonly decisionModels: Effect.Effect<
             ReadonlyArray<{ readonly id: string; readonly name: string }>,
@@ -360,6 +369,14 @@ export class Agent extends Context.Service<
                         try: async () => (await open()).judge(call, model),
                         catch: (cause) => new AgentRunError({ message: describe(cause) }),
                     });
+                const decide = (
+                    input: { question: string; answers: ReadonlyArray<string>; text: string },
+                    model?: string,
+                ) =>
+                    Effect.tryPromise({
+                        try: async () => (await open()).decide(input, model),
+                        catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                    });
                 const decisionModels = Effect.tryPromise({
                     try: async () => (await open()).decisionModels(),
                     catch: (cause) => new AgentRunError({ message: describe(cause) }),
@@ -430,6 +447,7 @@ export class Agent extends Context.Service<
                     run,
                     triage,
                     judge,
+                    decide,
                     decisionModels,
                     title,
                     models,

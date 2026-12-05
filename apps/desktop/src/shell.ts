@@ -7,6 +7,7 @@ export type Screen =
     | 'chat'
     | 'channels'
     | 'signals'
+    | 'workflows'
     | 'memory'
     | 'settings'
     | 'connectors'

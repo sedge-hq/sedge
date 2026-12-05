@@ -565,7 +565,6 @@ export function AgentPage() {
                                 style={{
                                     padding: S.xl,
                                     gap: S.lg,
-                                    maxWidth: z(860),
                                     width: '100%',
                                     alignSelf: 'center',
                                 }}

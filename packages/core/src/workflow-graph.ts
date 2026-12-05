@@ -1,0 +1,354 @@
+// Workflows as plain data, and what to do with them: shared by the daemon, the TUI and the desktop
+// app (which can't load Effect, so this file has no imports). The schema is workflow.ts.
+
+/** Where a node sits on the canvas, and a name of your own for it. */
+interface Placed {
+    readonly title?: string | undefined;
+    readonly x?: number | undefined;
+    readonly y?: number | undefined;
+}
+
+export type WorkflowNode = Placed &
+    (
+        | {
+              readonly type: 'start';
+              readonly signal?: string | undefined;
+              readonly every?: string | undefined;
+          }
+        | {
+              readonly type: 'filter';
+              readonly match?: string | undefined;
+              readonly ignore?: string | undefined;
+              readonly when?: string | undefined;
+          }
+        | {
+              readonly type: 'decide';
+              readonly question: string;
+              readonly answers: ReadonlyArray<string>;
+              readonly model?: string | undefined;
+          }
+        | { readonly type: 'if'; readonly when: string }
+        | {
+              readonly type: 'agent';
+              readonly instruction: string;
+              readonly agent?: string | undefined;
+              /** `provider/model` for this step; the agent's when left out. */
+              readonly model?: string | undefined;
+              readonly thread?: 'own' | 'each' | undefined;
+          }
+        | {
+              readonly type: 'tool';
+              readonly server: string;
+              readonly tool: string;
+              readonly arguments?: string | undefined;
+          }
+        | {
+              readonly type: 'approve';
+              readonly question: string;
+              /** `model`: a model answers for you (unsure, it asks you after all). Default: you. */
+              readonly answeredBy?: 'me' | 'model' | undefined;
+              readonly model?: string | undefined;
+          }
+        | { readonly type: 'notify'; readonly text: string }
+        | { readonly type: 'wait'; readonly for: string }
+        | { readonly type: 'throttle'; readonly every: string }
+        | { readonly type: 'remember'; readonly name: string; readonly value: string }
+    );
+export type NodeType = WorkflowNode['type'];
+
+export interface WorkflowEdge {
+    readonly from: string;
+    /** Which of `from`'s outputs (`next` for a node with one). */
+    readonly out?: string | undefined;
+    readonly to: string;
+}
+
+export interface Workflow {
+    readonly description?: string | undefined;
+    readonly enabled?: boolean | undefined;
+    /** Fully automatic: a model answers every Ask me (unsure, it asks you after all). */
+    readonly automatic?: boolean | undefined;
+    readonly nodes: Readonly<Record<string, WorkflowNode>>;
+    readonly edges: ReadonlyArray<WorkflowEdge>;
+    readonly from?: string | undefined;
+}
+
+/** Each type's outputs, in order; a decide node's are its answers and `unsure`. */
+export const outputsOf = (node: WorkflowNode): ReadonlyArray<string> => {
+    switch (node.type) {
+        case 'decide':
+            return [...node.answers, 'unsure'];
+        case 'if':
+        case 'approve':
+            return ['yes', 'no'];
+        case 'agent':
+        case 'tool':
+            return ['next', 'failed'];
+        default:
+            return ['next'];
+    }
+};
+
+/** What each type does, in a few words: the canvas's palette and the TUI's outline. */
+export const NODE_WORDS: Record<NodeType, { readonly name: string; readonly does: string }> = {
+    start: { name: 'Start', does: "a signal's events, or on a schedule" },
+    filter: { name: 'Filter', does: 'goes on only when the event matches' },
+    decide: { name: 'Decide', does: 'a model picks one answer; each answer is a path' },
+    if: { name: 'If', does: 'a condition: yes or no' },
+    agent: { name: 'Agent', does: 'an agent does something; its answer goes on' },
+    tool: { name: 'Tool', does: "calls an MCP server's tool" },
+    approve: { name: 'Ask me', does: 'asks you yes or no' },
+    notify: { name: 'Tell me', does: 'sends you a message' },
+    wait: { name: 'Wait', does: 'goes on after a while' },
+    throttle: { name: 'Throttle', does: 'one run per time window; the rest stop' },
+    remember: { name: 'Remember', does: 'sets a named value' },
+};
+
+/** The nodes `node`'s output `out` goes to, in the order they were wired. */
+export const nextOf = (workflow: Workflow, node: string, out: string): ReadonlyArray<string> =>
+    workflow.edges
+        .filter((e) => e.from === node && (e.out ?? 'next') === out)
+        .map((e) => e.to)
+        .filter((to) => to in workflow.nodes);
+
+/** The start nodes a signal's events go to. */
+export const startsFor = (workflow: Workflow, signal: string) =>
+    Object.entries(workflow.nodes)
+        .filter(([, n]) => n.type === 'start' && n.signal === signal)
+        .map(([id]) => id);
+
+/** What's wrong with a workflow, so it can't be saved as it is; empty when nothing. */
+export const problemsOf = (workflow: Workflow): ReadonlyArray<string> => {
+    const problems: Array<string> = [];
+    const ids = Object.keys(workflow.nodes);
+    if (!ids.some((id) => workflow.nodes[id]!.type === 'start'))
+        problems.push('It needs a Start: a signal, or a schedule.');
+    for (const [id, node] of Object.entries(workflow.nodes)) {
+        if (!/^[a-z0-9][a-z0-9-]*$/i.test(id))
+            problems.push(`${id}: node ids are letters, digits and dashes.`);
+        if (node.type === 'start' && !node.signal && !node.every)
+            problems.push(`${id}: say which signal starts it, or how often (every).`);
+        if (node.type === 'decide' && node.answers.length < 2)
+            problems.push(`${id}: a decision needs two answers or more.`);
+        if (node.type === 'decide' && node.answers.includes('unsure'))
+            problems.push(`${id}: "unsure" is always an answer; leave it out.`);
+    }
+    for (const edge of workflow.edges) {
+        const from = workflow.nodes[edge.from];
+        if (!from) problems.push(`A wire starts at ${edge.from}, which isn't a node.`);
+        else if (!outputsOf(from).includes(edge.out ?? 'next'))
+            problems.push(`${edge.from} has no output "${edge.out ?? 'next'}".`);
+        if (!workflow.nodes[edge.to])
+            problems.push(`A wire goes to ${edge.to}, which isn't a node.`);
+        else if (workflow.nodes[edge.to]!.type === 'start')
+            problems.push(`Nothing can go into a Start (${edge.to}).`);
+    }
+    return problems;
+};
+
+/** What `{{…}}` can read: the event, each node's output, the last output and named values. */
+export interface FillContext {
+    readonly event: { readonly text: string; readonly details?: unknown; readonly source: string };
+    readonly outputs: Readonly<Record<string, string>>;
+    readonly last: string;
+    readonly state: Readonly<Record<string, unknown>>;
+}
+
+const at = (value: unknown, path: ReadonlyArray<string>): unknown =>
+    path.reduce<unknown>(
+        (v, key) =>
+            v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined,
+        value,
+    );
+
+/** A node's output as JSON, when it is: `{{tool-1.items}}` reads into a tool's answer. */
+const parsed = (text: string): unknown => {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
+};
+
+const shown = (value: unknown) =>
+    value === undefined || value === null
+        ? ''
+        : typeof value === 'string'
+          ? value
+          : JSON.stringify(value);
+
+/**
+ * `template` with `{{event.text}}`, `{{event.details.x}}`, `{{event.source}}`, `{{last}}` (the
+ * previous node's output), `{{<node-id>}}` (a node's output) and `{{state.<name>}}` filled in; one
+ * that names nothing is left empty.
+ */
+export const fill = (template: string, context: FillContext) =>
+    template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, path: string) => {
+        const [head, ...rest] = path.split('.');
+        if (head === 'event') return shown(at(context.event, rest));
+        if (head === 'last') return context.last;
+        if (head === 'state') return shown(at(context.state, rest));
+        const output = context.outputs[head!];
+        if (output === undefined) return '';
+        return rest.length === 0 ? output : shown(at(parsed(output), rest));
+    });
+
+/** A node in a line: what it is and what it's set to. */
+export const describeNode = (node: WorkflowNode): string => {
+    switch (node.type) {
+        case 'start':
+            return node.signal
+                ? `Start: ${node.signal}'s events${node.every ? `, and every ${node.every}` : ''}`
+                : `Start: every ${node.every ?? '?'}`;
+        case 'filter': {
+            const parts = [
+                node.match && `matching ${node.match}`,
+                node.ignore && `not ${node.ignore}`,
+                node.when && `when ${node.when}`,
+            ].filter(Boolean);
+            return `Filter: ${parts.join(', ') || 'lets everything through'}`;
+        }
+        case 'decide':
+            return `Decide: ${node.question} (${node.answers.join(' / ')} / unsure)${node.model ? ` with ${node.model}` : ''}`;
+        case 'if':
+            return `If ${node.when}`;
+        case 'agent':
+            return `Agent ${node.agent ?? 'sedge'}${node.model ? ` (${node.model})` : ''}: ${node.instruction}`;
+        case 'tool':
+            return `Tool ${node.server}/${node.tool}${node.arguments ? ` ${node.arguments}` : ''}`;
+        case 'approve':
+            return `Ask ${node.answeredBy === 'model' ? `a model${node.model ? ` (${node.model})` : ''}` : 'me'}: ${node.question}`;
+        case 'notify':
+            return `Tell me: ${node.text}`;
+        case 'wait':
+            return `Wait ${node.for}`;
+        case 'throttle':
+            return `Throttle: one per ${node.every}`;
+        case 'remember':
+            return `Remember state.${node.name} = ${node.value}`;
+    }
+};
+
+/**
+ * The graph as an outline, from each start, a node per line and its outputs indented under it; a
+ * node reached before says so instead of repeating (a loop, or two paths that meet).
+ */
+export const outlineOf = (workflow: Workflow): string => {
+    const lines: Array<string> = [];
+    const seen = new Set<string>();
+    const walk = (id: string, depth: number, via?: string) => {
+        const node = workflow.nodes[id];
+        const pad = '  '.repeat(depth);
+        const label = via && via !== 'next' ? `${via} → ` : '';
+        if (!node) return void lines.push(`${pad}${label}${id} (missing)`);
+        if (seen.has(id)) return void lines.push(`${pad}${label}↩ ${node.title ?? id}`);
+        seen.add(id);
+        lines.push(
+            `${pad}${label}${node.title ? `${node.title}: ` : ''}${describeNode(node)} [${id}]`,
+        );
+        for (const out of outputsOf(node))
+            for (const to of nextOf(workflow, id, out)) walk(to, depth + 1, out);
+    };
+    for (const [id, node] of Object.entries(workflow.nodes)) if (node.type === 'start') walk(id, 0);
+    const loose = Object.keys(workflow.nodes).filter((id) => !seen.has(id));
+    if (loose.length) lines.push(`Not wired to a start: ${loose.join(', ')}`);
+    return lines.join('\n');
+};
+
+/** What a signal's settings say about its events, for `signalAsWorkflow`. */
+export interface SignalSteps {
+    readonly instruction?: string | undefined;
+    readonly agent?: string | undefined;
+    readonly thread?: 'own' | 'each' | 'main' | undefined;
+    readonly triage?: boolean | undefined;
+    readonly labels?: ReadonlyArray<string> | undefined;
+    readonly wakeOn?: ReadonlyArray<string> | undefined;
+}
+
+/**
+ * A signal's path as a workflow, to open on the canvas and change: its triage or labels become a
+ * Decide, then its agent with its instruction. Its own filters, changes and throttle still run
+ * before the workflow gets its events; its debounce and batch don't.
+ */
+export const signalAsWorkflow = (signal: string, steps: SignalSteps): Workflow => {
+    const nodes: Record<string, WorkflowNode> = {
+        start: { type: 'start', signal, title: `${signal}'s events`, x: 40, y: 80 },
+    };
+    const edges: Array<WorkflowEdge> = [];
+    const agent: WorkflowNode = {
+        type: 'agent',
+        instruction: steps.instruction ?? 'Tell the user if it matters to them.',
+        ...(steps.agent ? { agent: steps.agent } : {}),
+        ...(steps.thread === 'own' || steps.thread === 'each' ? { thread: steps.thread } : {}),
+        x: steps.labels?.length || steps.triage ? 600 : 320,
+        y: 80,
+    };
+    if (steps.labels?.length) {
+        nodes.label = {
+            type: 'decide',
+            question: 'Which of these fits the event best?',
+            answers: steps.labels,
+            title: 'Labels',
+            x: 320,
+            y: 80,
+        };
+        edges.push({ from: 'start', to: 'label' });
+        nodes.agent = agent;
+        const waking = steps.wakeOn?.length ? steps.wakeOn : [...steps.labels, 'unsure'];
+        for (const label of waking) edges.push({ from: 'label', out: label, to: 'agent' });
+    } else if (steps.triage) {
+        nodes.triage = {
+            type: 'decide',
+            question: 'Does this need the agent: something to act on, or to tell the user?',
+            answers: ['wake', 'skip'],
+            title: 'Triage',
+            x: 320,
+            y: 80,
+        };
+        edges.push({ from: 'start', to: 'triage' });
+        nodes.agent = agent;
+        edges.push({ from: 'triage', out: 'wake', to: 'agent' });
+        edges.push({ from: 'triage', out: 'unsure', to: 'agent' });
+    } else {
+        nodes.agent = agent;
+        edges.push({ from: 'start', to: 'agent' });
+    }
+    return { description: `${signal}'s events, as a workflow.`, nodes, edges };
+};
+
+/** A shared workflow's file: `<name>.sflow`, JSON with what's needed to add it elsewhere. */
+export const SFLOW = 1;
+export const SFLOW_EXTENSION = '.sflow';
+
+/** A workflow as a `.sflow` file's text. */
+export const toSflow = (name: string, workflow: Workflow, by: string) =>
+    `${JSON.stringify({ sflow: SFLOW, name, by, workflow }, null, 2)}\n`;
+
+/**
+ * A `.sflow` file's workflow and its name, or why it can't be read. What it names (signals,
+ * agents, MCP servers) may not exist here: saving checks that, as for any workflow.
+ */
+export const fromSflow = (
+    text: string,
+): { readonly name: string; readonly workflow: Workflow } | { readonly problem: string } => {
+    let file: { sflow?: unknown; name?: unknown; workflow?: unknown };
+    try {
+        file = JSON.parse(text) as typeof file;
+    } catch {
+        return { problem: "It isn't a .sflow file: it isn't JSON." };
+    }
+    if (typeof file !== 'object' || file === null || file.sflow === undefined)
+        return { problem: "It isn't a .sflow file." };
+    if (typeof file.sflow !== 'number' || file.sflow > SFLOW)
+        return { problem: 'It was made by a newer sedge: update sedge to open it.' };
+    const workflow = file.workflow as Workflow | undefined;
+    if (!workflow || typeof workflow.nodes !== 'object' || !Array.isArray(workflow.edges))
+        return { problem: "Its workflow is missing or isn't one." };
+    const name =
+        typeof file.name === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(file.name)
+            ? file.name
+            : 'imported';
+    // Where it came from is for the file; here it's yours.
+    const { from: _from, ...rest } = workflow;
+    return { name, workflow: rest };
+};

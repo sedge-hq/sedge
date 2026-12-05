@@ -12,7 +12,7 @@ import {
     saveConfig,
     stoppedBy,
 } from '@sedge-hq/core';
-import { Approvals, Inbox, Kv, Outbox } from '@sedge-hq/db';
+import { Approvals, Inbox, Kv, Outbox, WorkflowRuns } from '@sedge-hq/db';
 import {
     type Happening,
     type Host,
@@ -43,6 +43,13 @@ import { McpBridge } from './mcp-bridge';
 import { configReader } from './live-config';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
+import {
+    answerKey,
+    answerPick,
+    handledByWorkflow,
+    startFromSignal,
+    WorkflowWake,
+} from './workflows';
 import { withQuote } from './quotes';
 import { saveReceived } from './received';
 import { missingSecrets, openSecretStore } from './secrets';
@@ -346,6 +353,9 @@ export class Connections extends Context.Service<
             const notices = yield* Effect.serviceOption(Notices);
             // The agent's MCP servers, for kinds (kit.mcp); not in tests that don't give one.
             const mcpBridge = yield* Effect.serviceOption(McpBridge);
+            // Workflows take the events of signals they start from (workflows.ts).
+            const workflowRuns = yield* Effect.serviceOption(WorkflowRuns);
+            const workflowWake = yield* Effect.serviceOption(WorkflowWake);
             const noteStatus = (name: string, state: Live) => {
                 if (Option.isSome(notices))
                     void run(
@@ -587,6 +597,13 @@ export class Connections extends Context.Service<
 
             /** Approve/deny buttons come back as picks; any other pick is news for the agent. */
             const picked = async (name: string, event: Picked) => {
+                // A workflow's Ask me: the answer waits for the engine (workflows.ts).
+                const workflowAnswer = answerPick.exec(event.value);
+                if (workflowAnswer) {
+                    await run(kv.set(answerKey(workflowAnswer[1]!), workflowAnswer[2]!));
+                    if (Option.isSome(workflowWake)) await run(workflowWake.value.wake);
+                    return undefined;
+                }
                 // The agent's own buttons: what was picked, and whether the message they came on was
                 // written by a run woken by outside content (then the pick carries that along).
                 const choice = parseChoice(event.value);
@@ -746,6 +763,26 @@ export class Connections extends Context.Service<
                                     });
                                     return;
                                 }
+                            }
+                            // A workflow that starts from this signal takes its events from here on.
+                            const config = await readConfig();
+                            if (Option.isSome(workflowRuns) && handledByWorkflow(config, name)) {
+                                if (throttle !== undefined)
+                                    await run(kv.set(throttleKey, String(Date.now())));
+                                const started = await run(
+                                    startFromSignal(config, name, happening).pipe(
+                                        Effect.provideService(WorkflowRuns, workflowRuns.value),
+                                        Effect.provideService(
+                                            WorkflowWake,
+                                            Option.getOrThrow(workflowWake),
+                                        ),
+                                    ),
+                                );
+                                await note(name, happening, {
+                                    outcome: `handed to ${started} workflow run${started === 1 ? '' : 's'}`,
+                                });
+                                if (entry.once) endSoon(name, 'once');
+                                return;
                             }
                             const owner = entry.agent ?? MAIN;
                             const thread =

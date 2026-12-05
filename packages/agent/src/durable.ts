@@ -39,7 +39,15 @@ import {
 import type { PiExtensions } from './pi-extensions';
 import type { ReportLevel } from './report';
 import { type Sandbox, sandboxedEnv } from './sandbox';
-import { fallbackTitle, title, type Triage, type TriageEvent, triage, triageModel } from './triage';
+import {
+    decideAnswer,
+    fallbackTitle,
+    title,
+    type Triage,
+    type TriageEvent,
+    triage,
+    triageModel,
+} from './triage';
 
 export interface ModelChoice {
     readonly provider: string;
@@ -581,7 +589,17 @@ export const openDurable = async (options: DurableOptions) => {
             if (!model) return { verdict: 'ask', reason: 'no model to judge with' };
             return judgeCall(options.models, model as never, call);
         },
-        /** Decision models you can use: they only judge (auto mode) and triage, never chat. */
+        /** A workflow's Decide node: one of `answers`, with `model` or the judge's, then the cheap one. */
+        decide: async (
+            input: { question: string; answers: ReadonlyArray<string>; text: string },
+            override?: string,
+        ) => {
+            const cheap = await triageModel(options.models, await options.model(options.workspace));
+            const model = judgeModel(options.models, override, cheap);
+            if (!model) return { answer: 'unsure', reason: 'no model to decide with', model: '' };
+            return decideAnswer(options.models, model as never, input);
+        },
+        /** Decision models you can use: they judge, triage and decide, never chat. */
         decisionModels: async () =>
             (await options.models.getAvailableOfType('classifier')).map((model) => ({
                 id: `${model.provider}/${model.id}`,

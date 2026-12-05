@@ -38,6 +38,7 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
     activity: { label: 'Activity', icon: 'inbox' },
     channels: { label: 'Channels', icon: 'chat' },
     signals: { label: 'Signals', icon: 'signal' },
+    workflows: { label: 'Workflows', icon: 'workflow' },
     memory: { label: 'Memory', icon: 'memory' },
     models: { label: 'Models', icon: 'brain' },
     connectors: { label: 'Connectors', icon: 'plug' },

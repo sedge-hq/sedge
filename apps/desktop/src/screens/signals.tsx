@@ -19,6 +19,8 @@ import { parseValue, testExample, validValueName, valueText } from '../connect-w
 import { AlertDialog } from 'nsh/base';
 import { NoneYet, ReloadKinds, unknown, UnknownCards } from './channels';
 import { kindChooser, openEdit, remove } from './connect-form';
+import { openSignalAsWorkflow } from './workflows';
+import { screen } from '../shell';
 
 type Verdict = { at: number; text: string; outcome: string; result?: string | null };
 
@@ -170,6 +172,10 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                 <Button
                     label={showLog() ? 'Hide events' : 'Event log'}
                     onPress={() => logFor.set(showLog() ? null : c().name)}
+                />
+                <Button
+                    label="Open as workflow"
+                    onPress={() => (openSignalAsWorkflow(c()), screen.set('workflows'))}
                 />
                 <Button label="Edit…" onPress={() => openEdit(c())} />
                 <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />

@@ -289,6 +289,7 @@ const PAGES: Screen[] = [
     'conversations',
     'channels',
     'signals',
+    'workflows',
     'memory',
     'settings',
     'connectors',

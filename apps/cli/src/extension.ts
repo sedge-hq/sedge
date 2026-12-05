@@ -18,6 +18,7 @@ import { registerGoal } from './goal';
 import { registerEndpoints } from './endpoints';
 import { registerLocalModels } from './local-models';
 import { registerConnectionTools } from './connection-tools';
+import { registerWorkflowTools } from './workflow-tools';
 import { registerManualTool } from './manual-tool';
 import { askSecret } from './secret-dialog';
 import { openDashboard, type Tab, TABS } from './dashboard';
@@ -109,6 +110,7 @@ export const sedgeExtension = (
         };
 
         registerConnectionTools(pi, withDaemon);
+        registerWorkflowTools(pi, withDaemon);
         registerAgentTools(pi, withDaemon);
         registerAccountTools(pi, withDaemon);
         registerManualTool(pi, withDaemon);

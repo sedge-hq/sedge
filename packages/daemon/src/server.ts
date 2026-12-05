@@ -14,7 +14,7 @@ import {
     splitModel,
     VERSION,
 } from '@sedge-hq/core';
-import { Approvals, Inbox, Outbox, Timers } from '@sedge-hq/db';
+import { Approvals, Inbox, Outbox, Timers, WorkflowRuns } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
 import {
     AgentError,
@@ -37,6 +37,7 @@ import {
 import { Context, Deferred, Effect, Layer, PubSub, Queue, Ref, Result, Stream } from 'effect';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { Runtime, WorkerWake } from './runtime';
+import { checkWorkflow, removeWorkflow, saveWorkflow, workflowInfo, Workflows } from './workflows';
 import { type AgentView, Agents } from './agents';
 import { workspaceFor } from './agent-settings';
 import { Connections } from './connections';
@@ -106,6 +107,8 @@ const HandlersLive = SedgeRpcs.toLayer(
         const limits = yield* Limits;
         const localModels = yield* LocalModelStore;
         const state = yield* State;
+        const workflows = yield* Workflows;
+        const workflowRuns = yield* WorkflowRuns;
         const memory = memoryFiles(paths, async () =>
             Object.keys((await loadConfig(paths)).agents ?? {}),
         );
@@ -542,6 +545,54 @@ const HandlersLive = SedgeRpcs.toLayer(
                     }),
                 ),
             Connections: () => connections.list,
+            Workflows: () =>
+                Effect.gen(function* () {
+                    const config = yield* live.current;
+                    return yield* Effect.forEach(
+                        Object.entries(config.workflows ?? {}),
+                        ([name, w]) => workflowInfo(config, name, w),
+                    );
+                }).pipe(Effect.provideService(WorkflowRuns, workflowRuns)),
+            SaveWorkflow: ({ name, workflow: raw }) =>
+                Effect.gen(function* () {
+                    const checked = checkWorkflow(yield* live.current, name, raw);
+                    if ('problem' in checked)
+                        return yield* new AgentError({ message: checked.problem });
+                    const next = yield* saveWorkflow(paths, name, checked.workflow);
+                    return yield* workflowInfo(next, name, checked.workflow);
+                }).pipe(Effect.provideService(WorkflowRuns, workflowRuns)),
+            RemoveWorkflow: ({ name }) =>
+                removeWorkflow(paths, name).pipe(
+                    Effect.provideService(WorkflowRuns, workflowRuns),
+                    Effect.mapError((error) => new AgentError({ message: error.message })),
+                ),
+            RunWorkflow: ({ name, text }) =>
+                workflows
+                    .runNow(name, text ?? '')
+                    .pipe(Effect.mapError((error) => new AgentError({ message: error.message }))),
+            WorkflowRuns: ({ name, limit }) =>
+                workflowRuns.recent(name, Math.min(limit ?? 20, 100)).pipe(
+                    Effect.map((runs) =>
+                        runs.map((run) => ({
+                            id: run.id,
+                            status: run.status,
+                            event: { text: run.event.text, source: run.event.source },
+                            at: run.createdAt,
+                            ...(run.finishedAt ? { finishedAt: run.finishedAt } : {}),
+                            ...(run.error ? { error: run.error } : {}),
+                            ...(run.status === 'waiting' && run.waitingFor?.kind === 'answer'
+                                ? { question: run.waitingFor.question }
+                                : {}),
+                            steps: run.steps.map((step) => ({
+                                node: step.node,
+                                outcome: step.outcome,
+                                ...(step.output ? { output: step.output } : {}),
+                                at: step.createdAt,
+                            })),
+                        })),
+                    ),
+                ),
+            AnswerWorkflow: ({ run, yes }) => workflows.answer(run, yes),
             Kinds: () => connections.kinds,
             McpServers: () =>
                 agent.mcp.servers.pipe(

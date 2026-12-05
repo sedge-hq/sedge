@@ -328,7 +328,7 @@ export function Configuration() {
             </Header>
             <Scroll style={{ flex: 1 }}>
                 <View style={{ alignItems: 'center', padding: S.xl }}>
-                    <View style={{ width: '100%', maxWidth: z(860), gap: S.lg }}>
+                    <View style={{ width: '100%', gap: S.lg }}>
                         <Card title="Models">
                             <ModelField
                                 path="model"

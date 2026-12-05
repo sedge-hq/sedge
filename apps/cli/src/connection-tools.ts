@@ -19,7 +19,9 @@ import { Type } from 'typebox';
 import type { Daemon } from './client';
 import { askSecret } from './secret-dialog';
 
-type WithDaemon = <A, E>(use: (daemon: Daemon['Service']) => Effect.Effect<A, E>) => Promise<A>;
+export type WithDaemon = <A, E>(
+    use: (daemon: Daemon['Service']) => Effect.Effect<A, E>,
+) => Promise<A>;
 
 const text = (value: string) => ({
     content: [{ type: 'text' as const, text: value }],

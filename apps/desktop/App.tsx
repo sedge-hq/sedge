@@ -78,6 +78,7 @@ import {
     testRequest,
 } from './src/screens/signals';
 import { Conversations, post, selected } from './src/screens/conversations';
+import { openWorkflow, pane as workflowPane, Workflows } from './src/screens/workflows';
 import { Memory } from './src/screens/memory';
 import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
@@ -176,6 +177,7 @@ const SCREENS: Array<[Screen, string]> = [
     ['activity', 'Activity'],
     ['channels', 'Channels'],
     ['signals', 'Signals'],
+    ['workflows', 'Workflows'],
     ['memory', 'Memory'],
     ['connectors', 'Connectors'],
     ['configuration', 'Configuration'],
@@ -702,6 +704,9 @@ type DemoCmd = {
           }
         | false;
     newAgent?: boolean;
+    workflow?: string;
+    workflowNode?: string;
+    workflowPane?: 'step' | 'runs' | 'chat';
     /** DEV: scrolls Signals to its end (Named values). */
     signalsEnd?: boolean;
     /** Presses the background card's Start, Stop or Restart. */
@@ -864,6 +869,9 @@ async function devCommand() {
         const c = connections().find((x) => x.name === want);
         if (c) openEdit(c);
     }
+    if (cmd.workflow)
+        (screen.set('workflows'), openWorkflow(cmd.workflow, undefined, cmd.workflowNode));
+    if (cmd.workflowPane) workflowPane.set(cmd.workflowPane);
     if (cmd.newAgent === true) askNewAgent();
     if (cmd.newAgent === false) newAgentSheet.set(null);
     if (cmd.signalsEnd) setTimeout(() => signalsPage.ref?.scrollTo({ y: 1e7 }), 300);
@@ -975,6 +983,8 @@ function App() {
                             return <Channels />;
                         case 'signals':
                             return <Signals />;
+                        case 'workflows':
+                            return <Workflows />;
                         case 'memory':
                             return <Memory />;
                         case 'settings':

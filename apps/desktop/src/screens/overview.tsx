@@ -194,7 +194,6 @@ export function Overview() {
                     style={{
                         padding: S.xl,
                         gap: S.lg,
-                        maxWidth: z(980),
                         width: '100%',
                         alignSelf: 'center',
                     }}

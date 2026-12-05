@@ -327,7 +327,7 @@ export function Activity() {
                 <View
                     style={{ alignItems: 'center', paddingHorizontal: S.xl, paddingVertical: S.md }}
                 >
-                    <View style={{ width: '100%', maxWidth: z(980), gap: z(1) }}>
+                    <View style={{ width: '100%', gap: z(1) }}>
                         {() => {
                             switch (activityTab()) {
                                 case 'Inbox':

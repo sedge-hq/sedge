@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { registerAccountTools } from './account-tools';
 import { registerAgentTools } from './agent-tools';
 import { registerConnectionTools } from './connection-tools';
+import { registerWorkflowTools } from './workflow-tools';
 import { registerManualTool } from './manual-tool';
 
 const docs = (page: string) => readFile(join(import.meta.dirname, '../../../docs', page), 'utf8');
@@ -15,9 +16,11 @@ describe('docs/commands.md', () => {
         const names: Array<string> = [];
         const pi = {
             registerTool: (tool: { name: string }) => names.push(tool.name),
+            registerCommand: () => undefined,
         } as unknown as ExtensionAPI;
         const unused = () => Promise.reject(new Error('unused'));
         registerConnectionTools(pi, unused);
+        registerWorkflowTools(pi, unused);
         registerAgentTools(pi, unused);
         registerAccountTools(pi, unused);
         registerManualTool(pi, unused);

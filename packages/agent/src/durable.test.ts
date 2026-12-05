@@ -69,6 +69,7 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
             return 'Done.';
         },
         signals: async () => 'Connected:\n(none)',
+        workflows: async () => 'No workflows yet.',
         findPackages: async () => 'No packages yet.',
         setTimer: async (run) => {
             timersSet.push(run.thread);

@@ -683,6 +683,7 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
             );
         },
         signals: () => run(setup.signals),
+        workflows: () => run(setup.workflows),
         findPackages: (current, query) => run(setup.packages(current, query)),
         checkTool,
         allowsTool,

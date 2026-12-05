@@ -1,0 +1,1582 @@
+// Workflows: what happens to an event, drawn as a graph you edit (Workflows, SaveWorkflow,
+// RemoveWorkflow, RunWorkflow, WorkflowRuns, AnswerWorkflow). Nodes sit where you drag them; a wire
+// goes from a node's output (a dot on its right) to the node you drop it on. The canvas pans with a
+// drag on empty space or the scroll wheel. The node you select is edited on the right; with none
+// selected, the right shows the runs, and a run you pick lights the steps it went through. The
+// geometry is workflow-canvas.ts; the TUI shows the same graphs as outlines (/workflows).
+import {
+    Canvas,
+    cleanup,
+    effect,
+    PanResponder,
+    Scroll as ScrollBox,
+    signal,
+    Text,
+    untracked,
+    View,
+} from 'nsh';
+import { Input } from 'nsh/base';
+import fs from 'fs/promises';
+import { Paths } from 'sedge-native';
+import { chooseFile } from '../projects';
+import { Menu, type MenuItem } from 'nsh/desktop';
+import {
+    describeNode,
+    NODE_WORDS,
+    outputsOf,
+    fromSflow,
+    SFLOW_EXTENSION,
+    signalAsWorkflow,
+    toSflow,
+    type NodeType,
+    type Workflow,
+    type WorkflowNode,
+} from '../../../../packages/core/src/workflow-graph';
+import { Icon } from '../glyphs';
+import { Popup } from '../popup';
+import {
+    agents,
+    connections,
+    daemon,
+    failure,
+    models,
+    status,
+    type ConnectionInfo,
+} from '../store';
+import { C, R, S, SEDGE, T, z } from '../theme';
+import { Button, Header, Muted } from '../ui';
+import {
+    freshNode,
+    HEAD_H,
+    inPort,
+    newId,
+    NODE_W,
+    nodeAt,
+    outPort,
+    placesOf,
+    PORT_H,
+    withNode,
+    withoutNode,
+    withWire,
+    wireCurve,
+    type Point,
+} from '../workflow-canvas';
+import { Segmented, Switch } from './settings';
+import { WorkflowChat } from './workflow-chat';
+import { chooseOption } from '../modelpicker';
+import { PickerButton } from '../picker-button';
+
+type Info = {
+    name: string;
+    workflow: Workflow;
+    problems: string[];
+    running: number;
+    waitingForYou: number;
+    lastRun?: { at: number; status: string; error?: string };
+};
+type Run = {
+    id: string;
+    status: string;
+    event: { text: string; source: string };
+    at: number;
+    finishedAt?: number;
+    error?: string;
+    question?: string;
+    steps: Array<{ node: string; outcome: string; output?: string; at: number }>;
+};
+
+const list = signal<Info[] | null>(null);
+/** The workflow open on the canvas, as saved, and as you're changing it. */
+const open = signal<string | null>(null);
+const draft = signal<Workflow | null>(null);
+const dirty = signal(false);
+const problem = signal('');
+const saving = signal(false);
+const selected = signal<string | null>(null);
+const pan = signal<Point>({ x: 0, y: 0 });
+/** How big the canvas is drawn: 1 is as is. Pan is in canvas points, so it holds across zooms. */
+const scale = signal(1);
+/** The canvas's size on screen, for zooming to fit. */
+const view = signal({ width: 800, height: 600 });
+const ZOOM = { min: 0.3, max: 1.8 };
+const clampZoom = (k: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, k));
+
+/** Zooms to `k`, keeping the canvas point under `at` (screen points in the canvas) where it is. */
+const zoomTo = (k: number, at: Point = { x: view().width / 2, y: view().height / 2 }) => {
+    const next = clampZoom(k);
+    const p = pan();
+    const point = { x: at.x / scale() - p.x, y: at.y / scale() - p.y };
+    scale.set(next);
+    pan.set({ x: at.x / next - point.x, y: at.y / next - point.y });
+};
+
+/** Zooms and pans so every step shows, at most as is. */
+const fit = () => {
+    const w = draft();
+    if (!w || Object.keys(w.nodes).length === 0) return (scale.set(1), pan.set({ x: 0, y: 0 }));
+    const places = placesOf(w);
+    const ids = Object.keys(w.nodes);
+    const left = Math.min(...ids.map((id) => places[id]!.x));
+    const top = Math.min(...ids.map((id) => places[id]!.y));
+    const right = Math.max(...ids.map((id) => places[id]!.x + NODE_W));
+    const bottom = Math.max(...ids.map((id) => places[id]!.y + 160));
+    const k = clampZoom(
+        Math.min(1, (view().width - 60) / (right - left), (view().height - 60) / (bottom - top)),
+    );
+    scale.set(k);
+    pan.set({ x: 30 / k - left, y: 30 / k - top });
+};
+/** A wire being drawn: from which output, to where the pointer is (canvas points). */
+const drawing = signal<{ from: string; out: string; to: Point } | null>(null);
+const runs = signal<Run[]>([]);
+const litRun = signal<string | null>(null);
+/** What the right shows: the selected step, the runs, or the chat with sedge. */
+export const pane = signal<'step' | 'runs' | 'chat'>('runs');
+/** sedge saved the open workflow while you had changes of your own: yours stay until you take its. */
+const theirs = signal<Workflow | null>(null);
+/** What sharing last did: where a file went, or what was opened. */
+const shared = signal('');
+
+/** After sedge's turn: the list again, and the open workflow as it saved it, unless you're mid-edit. */
+async function takeSedgesVersion() {
+    await loadWorkflows();
+    const name = open();
+    const saved = list()?.find((w) => w.name === name)?.workflow;
+    if (!name) {
+        const first = list()?.[0];
+        if (first) openWorkflow(first.name);
+        return;
+    }
+    if (!saved || JSON.stringify(saved) === JSON.stringify(draft())) return;
+    if (dirty()) theirs.set(saved);
+    else (draft.set(saved), void loadRuns());
+}
+const creating = signal(false);
+
+export async function loadWorkflows() {
+    try {
+        list.set(await daemon.call<Info[]>('Workflows'));
+    } catch (e) {
+        problem.set(failure(e));
+        list.set([]);
+    }
+}
+
+/** Opens a workflow on the canvas: a saved one, or a new one not saved yet. */
+export function openWorkflow(name: string, workflow?: Workflow, node?: string) {
+    const saved = list()?.find((w) => w.name === name)?.workflow;
+    open.set(name);
+    draft.set(workflow ?? saved ?? null);
+    dirty.set(!!workflow);
+    selected.set(node ?? null);
+    litRun.set(null);
+    problem.set('');
+    setTimeout(fit, 50);
+    void loadRuns();
+}
+
+/** A signal's path, opened as a new workflow to change and save (Signals' Open as workflow). */
+export function openSignalAsWorkflow(c: ConnectionInfo) {
+    const name = `${c.name}-flow`.replace(/[^a-z0-9-]/g, '-');
+    openWorkflow(
+        name,
+        signalAsWorkflow(c.name, {
+            instruction: c.instruction ?? undefined,
+            triage: c.triage,
+            labels: c.labels,
+            wakeOn: (c as { wakeOn?: string[] }).wakeOn,
+            agent: (c as { agent?: string | null }).agent ?? undefined,
+        }),
+    );
+}
+
+async function loadRuns() {
+    const name = open();
+    if (!name || !list()?.some((w) => w.name === name)) return runs.set([]);
+    try {
+        runs.set(await daemon.call<Run[]>('WorkflowRuns', { name, limit: 20 }));
+    } catch {
+        // The list stays as it was; the next look tries again.
+    }
+}
+
+const change = (next: Workflow) => (draft.set(next), dirty.set(true));
+// Selecting a step shows it on the right; unselecting goes back to the runs.
+effect(() => {
+    if (selected()) pane.set('step');
+    else if (untracked(pane) === 'step') pane.set('runs');
+});
+const changeNode = (id: string, node: WorkflowNode) => change(withNode(draft()!, id, node));
+
+/** Every node with its place written in, so the canvas looks the same next time. */
+const placed = (workflow: Workflow): Workflow => {
+    const places = placesOf(workflow);
+    return {
+        ...workflow,
+        nodes: Object.fromEntries(
+            Object.entries(workflow.nodes).map(([id, n]) => [id, { ...n, ...places[id] }]),
+        ),
+    };
+};
+
+async function save() {
+    const name = open();
+    const workflow = draft();
+    if (!name || !workflow) return;
+    saving.set(true);
+    problem.set('');
+    try {
+        await daemon.call('SaveWorkflow', { name, workflow: placed(workflow) });
+        dirty.set(false);
+        await loadWorkflows();
+    } catch (e) {
+        problem.set(failure(e));
+    } finally {
+        saving.set(false);
+    }
+}
+
+async function runNow() {
+    const name = open();
+    if (!name) return;
+    try {
+        await daemon.call('RunWorkflow', {
+            name,
+            text: `Run by hand from the app, ${new Date().toLocaleTimeString()}`,
+        });
+        selected.set(null);
+        setTimeout(() => void loadRuns(), 800);
+    } catch (e) {
+        problem.set(failure(e));
+    }
+}
+
+async function removeOpen() {
+    const name = open();
+    if (!name) return;
+    if (list()?.some((w) => w.name === name)) {
+        try {
+            await daemon.call('RemoveWorkflow', { name });
+        } catch (e) {
+            return problem.set(failure(e));
+        }
+    }
+    open.set(null);
+    draft.set(null);
+    await loadWorkflows();
+}
+
+/** The nodes a run went through, and how: lit on the canvas. */
+const litSteps = () => {
+    const run = runs().find((r) => r.id === litRun());
+    const steps = new Map<string, string>();
+    for (const s of run?.steps ?? []) steps.set(s.node, s.outcome);
+    return steps;
+};
+const stepColor = (outcome: string) =>
+    /^(stopped|throttled|failed|skipped)|fail/i.test(outcome)
+        ? '#e5534b'
+        : /^(asked|waiting)/.test(outcome)
+          ? '#d29922'
+          : SEDGE;
+
+// ── The canvas ─────────────────────────────────────────────────────────────────────────────────
+
+/** A node: its header (drag it to move), what it does, and its outputs (drag one to wire it). */
+function NodeCard(props: { id: string }) {
+    const node = () => draft()!.nodes[props.id]!;
+    const at = () => placesOf(draft()!)[props.id]!;
+    let from: Point = { x: 0, y: 0 };
+    const move = PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+            from = at();
+            selected.set(props.id);
+        },
+        onPanResponderMove: (_, g) =>
+            changeNode(props.id, {
+                ...node(),
+                x: Math.round(from.x + g.dx / scale()),
+                y: Math.round(from.y + g.dy / scale()),
+            }),
+    });
+    const lit = () => litSteps().get(props.id);
+    const isSelected = () => selected() === props.id;
+    return (
+        <View
+            style={{
+                position: 'absolute',
+                left: at().x + pan().x,
+                top: at().y + pan().y,
+                width: NODE_W,
+                borderRadius: R.md,
+                borderWidth: isSelected() || lit() ? 2 : 1,
+                borderColor: lit() ? stepColor(lit()!) : isSelected() ? SEDGE : C().border,
+                backgroundColor: C().raised,
+                boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+            }}
+            onPress={() => selected.set(props.id)}
+            onContextMenu={(e) => void Menu.popup(nodeMenu(props.id), e.pagePosition)}
+            accessibilityLabel={`${NODE_WORDS[node().type].name} ${props.id}`}
+        >
+            <View
+                {...move.panHandlers}
+                style={{
+                    height: z(HEAD_H),
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: S.sm,
+                    paddingHorizontal: S.sm,
+                    borderBottomWidth: 1,
+                    borderColor: C().border,
+                    cursor: 'grab',
+                }}
+            >
+                <Icon name={ICONS[node().type]} size={13} />
+                <Text
+                    style={{
+                        flex: 1,
+                        fontSize: T.ui,
+                        fontWeight: '600',
+                        color: C().fg,
+                        numberOfLines: 1,
+                        textOverflow: 'ellipsis',
+                    }}
+                >
+                    {node().title ?? NODE_WORDS[node().type].name}
+                </Text>
+                <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.id}</Text>
+            </View>
+            <View style={{ paddingHorizontal: S.sm, paddingTop: z(6), height: z(34) }}>
+                <Text
+                    style={{
+                        fontSize: T.meta,
+                        color: C().fg2,
+                        numberOfLines: 2,
+                        textOverflow: 'ellipsis',
+                    }}
+                    tooltip={lit() ? `This run: ${lit()}` : describeNode(node())}
+                >
+                    {lit() ?? describeNode(node()).replace(/^[^:]*:\s*/, '')}
+                </Text>
+            </View>
+            <Each of={outputsOf(node())} key={(o: string) => o}>
+                {(out) => <Port id={props.id} out={out()} />}
+            </Each>
+            <View style={{ height: z(8) }} />
+        </View>
+    );
+}
+
+/** An output: its name, and the dot a wire starts from. */
+function Port(props: { id: string; out: string }) {
+    const node = () => draft()!.nodes[props.id]!;
+    const start = () => outPort(node(), placesOf(draft()!)[props.id]!, props.out);
+    const wire = PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => drawing.set({ from: props.id, out: props.out, to: start() }),
+        onPanResponderMove: (_, g) =>
+            drawing.set({
+                from: props.id,
+                out: props.out,
+                to: { x: start().x + g.dx / scale(), y: start().y + g.dy / scale() },
+            }),
+        onPanResponderRelease: (_, g) => {
+            const to = nodeAt(draft()!, placesOf(draft()!), {
+                x: start().x + g.dx / scale(),
+                y: start().y + g.dy / scale(),
+            });
+            drawing.set(null);
+            if (to) change(withWire(draft()!, props.id, props.out, to));
+        },
+        onPanResponderTerminate: () => drawing.set(null),
+    });
+    const wired = () =>
+        draft()!.edges.some((e) => e.from === props.id && (e.out ?? 'next') === props.out);
+    return (
+        <View
+            style={{
+                height: z(PORT_H),
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                paddingRight: z(2),
+                gap: z(6),
+            }}
+        >
+            <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.out}</Text>
+            <View
+                {...wire.panHandlers}
+                tooltip={`Drag to the step that comes after "${props.out}"`}
+                style={{
+                    width: z(12),
+                    height: z(12),
+                    marginRight: z(-8),
+                    borderRadius: z(6),
+                    borderWidth: 2,
+                    borderColor: SEDGE,
+                    backgroundColor: wired() ? SEDGE : C().raised,
+                    cursor: 'crosshair',
+                }}
+            />
+        </View>
+    );
+}
+
+/** The wires and the dotted ground under the nodes. */
+function Wires() {
+    return (
+        <Canvas
+            style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
+            draw={(cx, size) => {
+                const w = draft();
+                if (!w) return;
+                const p = pan();
+                cx.fillStyle = C().border;
+                const step = 24;
+                for (let x = ((p.x % step) + step) % step; x < size.width; x += step)
+                    for (let y = ((p.y % step) + step) % step; y < size.height; y += step)
+                        cx.fillRect(x, y, 1.5, 1.5);
+                const places = placesOf(w);
+                const lit = litSteps();
+                const curve = (a: Point, b: Point, color: string, width: number) => {
+                    const { c1, c2 } = wireCurve(a, b);
+                    cx.strokeStyle = color;
+                    cx.lineWidth = width;
+                    cx.beginPath();
+                    cx.moveTo(a.x + p.x, a.y + p.y);
+                    cx.bezierCurveTo(
+                        c1.x + p.x,
+                        c1.y + p.y,
+                        c2.x + p.x,
+                        c2.y + p.y,
+                        b.x + p.x,
+                        b.y + p.y,
+                    );
+                    cx.stroke();
+                };
+                for (const e of w.edges) {
+                    const from = w.nodes[e.from];
+                    if (!from || !places[e.from] || !places[e.to]) continue;
+                    const went = lit.has(e.from) && lit.has(e.to);
+                    curve(
+                        outPort(from, places[e.from]!, e.out ?? 'next'),
+                        inPort(places[e.to]!),
+                        went ? SEDGE : C().fg3,
+                        went ? 2.5 : 1.5,
+                    );
+                }
+                const live = drawing();
+                if (live && w.nodes[live.from])
+                    curve(
+                        outPort(w.nodes[live.from]!, places[live.from]!, live.out),
+                        live.to,
+                        SEDGE,
+                        2,
+                    );
+            }}
+        />
+    );
+}
+
+function Board() {
+    let start: Point = { x: 0, y: 0 };
+    const ground = PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => (start = pan()),
+        onPanResponderMove: (_, g) =>
+            pan.set({ x: start.x + g.dx / scale(), y: start.y + g.dy / scale() }),
+    });
+    const nodes = () => Object.keys(draft()?.nodes ?? {});
+    /** A canvas point from a point in the board. */
+    const canvasAt = (at: Point) => ({ x: at.x / scale() - pan().x, y: at.y / scale() - pan().y });
+    return (
+        <View
+            {...ground.panHandlers}
+            onLayout={(e) => view.set({ width: e.bounds.size.width, height: e.bounds.size.height })}
+            onWheel={(e) =>
+                // ⌘ or Ctrl with the wheel zooms (some systems send a touchpad pinch so); else it pans.
+                e.modifiers.platform || e.modifiers.control
+                    ? zoomTo(scale() * (1 - e.delta.y / 300), e.position)
+                    : pan.set({
+                          x: pan().x - e.delta.x / scale(),
+                          y: pan().y - e.delta.y / scale(),
+                      })
+            }
+            onPinch={(e) => zoomTo(scale() * (1 + e.delta), e.position)}
+            onContextMenu={(e) => void Menu.popup(boardMenu(canvasAt(e.position)), e.pagePosition)}
+            onPress={() => selected.set(null)}
+            style={{ flex: 1, overflow: 'hidden', backgroundColor: C().sunken, cursor: 'grab' }}
+        >
+            {/* Drawn at canvas size, then scaled: what's inside works in canvas points. */}
+            <View
+                style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    width: view().width / scale(),
+                    height: view().height / scale(),
+                    transform: [{ scale: scale() }],
+                    transformOrigin: [0, 0],
+                }}
+            >
+                <Wires />
+                <Each of={nodes()} key={(id: string) => id}>
+                    {(id) => <NodeCard id={id()} />}
+                </Each>
+            </View>
+            <If when={nodes().length === 0}>
+                <View style={{ position: 'absolute', left: S.xl, top: S.xl }}>
+                    <Muted>
+                        Add a step to start (right-click, or Add step…): a Start, then what happens.
+                    </Muted>
+                </View>
+            </If>
+            <View
+                style={{
+                    position: 'absolute',
+                    right: S.sm,
+                    bottom: S.sm,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: z(4),
+                }}
+            >
+                <Button label="−" onPress={() => zoomTo(scale() / 1.2)} />
+                <Text
+                    style={{ width: z(44), textAlign: 'center', fontSize: T.meta, color: C().fg2 }}
+                >
+                    {`${Math.round(scale() * 100)}%`}
+                </Text>
+                <Button label="+" onPress={() => zoomTo(scale() * 1.2)} />
+                <Button label="Fit" onPress={fit} />
+            </View>
+        </View>
+    );
+}
+
+/** A step of `type` added at `at` (canvas points), selected. */
+const addStep = (type: NodeType, at: Point) => {
+    const w = draft()!;
+    const id = newId(w, type);
+    change({ ...w, nodes: { ...w.nodes, [id]: freshNode(type, at) } });
+    selected.set(id);
+};
+
+/** Every step where it was laid out from scratch: columns by distance from a start. */
+const tidy = () => {
+    const w = draft()!;
+    const loose = Object.fromEntries(
+        Object.entries(w.nodes).map(([id, n]) => {
+            const { x: _x, y: _y, ...rest } = n;
+            return [id, rest as WorkflowNode];
+        }),
+    );
+    change({ ...w, nodes: loose });
+    setTimeout(fit, 30);
+};
+
+/** Right-click on empty canvas: add any step there, tidy up, fit. */
+const boardMenu = (at: Point): MenuItem[] => [
+    {
+        label: 'Add step here',
+        submenu: (Object.keys(NODE_WORDS) as NodeType[]).map((t) => ({
+            label: `${NODE_WORDS[t].name}: ${NODE_WORDS[t].does}`,
+            onSelect: () => addStep(t, at),
+        })),
+    },
+    { type: 'separator' },
+    { label: 'Tidy up', onSelect: tidy },
+    { label: 'Fit to view', onSelect: fit },
+];
+
+/** Right-click on a step: edit, duplicate, unwire, remove. */
+const nodeMenu = (id: string): MenuItem[] => {
+    const w = draft()!;
+    const node = w.nodes[id]!;
+    const at = placesOf(w)[id]!;
+    return [
+        { label: 'Edit', onSelect: () => selected.set(id) },
+        {
+            label: 'Duplicate',
+            onSelect: () => {
+                const copy = newId(w, node.type);
+                change({
+                    ...w,
+                    nodes: { ...w.nodes, [copy]: { ...node, x: at.x + 30, y: at.y + 30 } },
+                });
+                selected.set(copy);
+            },
+        },
+        {
+            label: 'Unwire',
+            disabled: !w.edges.some((e) => e.from === id || e.to === id),
+            onSelect: () =>
+                change({ ...w, edges: w.edges.filter((e) => e.from !== id && e.to !== id) }),
+        },
+        { type: 'separator' },
+        {
+            label: 'Remove step',
+            onSelect: () => (change(withoutNode(w, id)), selected() === id && selected.set(null)),
+        },
+    ];
+};
+
+const ICONS: Record<NodeType, Parameters<typeof Icon>[0]['name']> = {
+    start: 'signal',
+    filter: 'sliders',
+    decide: 'brain',
+    if: 'branch',
+    agent: 'agent',
+    tool: 'plug',
+    approve: 'shield',
+    notify: 'chat',
+    wait: 'gauge',
+    throttle: 'gauge',
+    remember: 'memory',
+};
+
+// ── Editing a node ─────────────────────────────────────────────────────────────────────────────
+
+function Field(props: {
+    label: string;
+    help?: string;
+    value: string;
+    placeholder?: string;
+    onChange: (v: string) => void;
+}) {
+    return (
+        <View style={{ gap: z(4) }}>
+            <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                {props.label}
+            </Text>
+            <If when={props.help}>
+                <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.help!}</Text>
+            </If>
+            <Input
+                value={props.value}
+                placeholder={props.placeholder ?? ''}
+                onChange={({ value }) => props.onChange(value)}
+                style={{
+                    fontSize: T.ui,
+                    paddingHorizontal: S.sm,
+                    paddingVertical: z(6),
+                    borderWidth: 1,
+                    borderColor: C().border,
+                    borderRadius: R.sm,
+                    color: C().fg,
+                    backgroundColor: C().sunken,
+                    placeholderColor: C().fg3,
+                }}
+            />
+        </View>
+    );
+}
+
+/** One of `options`, from the shared chooser: type to search, ↑↓, Return. */
+function Choices(props: {
+    title: string;
+    options: Array<string | { value: string; label: string; detail?: string }>;
+    value: string | undefined;
+    onPick: (v: string) => void;
+    placeholder?: string;
+}) {
+    const options = () =>
+        props.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
+    return (
+        <PickerButton
+            title={props.title}
+            options={options}
+            value={props.value || undefined}
+            placeholder={props.placeholder ?? 'Choose…'}
+            onPick={props.onPick}
+        />
+    );
+}
+
+const TEMPLATES =
+    'Use {{event.text}}, {{last}} (the step before), {{<step id>}} or {{state.name}}.';
+
+function Inspector(props: { id: string }) {
+    const node = () => draft()!.nodes[props.id];
+    const set = (patch: Record<string, unknown>) =>
+        changeNode(props.id, { ...node()!, ...patch } as WorkflowNode);
+    const text = (key: string) => {
+        const value = (node() as unknown as Record<string, unknown>)[key];
+        return typeof value === 'string' ? value : '';
+    };
+    const optional = (key: string) => (v: string) => set({ [key]: v.trim() ? v : undefined });
+    const signals = () =>
+        connections()
+            .filter((c) => c.type === 'signal')
+            .map((c) => c.name);
+    const agentNames = () => [
+        'main',
+        ...agents()
+            .map((a) => a.name)
+            .filter((n) => n !== 'main'),
+    ];
+    const deciders = () =>
+        (models()?.decision ?? []).map((m) => ({
+            value: m.id,
+            label: m.name,
+            detail: `decision model · ${m.id}`,
+        }));
+    const chatModels = () =>
+        (models()?.available ?? []).map((m) => ({ value: m.id, label: m.name, detail: m.id }));
+    const wires = () => draft()!.edges.filter((e) => e.from === props.id);
+    return (
+        <If when={node()}>
+            <View style={{ gap: S.md }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                    <Icon name={ICONS[node()!.type]} size={15} />
+                    <Text style={{ flex: 1, fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                        {NODE_WORDS[node()!.type].name}
+                    </Text>
+                    <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.id}</Text>
+                </View>
+                <Muted>{NODE_WORDS[node()!.type].does}</Muted>
+                <Field
+                    label="Name"
+                    help="Yours, shown on the step."
+                    value={text('title')}
+                    onChange={optional('title')}
+                />
+                {/* What each kind is set to. */}
+                <If when={node()!.type === 'start'}>
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Signal
+                    </Text>
+                    <Choices
+                        title="Which signal starts it"
+                        placeholder="A signal's events start runs"
+                        options={signals()}
+                        value={text('signal')}
+                        onPick={(v) => set({ signal: v })}
+                    />
+                    <Field
+                        label="Every"
+                        help="Or a run this often: 15m, 1h, 1d."
+                        value={text('every')}
+                        onChange={optional('every')}
+                    />
+                </If>
+                <If when={node()!.type === 'filter'}>
+                    <Field
+                        label="Only events matching"
+                        value={text('match')}
+                        placeholder="error|failed"
+                        onChange={optional('match')}
+                    />
+                    <Field
+                        label="Not events matching"
+                        value={text('ignore')}
+                        placeholder="~$|\.tmp$"
+                        onChange={optional('ignore')}
+                    />
+                    <Field
+                        label="Only when"
+                        value={text('when')}
+                        placeholder='state.mode != "away"'
+                        onChange={optional('when')}
+                    />
+                </If>
+                <If when={node()!.type === 'if'}>
+                    <Field
+                        label="When"
+                        help="Yes when it holds, no when it doesn't."
+                        value={text('when')}
+                        onChange={(v) => set({ when: v })}
+                    />
+                </If>
+                <If when={node()!.type === 'decide'}>
+                    <Field
+                        label="Question"
+                        help={TEMPLATES}
+                        value={text('question')}
+                        onChange={(v) => set({ question: v })}
+                    />
+                    <Field
+                        label="Answers"
+                        help="Each is a path of its own; unsure is one more."
+                        value={(node() as { answers?: string[] }).answers?.join(', ') ?? ''}
+                        onChange={(v) =>
+                            set({
+                                answers: v
+                                    .split(',')
+                                    .map((a) => a.trim())
+                                    .filter((a) => a && a !== 'unsure'),
+                            })
+                        }
+                    />
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Model
+                    </Text>
+                    <Muted>A decision model answers fastest and says how sure it is.</Muted>
+                    <Choices
+                        title="The model that decides"
+                        options={[
+                            { value: '', label: "The judge's (default)" },
+                            ...deciders(),
+                            ...chatModels(),
+                        ]}
+                        value={text('model')}
+                        placeholder="The judge's (default)"
+                        onPick={(v) => set({ model: v || undefined })}
+                    />
+                </If>
+                <If when={node()!.type === 'agent'}>
+                    <Field
+                        label="Instruction"
+                        help={TEMPLATES}
+                        value={text('instruction')}
+                        onChange={(v) => set({ instruction: v })}
+                    />
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Agent
+                    </Text>
+                    <Choices
+                        title="Which agent"
+                        options={agentNames().map((n) => ({
+                            value: n,
+                            label: n === 'main' ? 'sedge' : n,
+                        }))}
+                        value={text('agent') || 'main'}
+                        onPick={(v) => set({ agent: v === 'main' ? undefined : v })}
+                    />
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Model
+                    </Text>
+                    <Choices
+                        title="The model for this step"
+                        options={[{ value: '', label: "The agent's (default)" }, ...chatModels()]}
+                        value={text('model')}
+                        placeholder="The agent's (default)"
+                        onPick={(v) => set({ model: v || undefined })}
+                    />
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Conversation
+                    </Text>
+                    <Choices
+                        title="Which conversation"
+                        options={['its own', "the workflow's", 'one per run']}
+                        value={
+                            text('thread') === 'own'
+                                ? "the workflow's"
+                                : text('thread') === 'each'
+                                  ? 'one per run'
+                                  : 'its own'
+                        }
+                        onPick={(v) =>
+                            set({
+                                thread:
+                                    v === "the workflow's"
+                                        ? 'own'
+                                        : v === 'one per run'
+                                          ? 'each'
+                                          : undefined,
+                            })
+                        }
+                    />
+                </If>
+                <If when={node()!.type === 'tool'}>
+                    <Field
+                        label="MCP server"
+                        help="As named in mcp.json."
+                        value={text('server')}
+                        onChange={(v) => set({ server: v })}
+                    />
+                    <Field label="Tool" value={text('tool')} onChange={(v) => set({ tool: v })} />
+                    <Field
+                        label="Arguments"
+                        help={`A JSON object. ${TEMPLATES}`}
+                        value={text('arguments')}
+                        placeholder='{"repo": "owner/name"}'
+                        onChange={optional('arguments')}
+                    />
+                </If>
+                <If when={node()!.type === 'approve'}>
+                    <Field
+                        label="Question"
+                        help={`Yes or no, on your channels or in the runs here. ${TEMPLATES}`}
+                        value={text('question')}
+                        onChange={(v) => set({ question: v })}
+                    />
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Answered by
+                    </Text>
+                    <Segmented
+                        options={[
+                            ['me', 'Me'],
+                            ['model', 'A model'],
+                        ]}
+                        value={() =>
+                            text('answeredBy') === 'model' ||
+                            (text('answeredBy') !== 'me' && draft()!.automatic === true)
+                                ? 'model'
+                                : 'me'
+                        }
+                        onChange={(v) => set({ answeredBy: v })}
+                    />
+                    <If
+                        when={
+                            text('answeredBy') === 'model' ||
+                            (text('answeredBy') !== 'me' && draft()!.automatic === true)
+                        }
+                    >
+                        <Muted>
+                            It answers as you would; when it isn't sure, the run asks you after all.
+                        </Muted>
+                        <Choices
+                            title="The model that answers"
+                            options={[
+                                { value: '', label: "The judge's (default)" },
+                                ...deciders(),
+                                ...chatModels(),
+                            ]}
+                            value={text('model')}
+                            placeholder="The judge's (default)"
+                            onPick={(v) => set({ model: v || undefined })}
+                        />
+                    </If>
+                </If>
+                <If when={node()!.type === 'notify'}>
+                    <Field
+                        label="Message"
+                        help={TEMPLATES}
+                        value={text('text')}
+                        onChange={(v) => set({ text: v })}
+                    />
+                </If>
+                <If when={node()!.type === 'wait'}>
+                    <Field
+                        label="For"
+                        help="30s, 5m, 2h."
+                        value={text('for')}
+                        onChange={(v) => set({ for: v })}
+                    />
+                </If>
+                <If when={node()!.type === 'throttle'}>
+                    <Field
+                        label="At most one per"
+                        help="10m, 1h: the others stop here."
+                        value={text('every')}
+                        onChange={(v) => set({ every: v })}
+                    />
+                </If>
+                <If when={node()!.type === 'remember'}>
+                    <Field
+                        label="Named value"
+                        help="state.<name> in conditions."
+                        value={text('name')}
+                        onChange={(v) => set({ name: v })}
+                    />
+                    <Field
+                        label="Value"
+                        help={TEMPLATES}
+                        value={text('value')}
+                        onChange={(v) => set({ value: v })}
+                    />
+                </If>
+                <View style={{ gap: z(4) }}>
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Goes on to
+                    </Text>
+                    <If
+                        when={wires().length > 0}
+                        else={<Muted>Nothing yet: drag from an output's dot to a step.</Muted>}
+                    >
+                        <Each
+                            of={wires()}
+                            key={(e: { out?: string; to: string }) => `${e.out ?? 'next'}>${e.to}`}
+                        >
+                            {(e) => (
+                                <View
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: S.sm,
+                                    }}
+                                >
+                                    <Text style={{ flex: 1, fontSize: T.meta, color: C().fg2 }}>
+                                        {`${e().out ?? 'next'} → ${e().to}`}
+                                    </Text>
+                                    <Button
+                                        label="Unwire"
+                                        onPress={() =>
+                                            change({
+                                                ...draft()!,
+                                                edges: draft()!.edges.filter((x) => x !== e()),
+                                            })
+                                        }
+                                    />
+                                </View>
+                            )}
+                        </Each>
+                    </If>
+                </View>
+                <Button
+                    label="Remove step"
+                    tone="danger"
+                    onPress={() => (change(withoutNode(draft()!, props.id)), selected.set(null))}
+                />
+            </View>
+        </If>
+    );
+}
+
+// ── Runs ───────────────────────────────────────────────────────────────────────────────────────
+
+function Runs() {
+    const timer = setInterval(() => void loadRuns(), 3000);
+    cleanup(() => clearInterval(timer));
+    const answer = async (run: string, yes: boolean) => {
+        try {
+            await daemon.call('AnswerWorkflow', { run, yes });
+            setTimeout(() => void loadRuns(), 500);
+        } catch (e) {
+            problem.set(failure(e));
+        }
+    };
+    return (
+        <View style={{ gap: S.md }}>
+            <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>Runs</Text>
+            <If
+                when={runs().length > 0}
+                else={<Muted>No runs yet. Run now starts one by hand.</Muted>}
+            >
+                <Each of={runs()} key={(r: Run) => r.id}>
+                    {(r) => (
+                        <View
+                            onPress={() => litRun.set(litRun() === r().id ? null : r().id)}
+                            style={{
+                                gap: z(4),
+                                padding: S.sm,
+                                borderRadius: R.sm,
+                                borderWidth: 1,
+                                borderColor: litRun() === r().id ? SEDGE : C().border,
+                            }}
+                        >
+                            <Text style={{ fontSize: T.meta, color: C().fg }}>
+                                {`${new Date(r().at).toLocaleTimeString()} · ${r().status}${r().error ? `: ${r().error}` : ''}`}
+                            </Text>
+                            <Text
+                                style={{
+                                    fontSize: T.meta,
+                                    color: C().fg3,
+                                    numberOfLines: 2,
+                                    textOverflow: 'ellipsis',
+                                }}
+                            >
+                                {`${r().event.source}: ${r().event.text}`}
+                            </Text>
+                            <If when={litRun() === r().id}>
+                                <Each
+                                    of={r().steps}
+                                    key={(s: Run['steps'][number]) => `${s.node}@${s.at}`}
+                                >
+                                    {(s) => (
+                                        <Text
+                                            style={{
+                                                fontSize: T.meta,
+                                                color: stepColor(s().outcome),
+                                            }}
+                                        >
+                                            {`${s().node}: ${s().outcome}`}
+                                        </Text>
+                                    )}
+                                </Each>
+                            </If>
+                            <If when={r().question}>
+                                <Text style={{ fontSize: T.meta, color: C().fg }}>
+                                    {r().question!}
+                                </Text>
+                                <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                    <Button
+                                        label="Yes"
+                                        tone="primary"
+                                        onPress={() => void answer(r().id, true)}
+                                    />
+                                    <Button label="No" onPress={() => void answer(r().id, false)} />
+                                </View>
+                            </If>
+                        </View>
+                    )}
+                </Each>
+            </If>
+        </View>
+    );
+}
+
+// ── Adding ─────────────────────────────────────────────────────────────────────────────────────
+
+/** Where an exported workflow goes: your Downloads folder. */
+const downloads = () => `${Paths.home() ?? ''}/Downloads`;
+
+/** Writes the open workflow to `<name>.sflow` in Downloads, and says where. */
+async function exportOpen() {
+    const name = open();
+    const workflow = draft();
+    if (!name || !workflow) return;
+    const path = `${downloads()}/${name}${SFLOW_EXTENSION}`;
+    try {
+        await fs.writeFile(
+            path,
+            toSflow(name, placed(workflow), `sedge ${status()?.info.version ?? ''}`.trim()),
+        );
+        problem.set('');
+        shared.set(
+            `Saved ${path}. Send it to anyone with sedge; they open it with Share… › Import.`,
+        );
+    } catch (e) {
+        problem.set(`Couldn't save ${path}: ${failure(e)}`);
+    }
+}
+
+/** Opens a .sflow file on the canvas, not saved yet: Save adds it, after it's checked. */
+export async function importSflow(path: string) {
+    try {
+        const read = fromSflow(await fs.readFile(path, 'utf8'));
+        if ('problem' in read) return problem.set(`${path}: ${read.problem}`);
+        let name = read.name;
+        for (let n = 2; list()?.some((w) => w.name === name); n++) name = `${read.name}-${n}`;
+        openWorkflow(name, read.workflow);
+        shared.set(
+            `Opened ${path} as "${name}". Check what it does before you save it: its tools and agents run as you.`,
+        );
+    } catch (e) {
+        problem.set(`Couldn't read ${path}: ${failure(e)}`);
+    }
+}
+
+const shareMenu = (): MenuItem[] => [
+    {
+        label: `Export as ${SFLOW_EXTENSION}`,
+        disabled: !draft(),
+        onSelect: () => void exportOpen(),
+    },
+    {
+        label: 'Import a .sflow file…',
+        onSelect: () =>
+            void chooseFile(downloads(), 'Open a .sflow workflow').then(
+                (path) => path && void importSflow(path),
+            ),
+    },
+];
+
+/** Add step…: every kind, from the shared chooser, placed where you're looking. */
+const chooseStep = (at?: Point) =>
+    chooseOption(
+        'Add a step',
+        (Object.keys(NODE_WORDS) as NodeType[]).map((t) => ({
+            value: t,
+            label: NODE_WORDS[t].name,
+            detail: NODE_WORDS[t].does,
+        })),
+        null,
+        (t) => {
+            const n = Object.keys(draft()!.nodes).length;
+            addStep(
+                t as NodeType,
+                at ?? { x: -pan().x + 80 + (n % 4) * 40, y: -pan().y + 80 + (n % 4) * 30 },
+            );
+        },
+    );
+
+function NewWorkflow() {
+    const name = signal('');
+    const from = signal<string | null>(null);
+    const clean = () =>
+        name()
+            .trim()
+            .toLowerCase()
+            .replace(/[\s_]+/g, '-')
+            .replace(/[^a-z0-9-]/g, '');
+    const taken = () => !!list()?.some((w) => w.name === clean());
+    const create = () => {
+        const n = clean();
+        const start: WorkflowNode = from()
+            ? { type: 'start', signal: from()!, x: 40, y: 80 }
+            : { type: 'start', every: '1h', x: 40, y: 80 };
+        openWorkflow(n, {
+            nodes: {
+                start,
+                agent: {
+                    type: 'agent',
+                    instruction: 'Look into it and tell me what matters: {{event.text}}',
+                    x: 340,
+                    y: 80,
+                },
+            },
+            edges: [{ from: 'start', to: 'agent' }],
+        });
+        creating.set(false);
+    };
+    return (
+        <Popup
+            label="New workflow"
+            onClose={() => creating.set(false)}
+            width={460}
+            top={110}
+            backdropCloses={false}
+            style={{ padding: S.xl, gap: S.md }}
+        >
+            <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                New workflow
+            </Text>
+            <Muted>What happens to an event, step by step: you draw it, sedge runs it.</Muted>
+            <Field
+                label="Name"
+                value={name()}
+                placeholder="ci-triage, inbox-sort"
+                onChange={(v) => name.set(v)}
+            />
+            <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>Starts from</Text>
+            <Choices
+                title="What starts it"
+                options={[
+                    'a schedule',
+                    ...connections()
+                        .filter((c) => c.type === 'signal')
+                        .map((c) => c.name),
+                ]}
+                value={from() ?? 'a schedule'}
+                onPick={(v) => from.set(v === 'a schedule' ? null : v)}
+            />
+            <If when={taken()}>
+                <Text style={{ fontSize: T.meta, color: '#e5534b' }}>
+                    There's already a workflow by that name.
+                </Text>
+            </If>
+            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                <Button
+                    label="Create"
+                    tone="primary"
+                    disabled={!/^[a-z][a-z0-9-]*$/.test(clean()) || taken()}
+                    onPress={create}
+                />
+                <Button label="Cancel" onPress={() => creating.set(false)} />
+            </View>
+        </Popup>
+    );
+}
+
+// ── The page ───────────────────────────────────────────────────────────────────────────────────
+
+export function Workflows() {
+    void loadWorkflows();
+    effect(() => {
+        // The first workflow opens when nothing is; one opened before the list came, once it has.
+        const first = list()?.[0];
+        if (!open() && first) openWorkflow(first.name);
+        const waiting = open() && !draft() ? list()?.find((w) => w.name === open()) : undefined;
+        if (waiting) (draft.set(waiting.workflow), void loadRuns());
+    });
+    const info = () => list()?.find((w) => w.name === open());
+    const enabled = () => draft()?.enabled !== false;
+    return (
+        <View
+            style={{ flex: 1 }}
+            onFileDrop={(e) => {
+                const file = e.uris
+                    .map((u) => decodeURIComponent(u.replace(/^file:\/\//, '')))
+                    .find((u) => u.endsWith(SFLOW_EXTENSION));
+                if (file) void importSflow(file);
+            }}
+        >
+            <Header
+                title="Workflows"
+                summary="What happens to an event, step by step: draw it, and sedge runs it."
+            >
+                <Button label="New workflow…" icon="plus" onPress={() => creating.set(true)} />
+            </Header>
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+                {/* Your workflows. */}
+                <View
+                    style={{
+                        width: z(200),
+                        borderRightWidth: 1,
+                        borderColor: C().border,
+                        padding: S.sm,
+                        gap: z(2),
+                    }}
+                >
+                    <If
+                        when={list()?.length}
+                        else={
+                            <View style={{ padding: S.sm }}>
+                                <Muted>None yet.</Muted>
+                            </View>
+                        }
+                    >
+                        <Each of={list() ?? []} key={(w: Info) => w.name}>
+                            {(w) => (
+                                <View
+                                    onPress={() => openWorkflow(w().name)}
+                                    style={{
+                                        padding: S.sm,
+                                        borderRadius: R.sm,
+                                        gap: z(2),
+                                        backgroundColor:
+                                            open() === w().name ? C().raised : 'transparent',
+                                    }}
+                                >
+                                    <View
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: z(6),
+                                        }}
+                                    >
+                                        <View
+                                            style={{
+                                                width: z(7),
+                                                height: z(7),
+                                                borderRadius: z(4),
+                                                backgroundColor: w().problems.length
+                                                    ? '#e5534b'
+                                                    : w().workflow.enabled === false
+                                                      ? C().fg3
+                                                      : SEDGE,
+                                            }}
+                                        />
+                                        <Text
+                                            style={{
+                                                flex: 1,
+                                                fontSize: T.ui,
+                                                color: C().fg,
+                                                numberOfLines: 1,
+                                                textOverflow: 'ellipsis',
+                                            }}
+                                        >
+                                            {w().name}
+                                        </Text>
+                                        <If when={w().waitingForYou > 0}>
+                                            <Text
+                                                style={{ fontSize: T.meta, color: '#d29922' }}
+                                            >{`${w().waitingForYou} ${w().waitingForYou === 1 ? 'question' : 'questions'}`}</Text>
+                                        </If>
+                                    </View>
+                                    <Text style={{ fontSize: T.meta, color: C().fg3 }}>
+                                        {w().lastRun
+                                            ? `${w().lastRun!.status} · ${new Date(w().lastRun!.at).toLocaleTimeString()}`
+                                            : 'no runs yet'}
+                                    </Text>
+                                </View>
+                            )}
+                        </Each>
+                    </If>
+                </View>
+                {/* The canvas. */}
+                <If
+                    when={draft()}
+                    else={
+                        <View
+                            style={{
+                                flex: 1,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: S.md,
+                            }}
+                        >
+                            <Muted>
+                                No workflow open. New workflow… draws one; Signals' Open as workflow
+                                starts from a signal.
+                            </Muted>
+                        </View>
+                    }
+                >
+                    <View style={{ flex: 1 }}>
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: S.sm,
+                                paddingHorizontal: S.md,
+                                paddingVertical: S.sm,
+                                borderBottomWidth: 1,
+                                borderColor: C().border,
+                            }}
+                        >
+                            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                                {open() ?? ''}
+                            </Text>
+                            <If when={dirty()}>
+                                <Text style={{ fontSize: T.meta, color: '#d29922' }}>
+                                    not saved
+                                </Text>
+                            </If>
+                            <View style={{ flex: 1 }} />
+                            <Text
+                                style={{ fontSize: T.meta, color: C().fg2 }}
+                                tooltip="A model answers every Ask me for you; when it isn't sure, the run asks you after all."
+                            >
+                                Fully automatic
+                            </Text>
+                            <Switch
+                                on={() => draft()?.automatic === true}
+                                onChange={(on) =>
+                                    change({ ...draft()!, automatic: on ? true : undefined })
+                                }
+                            />
+                            <Text style={{ fontSize: T.meta, color: C().fg2 }}>On</Text>
+                            <Switch
+                                on={enabled}
+                                onChange={(on) =>
+                                    change({ ...draft()!, enabled: on ? undefined : false })
+                                }
+                            />
+                            <Button label="Add step…" icon="plus" onPress={() => chooseStep()} />
+                            <Button
+                                label="Run now"
+                                disabled={dirty() || !info()}
+                                onPress={() => void runNow()}
+                            />
+                            <If when={dirty() && info()}>
+                                <Button label="Revert" onPress={() => openWorkflow(open()!)} />
+                            </If>
+                            <Button
+                                label={saving() ? 'Saving…' : 'Save'}
+                                tone="primary"
+                                disabled={!dirty() || saving()}
+                                onPress={() => void save()}
+                            />
+                            <Button
+                                label="Share…"
+                                onPress={(() => void Menu.popup(shareMenu())) as () => void}
+                            />
+                            <Button
+                                label="Remove"
+                                tone="danger"
+                                onPress={() => void removeOpen()}
+                            />
+                        </View>
+                        <If when={problem() || info()?.problems.length}>
+                            <View
+                                style={{
+                                    paddingHorizontal: S.md,
+                                    paddingVertical: z(6),
+                                    backgroundColor: 'rgba(229,83,75,0.12)',
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        fontSize: T.meta,
+                                        color: '#e5534b',
+                                        userSelect: 'text',
+                                    }}
+                                >
+                                    {problem() || info()!.problems.join(' ')}
+                                </Text>
+                            </View>
+                        </If>
+                        <If when={shared()}>
+                            <View
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: S.sm,
+                                    paddingHorizontal: S.md,
+                                    paddingVertical: z(6),
+                                    backgroundColor: C().raised,
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        flex: 1,
+                                        fontSize: T.meta,
+                                        color: C().fg,
+                                        userSelect: 'text',
+                                    }}
+                                >
+                                    {shared()}
+                                </Text>
+                                <Button label="OK" onPress={() => shared.set('')} />
+                            </View>
+                        </If>
+                        <If when={theirs()}>
+                            <View
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: S.sm,
+                                    paddingHorizontal: S.md,
+                                    paddingVertical: z(6),
+                                    backgroundColor: 'rgba(210,153,34,0.14)',
+                                }}
+                            >
+                                <Text style={{ flex: 1, fontSize: T.meta, color: C().fg }}>
+                                    sedge saved its version of this workflow; your changes aren't in
+                                    it.
+                                </Text>
+                                <Button
+                                    label="Take sedge's"
+                                    onPress={() => (
+                                        draft.set(theirs()),
+                                        dirty.set(false),
+                                        theirs.set(null)
+                                    )}
+                                />
+                                <Button label="Keep mine" onPress={() => theirs.set(null)} />
+                            </View>
+                        </If>
+                        <Board />
+                    </View>
+                    {/* The selected step, the runs, or sedge to ask. */}
+                    <View style={{ width: z(320), borderLeftWidth: 1, borderColor: C().border }}>
+                        <View
+                            style={{ padding: S.sm, borderBottomWidth: 1, borderColor: C().border }}
+                        >
+                            <Segmented
+                                options={[
+                                    ['step', 'Step'],
+                                    ['runs', 'Runs'],
+                                    ['chat', 'Ask sedge'],
+                                ]}
+                                value={pane}
+                                onChange={(v) => pane.set(v)}
+                            />
+                        </View>
+                        <If when={pane() === 'chat'}>
+                            <WorkflowChat
+                                name={open}
+                                workflow={draft}
+                                dirty={dirty}
+                                onSettled={() => void takeSedgesVersion()}
+                            />
+                        </If>
+                        <If when={pane() !== 'chat'}>
+                            <Scrolling>
+                                <If
+                                    when={pane() === 'step' && selected()}
+                                    else={
+                                        <If
+                                            when={pane() === 'runs'}
+                                            else={<Muted>Select a step to change it.</Muted>}
+                                        >
+                                            <Runs />
+                                        </If>
+                                    }
+                                >
+                                    <Inspector id={selected()!} />
+                                </If>
+                            </Scrolling>
+                        </If>
+                    </View>
+                </If>
+            </View>
+            <If when={creating()}>
+                <NewWorkflow />
+            </If>
+        </View>
+    );
+}
+
+function Scrolling(props: { children: any }) {
+    return (
+        <ScrollBox>
+            <View style={{ padding: S.lg }}>{props.children}</View>
+        </ScrollBox>
+    );
+}

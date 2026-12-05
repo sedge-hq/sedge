@@ -49,7 +49,11 @@ export const modelFor = (
 ): string | undefined => {
     const only = new Set(sources);
     const source = only.size === 1 ? [...only][0]! : undefined;
+    // A workflow's agent step: the step's own model (source `workflow:<name>:<step>`).
+    const step = source ? /^workflow:([a-z][a-z0-9-]*):(.+)$/.exec(source) : null;
+    const stepNode = step ? config.workflows?.[step[1]!]?.nodes[step[2]!] : undefined;
     return (
+        (stepNode?.type === 'agent' ? stepNode.model : undefined) ??
         (source ? config.connections?.[source]?.model : undefined) ??
         config.agents?.[agent]?.model ??
         config.model

@@ -99,6 +99,8 @@ offers a channel to reach you on.
   test event, Turn off, Edit… for its agent, instruction and filters, and Remove…. Named values
   (`state.<name>` in conditions) can be set, edited and cleared there too. Channels and Signals
   have the same options as the agent's connect, update_signal, disconnect and set_value tools.
+- **Workflows**: what happens to an event, drawn as a graph you edit, with a chat beside it where
+  sedge drafts and changes workflows for you ([Workflows](./workflows.md)).
 - **New channel… and New signal…** list every kind there is, sedge's own and the ones you added: type
   to search, ↑ and ↓ to move, Return to pick. One that isn't installed yet is installed first, and its
   form opens. When none fits, **Something else…** opens a chat that asks sedge to

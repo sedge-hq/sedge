@@ -4,6 +4,7 @@ export { Inbox, type NewEvent, type Outcome, type Waiting } from './inbox';
 export { Kv } from './kv';
 export { Outbox, type NewOutboxMessage } from './outbox';
 export { Timers, type NewTimer } from './timers';
+export { WorkflowRuns, type RunChange } from './workflows';
 export * from './schema';
 
 import { Layer } from 'effect';
@@ -13,9 +14,15 @@ import { Inbox } from './inbox';
 import { Kv } from './kv';
 import { Outbox } from './outbox';
 import { Timers } from './timers';
+import { WorkflowRuns } from './workflows';
 
 /** Every store, over one SQLite file. */
 export const StoresLive = (filename: string) =>
-    Layer.mergeAll(Inbox.layer, Timers.layer, Outbox.layer, Approvals.layer, Kv.layer).pipe(
-        Layer.provideMerge(Database.layer(filename)),
-    );
+    Layer.mergeAll(
+        Inbox.layer,
+        Timers.layer,
+        Outbox.layer,
+        Approvals.layer,
+        Kv.layer,
+        WorkflowRuns.layer,
+    ).pipe(Layer.provideMerge(Database.layer(filename)));

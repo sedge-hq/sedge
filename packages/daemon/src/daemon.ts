@@ -26,6 +26,7 @@ import { ensureMemory } from './memory';
 import { ownProgram, type Program, untilReplaced } from './program';
 import { Runtime, WorkerWake } from './runtime';
 import { McpBridge } from './mcp-bridge';
+import { Workflows, WorkflowWake } from './workflows';
 import { DaemonControl, ServerLive, type ShutdownRequest } from './server';
 import { daemonLog, startLoginService, startOnce } from './service';
 import { Settings } from './settings';
@@ -139,6 +140,7 @@ export const runDaemon = (
             WorkerWake.layer,
             ApprovalWatch.layer,
             McpBridge.layer,
+            WorkflowWake.layer,
             Settings.layer(paths, config),
         );
         // What the user hears about, from every part below; OS pop-ups through this platform's.
@@ -178,7 +180,11 @@ export const runDaemon = (
                 ),
             ),
         ).pipe(Layer.provide(delivery));
-        const core = Runtime.layer.pipe(Layer.provideMerge(agent), Layer.provideMerge(delivery));
+        const core = Workflows.layer.pipe(
+            Layer.provideMerge(Runtime.layer),
+            Layer.provideMerge(agent),
+            Layer.provideMerge(delivery),
+        );
         const app = Layer.mergeAll(
             ServerLive(paths),
             AccountProblemsLive,

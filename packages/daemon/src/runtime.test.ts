@@ -64,6 +64,12 @@ const setup = async (
                             ),
                         catch: (cause) => new AgentRunError({ message: String(cause) }),
                     }),
+                decide: (input) =>
+                    Effect.succeed({
+                        answer: input.answers[0] ?? 'unsure',
+                        reason: 'test',
+                        model: 'test/decide',
+                    }),
                 mcp: {
                     servers: Effect.succeed([]),
                     tools: () => Effect.succeed([]),

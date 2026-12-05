@@ -157,6 +157,75 @@ export const approvals = sqliteTable(
     (table) => [index('approvals_lookup_idx').on(table.thread, table.inputHash, table.status)],
 );
 
+/** What started a workflow's run: an event's text and details, and where it came from. */
+export interface WorkflowEvent {
+    readonly text: string;
+    readonly details?: unknown;
+    /** The signal, `schedule` or `manual`. */
+    readonly source: string;
+}
+
+/**
+ * What a waiting run waits for, at `node`: an agent's answer (its inbox item) or yours. A run
+ * waiting for a time has none, only `waitUntil`.
+ */
+export type WorkflowWait =
+    | {
+          readonly kind: 'agent';
+          readonly node: string;
+          readonly source: string;
+          readonly externalId: string;
+      }
+    | { readonly kind: 'answer'; readonly node: string; readonly question: string };
+
+/**
+ * A workflow's runs: an event goes through its graph node by node. `frontier` is the nodes still to
+ * run, in order; `outputs` what each node that ran gave. A run waiting for a time, an agent or the
+ * user is `waiting`; a crash loses nothing, since the run picks up at its frontier.
+ */
+export const workflowRuns = sqliteTable(
+    'workflow_runs',
+    {
+        id: text('id').primaryKey(),
+        workflow: text('workflow').notNull(),
+        status: text('status', { enum: ['running', 'waiting', 'done', 'stopped', 'failed'] })
+            .notNull()
+            .default('running'),
+        event: text('event', { mode: 'json' }).$type<WorkflowEvent>().notNull(),
+        frontier: text('frontier', { mode: 'json' }).$type<ReadonlyArray<string>>().notNull(),
+        outputs: text('outputs', { mode: 'json' })
+            .$type<Readonly<Record<string, string>>>()
+            .notNull(),
+        /** Set while `waiting`: until when, and for what. */
+        waitUntil: integer('wait_until', { mode: 'number' }),
+        waitingFor: text('waiting_for', { mode: 'json' }).$type<WorkflowWait>(),
+        /** The event came from outside (a signal): agent steps treat it as untrusted. */
+        untrusted: integer('untrusted', { mode: 'boolean' }).notNull().default(false),
+        error: text('error'),
+        createdAt,
+        finishedAt: integer('finished_at', { mode: 'number' }),
+    },
+    (table) => [
+        index('workflow_runs_status_idx').on(table.status, table.waitUntil),
+        index('workflow_runs_workflow_idx').on(table.workflow, table.createdAt),
+    ],
+);
+
+/** What each node of a run did, in order: for the run's history and "why didn't it…". */
+export const workflowSteps = sqliteTable(
+    'workflow_steps',
+    {
+        id: text('id').primaryKey(),
+        runId: text('run_id').notNull(),
+        node: text('node').notNull(),
+        /** In a few words: `passed`, `stopped by match`, `urgent`, `waiting 5m`. */
+        outcome: text('outcome').notNull(),
+        output: text('output'),
+        createdAt,
+    },
+    (table) => [index('workflow_steps_run_idx').on(table.runId, table.createdAt)],
+);
+
 /** Small bits of daemon state that must survive restarts, such as Telegram's update offset. */
 export const kv = sqliteTable('kv', {
     key: text('key').primaryKey(),
@@ -167,3 +236,5 @@ export type InboxItem = typeof inbox.$inferSelect;
 export type Timer = typeof timers.$inferSelect;
 export type OutboxMessage = typeof outbox.$inferSelect;
 export type Approval = typeof approvals.$inferSelect;
+export type WorkflowRun = typeof workflowRuns.$inferSelect;
+export type WorkflowStep = typeof workflowSteps.$inferSelect;

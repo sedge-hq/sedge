@@ -41,6 +41,7 @@ export const SEDGE_TOOLS = new Set([
     // Looking at what could be set up; setting it up always asks.
     'signals',
     'find_packages',
+    'workflows',
 ]);
 
 /**
@@ -428,6 +429,33 @@ export const setupExtension = (host: AgentHost, runFor: (conversationId: number)
                     'Set up sedge: stop a signal and forget it, with its secrets. Needs the user’s approval.',
                 parameters: obj({ name: str() }),
                 execute: setUp('disconnect'),
+            }),
+            defineTool({
+                name: 'workflows',
+                deferred,
+                description:
+                    "Set up sedge: list the workflows (graphs of what happens to a signal's events: filter, decide, agent, tool, ask me, tell me, wait, throttle, remember), each as an outline with its node ids, and how their latest runs went.",
+                parameters: obj({}),
+                execute: async (_args, api) =>
+                    text(await host.workflows(runFor(api.conversationId))),
+            }),
+            defineTool({
+                name: 'save_workflow',
+                deferred,
+                description: `Set up sedge: create or replace a workflow. \`workflow\` is { description?, enabled?, nodes: { <id>: node }, edges: [{ from, out?, to }] }. Nodes: start { signal? | every? ("15m") }, filter { match?, ignore?, when? }, decide { question, answers: [...] } (outputs: each answer and "unsure"), if { when } (yes/no), agent { instruction, agent?, thread?: "own"|"each" } (next/failed), tool { server, tool, arguments? (JSON text) } (next/failed), approve { question } (asks the user: yes/no), notify { text }, wait { for: "5m" }, throttle { every }, remember { name, value }. Every node takes title?, x?, y?. Text can use {{event.text}}, {{event.details.x}}, {{last}}, {{<node-id>}}, {{state.name}}. A signal a workflow starts from hands it its events instead of waking you. Needs the user's approval.`,
+                parameters: obj({
+                    name: str({ description: 'Lowercase letters, digits and dashes.' }),
+                    workflow: unknown(),
+                }),
+                execute: setUp('save_workflow'),
+            }),
+            defineTool({
+                name: 'remove_workflow',
+                deferred,
+                description:
+                    'Set up sedge: remove a workflow; its unfinished runs stop. Needs the user’s approval.',
+                parameters: obj({ name: str() }),
+                execute: setUp('remove_workflow'),
             }),
         ],
     });

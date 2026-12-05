@@ -1,6 +1,6 @@
 import { resolveFrom, type RunContext } from '@sedge-hq/agent';
-import { type AgentEntry, selfCommand } from '@sedge-hq/core';
-import type { SecretNeed } from '@sedge-hq/db';
+import { type AgentEntry, outlineOf, selfCommand } from '@sedge-hq/core';
+import { type SecretNeed, WorkflowRuns } from '@sedge-hq/db';
 import {
     describeChanges,
     describeConnection,
@@ -21,6 +21,7 @@ import { LiveConfig } from './live-config';
 import { privateGuard } from './private';
 import { Settings } from './settings';
 import { agentOf, MAIN, subagentOf } from './threads';
+import { checkWorkflow, removeWorkflow, saveWorkflow } from './workflows';
 
 /**
  * What an agent may set up when you let it: agents, packages and signals. Every one of these calls
@@ -36,6 +37,8 @@ export const SETUP_TOOLS: ReadonlySet<string> = new Set([
     'connect',
     'update_signal',
     'disconnect',
+    'save_workflow',
+    'remove_workflow',
 ]);
 
 /** A setup call, checked: what to ask the user, and how to do it once they say yes. */
@@ -85,6 +88,7 @@ export const makeSetup = Effect.gen(function* () {
     const live = yield* LiveConfig;
     const { paths, workspace } = yield* Settings;
     const { isPrivate } = privateGuard(paths, workspace);
+    const workflowRuns = yield* WorkflowRuns;
 
     /**
      * Whether a setting anywhere in `value` is the path of one of sedge's own files. A command's text
@@ -353,8 +357,58 @@ export const makeSetup = Effect.gen(function* () {
                         ),
                 };
             }
+
+            case 'save_workflow': {
+                const checked = checkWorkflow(config, name, input.workflow);
+                if ('problem' in checked) return { refused: checked.problem };
+                const existing = config.workflows?.[name];
+                return {
+                    title: `${existing ? 'Change' : 'Create'} the workflow "${name}"`,
+                    detail: `${checked.workflow.description ? `${checked.workflow.description}\n` : ''}${outlineOf(checked.workflow)}${checked.workflow.enabled === false ? '\n(Turned off.)' : ''}`,
+                    run: () =>
+                        saveWorkflow(paths, name, checked.workflow).pipe(
+                            Effect.provideService(WorkflowRuns, workflowRuns),
+                            Effect.as(`${existing ? 'Changed' : 'Created'} the workflow ${name}.`),
+                        ),
+                };
+            }
+
+            case 'remove_workflow': {
+                const existing = config.workflows?.[name];
+                if (!existing) return { refused: `There's no workflow called ${name}.` };
+                return {
+                    title: `Remove the workflow "${name}"`,
+                    detail: `${outlineOf(existing)}\nIts unfinished runs stop.`,
+                    run: () =>
+                        removeWorkflow(paths, name).pipe(
+                            Effect.provideService(WorkflowRuns, workflowRuns),
+                            Effect.as(`Removed the workflow ${name}.`),
+                        ),
+                };
+            }
         }
         return { refused: `${tool} isn't something to set up.` };
+    });
+
+    /** Your workflows as outlines, with how their latest runs went. */
+    const workflows = Effect.gen(function* () {
+        const config = yield* live.current;
+        const entries = Object.entries(config.workflows ?? {});
+        if (entries.length === 0) return 'No workflows yet.';
+        const parts: Array<string> = [];
+        for (const [name, workflow] of entries) {
+            const recent = yield* workflowRuns.recent(name, 3);
+            const runs = recent
+                .map(
+                    (r) =>
+                        `  ${new Date(r.createdAt).toLocaleString()}: ${r.status}${r.error ? ` (${r.error})` : ''}, ${r.steps.map((st) => `${st.node} ${st.outcome}`).join(' → ')}`,
+                )
+                .join('\n');
+            parts.push(
+                `${name}${workflow.enabled === false ? ' (off)' : ''}${workflow.description ? `: ${workflow.description}` : ''}\n${outlineOf(workflow)}${runs ? `\nLatest runs:\n${runs}` : ''}`,
+            );
+        }
+        return parts.join('\n\n');
     });
 
     /** The signals connected, and the kinds that can be. */
@@ -370,5 +424,5 @@ export const makeSetup = Effect.gen(function* () {
             ? Effect.succeed('Not in a run woken by outside content.')
             : Effect.promise(() => findPackages(query));
 
-    return { plan, signals, packages };
+    return { plan, signals, packages, workflows };
 });

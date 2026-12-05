@@ -1,0 +1,123 @@
+---
+title: Workflows
+description: Draw what happens to an event, step by step, and sedge runs it.
+---
+
+A signal on its own wakes an agent with your instruction. A **workflow** lets you say what happens
+in between, step by step: let only some events through, have a model decide, ask an agent, call a
+tool, ask you yes or no, tell you, wait. Each step's outputs are wires to the next steps, so a
+path can branch, skip steps, or meet another.
+
+```
+new-issues' events
+  Only crashes: Filter: matching crash
+    Ask me: A crash was reported: {{event.text}}. Tell the team?
+      yes → Tell me: Told the team about {{event.text}}
+      no → Tell me: Kept it to myself.
+```
+
+## Draw one
+
+In the desktop app, **Workflows** in the sidebar:
+
+- **New workflow…** asks for a name and what starts it: a signal, or a schedule.
+- **Add step…**, or right-click empty space › Add step here, adds a step. Drag a step by its
+  header to move it; drag the dot of one of its outputs onto another step to wire them. Drag empty
+  space, or scroll, to move around; pinch, or ⌘/Ctrl and scroll, to zoom, and Fit shows it all.
+  Right-click empty space for **Tidy up** (lays every step out again), or a step to edit,
+  duplicate, unwire or remove it.
+- Select a step to change it on the right (**Step**): what it's set to, its name, its model where
+  it has one, and the wires it has. Every list to pick from takes typing to search, ↑ ↓ and Return.
+- **Save** checks it first and says what's wrong, if anything. **On** turns it off and on; off,
+  no new runs start. **Fully automatic** has a model answer every Ask me for you.
+- **Runs** lists its runs. Pick one to light the steps it went through on the canvas, green where
+  it went on, red where it stopped; a run waiting for you has Yes and No.
+- **Ask sedge** is a chat beside the canvas: say what should happen ("when a CI run fails on main,
+  ask me whether to page the team"), and sedge drafts or changes the workflow you have open. It
+  asks before it saves, there in the chat; the canvas then shows what it saved, and you go on
+  editing by hand. If you had changes of your own, you choose whose to keep.
+- **Share…** › Export writes the workflow to `<name>.sflow` in your Downloads folder, to send to
+  anyone with sedge. Import opens one (or drop a `.sflow` file on the page) on the canvas, not
+  saved: look at what it does, change what you need (a signal it names that you don't have), and
+  Save.
+- On **Signals**, **Open as workflow** opens a signal's path (its triage or labels, then its
+  agent) as a workflow to change and save.
+
+In the terminal, ask sedge ("make a workflow that…"): it shows you the workflow as an outline and
+saves it when you say yes. `/workflows` lists yours as outlines; `/workflows <name>` shows its
+latest runs step by step. `export_workflow` and `import_workflow` write and read `.sflow` files. A
+terminal can't draw the graph, so it shows outlines instead.
+
+## Steps
+
+| Step     | What it does                                                                   | Outputs                   |
+| -------- | ------------------------------------------------------------------------------ | ------------------------- |
+| Start    | A signal's events start runs, or a run starts every `15m`, `1h`, `1d`.         | next                      |
+| Filter   | Goes on only when the event matches: `match`, `ignore`, `when`, as a signal's. | next                      |
+| If       | A condition (`when`), as a signal's.                                           | yes, no                   |
+| Decide   | A model picks one of your answers to a question about the event.               | each answer, and `unsure` |
+| Agent    | An agent does what you say, with the event, with its model or the step's.      | next, failed              |
+| Tool     | Calls a tool of one of your [MCP servers](./mcp-and-skills.md#mcp-servers).    | next, failed              |
+| Ask me   | Asks you yes or no on your channels (and in the app's runs), or a model does.  | yes, no                   |
+| Tell me  | Sends you a message.                                                           | next                      |
+| Wait     | Goes on after `30s`, `5m`, `2h`.                                               | next                      |
+| Throttle | One run gets through per `10m`; the others stop here.                          | next                      |
+| Remember | Sets a [named value](./channels-and-signals.md#named-values) (`state.<name>`). | next                      |
+
+Text in a step can use what the run has so far: `{{event.text}}`, `{{event.details.status}}`,
+`{{last}}` (the step before's output), `{{<step id>}}` (a step's output; `{{<step id>.field}}`
+reads into a JSON one) and `{{state.mode}}`.
+
+**Decide** uses the step's model, else the [judge](./security.md#ask-auto-or-yolo), else the cheap
+model triage uses. A decision model (Jev, Microsoft Decision) answers fastest and says how sure it
+is; under 60 % it's `unsure`. An **Agent** step can have a model of its own (a chat model); without
+one it uses its agent's.
+
+**Ask me** can be answered by a model instead of you (Answered by: A model, or the workflow's
+**Fully automatic**): the step's model or the judge answers as you would, and when it isn't sure
+the run asks you after all, so nothing goes ahead on a guess. The run's steps say which answered,
+and why. Agent steps follow your [permission mode](./security.md#ask-auto-or-yolo): with auto or
+YOLO, nothing in a fully automatic workflow waits for you.
+
+## How runs go
+
+- A signal that a workflow starts from hands it its events instead of waking its agent: after the
+  signal's own `match`, `ignore`, `when`, `changes` and `throttle`. Its `debounce`, `batch`,
+  `triage` and `reaction` are for when it wakes its agent; in a workflow, use Wait, Throttle and
+  Decide.
+- A run goes path by path: everything after one output, then the next. A wire that loops back is
+  stopped after 200 steps.
+- Every step is kept as it happens, so a restart picks a run up where it was: one waiting for an
+  agent, for you, or for a time goes on when that comes.
+- **Agent** steps go to the agent's inbox like any event, with the same limits and permissions.
+  Events from a signal are outside content, so those runs get the
+  [stricter permissions](./channels-and-signals.md#permissions-for-what-signals-bring).
+- **Tool** steps call the tool as you set it up, without asking: choose ones you'd let run.
+
+## In config.json
+
+Workflows are in `~/.sedge/config.json` under `workflows`, by name, as the app saves them:
+
+```json
+{
+    "workflows": {
+        "crash-alerts": {
+            "description": "Crashes ask me first.",
+            "nodes": {
+                "start": { "type": "start", "signal": "new-issues", "x": 40, "y": 80 },
+                "crash": { "type": "filter", "match": "crash", "x": 330, "y": 80 },
+                "ask": { "type": "approve", "question": "Tell the team about {{event.text}}?" },
+                "tell": { "type": "notify", "text": "Told the team: {{event.text}}" }
+            },
+            "edges": [
+                { "from": "start", "to": "crash" },
+                { "from": "crash", "to": "ask" },
+                { "from": "ask", "out": "yes", "to": "tell" }
+            ]
+        }
+    }
+}
+```
+
+`x` and `y` are where a step sits on the canvas; one without them is placed for you. `enabled:
+false` turns a workflow off.

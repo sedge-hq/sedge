@@ -73,6 +73,9 @@ gave when connecting it ("tell me if it's my commit", "retry once, then tell me"
 into the `main` conversation, so a follow-up question on Telegram has the context, unless you gave
 the signal to another [agent](./agents.md).
 
+For more than one step between an event and the agent (decide, ask you, call a tool, wait), draw
+a [workflow](./workflows.md) that starts from the signal: it takes the signal's events from then on.
+
 ### Filtering, throttling and triage
 
 A signal can fire more than you care about. These settings on any signal decide what reaches the

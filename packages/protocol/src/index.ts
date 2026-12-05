@@ -486,6 +486,46 @@ export class NamedValueInfo extends Schema.Class<NamedValueInfo>('sedge/protocol
     by: Schema.String,
 }) {}
 
+/** A workflow, what's wrong with it, and its runs at a glance. */
+export const WorkflowInfo = Schema.Struct({
+    name: Schema.String,
+    /** The graph, as config.json has it. */
+    workflow: Schema.Unknown,
+    problems: Schema.Array(Schema.String),
+    /** Runs not yet finished, and those waiting for you. */
+    running: Schema.Number,
+    waitingForYou: Schema.Number,
+    lastRun: Schema.optional(
+        Schema.Struct({
+            at: Schema.Number,
+            status: Schema.String,
+            error: Schema.optional(Schema.String),
+        }),
+    ),
+});
+export type WorkflowInfo = typeof WorkflowInfo.Type;
+
+/** One run of a workflow and its steps. */
+export const WorkflowRunInfo = Schema.Struct({
+    id: Schema.String,
+    status: Schema.String,
+    event: Schema.Struct({ text: Schema.String, source: Schema.String }),
+    at: Schema.Number,
+    finishedAt: Schema.optional(Schema.Number),
+    error: Schema.optional(Schema.String),
+    /** When it waits for your yes or no: the question. */
+    question: Schema.optional(Schema.String),
+    steps: Schema.Array(
+        Schema.Struct({
+            node: Schema.String,
+            outcome: Schema.String,
+            output: Schema.optional(Schema.String),
+            at: Schema.Number,
+        }),
+    ),
+});
+export type WorkflowRunInfo = typeof WorkflowRunInfo.Type;
+
 export class AgentError extends Schema.TaggedError<AgentError>()('AgentError', {
     message: Schema.String,
 }) {}
@@ -884,6 +924,37 @@ export class SedgeRpcs extends RpcGroup.make(
      */
     Rpc.make('McpServers', {
         success: Schema.Array(Schema.Struct({ name: Schema.String, status: Schema.String })),
+        error: AgentError,
+    }),
+    /**
+     * Your workflows: each one's graph (as config.json has it; see core's workflow-graph.ts), what's
+     * wrong with it, and how its runs are going.
+     */
+    Rpc.make('Workflows', { success: Schema.Array(WorkflowInfo), error: AgentError }),
+    /** Creates or replaces a workflow; refused, with why, when its graph has problems. */
+    Rpc.make('SaveWorkflow', {
+        payload: { name: Schema.String, workflow: Schema.Unknown },
+        success: WorkflowInfo,
+        error: AgentError,
+    }),
+    /** Removes a workflow and stops its unfinished runs. */
+    Rpc.make('RemoveWorkflow', { payload: { name: Schema.String }, error: AgentError }),
+    /** Starts runs by hand, at each of its starts, with `text` as the event. */
+    Rpc.make('RunWorkflow', {
+        payload: { name: Schema.String, text: Schema.optional(Schema.String) },
+        success: Schema.Array(Schema.String),
+        error: AgentError,
+    }),
+    /** A workflow's latest runs, newest first, with what each step did. */
+    Rpc.make('WorkflowRuns', {
+        payload: { name: Schema.String, limit: Schema.optional(Schema.Number) },
+        success: Schema.Array(WorkflowRunInfo),
+        error: AgentError,
+    }),
+    /** Your yes or no to a run's Ask me; false when it isn't waiting for one. */
+    Rpc.make('AnswerWorkflow', {
+        payload: { run: Schema.String, yes: Schema.Boolean },
+        success: Schema.Boolean,
         error: AgentError,
     }),
     /** The tools an MCP server offers. */

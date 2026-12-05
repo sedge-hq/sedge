@@ -988,6 +988,12 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                         onPress={() => screen.set('signals')}
                     />
                     <NavItem
+                        icon="workflow"
+                        label="Workflows"
+                        selected={screen() === 'workflows'}
+                        onPress={() => screen.set('workflows')}
+                    />
+                    <NavItem
                         icon="memory"
                         label="Memory"
                         selected={screen() === 'memory'}
