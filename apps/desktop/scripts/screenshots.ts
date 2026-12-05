@@ -58,9 +58,16 @@ const version = (
 const cli = ['bun', '--define', `SEDGE_VERSION="${version}"`, join(repo, 'apps/cli/src/main.ts')];
 const log = (line: string) => console.log(`· ${line}`);
 
-const running = Bun.spawnSync(['pgrep', '-f', 'sedge-native-macos-host']).stdout.toString().trim();
-if (running)
-    throw new Error('A Sedge dev app is running: quit it first (the window is found by name).');
+// Another dev build of this checkout would be the same program: quit it first. Others (another
+// checkout's) may stay open: the window shot is found by this run's process.
+const running = Bun.spawnSync([
+    'pgrep',
+    '-f',
+    join(here, 'target', 'debug', 'nsh-app-sedge-native-macos-host'),
+])
+    .stdout.toString()
+    .trim();
+if (running) throw new Error('A dev build of this checkout is running: quit it first.');
 
 // ── The throwaway home ─────────────────────────────────────────────────────────────────────────
 rmSync(HOME, { recursive: true, force: true });
@@ -230,6 +237,46 @@ for (let i = 0; i < 90 && !held; i++) {
 }
 if (!held) throw new Error('no call was held for approval; see /tmp/sedge-shots/daemon.out');
 log('a shell command is waiting for approval');
+// After the failure above reached the ci agent: from here on the workflow takes ci's events.
+// A workflow on the ci signal: decide how bad a failure is, ask before paging, or note it.
+await sedge.saveWorkflow('ci-triage', {
+    description: 'Failed CI runs: decide how bad, ask before paging on-call.',
+    nodes: {
+        start: { type: 'start', signal: 'ci', title: "ci's events", x: 20, y: 110 },
+        how: {
+            type: 'decide',
+            question: 'An outage, or can it wait?',
+            answers: ['outage', 'later'],
+            x: 280,
+            y: 110,
+        },
+        page: { type: 'approve', question: 'Page on-call about: {{event.text}}?', x: 540, y: 20 },
+        paged: { type: 'notify', text: 'Paged on-call: {{event.text}}', x: 800, y: 20 },
+        note: {
+            type: 'remember',
+            name: 'last_ci_failure',
+            value: '{{event.text}}',
+            x: 540,
+            y: 250,
+        },
+    },
+    edges: [
+        { from: 'start', to: 'how' },
+        { from: 'how', out: 'outage', to: 'page' },
+        { from: 'how', out: 'later', to: 'note' },
+        { from: 'page', out: 'yes', to: 'paged' },
+    ],
+});
+log('saved the ci-triage workflow');
+Bun.spawnSync(
+    [
+        ...cli,
+        'emit',
+        'ci',
+        'CI failed on main of garden-co/garden-app: build (deploy step timed out)',
+    ],
+    { env },
+);
 
 // ── The app ────────────────────────────────────────────────────────────────────────────────────
 Bun.spawnSync(['bun', 'scripts/configure.ts', 'dev', '--home', SEDGE_HOME, '--screenshots'], {
@@ -259,6 +306,12 @@ for (let i = 0; ; i++) {
     await Bun.sleep(500);
 }
 log('app up');
+/** This run's development host: other dev builds of the app may be open, and only this one is shot. */
+const hostPid = () =>
+    Bun.spawnSync(['pgrep', '-f', join(here, 'target', 'debug', 'nsh-app-sedge-native-macos-host')])
+        .stdout.toString()
+        .trim()
+        .split('\n')[0] ?? '';
 
 /** SHOTS_SLOW=4: waits four times as long for each step, on a busy machine. */
 const SLOW = Number(process.env.SHOTS_SLOW ?? 1);
@@ -276,7 +329,9 @@ let previous: Buffer | undefined;
 const shot = async (name: string, cmd: Record<string, unknown>, wait = 4) => {
     await command(cmd, wait);
     await command({ tidyTabs: true }, 1.5);
-    const id = Bun.spawnSync([winid, 'sedge-native-macos-host']).stdout.toString().trim();
+    const id = Bun.spawnSync([winid, 'sedge-native-macos-host', hostPid()])
+        .stdout.toString()
+        .trim();
     if (!id) throw new Error('the app window was not found');
     const raw = join(HOME, `${name}.png`);
     Bun.spawnSync(['screencapture', '-x', '-o', '-l', id, raw]);
@@ -312,10 +367,16 @@ if (process.env.SHOTS_CHECK) {
         ['check-values', { connectForm: false, signalsEnd: true }],
     ] as const) {
         await command(cmd, 4);
-        const id = Bun.spawnSync([winid, 'sedge-native-macos-host']).stdout.toString().trim();
+        const id = Bun.spawnSync([winid, 'sedge-native-macos-host', hostPid()])
+            .stdout.toString()
+            .trim();
         Bun.spawnSync(['screencapture', '-x', '-o', '-l', id, join(HOME, `${name}.png`)]);
     }
 }
+// The canvas gets the window's width: the sidebar folds away for this one.
+await shot('workflows', { sidebar: false, workflow: 'ci-triage', workflowPane: 'runs' }, 4);
+await command({ sidebar: true }, 1);
+await shot('skills', { skillSearch: 'pdf' }, 6);
 await shot('agent', { agentPage: 'ci' });
 await shot('models', { screen: 'models' });
 // What suits this computer, live from Hugging Face.

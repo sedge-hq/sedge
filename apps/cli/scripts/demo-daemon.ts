@@ -30,6 +30,10 @@ export function demoDaemon(home: string) {
         approvals: () => run(({ client }) => client.Approvals()),
         setValue: (name: string, value: unknown) =>
             run(({ client }) => client.SetNamedValue({ name, value })),
+        saveWorkflow: (name: string, workflow: unknown) =>
+            run(({ client }) => client.SaveWorkflow({ name, workflow })),
+        runWorkflow: (name: string, text: string) =>
+            run(({ client }) => client.RunWorkflow({ name, text })),
         stop: () => run(({ client }) => client.Shutdown({ restart: false })),
     };
 }

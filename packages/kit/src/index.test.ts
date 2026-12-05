@@ -249,3 +249,36 @@ describe('account', () => {
         await expect(token!()).rejects.toThrow(/too old to sign in/);
     });
 });
+
+describe('defineWorkflow', () => {
+    it('asks for its settings and builds the graph from the answers, decoded', async () => {
+        const { defineWorkflow, field, isWorkflowTemplate } = await import('./index');
+        const template = defineWorkflow({
+            name: 'ci-pager',
+            summary: 'Page on outages',
+            settings: {
+                signal: field.text('The CI signal'),
+                quiet: field.optional(field.number('Minutes between pages')),
+            },
+            build: ({ signal, quiet }) => ({
+                nodes: {
+                    start: { type: 'start', signal },
+                    hush: { type: 'throttle', every: `${quiet ?? 10}m` },
+                },
+                edges: [{ from: 'start', to: 'hush' }],
+            }),
+        });
+        expect(isWorkflowTemplate(template)).toBe(true);
+        expect(isWorkflowTemplate({ sedge: 1 })).toBe(false);
+        expect(template.fields.map((f) => [f.name, f.optional])).toEqual([
+            ['signal', false],
+            ['quiet', true],
+        ]);
+        expect(template.build({ signal: 'ci', quiet: 30 }).nodes).toEqual({
+            start: { type: 'start', signal: 'ci' },
+            hush: { type: 'throttle', every: '30m' },
+        });
+        // What isn't given is refused before anything is built.
+        expect(() => template.build({})).toThrow();
+    });
+});

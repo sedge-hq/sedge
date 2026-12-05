@@ -134,6 +134,8 @@ offers a channel to reach you on.
 
 ![An agent's page: its purpose, today's use against its budget, its model, workspace and permissions](./screenshots/desktop-agent.png)
 
+![Workflows: a CI workflow on the canvas, with its runs](./screenshots/desktop-workflows.png)
+
 ![Connectors: the official channels and signals, with their marks, and the Google and Microsoft accounts](./screenshots/desktop-connectors.png)
 
 ![The manual: the docs' pages grouped in the sidebar, and the open page with its outline](./screenshots/desktop-manual.png)

@@ -91,49 +91,51 @@ approvals (with their `/sedge approve` and `/sedge deny`), finished work, goals 
 
 Ask in your own words; these are what it uses.
 
-| Tool              | What it does                                                                                   |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `channels`        | What sedge talks to you on, and the channel kinds installed.                                   |
-| `signals`         | What wakes sedge, what it does for each, and the signal kinds installed.                       |
-| `find_packages`   | Search npm for channels and signals, official and community (`sedge-kit`).                     |
-| `install`         | Install a package of channels and signals (you confirm).                                       |
-| `uninstall`       | Remove a package; what it provides must be disconnected first (you confirm).                   |
-| `connect`         | Connect a channel or signal, for an agent if you name one; asks for secrets in a hidden field. |
-| `invite`          | A new one-time pairing link for a channel.                                                     |
-| `update_signal`   | Change a signal's instruction, filters, windows or triage (you confirm).                       |
-| `disconnect`      | Stop one and delete its settings and secrets (you confirm).                                    |
-| `create_signal`   | Register a signal or channel module it wrote (you review it first).                            |
-| `agents`          | The daemon's agents, what each handles, and how each is doing.                                 |
-| `create_agent`    | Create or change an agent: its purpose, what it handles, and its own settings (you confirm).   |
-| `remove_agent`    | Remove an agent (you confirm).                                                                 |
-| `tell_agent`      | Hand an agent a task and wait for its answer.                                                  |
-| `inbox`           | What woke which agent, from where, and how it went.                                            |
-| `outbox`          | What the agents sent you, and whether it arrived.                                              |
-| `timers`          | The follow-ups and schedules the agents set.                                                   |
-| `state`           | The named values (`mode = away`), who set them and when.                                       |
-| `set_value`       | Set a named value as you, or forget it (you confirm).                                          |
-| `models`          | The models the daemon, each agent and each channel or signal use.                              |
-| `set_model`       | Set one of those, with a thinking level if you like (you confirm).                             |
-| `mcp_servers`     | The MCP servers the daemon connected, and a server's tools: for an `mcp` signal.               |
-| `signal_events`   | What became of a signal's last events: why it woke, or didn't.                                 |
-| `workflows`       | The [workflows](./workflows.md) as outlines, what's wrong with each, and its last run.         |
-| `save_workflow`   | Create or replace a workflow (you confirm).                                                    |
-| `remove_workflow` | Remove a workflow; its unfinished runs stop (you confirm).                                     |
-| `run_workflow`    | Start a workflow by hand, with an event of your words.                                         |
-| `workflow_runs`   | A workflow's latest runs, step by step: which filter stopped one, what a decision picked.      |
-| `answer_workflow` | Answer a run's Ask me with what you said: yes or no.                                           |
-| `export_workflow` | Write a workflow to a `.sflow` file to share.                                                  |
-| `import_workflow` | Add a workflow from a `.sflow` file (you see what it does and confirm).                        |
-| `skills`          | Your skills, what each is for and where it came from.                                          |
-| `find_skills`     | Search skills.sh for skills by words.                                                          |
-| `install_skill`   | Install skills from GitHub (you read each SKILL.md and confirm).                               |
-| `remove_skill`    | Remove a skill (you confirm).                                                                  |
-| `update_skills`   | Install skills again where they changed at their source.                                       |
-| `test_signal`     | Try an event against a signal, step by step, without doing anything.                           |
-| `accounts`        | The accounts signed in to (Google, GitHub, Slack …), and what uses each.                       |
-| `sign_in`         | Sign in to an account in your browser, any OAuth service too (you confirm).                    |
-| `sign_out`        | Forget an account and its tokens (you confirm).                                                |
-| `manual`          | Search and read these docs, and the installed kinds' settings and actions.                     |
+| Tool                 | What it does                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `channels`           | What sedge talks to you on, and the channel kinds installed.                                   |
+| `signals`            | What wakes sedge, what it does for each, and the signal kinds installed.                       |
+| `find_packages`      | Search npm for channels and signals, official and community (`sedge-kit`).                     |
+| `install`            | Install a package of channels and signals (you confirm).                                       |
+| `uninstall`          | Remove a package; what it provides must be disconnected first (you confirm).                   |
+| `connect`            | Connect a channel or signal, for an agent if you name one; asks for secrets in a hidden field. |
+| `invite`             | A new one-time pairing link for a channel.                                                     |
+| `update_signal`      | Change a signal's instruction, filters, windows or triage (you confirm).                       |
+| `disconnect`         | Stop one and delete its settings and secrets (you confirm).                                    |
+| `create_signal`      | Register a signal or channel module it wrote (you review it first).                            |
+| `agents`             | The daemon's agents, what each handles, and how each is doing.                                 |
+| `create_agent`       | Create or change an agent: its purpose, what it handles, and its own settings (you confirm).   |
+| `remove_agent`       | Remove an agent (you confirm).                                                                 |
+| `tell_agent`         | Hand an agent a task and wait for its answer.                                                  |
+| `inbox`              | What woke which agent, from where, and how it went.                                            |
+| `outbox`             | What the agents sent you, and whether it arrived.                                              |
+| `timers`             | The follow-ups and schedules the agents set.                                                   |
+| `state`              | The named values (`mode = away`), who set them and when.                                       |
+| `set_value`          | Set a named value as you, or forget it (you confirm).                                          |
+| `models`             | The models the daemon, each agent and each channel or signal use.                              |
+| `set_model`          | Set one of those, with a thinking level if you like (you confirm).                             |
+| `mcp_servers`        | The MCP servers the daemon connected, and a server's tools: for an `mcp` signal.               |
+| `signal_events`      | What became of a signal's last events: why it woke, or didn't.                                 |
+| `workflows`          | The [workflows](./workflows.md) as outlines, what's wrong with each, and its last run.         |
+| `save_workflow`      | Create or replace a workflow (you confirm).                                                    |
+| `remove_workflow`    | Remove a workflow; its unfinished runs stop (you confirm).                                     |
+| `run_workflow`       | Start a workflow by hand, with an event of your words.                                         |
+| `workflow_runs`      | A workflow's latest runs, step by step: which filter stopped one, what a decision picked.      |
+| `answer_workflow`    | Answer a run's Ask me with what you said: yes or no.                                           |
+| `export_workflow`    | Write a workflow to a `.sflow` file to share.                                                  |
+| `import_workflow`    | Add a workflow from a `.sflow` file (you see what it does and confirm).                        |
+| `workflow_templates` | The workflows installed packages offer, and what each asks for.                                |
+| `add_workflow`       | Add a package's workflow with your settings (you see it and confirm).                          |
+| `skills`             | Your skills, what each is for and where it came from.                                          |
+| `find_skills`        | Search skills.sh for skills by words.                                                          |
+| `install_skill`      | Install skills from GitHub (you read each SKILL.md and confirm).                               |
+| `remove_skill`       | Remove a skill (you confirm).                                                                  |
+| `update_skills`      | Install skills again where they changed at their source.                                       |
+| `test_signal`        | Try an event against a signal, step by step, without doing anything.                           |
+| `accounts`           | The accounts signed in to (Google, GitHub, Slack …), and what uses each.                       |
+| `sign_in`            | Sign in to an account in your browser, any OAuth service too (you confirm).                    |
+| `sign_out`           | Forget an account and its tokens (you confirm).                                                |
+| `manual`             | Search and read these docs, and the installed kinds' settings and actions.                     |
 
 ## Tools the daemon's agent has
 

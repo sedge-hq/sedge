@@ -18,6 +18,7 @@ import { Approvals, Inbox, Outbox, Timers, WorkflowRuns } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
 import {
     AgentError,
+    FieldInfo,
     AgentInfo,
     ConnectionError,
     ApprovalEntry,
@@ -37,6 +38,7 @@ import {
 import { Context, Deferred, Effect, Layer, PubSub, Queue, Ref, Result, Stream } from 'effect';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { Runtime, WorkerWake } from './runtime';
+import { discoverWorkflowTemplates } from './plugins';
 import {
     findSkills,
     installFrom,
@@ -583,6 +585,45 @@ const HandlersLive = SedgeRpcs.toLayer(
                     Effect.provideService(WorkflowRuns, workflowRuns),
                     Effect.mapError((error) => new AgentError({ message: error.message })),
                 ),
+            WorkflowTemplates: () =>
+                Effect.promise(() => discoverWorkflowTemplates(paths, (m) => console.warn(m))).pipe(
+                    Effect.map((found) =>
+                        [...found.values()].map(({ template, origin }) => ({
+                            name: template.name,
+                            summary: template.summary,
+                            origin,
+                            fields: template.fields.map((field) => new FieldInfo(field)),
+                        })),
+                    ),
+                ),
+            BuildWorkflow: ({ template, settings }) =>
+                Effect.gen(function* () {
+                    const found = yield* Effect.promise(() =>
+                        discoverWorkflowTemplates(paths, () => undefined),
+                    );
+                    const offer = found.get(template);
+                    if (!offer)
+                        return yield* new AgentError({
+                            message: `No installed package offers a workflow called ${template}.`,
+                        });
+                    const built = yield* Effect.try({
+                        try: () => offer.template.build(settings as Record<string, unknown>),
+                        catch: (e) =>
+                            new AgentError({
+                                message: `Its settings don't fit: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`,
+                            }),
+                    });
+                    const workflow = { ...built, from: offer.origin };
+                    const checked = checkWorkflow(
+                        yield* live.current,
+                        template.replace(/[^a-z0-9-]/g, '-'),
+                        workflow,
+                    );
+                    return {
+                        workflow,
+                        problems: 'problem' in checked ? [checked.problem] : [],
+                    };
+                }),
             RunWorkflow: ({ name, text }) =>
                 workflows
                     .runNow(name, text ?? '')

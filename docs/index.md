@@ -34,11 +34,15 @@ you were waiting on comes out. sedge is the coding agent that's still there.
   and an optional cheap triage model keep routine events from waking it, so you hear about what
   matters and pay for runs that need doing. What's always the same ("when the door opens, set
   door = open") it does by itself, with no model, and it can tell you why something didn't wake it.
+- **You decide the steps in between.** Draw a [workflow](./workflows.md): filter an event, let a
+  model decide how urgent it is, ask an agent, call an MCP tool, ask you yes or no, tell you, each
+  answer a path of its own. Or let a model answer for you, and the whole thing runs by itself.
 - **It acts, not only watches.** Packages give it actions (publish to an MQTT topic, post in a
   Slack channel, reply to an email), and you can send it photos, files and voice notes from your phone.
 - **You can hand it work and walk away.** Ask from your phone to fix the failing test, or say
   "check on the deploy at 6". It works in your repositories with your tools, and asks before
-  running a command or an MCP tool you haven't allowed.
+  running a command or an MCP tool you haven't allowed: or have a judge model decide what's safe
+  (auto), or let it run everything (YOLO). See [Security](./security.md#ask-auto-or-yolo).
 - **It remembers.** What you told it last week, how your projects are laid out, what you prefer.
   It keeps its own notes and tidies them every night.
 - **It doesn't drop work.** A run cut short by a crash, an update or a restart picks up where it
@@ -52,15 +56,16 @@ you were waiting on comes out. sedge is the coding agent that's still there.
 - **It thinks with what you choose.** Your Claude, ChatGPT, Gemini or GitHub Copilot account, a key
   for one of about forty providers, a server of your own (Azure, Ollama, LM Studio, llama.cpp), or a
   model that runs on your computer, free and offline. See [Models](./models.md).
-- **It's yours.** It runs on your machine, with your model logins, MCP servers and skills. There
-  is no sedge server, and it sends no telemetry.
+- **It's yours.** It runs on your machine, with your model logins, MCP servers and skills (add
+  more from [skills.sh](./mcp-and-skills.md#add-skills), no node needed). Your MCP servers can
+  wake it too. There is no sedge server, and it sends no telemetry.
 
 [Use cases](./use-cases.md) has more, from watering plants to catching a spike in errors.
 
 ## Use it
 
 [Getting started](./getting-started.md) · [Models](./models.md) · [Use cases](./use-cases.md) · [Channels and signals](./channels-and-signals.md) ·
-[Agents](./agents.md) · [Memory](./memory.md) · [Extensions, MCP and skills](./mcp-and-skills.md)
+[Agents](./agents.md) · [Workflows](./workflows.md) · [Memory](./memory.md) · [Extensions, MCP and skills](./mcp-and-skills.md)
 
 ## Understand it
 

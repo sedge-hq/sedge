@@ -81,6 +81,8 @@ A skill is a folder with a `SKILL.md`: what it's for, then instructions, and som
 other files it uses. [skills.sh](https://skills.sh) lists thousands, each from its author's
 GitHub repository.
 
+![Connectors › Skills: no skills yet, and a search for pdf on skills.sh, each with its source and installs](./screenshots/desktop-skills.png)
+
 - **In the app**: Connectors › Skills. Search skills.sh, or paste `owner/repo` or a GitHub link;
   Install… shows each skill's SKILL.md and files before anything is installed. Installed skills
   can be removed, and **Update all** installs them again where they changed.

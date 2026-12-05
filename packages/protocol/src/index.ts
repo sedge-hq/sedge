@@ -960,6 +960,27 @@ export class SedgeRpcs extends RpcGroup.make(
         success: WorkflowInfo,
         error: AgentError,
     }),
+    /** The workflows installed packages offer (`defineWorkflow`): what each asks for. */
+    Rpc.make('WorkflowTemplates', {
+        success: Schema.Array(
+            Schema.Struct({
+                name: Schema.String,
+                summary: Schema.String,
+                origin: Schema.String,
+                fields: Schema.Array(FieldInfo),
+            }),
+        ),
+        error: AgentError,
+    }),
+    /**
+     * A package's workflow built from your settings, checked but not saved: its graph and what's
+     * wrong with it. SaveWorkflow saves it.
+     */
+    Rpc.make('BuildWorkflow', {
+        payload: { template: Schema.String, settings: Options },
+        success: Schema.Struct({ workflow: Schema.Unknown, problems: Schema.Array(Schema.String) }),
+        error: AgentError,
+    }),
     /** Removes a workflow and stops its unfinished runs. */
     Rpc.make('RemoveWorkflow', { payload: { name: Schema.String }, error: AgentError }),
     /** Starts runs by hand, at each of its starts, with `text` as the event. */

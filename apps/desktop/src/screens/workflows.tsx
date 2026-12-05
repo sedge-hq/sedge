@@ -1184,9 +1184,44 @@ const chooseStep = (at?: Point) =>
         },
     );
 
+type Template = {
+    name: string;
+    summary: string;
+    origin: string;
+    fields: Array<{ name: string; description: string; optional: boolean }>;
+};
+
 function NewWorkflow() {
     const name = signal('');
     const from = signal<string | null>(null);
+    /** A package's workflow to start from (defineWorkflow), and the answers to what it asks. */
+    const templates = signal<Template[]>([]);
+    const template = signal<Template | null>(null);
+    const answers = signal<Record<string, string>>({});
+    const problem = signal('');
+    void daemon.call<Template[]>('WorkflowTemplates').then(
+        (found) => templates.set(found),
+        () => undefined,
+    );
+    const build = async () => {
+        const t = template()!;
+        try {
+            const settings = Object.fromEntries(
+                Object.entries(answers())
+                    .filter(([, v]) => v.trim() !== '')
+                    .map(([k, v]) => [k, /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v]),
+            );
+            const built = await daemon.call<{ workflow: Workflow; problems: string[] }>(
+                'BuildWorkflow',
+                { template: t.name, settings },
+            );
+            // Open, not saved: Save checks it and adds it.
+            openWorkflow(clean(), built.workflow);
+            creating.set(false);
+        } catch (e) {
+            problem.set(failure(e));
+        }
+    };
     const clean = () =>
         name()
             .trim()
@@ -1244,9 +1279,48 @@ function NewWorkflow() {
                 value={from() ?? 'a schedule'}
                 onPick={(v) => from.set(v === 'a schedule' ? null : v)}
             />
+            <If when={templates().length > 0}>
+                <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                    Or one from a package
+                </Text>
+                <Choices
+                    title="A workflow from your packages"
+                    options={[
+                        { value: '', label: 'None: draw it yourself' },
+                        ...templates().map((t) => ({
+                            value: t.name,
+                            label: t.name,
+                            detail: `${t.summary} · ${t.origin}`,
+                        })),
+                    ]}
+                    value={template()?.name ?? ''}
+                    onPick={(v) => (
+                        template.set(templates().find((t) => t.name === v) ?? null),
+                        answers.set({})
+                    )}
+                />
+                <If when={template()}>
+                    <Muted>{template()!.summary}</Muted>
+                    <Each of={template()!.fields} key={(f: Template['fields'][number]) => f.name}>
+                        {(f) => (
+                            <Field
+                                label={`${f().name}${f().optional ? ' (optional)' : ''}`}
+                                help={f().description}
+                                value={answers()[f().name] ?? ''}
+                                onChange={(v) => answers.set({ ...answers(), [f().name]: v })}
+                            />
+                        )}
+                    </Each>
+                </If>
+            </If>
             <If when={taken()}>
                 <Text style={{ fontSize: T.meta, color: '#e5534b' }}>
                     There's already a workflow by that name.
+                </Text>
+            </If>
+            <If when={problem()}>
+                <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                    {problem()}
                 </Text>
             </If>
             <View style={{ flexDirection: 'row', gap: S.sm }}>
@@ -1254,7 +1328,7 @@ function NewWorkflow() {
                     label="Create"
                     tone="primary"
                     disabled={!/^[a-z][a-z0-9-]*$/.test(clean()) || taken()}
-                    onPress={create}
+                    onPress={() => (template() ? void build() : create())}
                 />
                 <Button label="Cancel" onPress={() => creating.set(false)} />
             </View>

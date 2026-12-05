@@ -18,6 +18,8 @@ new-issues' events
 
 ## Draw one
 
+![A workflow on the canvas: ci's events, a decision (outage or later), Ask me before paging on-call, and its runs beside it](./screenshots/desktop-workflows.png)
+
 In the desktop app, **Workflows** in the sidebar:
 
 - **New workflow…** asks for a name and what starts it: a signal, or a schedule.
@@ -47,6 +49,14 @@ In the terminal, ask sedge ("make a workflow that…"): it shows you the workflo
 saves it when you say yes. `/workflows` lists yours as outlines; `/workflows <name>` shows its
 latest runs step by step. `export_workflow` and `import_workflow` write and read `.sflow` files. A
 terminal can't draw the graph, so it shows outlines instead.
+
+## From a package
+
+Packages can ship workflows ([`defineWorkflow`](./kit.md#a-workflow)). Once installed
+(`sedge install <package>`), New workflow in the app lists them under "Or one from a package": pick
+one, answer what it asks, and it opens on the canvas to look over and Save. In the terminal,
+sedge lists them (`workflow_templates`) and adds one (`add_workflow`) after showing you its
+outline. A workflow added this way says which package it came from, and is yours to change.
 
 ## Steps
 

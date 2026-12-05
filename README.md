@@ -56,7 +56,7 @@ llama.cpp), or download a model that suits your computer and runs on it, free an
 chats and its pages in tabs.
 
 **[Read the docs](docs/index.md)**: getting started, models, use cases, channels and signals, agents,
-memory, extensions, MCP and skills, how it works, logs and runs, limits and costs, security, the
+workflows, memory, extensions, MCP and skills, how it works, logs and runs, limits and costs, security, the
 sandbox, commands, configuration, writing your own, and development.
 
 ## Prior art

@@ -484,3 +484,79 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
         },
     };
 };
+
+// ── Workflows ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A workflow's graph, as sedge's config has it (see docs/workflows.md): steps by id, each with its
+ * `type` (`start`, `filter`, `decide`, `if`, `agent`, `tool`, `approve`, `notify`, `wait`,
+ * `throttle`, `remember`) and its settings, and wires from a step's output to the next step.
+ */
+export interface WorkflowGraph {
+    readonly description?: string;
+    /** A model answers every Ask me (unsure, it asks the user after all). */
+    readonly automatic?: boolean;
+    readonly nodes: Readonly<
+        Record<string, { readonly type: string; readonly [setting: string]: unknown }>
+    >;
+    readonly edges: ReadonlyArray<{
+        readonly from: string;
+        readonly out?: string;
+        readonly to: string;
+    }>;
+}
+
+/** A workflow a package offers: what it asks for, and how it's built from the answers. */
+export interface WorkflowTemplate {
+    readonly sedge: 'workflow';
+    readonly name: string;
+    readonly summary: string;
+    readonly fields: ReadonlyArray<Field>;
+    /** The graph for these settings; it's checked like any workflow before it's saved. */
+    readonly build: (settings: Record<string, unknown>) => WorkflowGraph;
+}
+
+/**
+ * A workflow to ship in a package: `settings` are what the user is asked (a signal's name, a
+ * channel, a threshold), with `field.*` as for channels and signals; `build` makes the graph from
+ * them. List the module under `"sedge": { "workflows": [...] }` in package.json; after
+ * `sedge install`, it's offered in the app's New workflow and to sedge's `add_workflow`. Secrets
+ * don't belong in a workflow: it's kept in config.json.
+ *
+ * ```ts
+ * export default defineWorkflow({
+ *     name: 'ci-pager',
+ *     summary: 'Failed CI runs on main: decide how bad, page on-call when it is an outage',
+ *     settings: { signal: field.text('The CI signal') },
+ *     build: ({ signal }) => ({
+ *         nodes: {
+ *             start: { type: 'start', signal },
+ *             how: { type: 'decide', question: 'Outage or not?', answers: ['outage', 'later'] },
+ *             page: { type: 'notify', text: 'Outage: {{event.text}}' },
+ *         },
+ *         edges: [{ from: 'start', to: 'how' }, { from: 'how', out: 'outage', to: 'page' }],
+ *     }),
+ * });
+ * ```
+ */
+export const defineWorkflow = <F extends Fields>(spec: {
+    readonly name: string;
+    readonly summary: string;
+    readonly settings: F;
+    readonly build: (settings: Settings<F>) => WorkflowGraph;
+}): WorkflowTemplate => {
+    const decode = decoder(spec.settings);
+    return {
+        sedge: 'workflow',
+        name: spec.name,
+        summary: spec.summary,
+        fields: fieldsOf(spec.settings),
+        build: (raw) => spec.build(decode(raw)),
+    };
+};
+
+export const isWorkflowTemplate = (value: unknown): value is WorkflowTemplate =>
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { sedge?: unknown }).sedge === 'workflow' &&
+    typeof (value as { build?: unknown }).build === 'function';

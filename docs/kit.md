@@ -222,6 +222,47 @@ Two options shape the setting:
 When the provider answers 401, call `account.refused()`: a token that renews is renewed next time,
 and one that can't marks the account as needing signing in again, which the user sees.
 
+## A workflow
+
+A package can also ship [workflows](./workflows.md): what happens to an event, step by step.
+`defineWorkflow` says what it asks the user (with `field.*`, as for settings) and builds the graph
+from the answers:
+
+```ts
+import { defineWorkflow, field } from '@sedge-hq/kit';
+
+export default defineWorkflow({
+    name: 'ci-pager',
+    summary: 'Failed CI runs: decide how bad, and page on-call for an outage',
+    settings: {
+        signal: field.text('The signal for your CI'),
+        quiet: field.optional(field.number('Minutes between pages (default 10)')),
+    },
+    build: ({ signal, quiet }) => ({
+        nodes: {
+            start: { type: 'start', signal },
+            how: {
+                type: 'decide',
+                question: 'An outage, or can it wait?',
+                answers: ['outage', 'later'],
+            },
+            hush: { type: 'throttle', every: `${quiet ?? 10}m` },
+            page: { type: 'notify', text: 'Outage: {{event.text}}' },
+        },
+        edges: [
+            { from: 'start', to: 'how' },
+            { from: 'how', out: 'outage', to: 'hush' },
+            { from: 'hush', to: 'page' },
+        ],
+    }),
+});
+```
+
+List the module under `"workflows"` in package.json (beside `"plugins"`). After `sedge install`,
+the app's New workflow offers it, and sedge can add it (`add_workflow`); either way the user sees it
+before it's saved, and can change it like any workflow. Keep secrets out: a workflow is kept in
+config.json.
+
 ## The kit
 
 | Name                                                | What                                                                       |
@@ -277,7 +318,7 @@ keyword, so `find_packages` finds it:
     "version": "1.0.0",
     "type": "module",
     "keywords": ["sedge-kit"],
-    "sedge": { "plugins": ["./src/rss.ts"] },
+    "sedge": { "plugins": ["./src/rss.ts"], "workflows": ["./src/ci-pager.ts"] },
     "dependencies": { "@sedge-hq/kit": "^0.3.0" }
 }
 ```

@@ -21,8 +21,10 @@ import shot18 from '../assets/docs/desktop-notifications.png';
 import shot19 from '../assets/docs/desktop-onboarding.png';
 import shot20 from '../assets/docs/desktop-overview.png';
 import shot21 from '../assets/docs/desktop-signals.png';
-import shot22 from '../assets/docs/tui-sedge-inbox.svg';
-import shot23 from '../assets/docs/tui.svg';
+import shot22 from '../assets/docs/desktop-skills.png';
+import shot23 from '../assets/docs/desktop-workflows.png';
+import shot24 from '../assets/docs/tui-sedge-inbox.svg';
+import shot25 from '../assets/docs/tui.svg';
 
 /** By file name, as the docs' Markdown names them (`./screenshots/<name>`). */
 export const DOCS_IMAGES: Record<string, typeof shot0> = {
@@ -48,6 +50,8 @@ export const DOCS_IMAGES: Record<string, typeof shot0> = {
     "desktop-onboarding.png": shot19,
     "desktop-overview.png": shot20,
     "desktop-signals.png": shot21,
-    "tui-sedge-inbox.svg": shot22,
-    "tui.svg": shot23,
+    "desktop-skills.png": shot22,
+    "desktop-workflows.png": shot23,
+    "tui-sedge-inbox.svg": shot24,
+    "tui.svg": shot25,
 };

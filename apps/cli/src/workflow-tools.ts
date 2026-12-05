@@ -168,6 +168,65 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
     });
 
     pi.registerTool({
+        name: 'workflow_templates',
+        label: 'Workflow templates',
+        description:
+            'The workflows installed packages offer (defineWorkflow), with the settings each asks for: add one with add_workflow.',
+        parameters: Type.Object({}),
+        execute: async () => {
+            const found = await withDaemon(({ client }) =>
+                client.WorkflowTemplates().pipe(Effect.result),
+            );
+            if (found._tag === 'Failure') return text(`Can't tell: ${message(found.failure)}`);
+            if (found.success.length === 0)
+                return text('No installed package offers a workflow. sedge install adds packages.');
+            return text(
+                found.success
+                    .map(
+                        (t) =>
+                            `- ${t.name} (from ${t.origin}): ${t.summary}${t.fields.length ? `\n  settings: ${t.fields.map((f) => `${f.name}${f.optional ? '?' : ''} (${f.description})`).join('; ')}` : ''}`,
+                    )
+                    .join('\n'),
+            );
+        },
+    });
+
+    pi.registerTool({
+        name: 'add_workflow',
+        label: 'Add workflow',
+        description:
+            'Add a workflow an installed package offers (see workflow_templates): `template` is its name, `settings` what it asks for, `name` what to call it. The user sees it as an outline and confirms first.',
+        parameters: Type.Object({
+            template: Type.String(),
+            name: Type.String({ description: 'Lowercase letters, digits and dashes.' }),
+            settings: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+        }),
+        execute: async (_id, params, _signal, _update, ctx) => {
+            const built = await withDaemon(({ client }) =>
+                client
+                    .BuildWorkflow({ template: params.template, settings: params.settings ?? {} })
+                    .pipe(Effect.result),
+            );
+            if (built._tag === 'Failure') return text(`Can't build it: ${message(built.failure)}`);
+            const workflow = built.success.workflow as Workflow;
+            const outline = outlineOf(workflow);
+            const ok = await ctx.ui.confirm(
+                `Add the workflow "${params.name}" (${params.template})?`,
+                `${outline}${built.success.problems.length ? `\n\nWhat's wrong with it: ${built.success.problems.join(' ')}` : ''}`,
+            );
+            if (!ok) return text('The user declined.');
+            const saved = await withDaemon(({ client }) =>
+                client.SaveWorkflow({ name: params.name, workflow }).pipe(Effect.result),
+            );
+            return text(
+                saved._tag === 'Failure'
+                    ? `Not added: ${message(saved.failure)}`
+                    : `Added.\n${workflowText(saved.success)}`,
+            );
+        },
+    });
+
+    pi.registerTool({
         name: 'export_workflow',
         label: 'Export workflow',
         description: `Write a workflow to a ${SFLOW_EXTENSION} file to share (default: <name>${SFLOW_EXTENSION} in the current folder). Anyone with sedge opens it with import_workflow or the desktop app's Share… › Import.`,

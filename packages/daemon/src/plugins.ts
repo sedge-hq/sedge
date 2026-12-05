@@ -1,5 +1,5 @@
 import type { SedgePaths } from '@sedge-hq/core';
-import { isPlugin, type Plugin } from '@sedge-hq/kit';
+import { isPlugin, isWorkflowTemplate, type Plugin, type WorkflowTemplate } from '@sedge-hq/kit';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -78,4 +78,44 @@ export const discoverKinds = async (paths: SedgePaths, onError: (message: string
     for (const file of yours.filter((f) => f.endsWith('.js')))
         await add(join(paths.kinds, file), 'yours');
     return kinds;
+};
+
+/** A workflow a package offers (`defineWorkflow`), and the package. */
+export interface WorkflowOffer {
+    readonly template: WorkflowTemplate;
+    readonly origin: string;
+}
+
+/**
+ * The workflows installed packages offer: modules under "sedge": { "workflows": [...] } in their
+ * package.json, bundled like kinds. One that fails to load is reported, not fatal.
+ */
+export const discoverWorkflowTemplates = async (
+    paths: SedgePaths,
+    onError: (message: string) => void,
+) => {
+    const cache = join(paths.packages, '.bundles');
+    const found = new Map<string, WorkflowOffer>();
+    const manifest = await readFile(join(paths.packages, 'package.json'), 'utf8')
+        .then((text) => JSON.parse(text) as { dependencies?: Record<string, string> })
+        .catch(() => ({ dependencies: {} }));
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+        const dir = join(paths.packages, 'node_modules', dependency);
+        const pkg = await readFile(join(dir, 'package.json'), 'utf8')
+            .then((text) => JSON.parse(text) as { sedge?: { workflows?: Array<string> } })
+            .catch(() => undefined);
+        for (const file of pkg?.sedge?.workflows ?? []) {
+            try {
+                const module = (await import(await bundle(join(dir, file), cache))) as {
+                    default?: unknown;
+                };
+                if (!isWorkflowTemplate(module.default))
+                    throw new Error(`${file} does not export a defineWorkflow as default`);
+                found.set(module.default.name, { template: module.default, origin: dependency });
+            } catch (error) {
+                onError(`${dependency}: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
+    }
+    return found;
 };
