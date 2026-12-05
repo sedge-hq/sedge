@@ -11,18 +11,18 @@
         "test": "bun --bun vitest run --passWithNoTests --testTimeout=30000"
     },
     "dependencies": {
-        "@effect/platform-bun": "4.1.7",
+        "@effect/platform-bun": "4.2.0",
         "@sedge-hq/agent": "workspace:*",
         "@sedge-hq/core": "workspace:*",
         "@sedge-hq/db": "workspace:*",
         "@sedge-hq/kit": "workspace:*",
         "@sedge-hq/oauth": "workspace:*",
         "@sedge-hq/protocol": "workspace:*",
-        "effect": "4.1.7",
-        "unpdf": "2.2.1"
+        "effect": "4.2.0",
+        "unpdf": "2.2.3"
     },
     "devDependencies": {
-        "@effect/vitest": "4.1.7",
+        "@effect/vitest": "4.2.0",
         "@sedge-hq/config": "workspace:*",
         "@types/bun": "1.4.5",
         "typescript": "7.0.2",

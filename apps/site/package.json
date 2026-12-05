@@ -13,15 +13,15 @@
         "assets": "rm -rf content && mkdir -p content public/docs && cp -R ../../docs content/docs && cp ../../docs/*.svg public/docs/ && cp ../../docs/*.svg public/"
     },
     "dependencies": {
-        "fumadocs-core": "16.19.8",
-        "fumadocs-mdx": "15.6.4",
-        "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.8",
-        "next": "16.4.6",
+        "fumadocs-core": "16.19.11",
+        "fumadocs-mdx": "15.6.6",
+        "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.11",
+        "next": "16.5.0",
         "react": "19.3.1",
         "react-dom": "19.3.1"
     },
     "devDependencies": {
-        "@cloudflare/workers-types": "5.20261129.1",
+        "@cloudflare/workers-types": "5.20261203.1",
         "@sedge-hq/config": "workspace:*",
         "@tailwindcss/postcss": "4.3.5",
         "@types/mdx": "2.0.14",
@@ -31,6 +31,6 @@
         "postcss": "8.5.34",
         "tailwindcss": "4.3.5",
         "typescript": "7.0.2",
-        "wrangler": "4.169.1"
+        "wrangler": "4.171.0"
     }
 }

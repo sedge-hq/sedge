@@ -11,19 +11,19 @@
         "test": "bun --bun vitest run --passWithNoTests"
     },
     "dependencies": {
-        "@earendil-works/chord": "1.7.0",
-        "@earendil-works/pi-ai": "1.7.0",
-        "@earendil-works/pi-coding-agent": "1.7.0",
-        "@earendil-works/pi-durable": "1.7.0",
-        "@earendil-works/pi-mcp": "1.7.0",
-        "@earendil-works/pi-schema": "1.7.0",
+        "@earendil-works/chord": "1.8.0",
+        "@earendil-works/pi-ai": "1.8.0",
+        "@earendil-works/pi-coding-agent": "1.8.0",
+        "@earendil-works/pi-durable": "1.8.0",
+        "@earendil-works/pi-mcp": "1.8.0",
+        "@earendil-works/pi-schema": "1.8.0",
         "@sedge-hq/core": "workspace:*",
         "@sedge-hq/protocol": "workspace:*",
-        "effect": "4.1.7",
+        "effect": "4.2.0",
         "proper-lockfile": "4.1.2"
     },
     "devDependencies": {
-        "@effect/vitest": "4.1.7",
+        "@effect/vitest": "4.2.0",
         "@sedge-hq/config": "workspace:*",
         "@types/bun": "1.4.5",
         "@types/proper-lockfile": "4.1.4",

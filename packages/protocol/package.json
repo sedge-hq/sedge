@@ -11,7 +11,7 @@
         "test": "bun --bun vitest run --passWithNoTests"
     },
     "dependencies": {
-        "effect": "4.1.7"
+        "effect": "4.2.0"
     },
     "devDependencies": {
         "@sedge-hq/config": "workspace:*",

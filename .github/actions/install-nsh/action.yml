@@ -14,11 +14,11 @@ runs:
           env:
               # The release the app is built and tested with, and each asset's SHA-256 from that
               # release. Change them together.
-              NSH_VERSION: v0.8.0
-              SHA_MACOS_ARM64: b1e2c66a6bc33ccfc46d32fddf1ff7c28afa4cb77634524b5e614a0cbb6d2dd9
-              SHA_MACOS_X64: 3389b7a3ac5da147394370837928f2ce24ce5e2359230693af1368c719231587
-              SHA_LINUX_X64: fe6790b05448eae72c31638d998022c11053e5eeca8d01f3a846088e8d266f8c
-              SHA_WINDOWS_X64: fb6fcd2b3822572dfbfe55170c3b1013b41209948bc19a164e53e102bd5d5761
+              NSH_VERSION: v0.8.1
+              SHA_MACOS_ARM64: 9ecbf28fb7ecca8793c07adda622df5aaed51bf16bdd148c98738750f2f12c55
+              SHA_MACOS_X64: a33ea6be3e9bfbdc15506d17cd7502d9b95a8c6df77be1808e84311c09f59b6d
+              SHA_LINUX_X64: 3c75ac3c33a3e1b589a920e7c13899b412e403387e4882f9ebca5d73a144b076
+              SHA_WINDOWS_X64: 8f9f818b5fa36c576adc910689842fe241c919b59fe4fff51d45caacda79d274
           run: |
               case "$RUNNER_OS/$RUNNER_ARCH" in
                   macOS/ARM64) asset=nsh-macos-arm64.tar.gz sum=$SHA_MACOS_ARM64 ;;

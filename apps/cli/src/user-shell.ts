@@ -97,11 +97,14 @@ export const registerUserShell = (pi: ExtensionAPI) => {
                   ? inApp
                   : undefined;
         if (!asker || !hasTerminals) return undefined;
-        const { getAgentDir, getShellConfig, SettingsManager } = await loadPi();
+        const { getAgentDir, getShellConfig, SettingsManager, SHELL_COMMAND_ENV_VAR } =
+            await loadPi();
         const settings = SettingsManager.create(event.cwd, getAgentDir(), {
             projectTrusted: ctx.isProjectTrusted(),
         });
-        const { shell, args } = getShellConfig(settings.getShellPath());
+        const { shell, args, commandTransport } = getShellConfig(settings.getShellPath());
+        // A shell that reads its command from its input has none left for you to type into.
+        if (commandTransport === 'stdin') return undefined;
         // pi's own tools (fd, rg) are on the PATH of the commands it runs.
         const bin = join(getAgentDir(), 'bin');
         const path = process.env.PATH ?? '';
@@ -117,10 +120,13 @@ export const registerUserShell = (pi: ExtensionAPI) => {
                 running.add(quit);
                 let asking: ReturnType<Asker> | undefined;
                 try {
+                    // Git Bash on Windows takes it in an environment variable: an argument can't carry
+                    // every command whole there.
+                    const viaEnv = commandTransport === 'env';
                     return await runInTerminal({
-                        argv: [shell, ...args, command],
+                        argv: viaEnv ? [shell, ...args] : [shell, ...args, command],
                         cwd,
-                        env,
+                        env: viaEnv ? { ...env, [SHELL_COMMAND_ENV_VAR]: command } : env,
                         signal: signal ? AbortSignal.any([signal, quit.signal]) : quit.signal,
                         onData,
                         onStart: (type) => (asking = asker(ctx, event.command, type)),
