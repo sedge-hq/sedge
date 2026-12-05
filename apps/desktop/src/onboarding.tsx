@@ -24,6 +24,7 @@ import {
     type ModelProvider,
 } from './screens/models';
 import { finding, LocalModels, localInfo, openFinder } from './screens/local-models';
+import { openEndpoint } from './screens/endpoints';
 import { connectorsTab } from './screens/connectors';
 import { screen } from './shell';
 import { daemon, kinds, models, refreshSettings, status, type KindInfo } from './store';
@@ -367,6 +368,11 @@ function Providers() {
                             onPress={() => allProviders.set(true)}
                         />
                     </If>
+                    <Button
+                        label="Another endpoint…"
+                        tooltip="A server that speaks OpenAI's API: your company's, Azure, Ollama"
+                        onPress={() => openEndpoint(undefined, chooseModelIfNone)}
+                    />
                     <Button
                         label={
                             localInfo()?.downloads.length

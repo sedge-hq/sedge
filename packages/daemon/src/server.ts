@@ -3,9 +3,12 @@ import { Agent, fallbackTitle, type SignInStep } from '@sedge-hq/agent';
 import { applyChanges, EDITABLE, MODEL_KEYS, ON_RESTART } from './config-edit';
 import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
+import { dropEndpoint, endpointId, findModels, findServers, saveEndpoint } from './endpoints';
 import {
+    type Endpoint,
     loadConfig,
     LOCAL_PROVIDER,
+    readEndpoints,
     saveConfig,
     type SedgePaths,
     splitModel,
@@ -722,13 +725,71 @@ const HandlersLive = SedgeRpcs.toLayer(
                     Effect.mapError(localModelError),
                     // sedge can't go on thinking with it: back to having none, which the app says.
                     Effect.andThen(
-                        Effect.promise(async () => {
-                            const { model, ...config } = await loadConfig(paths);
-                            if (model && splitModel(model).id === `${LOCAL_PROVIDER}/${id}`)
-                                await saveConfig(paths, config);
-                        }),
+                        Effect.promise(() =>
+                            forgetModels(paths, (model) => model === `${LOCAL_PROVIDER}/${id}`),
+                        ),
                     ),
                 ),
+            Endpoints: () => Effect.sync(() => readEndpoints(paths.home).map(endpointInfo)),
+            FindServers: () =>
+                Effect.promise(() =>
+                    findServers(readEndpoints(paths.home).map((each) => each.url)),
+                ),
+            AddEndpoint: ({ name, url, key, models }) =>
+                Effect.gen(function* () {
+                    if (!name.trim()) return yield* new AgentError({ message: 'Give it a name.' });
+                    const secret = key?.trim() || undefined;
+                    const found = yield* Effect.tryPromise({
+                        try: () => findModels(url, secret, models ?? []),
+                        catch: (error) =>
+                            new AgentError({
+                                message: error instanceof Error ? error.message : String(error),
+                            }),
+                    });
+                    const endpoint = {
+                        id: endpointId(name),
+                        name: name.trim(),
+                        key: !!secret,
+                        ...found,
+                    };
+                    const before = readEndpoints(paths.home).find((e) => e.id === endpoint.id);
+                    yield* Effect.promise(() => saveEndpoint(paths.home, endpoint));
+                    // The key goes where pi's own sign-in puts one: it asks, and this answers.
+                    if (secret) {
+                        const context = yield* Effect.context<never>();
+                        yield* agent
+                            .signIn(endpoint.id, 'api_key', (step) => {
+                                if (step._tag === 'Ask')
+                                    Effect.runForkWith(context)(
+                                        agent.answerSignIn(step.id, { value: secret }),
+                                    );
+                            })
+                            .pipe(
+                                Effect.tapError(() =>
+                                    Effect.promise(() =>
+                                        before
+                                            ? saveEndpoint(paths.home, before)
+                                            : dropEndpoint(paths.home, endpoint.id),
+                                    ),
+                                ),
+                                Effect.mapError(
+                                    (error) => new AgentError({ message: error.message }),
+                                ),
+                            );
+                    } else if (before?.key) yield* agent.signOut(endpoint.id).pipe(Effect.ignore);
+                    return endpointInfo(endpoint);
+                }),
+            RemoveEndpoint: ({ id }) =>
+                Effect.gen(function* () {
+                    const endpoint = readEndpoints(paths.home).find((each) => each.id === id);
+                    if (!endpoint)
+                        return yield* new AgentError({ message: 'That endpoint is gone already.' });
+                    if (endpoint.key) yield* agent.signOut(id).pipe(Effect.ignore);
+                    yield* Effect.promise(() => dropEndpoint(paths.home, id));
+                    yield* Effect.promise(() =>
+                        forgetModels(paths, (model) => model.startsWith(`${id}/`)),
+                    );
+                }),
             JudgeGoal: ({ goal, answer }) =>
                 Effect.gen(function* () {
                     const judged = yield* judgeGoal(
@@ -756,6 +817,17 @@ const HandlersLive = SedgeRpcs.toLayer(
         });
     }),
 );
+
+/** When sedge's default model is one that's gone, it's back to having none, which the app says. */
+const forgetModels = async (paths: SedgePaths, gone: (model: string) => boolean) => {
+    const { model, ...config } = await loadConfig(paths);
+    if (model && gone(splitModel(model).id)) await saveConfig(paths, config);
+};
+
+const endpointInfo = (endpoint: Endpoint) => ({
+    ...endpoint,
+    models: endpoint.models.map((model) => model.id),
+});
 
 const localModelError = (error: LocalModelError) => new AgentError({ message: error.message });
 

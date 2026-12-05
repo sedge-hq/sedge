@@ -170,6 +170,7 @@ way:
 | `/model`, `/thinking`                         | Open their lists; with a name, switch to it.                                                       |
 | `/scoped-models`                              | Pick the models listed first, as **Your models** (the one new chats use is always among them).     |
 | `/local-models`                               | Models that run on your computer, on the Models page.                                              |
+| `/endpoints`                                  | Add a server that speaks OpenAI's API, on the Models page.                                         |
 | `/settings`, `/login`, `/logout`, `/mcp`      | Open Settings, Settings › Accounts, or the MCP servers. `/mcp login` and the like run in the chat. |
 | `/new`, `/resume`, `/fork`, `/clone`, `/name` | A new chat, finding one, going back to before a message, a copy, a name.                           |
 | `/tree`                                       | Every branch of the chat: pick a point to go to.                                                   |

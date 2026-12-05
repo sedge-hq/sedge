@@ -47,6 +47,17 @@ export {
     type SedgeHelpRow,
 } from './sedge-help';
 export * from './shell-input';
+export { AZURE_TOKEN, azureKey, findAz, isAzure } from './azure';
+export {
+    type Endpoint,
+    ENDPOINT_PREFIX,
+    endpointProvider,
+    endpointsFile,
+    keepProviders,
+    readEndpoints,
+    type SedgeProvider,
+    sedgeProviders,
+} from './endpoints';
 export {
     LOCAL_PROVIDER,
     type LocalModel,

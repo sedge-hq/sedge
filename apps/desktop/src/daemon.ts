@@ -6,6 +6,12 @@
 import { signal } from 'nsh';
 import { Lines } from 'sedge-native';
 
+/** What went wrong with a call, in the daemon's own words. */
+export const messageOf = (e: unknown) =>
+    (
+        /"message":"((?:[^"\\]|\\.)*)"/.exec(String(e))?.[1] ?? String(e).replace(/^Error: /, '')
+    ).replace(/\\"/g, '"');
+
 export type Status = 'connecting' | 'connected' | 'offline';
 
 type Pending = {

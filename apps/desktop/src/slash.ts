@@ -14,6 +14,7 @@ import { key, words } from './prefs';
 import { chooseFile, openIn, project, projectName, sh } from './projects';
 import { openExternal } from './run';
 import { settingsSection } from './screens/settings';
+import { openEndpoint } from './screens/endpoints';
 import { openFinder } from './screens/local-models';
 import { sedgeCommand } from './sedge-command';
 import { connectorsTab } from './screens/connectors';
@@ -337,6 +338,14 @@ const builtins: Builtin[] = [
         run: (_pi, arg) => {
             screen.set('models');
             openFinder(arg.trim());
+        },
+    },
+    {
+        name: 'endpoints',
+        hint: "Servers of your own that speak OpenAI's API: add, remove",
+        run: () => {
+            screen.set('models');
+            openEndpoint();
         },
     },
     { name: 'logout', hint: 'Sign out of an AI model provider', run: () => openAccounts() },

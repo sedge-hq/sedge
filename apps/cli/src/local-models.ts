@@ -1,9 +1,10 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import {
+    endpointsFile,
+    keepProviders,
     LOCAL_PROVIDER,
     localModelsFile,
-    localProvider,
-    readLocalModels,
+    sedgeProviders,
     type SedgePaths,
 } from '@sedge-hq/core';
 import {
@@ -54,18 +55,18 @@ export const registerLocalModels = (
     paths: SedgePaths,
     withDaemon: WithDaemon,
 ) => {
-    const offer = () => {
-        const provider = localProvider(readLocalModels(paths.home));
-        if (provider) pi.registerProvider(LOCAL_PROVIDER, provider);
-        else pi.unregisterProvider(LOCAL_PROVIDER);
-    };
+    const offer = keepProviders(pi, () => sedgeProviders(paths.home));
     offer();
-    const file = localModelsFile(paths.home);
+    const files = [localModelsFile(paths.home), endpointsFile(paths.home)];
     pi.on('session_start', () => {
-        unwatchFile(file, offer);
-        watchFile(file, { interval: 2_000, persistent: false }, offer);
+        for (const file of files) {
+            unwatchFile(file, offer);
+            watchFile(file, { interval: 2_000, persistent: false }, offer);
+        }
     });
-    pi.on('session_shutdown', () => unwatchFile(file, offer));
+    pi.on('session_shutdown', () => {
+        for (const file of files) unwatchFile(file, offer);
+    });
 
     const download = async (ctx: ExtensionContext, hit: LocalModelHit) => {
         const quant =

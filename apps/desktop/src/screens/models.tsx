@@ -6,6 +6,7 @@
 import { Clipboard, Image, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { markSource, providerMark } from '../brand';
+import { messageOf } from '../daemon';
 import { Icon } from '../glyphs';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../provider-words';
 import { openExternal } from '../run';
 import { chatsSignedIn } from '../tabs';
+import { Endpoints, openEndpoint } from './endpoints';
 import { LocalModels } from './local-models';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
@@ -97,11 +99,6 @@ type Flow = {
 export const flow = signal<Flow | null>(null);
 let runs = 0;
 const answer = signal('');
-
-const messageOf = (e: unknown) =>
-    (
-        /"message":"((?:[^"\\]|\\.)*)"/.exec(String(e))?.[1] ?? String(e).replace(/^Error: /, '')
-    ).replace(/\\"/g, '"');
 
 /** Which of a login's ways `how` means; null when it isn't a question about that. */
 const wayOf = (question: Question, how: Flow['how']) => {
@@ -314,7 +311,12 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                             {(m) => (
                                 <RowAction
                                     label={methodName(m())}
-                                    onPress={() => startSignIn(p(), m())}
+                                    onPress={() =>
+                                        // Its key is nothing without the address of your resource.
+                                        p().id === 'azure'
+                                            ? openEndpoint('Azure OpenAI', chooseModelIfNone)
+                                            : startSignIn(p(), m())
+                                    }
                                 />
                             )}
                         </Each>
@@ -766,6 +768,7 @@ export function Models() {
                             </View>
                         </View>
                         <LocalModels />
+                        <Endpoints onAdded={chooseModelIfNone} />
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
                             <Text
                                 style={{

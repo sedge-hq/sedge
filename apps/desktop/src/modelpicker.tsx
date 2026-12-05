@@ -8,9 +8,9 @@ import { Input } from 'nsh/base';
 import { fuzzyFilter } from './fuzzy';
 import { listScroller } from './list-scroll';
 import { modelRows, remember, type ModelOption, type Row } from './model-order';
-import { prefs, setPref } from './prefs';
+import { prefs, setPref, words } from './prefs';
 import { Popup } from './popup';
-import { pi } from './store';
+import { endpoints, pi } from './store';
 import { C, R, S, SEDGE, T, z } from './theme';
 
 export type { ModelOption };
@@ -258,6 +258,12 @@ function Choices() {
 /** DEV: the open model list's keys, for the dev command file. */
 export const devKeys: { down?: () => void } = {};
 
+/** A group's title: its provider's id, but what sedge adds goes by the name people know. */
+const groupName = (label: string) =>
+    label === 'sedge-local'
+        ? `On ${words.computer}`
+        : (endpoints().find((e) => e.id === label)?.name ?? label);
+
 const ROW = z(30);
 const HEAD = z(24);
 /** The highlighted model row (an index into the model rows only). */
@@ -409,7 +415,7 @@ function Models() {
                                         color: C().fg3,
                                     }}
                                 >
-                                    {row.label}
+                                    {groupName(row.label)}
                                 </Text>
                             );
                         const index = () => choices().findIndex((c) => c.key === row.key);

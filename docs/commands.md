@@ -75,6 +75,7 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/permissions [ask\|free]`   | Whether this chat asks you before it runs tools ([Security](./security.md#chats-that-ask-first)). `/permissions default ask` or `free` sets it for every chat.          |
 | `/goal stop`                 | Stop working toward the goal.                                                                                                                                           |
 | `/local-models [words]`      | Models that run on your computer: what suits it, search, downloads, delete ([Models](./models.md)).                                                                     |
+| `/endpoints [address]`       | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                       |
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …), in the desktop app's chat as well:
 see [Commands in the app](./desktop.md#commands-in-the-app).

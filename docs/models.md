@@ -1,6 +1,6 @@
 ---
 title: Models
-description: Sign in to an AI model provider, or download a model and run it on your own computer.
+description: Sign in to an AI model provider, add an OpenAI-compatible endpoint, or run a model on your own computer.
 ---
 
 sedge thinks with an AI model. Use an account or an API key you have, or run a model on your own
@@ -39,12 +39,12 @@ You see what suits your computer, or search by name. The models come from
 [Hugging Face](https://huggingface.co/models?library=gguf), so new ones appear as they come out. For
 each, sedge says how it would do here:
 
-| Says          | Means                                                                                |
-| ------------- | ------------------------------------------------------------------------------------ |
-| **Runs well** | It fits with room to spare, and answers about as fast as you read, or faster.        |
-| **Just fits** | It works, but little else fits in memory beside it.                                  |
-| **Slow here** | It would be slower than reading, or has to run on the processor.                     |
-| **Too big**   | It needs more memory than your computer has, so it can't be downloaded from the app. |
+| Says          | Means                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Runs well** | It fits with room to spare, and answers about as fast as you read, or faster.                                         |
+| **Just fits** | It works, but little else fits in memory beside it.                                                                   |
+| **Slow here** | It would be slower than reading, or has to run on the processor, as on most PCs without a graphics card of their own. |
+| **Too big**   | It needs more memory than your computer has, so it can't be downloaded from the app.                                  |
 
 The tokens a second are an estimate from your computer's memory until a model is here; then it's
 what was measured. A token is about three quarters of a word. "can't use tools" means it can talk
@@ -74,25 +74,59 @@ own, so no web page or other computer can use it. A model is loaded when somethi
 takes a few seconds, and leaves memory after ten minutes without use. One is loaded at a time, and it
 answers one request at a time: two agents on the same local model wait for each other.
 
-On Macs, models run on the graphics chip. On Linux and Windows llama.cpp uses Vulkan when the graphics
+sedge uses the same kind of model file (GGUF) everywhere, so there are no separate MLX versions for Macs to
+choose. On Macs, models run on the graphics chip. On Linux and Windows llama.cpp uses Vulkan when the graphics
 card's driver has it, else the processor. To use your own build of llama.cpp (for CUDA, say), set
 `SEDGE_LLAMA_SERVER` to its `llama-server`; `HF_ENDPOINT` points at a mirror of Hugging Face.
 
-### Models you already run
+## Add an endpoint
 
-sedge uses any server that speaks OpenAI's API, such as Ollama or LM Studio. Add it as a provider in
-`~/.pi/agent/models.json`:
+Any server that speaks OpenAI's API can be used: your company's gateway, Azure OpenAI and Microsoft
+Foundry, or Ollama, LM Studio, llama.cpp, Unsloth and vLLM on your computer or network.
 
-```json
-{
-    "providers": {
-        "ollama": {
-            "name": "Ollama",
-            "baseUrl": "http://127.0.0.1:11434/v1",
-            "api": "openai-completions",
-            "apiKey": "ollama",
-            "models": [{ "id": "qwen3-coder:30b" }]
-        }
-    }
-}
-```
+- **In the app**: Models › Add an endpoint…, or **Another endpoint…** in the welcome.
+- **In the TUI**: `/endpoints`, or `/endpoints https://api.example.com/v1` to add one at once.
+
+Give it a name, its address and its API key, if it wants one. sedge asks it for its models, and they're in
+the list of models everywhere. Name the models yourself when the server doesn't list them, or when you want
+only a few of many. Adding one with the same name again replaces it: that's how to change its key, and how
+to take up models it got since.
+
+The key is kept with your other model keys (`~/.pi/agent/auth.json`, readable by you only), everything else
+in `~/.sedge/endpoints.json`. A server on the internet has to use `https`.
+
+### Servers on this computer
+
+The ones that are running are listed as they are, to add with one press: Ollama, LM Studio, llama.cpp,
+Unsloth, vLLM, Jan and Docker Model Runner, each where it usually listens. Start yours first; one on another
+port can be added by its address.
+
+| Server    | Its address                 | Key                                                |
+| --------- | --------------------------- | -------------------------------------------------- |
+| Ollama    | `http://localhost:11434/v1` | None                                               |
+| LM Studio | `http://localhost:1234/v1`  | None (turn its server on, under Developer)         |
+| llama.cpp | `http://localhost:9931/v1`  | None (older versions: port 8080)                   |
+| Unsloth   | `http://localhost:8888/v1`  | Starts with `sk-unsloth-`: its Settings, under API |
+| vLLM      | `http://localhost:8000/v1`  | Only if you started it with one                    |
+
+Give the model 32K tokens of context or more in that program's settings. Agents send a lot at once, and
+most of these start with less.
+
+### Azure OpenAI and Microsoft Foundry
+
+Both are the same kind of address. Paste your resource's (`https://<resource>.openai.azure.com` or
+`https://<resource>.services.ai.azure.com`), a Foundry project's, or a whole deployment's from the portal.
+
+- **With your Microsoft account**: install the
+  [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), run `az login`, and leave the key
+  empty. sedge finds your deployments and asks `az` for a token for each request, so nothing is stored. Your
+  account needs the role Cognitive Services User on the resource. `SEDGE_AZ` says where `az` is when sedge
+  doesn't find it.
+- **With a key**: paste it, and name your deployments under Models. Azure doesn't list yours to a key.
+
+### GitHub Copilot and Microsoft Copilot
+
+GitHub Copilot is in the list of providers: sign in with your GitHub account.
+
+Microsoft Copilot can't be used. Microsoft has no way for another program to use a personal Copilot, and the
+one for work answers in text only, so sedge couldn't do anything with it.

@@ -10,13 +10,16 @@ const KNOWN: Record<string, { name: string; maker?: string; also?: string }> = {
     anthropic: { name: 'Claude', maker: 'Anthropic' },
     openai: { name: 'ChatGPT', maker: 'OpenAI', also: 'gpt' },
     google: { name: 'Gemini', maker: 'Google' },
-    'github-copilot': { name: 'GitHub Copilot' },
+    'github-copilot': { name: 'GitHub Copilot', maker: 'GitHub and Microsoft' },
     openrouter: { name: 'OpenRouter', maker: 'many models with one account' },
 };
 /** pi keeps its first ChatGPT login beside the one that replaced it. */
 const OLD_CHATGPT = 'openai-codex';
 
 export const FEATURED = Object.keys(KNOWN);
+
+/** Known by another name, but not to most people. */
+KNOWN.azure = { name: 'Microsoft Foundry (Azure)', maker: 'Microsoft' };
 
 export const providerName = (p: { id: string; name: string }): string =>
     KNOWN[p.id]?.name ?? (p.id === OLD_CHATGPT ? 'ChatGPT (older sign-in)' : p.name);

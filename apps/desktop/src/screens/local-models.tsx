@@ -15,6 +15,7 @@ import {
     speedWords,
 } from '../../../../packages/protocol/src/local-words';
 import { Icon } from '../glyphs';
+import { messageOf } from '../daemon';
 import { chooseOption } from '../modelpicker';
 import { openExternal } from '../run';
 import { daemon, models, pi, refreshSettings } from '../store';
@@ -79,8 +80,6 @@ const problem = signal('');
 /** The size picked for a model, when it isn't the usual one. */
 const picked = signal<Record<string, string>>({});
 const deleting = signal<string | null>(null);
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Follows the downloads while there are any: whatever page is open, so a finished model is used. */
 let following = false;

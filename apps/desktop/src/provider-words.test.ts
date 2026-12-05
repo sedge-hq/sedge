@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
     byFamiliarity,
+    FEATURED,
     otherWay,
     providerLine,
     providerMatches,
@@ -55,4 +56,12 @@ test('the line says what you need, and when there is no way to sign in', () => {
 test('only ChatGPT has a second way to the same account', () => {
     expect(otherWay('openai')).toBe('openai-codex');
     expect(otherWay('anthropic')).toBeNull();
+});
+
+test('looking for Microsoft finds what works with a Microsoft account or resource', () => {
+    const copilot = provider('github-copilot', 'GitHub Copilot');
+    const azure = provider('azure', 'Azure');
+    for (const p of [copilot, azure]) expect(providerMatches(p, 'microsoft')).toBe(true);
+    expect(providerName(azure)).toBe('Microsoft Foundry (Azure)');
+    expect(FEATURED).not.toContain('azure');
 });

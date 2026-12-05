@@ -15,6 +15,7 @@ import { registerAgentTools } from './agent-tools';
 import { registerAppCommands } from './app-commands';
 import { chatPermissions } from './chat-permissions';
 import { registerGoal } from './goal';
+import { registerEndpoints } from './endpoints';
 import { registerLocalModels } from './local-models';
 import { registerConnectionTools } from './connection-tools';
 import { registerManualTool } from './manual-tool';
@@ -113,6 +114,7 @@ export const sedgeExtension = (
         registerManualTool(pi, withDaemon);
         registerGoal(pi, withDaemon);
         registerLocalModels(pi, paths, withDaemon);
+        registerEndpoints(pi, withDaemon);
         registerPermissions(pi, withDaemon);
         registerAppCommands(pi);
         registerUserShell(pi);

@@ -8,6 +8,17 @@ import { Daemon } from './daemon';
 
 export const daemon = new Daemon(config.socket);
 export { pi } from './sessions';
+/** Servers of your own that speak OpenAI's API (screens/endpoints.tsx). */
+export type Endpoint = {
+    id: string;
+    name: string;
+    url: string;
+    key: boolean;
+    /** Azure, with your Microsoft account instead of a key. */
+    microsoft?: boolean;
+    models: string[];
+};
+export const endpoints = signal<Endpoint[]>([]);
 export const sessionsDir = sessionFolder(config.workspace);
 export const sedgeHome = config.sedgeHome;
 

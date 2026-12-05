@@ -134,6 +134,7 @@ import {
     tabs,
 } from './src/tabs';
 import { TabBar, tabIcon, tabTitle } from './src/tabbar';
+import { endpointForm, EndpointSheet } from './src/screens/endpoints';
 import { finding, openFinder } from './src/screens/local-models';
 import { Popup } from './src/popup';
 import { C, R, S, SEDGE, T, z } from './src/theme';
@@ -1004,6 +1005,9 @@ function App() {
             </If>
             <If when={onboardingOpen()}>
                 <Onboarding />
+            </If>
+            <If when={endpointForm()}>
+                <EndpointSheet />
             </If>
             {/* Over everything, onboarding included: its model choice opens here. */}
             <ModelPicker />

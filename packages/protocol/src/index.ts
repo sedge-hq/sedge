@@ -689,6 +689,19 @@ export const LocalModelHit = Schema.Struct({
 });
 export type LocalModelHit = typeof LocalModelHit.Type;
 
+/** A server that speaks OpenAI's API, which you added: a provider of its own, by `id`. */
+export const EndpointInfo = Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    url: Schema.String,
+    /** Whether it was added with a key (which is never told). */
+    key: Schema.Boolean,
+    /** Azure, with your Microsoft account (the Azure CLI's) instead of a key. */
+    microsoft: Schema.optional(Schema.Boolean),
+    models: Schema.Array(Schema.String),
+});
+export type EndpointInfo = typeof EndpointInfo.Type;
+
 export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('Hello', { success: DaemonInfo }),
     Rpc.make('Status', { success: DaemonStatus }),
@@ -1051,6 +1064,37 @@ export class SedgeRpcs extends RpcGroup.make(
     }),
     /** Deletes a model from the disk, or cancels its download. */
     Rpc.make('RemoveLocalModel', { payload: { id: Schema.String }, error: AgentError }),
+    /** The OpenAI-compatible servers you added. */
+    Rpc.make('Endpoints', { success: Schema.Array(EndpointInfo) }),
+    /** Model servers running on this computer that aren't added: Ollama, LM Studio, llama.cpp and such. */
+    Rpc.make('FindServers', {
+        success: Schema.Array(
+            Schema.Struct({
+                name: Schema.String,
+                url: Schema.String,
+                models: Schema.Number,
+                /** It answers only with a key. */
+                locked: Schema.Boolean,
+            }),
+        ),
+    }),
+    /**
+     * Adds one, or changes the one of that name: asks it for its models with the key, and keeps the key
+     * where your other model keys are. Azure without a key uses your Microsoft account, through the Azure
+     * CLI. `models` names the ones to use, when it lists none or too many.
+     */
+    Rpc.make('AddEndpoint', {
+        payload: {
+            name: Schema.String,
+            url: Schema.String,
+            key: Schema.optional(Schema.String),
+            models: Schema.optional(Schema.Array(Schema.String)),
+        },
+        success: EndpointInfo,
+        error: AgentError,
+    }),
+    /** Removes one, and its key. */
+    Rpc.make('RemoveEndpoint', { payload: { id: Schema.String }, error: AgentError }),
     /** The accounts signed in to, and what uses each. */
     Rpc.make('Accounts', { success: Schema.Array(AccountInfo), error: ConnectionError }),
     /**
