@@ -24,12 +24,17 @@ In the desktop app, **Workflows** in the sidebar:
 
 - **New workflow…** asks for a name and what starts it: a signal, or a schedule.
 - **Add step…**, or right-click empty space › Add step here, adds a step. Drag a step by its
-  header to move it; drag the dot of one of its outputs onto another step to wire them. Drag empty
+  header to move it; drag the dot of one of its outputs onto another step to wire them, or let go
+  on empty space to choose a step to add there, already wired. The dot on a step's left edge is
+  its input: it fills in once a wire leads to it. Drag empty
   space, or scroll, to move around; pinch, or ⌘/Ctrl and scroll, to zoom, and Fit shows it all.
   Right-click empty space for **Tidy up** (lays every step out again), or a step to edit,
   duplicate, unwire or remove it.
 - Select a step to change it on the right (**Step**): what it's set to, its name, its model where
-  it has one, and the wires it has. Every list to pick from takes typing to search, ↑ ↓ and Return.
+  it has one, and the wires it has. An Agent step's agent picker ends with New agent…, to make one
+  for it. Every list to pick from takes typing to search, ↑ ↓ and Return. Text a step takes has
+  **Insert value…**, which lists what it can use there: the event, the step before, each earlier
+  step's output by name, and your named values.
 - **Save** checks it first and says what's wrong, if anything. **On** turns it off and on; off,
   no new runs start. **Fully automatic** has a model answer every Ask me for you.
 - **Runs** lists its runs. Pick one to light the steps it went through on the canvas, green where
@@ -37,7 +42,9 @@ In the desktop app, **Workflows** in the sidebar:
 - **Ask sedge** is a chat beside the canvas: say what should happen ("when a CI run fails on main,
   ask me whether to page the team"), and sedge drafts or changes the workflow you have open. It
   asks before it saves, there in the chat; the canvas then shows what it saved, and you go on
-  editing by hand. If you had changes of your own, you choose whose to keep.
+  editing by hand. If you had changes of your own, you choose whose to keep. Its composer is a
+  chat's: attach files or images, and pick its model, thinking and permissions (or `/model` and
+  the other commands); while it works, the button stops it.
 - **Share…** › Export writes the workflow to `<name>.sflow` in your Downloads folder, to send to
   anyone with sedge. Import opens one (or drop a `.sflow` file on the page) on the canvas, not
   saved: look at what it does, change what you need (a signal it names that you don't have), and

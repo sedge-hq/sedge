@@ -10,7 +10,8 @@
         "lint": "oxlint --deny-warnings .",
         "dev": "bun scripts/configure.ts dev && nsh run .",
         "package": "bun scripts/package.ts",
-        "test": "bun --bun vitest run --passWithNoTests"
+        "test": "bun --bun vitest run --passWithNoTests --exclude 'test/ui/**' --exclude '.nsh/**'",
+        "test:ui": "nsh test test/ui/canvas.test.tsx"
     },
     "devDependencies": {
         "@jsquash/oxipng": "2.3.0",

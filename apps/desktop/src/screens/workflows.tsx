@@ -22,6 +22,8 @@ import { chooseFile } from '../projects';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import {
     describeNode,
+    summaryOf,
+    valuesFor,
     NODE_WORDS,
     outputsOf,
     fromSflow,
@@ -40,6 +42,7 @@ import {
     daemon,
     failure,
     models,
+    namedValues,
     status,
     type ConnectionInfo,
 } from '../store';
@@ -63,6 +66,7 @@ import {
 } from '../workflow-canvas';
 import { Segmented, Switch } from './settings';
 import { WorkflowChat } from './workflow-chat';
+import { askNewAgent } from './new-agent';
 import { chooseOption } from '../modelpicker';
 import { PickerButton } from '../picker-button';
 
@@ -88,11 +92,11 @@ type Run = {
 const list = signal<Info[] | null>(null);
 /** The workflow open on the canvas, as saved, and as you're changing it. */
 const open = signal<string | null>(null);
-const draft = signal<Workflow | null>(null);
+export const draft = signal<Workflow | null>(null);
 const dirty = signal(false);
 const problem = signal('');
 const saving = signal(false);
-const selected = signal<string | null>(null);
+export const selected = signal<string | null>(null);
 const pan = signal<Point>({ x: 0, y: 0 });
 /** How big the canvas is drawn: 1 is as is. Pan is in canvas points, so it holds across zooms. */
 const scale = signal(1);
@@ -126,6 +130,28 @@ const fit = () => {
     scale.set(k);
     pan.set({ x: 30 / k - left, y: 30 / k - top });
 };
+/**
+ * A drag's handlers: it keeps the drag once it has it (a step moving, a wire being drawn), so the
+ * canvas around it can't take it over mid-way (PanResponder's move and termination rules).
+ */
+const holding = (handlers: {
+    grant: () => void;
+    move: (dx: number, dy: number) => void;
+    release?: (dx: number, dy: number) => void;
+}) =>
+    PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => false,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => handlers.grant(),
+        onPanResponderMove: (_, g) => handlers.move(g.dx, g.dy),
+        onPanResponderRelease: (_, g) => handlers.release?.(g.dx, g.dy),
+        onPanResponderTerminate: (_, g) => handlers.release?.(g.dx, g.dy),
+    });
+
+/** The step the pointer is over: a wire dropped there connects to it. */
+const over = signal<string | null>(null);
+
 /** A wire being drawn: from which output, to where the pointer is (canvas points). */
 const drawing = signal<{ from: string; out: string; to: Point } | null>(null);
 const runs = signal<Run[]>([]);
@@ -287,17 +313,16 @@ function NodeCard(props: { id: string }) {
     const node = () => draft()!.nodes[props.id]!;
     const at = () => placesOf(draft()!)[props.id]!;
     let from: Point = { x: 0, y: 0 };
-    const move = PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => {
+    const move = holding({
+        grant: () => {
             from = at();
             selected.set(props.id);
         },
-        onPanResponderMove: (_, g) =>
+        move: (dx, dy) =>
             changeNode(props.id, {
                 ...node(),
-                x: Math.round(from.x + g.dx / scale()),
-                y: Math.round(from.y + g.dy / scale()),
+                x: Math.round(from.x + dx / scale()),
+                y: Math.round(from.y + dy / scale()),
             }),
     });
     const lit = () => litSteps().get(props.id);
@@ -315,12 +340,36 @@ function NodeCard(props: { id: string }) {
                 backgroundColor: C().raised,
                 boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
             }}
-            onPress={() => selected.set(props.id)}
             onContextMenu={(e) => void Menu.popup(nodeMenu(props.id), e.pagePosition)}
             accessibilityLabel={`${NODE_WORDS[node().type].name} ${props.id}`}
+            testID={`step:${props.id}`}
+            // Anywhere on it but an output moves it (an output's drag is its own).
+            {...move.panHandlers}
+            onPress={() => selected.set(props.id)}
         >
+            {/* Its input: where wires come in (a Start has none). Filled while a wire is over it. */}
+            <If when={node().type !== 'start'}>
+                <View
+                    tooltip="Drop a wire on this step to connect it"
+                    style={{
+                        position: 'absolute',
+                        left: z(-7),
+                        top: z(HEAD_H / 2 - 6),
+                        width: z(12),
+                        height: z(12),
+                        borderRadius: z(6),
+                        borderWidth: 2,
+                        borderColor: SEDGE,
+                        backgroundColor:
+                            drawing() && over() === props.id
+                                ? SEDGE
+                                : draft()!.edges.some((e) => e.to === props.id)
+                                  ? SEDGE
+                                  : C().raised,
+                    }}
+                />
+            </If>
             <View
-                {...move.panHandlers}
                 style={{
                     height: z(HEAD_H),
                     flexDirection: 'row',
@@ -357,7 +406,7 @@ function NodeCard(props: { id: string }) {
                     }}
                     tooltip={lit() ? `This run: ${lit()}` : describeNode(node())}
                 >
-                    {lit() ?? describeNode(node()).replace(/^[^:]*:\s*/, '')}
+                    {lit() ?? summaryOf(node())}
                 </Text>
             </View>
             <Each of={outputsOf(node())} key={(o: string) => o}>
@@ -372,24 +421,29 @@ function NodeCard(props: { id: string }) {
 function Port(props: { id: string; out: string }) {
     const node = () => draft()!.nodes[props.id]!;
     const start = () => outPort(node(), placesOf(draft()!)[props.id]!, props.out);
-    const wire = PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => drawing.set({ from: props.id, out: props.out, to: start() }),
-        onPanResponderMove: (_, g) =>
-            drawing.set({
-                from: props.id,
-                out: props.out,
-                to: { x: start().x + g.dx / scale(), y: start().y + g.dy / scale() },
-            }),
-        onPanResponderRelease: (_, g) => {
-            const to = nodeAt(draft()!, placesOf(draft()!), {
-                x: start().x + g.dx / scale(),
-                y: start().y + g.dy / scale(),
-            });
-            drawing.set(null);
-            if (to) change(withWire(draft()!, props.id, props.out, to));
+    const end = (dx: number, dy: number) => ({
+        x: start().x + dx / scale(),
+        y: start().y + dy / scale(),
+    });
+    const wire = holding({
+        grant: () => drawing.set({ from: props.id, out: props.out, to: start() }),
+        move: (dx, dy) => {
+            const to = end(dx, dy);
+            drawing.set({ from: props.id, out: props.out, to });
+            over.set(nodeAt(draft()!, placesOf(draft()!), to) ?? null);
         },
-        onPanResponderTerminate: () => drawing.set(null),
+        release: (dx, dy) => {
+            drawing.set(null);
+            over.set(null);
+            const point = end(dx, dy);
+            const to = nodeAt(draft()!, placesOf(draft()!), point);
+            if (to) return change(withWire(draft()!, props.id, props.out, to));
+            // A click on the dot, or a drop on nothing far away: which step goes there, wired.
+            if (Math.hypot(dx, dy) < 6) return;
+            chooseStep({ x: point.x, y: point.y - 20 }, (id) =>
+                change(withWire(draft()!, props.id, props.out, id)),
+            );
+        },
     });
     const wired = () =>
         draft()!.edges.some((e) => e.from === props.id && (e.out ?? 'next') === props.out);
@@ -406,6 +460,7 @@ function Port(props: { id: string; out: string }) {
         >
             <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.out}</Text>
             <View
+                testID={`port:${props.id}:${props.out}`}
                 {...wire.panHandlers}
                 tooltip={`Drag to the step that comes after "${props.out}"`}
                 style={{
@@ -479,18 +534,17 @@ function Wires() {
     );
 }
 
-function Board() {
-    let start: Point = { x: 0, y: 0 };
-    const ground = PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => (start = pan()),
-        onPanResponderMove: (_, g) =>
-            pan.set({ x: start.x + g.dx / scale(), y: start.y + g.dy / scale() }),
-    });
+export function Board() {
     const nodes = () => Object.keys(draft()?.nodes ?? {});
     /** A canvas point from a point in the board. */
     const canvasAt = (at: Point) => ({ x: at.x / scale() - pan().x, y: at.y / scale() - pan().y });
+    let from: Point = { x: 0, y: 0 };
+    const ground = holding({
+        grant: () => (from = pan()),
+        move: (dx, dy) => pan.set({ x: from.x + dx / scale(), y: from.y + dy / scale() }),
+        // A click on empty space, not a drag: nothing selected.
+        release: (dx, dy) => Math.hypot(dx, dy) < 4 && selected.set(null),
+    });
     return (
         <View
             {...ground.panHandlers}
@@ -506,7 +560,6 @@ function Board() {
             }
             onPinch={(e) => zoomTo(scale() * (1 + e.delta), e.position)}
             onContextMenu={(e) => void Menu.popup(boardMenu(canvasAt(e.position)), e.pagePosition)}
-            onPress={() => selected.set(null)}
             style={{ flex: 1, overflow: 'hidden', backgroundColor: C().sunken, cursor: 'grab' }}
         >
             {/* Drawn at canvas size, then scaled: what's inside works in canvas points. */}
@@ -562,6 +615,7 @@ const addStep = (type: NodeType, at: Point) => {
     const id = newId(w, type);
     change({ ...w, nodes: { ...w.nodes, [id]: freshNode(type, at) } });
     selected.set(id);
+    return id;
 };
 
 /** Every step where it was laid out from scratch: columns by distance from a start. */
@@ -645,12 +699,26 @@ function Field(props: {
     value: string;
     placeholder?: string;
     onChange: (v: string) => void;
+    /** What `{{…}}` the field can use: Insert value… offers them, searchable, and adds the one picked. */
+    values?: () => Array<{ value: string; label: string; detail?: string }>;
 }) {
     return (
         <View style={{ gap: z(4) }}>
-            <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
-                {props.label}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <Text style={{ flex: 1, fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                    {props.label}
+                </Text>
+                <If when={props.values}>
+                    <Button
+                        label="Insert value…"
+                        onPress={() =>
+                            chooseOption('Insert a value', props.values!(), null, (v) =>
+                                props.onChange(`${props.value}${v}`),
+                            )
+                        }
+                    />
+                </If>
+            </View>
             <If when={props.help}>
                 <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.help!}</Text>
             </If>
@@ -695,10 +763,13 @@ function Choices(props: {
     );
 }
 
+/** The agent picker's last choice: make one, and use it for this step. */
+const NEW_AGENT = '\u0000new';
+
 const TEMPLATES =
     'Use {{event.text}}, {{last}} (the step before), {{<step id>}} or {{state.name}}.';
 
-function Inspector(props: { id: string }) {
+export function Inspector(props: { id: string }) {
     const node = () => draft()!.nodes[props.id];
     const set = (patch: Record<string, unknown>) =>
         changeNode(props.id, { ...node()!, ...patch } as WorkflowNode);
@@ -726,6 +797,13 @@ function Inspector(props: { id: string }) {
     const chatModels = () =>
         (models()?.available ?? []).map((m) => ({ value: m.id, label: m.name, detail: m.id }));
     const wires = () => draft()!.edges.filter((e) => e.from === props.id);
+    /** What this step's text can use: the event, the steps before it, the named values. */
+    const valuesHere = () =>
+        valuesFor(
+            draft()!,
+            props.id,
+            namedValues().map((v) => v.name),
+        ).map((v) => ({ ...v }));
     return (
         <If when={node()}>
             <View style={{ gap: S.md }}>
@@ -794,6 +872,7 @@ function Inspector(props: { id: string }) {
                     <Field
                         label="Question"
                         help={TEMPLATES}
+                        values={valuesHere}
                         value={text('question')}
                         onChange={(v) => set({ question: v })}
                     />
@@ -830,6 +909,7 @@ function Inspector(props: { id: string }) {
                     <Field
                         label="Instruction"
                         help={TEMPLATES}
+                        values={valuesHere}
                         value={text('instruction')}
                         onChange={(v) => set({ instruction: v })}
                     />
@@ -838,12 +918,23 @@ function Inspector(props: { id: string }) {
                     </Text>
                     <Choices
                         title="Which agent"
-                        options={agentNames().map((n) => ({
-                            value: n,
-                            label: n === 'main' ? 'sedge' : n,
-                        }))}
+                        options={[
+                            ...agentNames().map((n) => ({
+                                value: n,
+                                label: n === 'main' ? 'sedge' : n,
+                            })),
+                            {
+                                value: NEW_AGENT,
+                                label: 'New agent…',
+                                detail: 'Make one for this step',
+                            },
+                        ]}
                         value={text('agent') || 'main'}
-                        onPick={(v) => set({ agent: v === 'main' ? undefined : v })}
+                        onPick={(v) =>
+                            v === NEW_AGENT
+                                ? askNewAgent((name) => set({ agent: name }))
+                                : set({ agent: v === 'main' ? undefined : v })
+                        }
                     />
                     <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
                         Model
@@ -891,6 +982,7 @@ function Inspector(props: { id: string }) {
                     <Field
                         label="Arguments"
                         help={`A JSON object. ${TEMPLATES}`}
+                        values={valuesHere}
                         value={text('arguments')}
                         placeholder='{"repo": "owner/name"}'
                         onChange={optional('arguments')}
@@ -900,6 +992,7 @@ function Inspector(props: { id: string }) {
                     <Field
                         label="Question"
                         help={`Yes or no, on your channels or in the runs here. ${TEMPLATES}`}
+                        values={valuesHere}
                         value={text('question')}
                         onChange={(v) => set({ question: v })}
                     />
@@ -945,6 +1038,7 @@ function Inspector(props: { id: string }) {
                     <Field
                         label="Message"
                         help={TEMPLATES}
+                        values={valuesHere}
                         value={text('text')}
                         onChange={(v) => set({ text: v })}
                     />
@@ -975,6 +1069,7 @@ function Inspector(props: { id: string }) {
                     <Field
                         label="Value"
                         help={TEMPLATES}
+                        values={valuesHere}
                         value={text('value')}
                         onChange={(v) => set({ value: v })}
                     />
@@ -1166,21 +1261,25 @@ const shareMenu = (): MenuItem[] => [
 ];
 
 /** Add step…: every kind, from the shared chooser, placed where you're looking. */
-const chooseStep = (at?: Point) =>
+const chooseStep = (at?: Point, then?: (id: string) => void) =>
     chooseOption(
         'Add a step',
-        (Object.keys(NODE_WORDS) as NodeType[]).map((t) => ({
-            value: t,
-            label: NODE_WORDS[t].name,
-            detail: NODE_WORDS[t].does,
-        })),
+        // A wire can't go into a Start: dropped from an output, there's none to choose.
+        (Object.keys(NODE_WORDS) as NodeType[])
+            .filter((t) => !then || t !== 'start')
+            .map((t) => ({
+                value: t,
+                label: NODE_WORDS[t].name,
+                detail: NODE_WORDS[t].does,
+            })),
         null,
         (t) => {
             const n = Object.keys(draft()!.nodes).length;
-            addStep(
+            const id = addStep(
                 t as NodeType,
                 at ?? { x: -pan().x + 80 + (n % 4) * 40, y: -pan().y + 80 + (n % 4) * 30 },
             );
+            then?.(id);
         },
     );
 

@@ -43,7 +43,14 @@ const setup = async (
             call: (server: string, tool: string, args: unknown) =>
                 Effect.sync(() => {
                     calls.push({ server, tool, args });
-                    return { text: `${tool} says ok`, isError: false };
+                    // A tool that lists things answers JSON, as MCP servers do.
+                    return tool === 'list'
+                        ? {
+                              text: JSON.stringify({ items: ['first', 'second'], count: 2 }),
+                              isError: false,
+                              structured: { items: ['first', 'second'], count: 2 },
+                          }
+                        : { text: `${tool} says ok`, isError: false };
                 }),
             read: () => Effect.fail(new AgentRunError({ message: 'none' })),
         },
@@ -265,6 +272,53 @@ describe('workflows', () => {
         expect((await t.latest('auto'))!.steps.at(-1)!.outcome).toBe(
             "asked you (a model wasn't sure: stand-in)",
         );
+        await t.runtime.dispose();
+    });
+
+    it("feeds each step's output to the steps after it, through {{…}}", async () => {
+        const flow: Workflow = {
+            nodes: {
+                start: { type: 'start', signal: 'ci' },
+                list: {
+                    type: 'tool',
+                    server: 'shop',
+                    tool: 'list',
+                    arguments: '{"repo": "{{event.details.repo}}"}',
+                },
+                how: {
+                    type: 'decide',
+                    question: 'Is {{list.count}} a lot for {{event.details.repo}}?',
+                    answers: ['many', 'few'],
+                },
+                keep: { type: 'remember', name: 'last_count', value: '{{list.count}}' },
+                tell: {
+                    type: 'notify',
+                    text: 'Items: {{list.items}}; {{how}} ({{last}}); mode {{state.mode}}; kept {{state.last_count}}; event {{event.text}}',
+                },
+            },
+            edges: [
+                { from: 'start', to: 'list' },
+                { from: 'list', to: 'how' },
+                { from: 'how', out: 'many', to: 'keep' },
+                { from: 'keep', to: 'tell' },
+            ],
+        };
+        const questions: Array<string> = [];
+        const t = await setup({ chain: flow }, (question) => (questions.push(question), 'many'));
+        await t.run(Effect.flatMap(State, (st) => st.set('mode', 'home', 'test')));
+        await t.run(
+            startFromSignal(t.config, 'ci', { text: 'CI failed', details: { repo: 'acme/app' } }),
+        );
+        await t.until(async () => (await t.latest('chain'))?.status === 'done');
+        // The tool got the event's details in its arguments.
+        expect(t.calls).toEqual([{ server: 'shop', tool: 'list', args: { repo: 'acme/app' } }]);
+        // The decision read a field of the tool's JSON answer, and the event's details.
+        expect(questions).toEqual(['Is 2 a lot for acme/app?']);
+        // The last step read the tool's list, the decision's answer, the step before it, a named
+        // value, one that a step before it set, and the event.
+        expect((await t.outbox()).map((m) => m.text)).toEqual([
+            'Items: ["first","second"]; many (2); mode home; kept 2; event CI failed',
+        ]);
         await t.runtime.dispose();
     });
 

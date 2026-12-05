@@ -28,7 +28,14 @@ import { clock, relative } from '../chats';
 import { CommandBlock } from '../command-block';
 import { Icon, type IconName } from '../glyphs';
 import { McpProblems } from '../mcp-problems';
-import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
+import {
+    MODE_LABEL,
+    MODE_TIP,
+    pickModelFor,
+    pickPermissionsFor,
+    pickThinkingFor,
+    THINKING_WORDS,
+} from '../pickers';
 import type { Item } from '../pi';
 import { suggest, submit, type SlashUi, type Suggestion } from '../slash';
 import { key, prefs, setPref, words } from '../prefs';
@@ -73,57 +80,17 @@ import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
 const COLUMN = 760;
 
 const ui: SlashUi = {
-    pickModel: () =>
-        pickModel(
-            pi.models().map((m) => `${m.provider}/${m.id}`),
-            pi.model(),
-            (id) => {
-                if (!id) return;
-                const [provider, ...rest] = id.split('/');
-                void pi
-                    .setModel(provider!, rest.join('/'))
-                    .catch((e) => pi.fail('switch the model', e));
-            },
-        ),
-    pickThinking: () =>
-        pickThinking(
-            pi.thinking(),
-            (level) =>
-                void pi.setThinking(level).catch((e) => pi.fail('change the thinking level', e)),
-        ),
+    pickModel: () => pickModelFor(pi),
+    pickThinking: () => pickThinkingFor(pi),
     pickPermissions,
     rewind: () => rewindPicker.set(true),
     findChat: () => switcherOpen.set(true),
     setDraft: (text) => chatDraft.set(text),
 };
 
-/** Ask first or run freely, for this chat (`/permissions`, apps/cli/src/chat-permissions.ts). */
+/** Ask first or run freely, for the chat in front (`/permissions`). */
 export function pickPermissions() {
-    chooseOption(
-        'When this chat wants to run a command or change a file',
-        [
-            {
-                value: 'free',
-                label: 'Run freely',
-                detail: 'Commands, file changes and other tools run without asking.',
-            },
-            {
-                value: 'auto',
-                label: 'Auto: a judge decides',
-                detail: "sedge's judge allows or refuses each one, and asks you here when it isn't sure.",
-            },
-            {
-                value: 'ask',
-                label: 'Ask first',
-                detail: 'Each one waits here for your yes. Reading files never asks.',
-            },
-        ],
-        pi.chatMode(),
-        (mode) =>
-            void pi
-                .command(`/permissions ${mode}`)
-                .catch((e) => pi.fail('change what this chat may do', e)),
-    );
+    pickPermissionsFor(pi);
 }
 
 /** The composer's text, module-wide so the dev command file can type into it. */
@@ -1837,18 +1804,10 @@ export function Chat() {
                                     label={`${pi.thinking()} ▾`}
                                     onPress={ui.pickThinking}
                                 />
-                                <View
-                                    tooltip={tip(
-                                        {
-                                            ask: 'Asks you before it runs a command or changes a file',
-                                            auto: "sedge's judge decides on each step, and asks you when it isn't sure",
-                                            free: 'Runs commands and changes files without asking',
-                                        }[pi.chatMode()],
-                                    )}
-                                >
+                                <View tooltip={tip(MODE_TIP[pi.chatMode()])}>
                                     <Chip
                                         icon="shield"
-                                        label={`${{ ask: 'Asks first', auto: 'Auto', free: 'Runs freely' }[pi.chatMode()]} ▾`}
+                                        label={`${MODE_LABEL[pi.chatMode()]} ▾`}
                                         active={pi.asksFirst()}
                                         onPress={pickPermissions}
                                     />

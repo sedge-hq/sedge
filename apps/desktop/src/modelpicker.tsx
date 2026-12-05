@@ -151,44 +151,38 @@ function Choices() {
             top={110}
             style={{ padding: S.sm, gap: z(2) }}
         >
-            <If
-                when={long()}
-                else={
-                    <Text
-                        style={{
-                            fontSize: T.meta,
-                            color: C().fg3,
-                            paddingHorizontal: S.md,
-                            paddingTop: S.xs,
-                            paddingBottom: S.sm,
-                        }}
-                    >
-                        {choice()?.title ?? ''}
-                    </Text>
-                }
+            {/* Every list searches, short or long: its title over the field. */}
+            <Text
+                style={{
+                    fontSize: T.meta,
+                    color: C().fg3,
+                    paddingHorizontal: S.md,
+                    paddingTop: S.xs,
+                }}
             >
-                <Input
-                    autoFocus
-                    value={query()}
-                    onChange={({ value }) => (query.set(value), choiceAt.set(0), list.top())}
-                    submitBehavior="submit"
-                    accessibilityLabel={choice()?.title ?? 'Search'}
-                    placeholder={`${choice()?.title ?? ''}: type to search`}
-                    style={SEARCH()}
-                />
-                <View style={{ height: 1, backgroundColor: C().border, marginVertical: S.xs }} />
-                <If when={options().length === 0}>
-                    <Text
-                        style={{
-                            fontSize: T.ui,
-                            color: C().fg3,
-                            paddingHorizontal: S.md,
-                            paddingVertical: S.sm,
-                        }}
-                    >
-                        {`Nothing matches "${query()}".`}
-                    </Text>
-                </If>
+                {choice()?.title ?? ''}
+            </Text>
+            <Input
+                autoFocus
+                value={query()}
+                onChange={({ value }) => (query.set(value), choiceAt.set(0), list.top())}
+                submitBehavior="submit"
+                accessibilityLabel={choice()?.title ?? 'Search'}
+                placeholder="Type to search"
+                style={SEARCH()}
+            />
+            <View style={{ height: 1, backgroundColor: C().border, marginVertical: S.xs }} />
+            <If when={options().length === 0}>
+                <Text
+                    style={{
+                        fontSize: T.ui,
+                        color: C().fg3,
+                        paddingHorizontal: S.md,
+                        paddingVertical: S.sm,
+                    }}
+                >
+                    {`Nothing matches "${query()}".`}
+                </Text>
             </If>
             <Scroll
                 ref={list.ref}

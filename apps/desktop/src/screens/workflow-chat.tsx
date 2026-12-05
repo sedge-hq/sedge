@@ -3,16 +3,36 @@
 // (workflows, save_workflow, workflow_runs…). Each message tells it which workflow you have open and
 // what it looks like now, unsaved changes included, so "add a step that…" means this one. What it
 // saves asks you first, here; the canvas then shows it, and you can go on editing by hand.
-import { effect, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
-import { Input } from 'nsh/base';
+import { effect, Picker, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
 import { outlineOf, type Workflow } from '../../../../packages/core/src/workflow-graph';
+import {
+    fromFile,
+    fromText,
+    LIMITS,
+    problemWith,
+    readDropped,
+    sizeWords,
+    toPrompt,
+    type Attachment,
+} from '../attachments';
+import { showToast } from '../chatmeta';
 import { type Item, type PiSession } from '../pi';
+import {
+    MODE_LABEL,
+    MODE_TIP,
+    pickModelFor,
+    pickPermissionsFor,
+    pickThinkingFor,
+} from '../pickers';
 import { makeChat } from '../sessions';
+import { submit, type SlashUi } from '../slash';
 import { C, R, S, SEDGE, T, z } from '../theme';
-import { Button, Muted } from '../ui';
+import { Button, Chip, Composer, Muted, tip } from '../ui';
 
 let chat: PiSession | undefined;
 const typed = signal('');
+/** Files and images going with the next message. */
+const attached = signal<Attachment[]>([]);
 
 /** The chat, started the first time the panel opens. */
 const builder = () => {
@@ -132,11 +152,59 @@ export function WorkflowChat(props: {
         if (wasBusy && !busy) props.onSettled();
         wasBusy = busy;
     });
-    const send = () => {
-        const text = typed().trim();
-        if (!text) return;
+    const attach = (list: Attachment[]) => {
+        if (!list.length) return;
+        attached.set([...attached(), ...list]);
+        const p = problemWith(attached());
+        if (p) showToast(p);
+    };
+    const pickFiles = () =>
+        void Picker.pickFiles({ multiple: true, limit: LIMITS.images })
+            .then(async (picked) =>
+                attach(
+                    await Promise.all(
+                        picked.map((p) =>
+                            p.file && p.status === 'read'
+                                ? fromFile(p.file)
+                                : Promise.resolve({
+                                      id: `big${p.name}`,
+                                      name: p.name,
+                                      size: p.size,
+                                      mimeType: p.type,
+                                      kind: 'unsupported' as const,
+                                      problem: `Too big to send (${sizeWords(p.size)}).`,
+                                  }),
+                        ),
+                    ),
+                ),
+            )
+            .catch((e) => session.fail('attach those files', e));
+    /** `/model`, `/thinking`, `/permissions` and the rest act on this panel's chat. */
+    const ui: SlashUi = {
+        pickModel: () => pickModelFor(session),
+        pickThinking: () => pickThinkingFor(session),
+        pickPermissions: () => pickPermissionsFor(session),
+        rewind: () => session.note('Rewinding is in chats; this panel keeps going forward.'),
+        findChat: () => session.note('Chats are in the sidebar.'),
+        setDraft: (text) => typed.set(text),
+    };
+    const send = (raw: string) => {
+        const text = raw.trim();
+        // Commands and `!shell` go as typed; anything else with what the canvas shows now.
+        if (/^[/!]/.test(text)) {
+            typed.set('');
+            return void submit(session, text, ui);
+        }
+        const atts = attached().filter((a) => a.kind !== 'unsupported');
+        if (!text && !atts.length) return;
+        const problem = problemWith(atts);
+        if (problem) return showToast(problem);
         typed.set('');
-        session.prompt(`${context(props.name(), props.workflow(), props.dirty())}\n\n${text}`);
+        attached.set([]);
+        const said = `${context(props.name(), props.workflow(), props.dirty())}\n\n${text}`;
+        if (!atts.length) return session.prompt(said);
+        const { message, images } = toPrompt(said, atts);
+        session.prompt(message, 'followUp', images);
     };
     return (
         <View style={{ flex: 1 }}>
@@ -158,36 +226,87 @@ export function WorkflowChat(props: {
                     </If>
                 </View>
             </Scroll>
-            <View
-                style={{
-                    flexDirection: 'row',
-                    gap: S.sm,
-                    padding: S.sm,
-                    borderTopWidth: 1,
-                    borderColor: C().border,
+            <Composer
+                value={typed}
+                onChange={(v) => typed.set(v)}
+                onSend={send}
+                canSend={() => attached().length > 0}
+                busy={session.busy}
+                onStop={() => session.abort()}
+                placeholder={session.busy() ? 'Queue a message' : 'Ask sedge about workflows'}
+                onPaste={(e) => {
+                    if (e.files.length || e.uris.length)
+                        return void readDropped({
+                            files: e.files.map((f) => ({
+                                file: f,
+                                name: f.name,
+                                type: f.type,
+                                size: f.size,
+                            })),
+                            uris: e.uris,
+                        }).then(attach);
+                    if (e.tooLarge.length)
+                        showToast(
+                            `${e.tooLarge[0]!.name} is too big to paste (${sizeWords(e.tooLarge[0]!.size)}).`,
+                        );
+                    if (!e.text) return;
+                    if (e.text.length > LIMITS.pasteAsFile) return attach([fromText(e.text)]);
+                    typed.set(typed() + e.text);
                 }}
-            >
-                <Input
-                    value={typed()}
-                    placeholder="Ask sedge to make or change a workflow"
-                    onChange={({ value }) => typed.set(value)}
-                    onSubmit={send}
-                    submitBehavior="submit"
-                    style={{
-                        flex: 1,
-                        fontSize: T.ui,
-                        paddingHorizontal: S.sm,
-                        paddingVertical: z(6),
-                        borderWidth: 1,
-                        borderColor: C().border,
-                        borderRadius: R.sm,
-                        color: C().fg,
-                        backgroundColor: C().sunken,
-                        placeholderColor: C().fg3,
-                    }}
-                />
-                <Button label="Send" tone="primary" disabled={!typed().trim()} onPress={send} />
-            </View>
+                onDrop={(e) => void readDropped(e).then(attach)}
+                above={
+                    <If when={attached().length}>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.xs }}>
+                            <Each of={attached()} key={(a: Attachment) => a.id}>
+                                {(a) => (
+                                    <View tooltip={tip(a().problem ?? 'Remove it')}>
+                                        <Chip
+                                            icon="file"
+                                            label={`${a().name} ×`}
+                                            active={a().kind !== 'unsupported'}
+                                            onPress={() =>
+                                                attached.set(
+                                                    attached().filter((x) => x.id !== a().id),
+                                                )
+                                            }
+                                        />
+                                    </View>
+                                )}
+                            </Each>
+                        </View>
+                    </If>
+                }
+                chips={
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            flexWrap: 'wrap',
+                            gap: S.xs,
+                            flexShrink: 1,
+                        }}
+                    >
+                        <View tooltip={tip('Attach files or images (or drop or paste them)')}>
+                            <Chip round icon="plus" label="" onPress={pickFiles} />
+                        </View>
+                        <View tooltip={tip('The model this panel talks to')}>
+                            <Chip label={`${session.modelName()} ▾`} onPress={ui.pickModel} />
+                        </View>
+                        <Chip
+                            icon="brain"
+                            label={`${session.thinking()} ▾`}
+                            onPress={ui.pickThinking}
+                        />
+                        <View tooltip={tip(MODE_TIP[session.chatMode()])}>
+                            <Chip
+                                icon="shield"
+                                label={`${MODE_LABEL[session.chatMode()]} ▾`}
+                                active={session.asksFirst()}
+                                onPress={ui.pickPermissions}
+                            />
+                        </View>
+                    </View>
+                }
+            />
         </View>
     );
 }

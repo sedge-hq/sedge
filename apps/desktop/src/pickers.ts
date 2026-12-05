@@ -1,6 +1,7 @@
 // Model and thinking pickers as native menus (NSMenu on macOS): one submenu per provider.
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { chooseModel, chooseOption } from './modelpicker';
+import type { PiSession } from './pi';
 import { models, pi } from './store';
 
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -90,3 +91,59 @@ export function pickThinking(current: string | null, onPick: (level: string) => 
         onPick,
     );
 }
+
+/** The model of one chat (the chat in front, or one of its own such as Ask sedge's). */
+export const pickModelFor = (s: PiSession) =>
+    pickModel(
+        s.models().map((m) => `${m.provider}/${m.id}`),
+        s.model(),
+        (id) => {
+            if (!id) return;
+            const [provider, ...rest] = id.split('/');
+            void s.setModel(provider!, rest.join('/')).catch((e) => s.fail('switch the model', e));
+        },
+    );
+
+/** How long one chat's model thinks. */
+export const pickThinkingFor = (s: PiSession) =>
+    pickThinking(
+        s.thinking(),
+        (level) => void s.setThinking(level).catch((e) => s.fail('change the thinking level', e)),
+    );
+
+/** Ask first or run freely, for one chat (`/permissions`, apps/cli/src/chat-permissions.ts). */
+export function pickPermissionsFor(s: PiSession) {
+    chooseOption(
+        'When this chat wants to run a command or change a file',
+        [
+            {
+                value: 'free',
+                label: 'Run freely',
+                detail: 'Commands, file changes and other tools run without asking.',
+            },
+            {
+                value: 'auto',
+                label: 'Auto: a judge decides',
+                detail: "sedge's judge allows or refuses each one, and asks you here when it isn't sure.",
+            },
+            {
+                value: 'ask',
+                label: 'Ask first',
+                detail: 'Each one waits here for your yes. Reading files never asks.',
+            },
+        ],
+        s.chatMode(),
+        (mode) =>
+            void s
+                .command(`/permissions ${mode}`)
+                .catch((e) => s.fail('change what this chat may do', e)),
+    );
+}
+
+/** The permission chip's words and tooltip for a chat's mode. */
+export const MODE_LABEL = { ask: 'Asks first', auto: 'Auto', free: 'Runs freely' } as const;
+export const MODE_TIP = {
+    ask: 'Asks you before it runs a command or changes a file',
+    auto: "sedge's judge decides on each step, and asks you when it isn't sure",
+    free: 'Runs commands and changes files without asking',
+} as const;

@@ -136,3 +136,41 @@ describe('.sflow files', () => {
         });
     });
 });
+
+describe('values a step can use', () => {
+    it('offers the event, the step before, every step that can come before, and named values', async () => {
+        const { valuesFor, upstreamOf } = await import('../../../packages/core/src/workflow-graph');
+        const w: Workflow = {
+            nodes: {
+                start: { type: 'start', signal: 'ci' },
+                list: { type: 'tool', server: 'shop', tool: 'list' },
+                how: { type: 'decide', question: 'Many?', answers: ['yes', 'no'] },
+                tell: { type: 'notify', text: '' },
+                other: { type: 'notify', text: '' },
+            },
+            edges: [
+                { from: 'start', to: 'list' },
+                { from: 'list', to: 'how' },
+                { from: 'how', out: 'yes', to: 'tell' },
+                // A loop back doesn't make a step its own input.
+                { from: 'tell', to: 'how' },
+            ],
+        };
+        expect([...upstreamOf(w, 'tell')].sort()).toEqual(
+            ['how', 'list', 'start', 'tell'].filter((s) => s !== 'tell').sort(),
+        );
+        expect(valuesFor(w, 'tell', ['mode']).map((v) => v.value)).toEqual([
+            '{{event.text}}',
+            '{{event.details.}}',
+            '{{last}}',
+            '{{how}}',
+            '{{list}}',
+            '{{state.mode}}',
+        ]);
+        // A step nothing leads to has only the event and named values.
+        expect(valuesFor(w, 'other').map((v) => v.value)).toEqual([
+            '{{event.text}}',
+            '{{event.details.}}',
+        ]);
+    });
+});

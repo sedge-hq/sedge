@@ -193,40 +193,61 @@ export const fill = (template: string, context: FillContext) =>
         return rest.length === 0 ? output : shown(at(parsed(output), rest));
     });
 
-/** A node in a line: what it is and what it's set to. */
-export const describeNode = (node: WorkflowNode): string => {
+/** What a step is set to, in a line, without what kind it is: the canvas shows that above it. */
+export const summaryOf = (node: WorkflowNode): string => {
     switch (node.type) {
         case 'start':
             return node.signal
-                ? `Start: ${node.signal}'s events${node.every ? `, and every ${node.every}` : ''}`
-                : `Start: every ${node.every ?? '?'}`;
+                ? `${node.signal}'s events${node.every ? `, and every ${node.every}` : ''}`
+                : `every ${node.every ?? '?'}`;
         case 'filter': {
             const parts = [
                 node.match && `matching ${node.match}`,
                 node.ignore && `not ${node.ignore}`,
                 node.when && `when ${node.when}`,
             ].filter(Boolean);
-            return `Filter: ${parts.join(', ') || 'lets everything through'}`;
+            return parts.join(', ') || 'lets everything through';
         }
         case 'decide':
-            return `Decide: ${node.question} (${node.answers.join(' / ')} / unsure)${node.model ? ` with ${node.model}` : ''}`;
+            return `${node.question} (${node.answers.join(' / ')} / unsure)${node.model ? ` with ${node.model}` : ''}`;
         case 'if':
-            return `If ${node.when}`;
+            return node.when;
         case 'agent':
-            return `Agent ${node.agent ?? 'sedge'}${node.model ? ` (${node.model})` : ''}: ${node.instruction}`;
+            return `${node.agent ?? 'sedge'}${node.model ? ` (${node.model})` : ''}: ${node.instruction}`;
         case 'tool':
-            return `Tool ${node.server}/${node.tool}${node.arguments ? ` ${node.arguments}` : ''}`;
+            return `${node.server}/${node.tool}${node.arguments ? ` ${node.arguments}` : ''}`;
         case 'approve':
-            return `Ask ${node.answeredBy === 'model' ? `a model${node.model ? ` (${node.model})` : ''}` : 'me'}: ${node.question}`;
+            return `${node.answeredBy === 'model' ? `a model answers${node.model ? ` (${node.model})` : ''}: ` : ''}${node.question}`;
         case 'notify':
-            return `Tell me: ${node.text}`;
+            return node.text;
         case 'wait':
-            return `Wait ${node.for}`;
+            return node.for;
         case 'throttle':
-            return `Throttle: one per ${node.every}`;
+            return `one per ${node.every}`;
         case 'remember':
-            return `Remember state.${node.name} = ${node.value}`;
+            return `state.${node.name} = ${node.value}`;
     }
+};
+
+/** A node in a line: what it is and what it's set to. */
+export const describeNode = (node: WorkflowNode): string => {
+    const what: Record<WorkflowNode['type'], string> = {
+        start: 'Start',
+        filter: 'Filter',
+        decide: 'Decide',
+        if: 'If',
+        agent: 'Agent',
+        tool: 'Tool',
+        approve: 'Ask me',
+        notify: 'Tell me',
+        wait: 'Wait',
+        throttle: 'Throttle',
+        remember: 'Remember',
+    };
+    // An agent step reads "Agent ci: …": its agent is part of its name.
+    return node.type === 'agent'
+        ? `Agent ${summaryOf(node)}`
+        : `${what[node.type]}: ${summaryOf(node)}`;
 };
 
 /**
@@ -351,4 +372,58 @@ export const fromSflow = (
     // Where it came from is for the file; here it's yours.
     const { from: _from, ...rest } = workflow;
     return { name, workflow: rest };
+};
+
+/** The steps that can run before `id`: every step a wire leads from, on the way to it. */
+export const upstreamOf = (workflow: Workflow, id: string): ReadonlyArray<string> => {
+    const seen = new Set<string>();
+    const queue = workflow.edges.filter((e) => e.to === id).map((e) => e.from);
+    while (queue.length) {
+        const from = queue.shift()!;
+        if (seen.has(from) || from === id) continue;
+        seen.add(from);
+        for (const e of workflow.edges) if (e.to === from) queue.push(e.from);
+    }
+    return [...seen];
+};
+
+/**
+ * What a step's text can use, as `{{…}}` to put in it: the event, the step before's output, each
+ * step's that can come before it, and the named values (`state`). For the canvas's Insert value…
+ */
+export const valuesFor = (
+    workflow: Workflow,
+    id: string,
+    state: ReadonlyArray<string> = [],
+): ReadonlyArray<{ readonly value: string; readonly label: string; readonly detail: string }> => {
+    const before = upstreamOf(workflow, id).filter(
+        (step) => workflow.nodes[step]?.type !== 'start',
+    );
+    return [
+        { value: '{{event.text}}', label: 'The event', detail: 'What started the run, as text' },
+        {
+            value: '{{event.details.}}',
+            label: "The event's details",
+            detail: 'A field of them: add its name after the dot (event.details.status)',
+        },
+        ...(before.length
+            ? [
+                  {
+                      value: '{{last}}',
+                      label: 'The step before',
+                      detail: "Its output: an agent's answer, a tool's, a decision",
+                  },
+              ]
+            : []),
+        ...before.map((step) => ({
+            value: `{{${step}}}`,
+            label: `${workflow.nodes[step]!.title ?? step}'s output`,
+            detail: `${describeNode(workflow.nodes[step]!)}${workflow.nodes[step]!.type === 'tool' ? ' (a field of its JSON: {{' + step + '.name}})' : ''}`,
+        })),
+        ...state.map((name) => ({
+            value: `{{state.${name}}}`,
+            label: `state.${name}`,
+            detail: 'A named value',
+        })),
+    ];
 };
