@@ -1,5 +1,21 @@
 # sedge
 
+## 0.18.0
+
+### Minor Changes
+
+- [#71](https://github.com/sedge-hq/sedge/pull/71) [`d6ec82d`](https://github.com/sedge-hq/sedge/commit/d6ec82d536391e44d2bb632ed48b2219cd883d49) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Use any server that speaks OpenAI's API: your company's gateway, Azure OpenAI and Microsoft Foundry (with a key, or your Microsoft account through `az login`), or Ollama, LM Studio, llama.cpp, Unsloth and vLLM, which are found when they run on your computer and added with one press. Models › Add an endpoint… in the app (and in its welcome), `/endpoints` in the TUI. Models to run on your own computer are also suggested for PCs with AMD graphics cards, and for those without a card.
+
+- [#69](https://github.com/sedge-hq/sedge/pull/69) [`bfb786a`](https://github.com/sedge-hq/sedge/commit/bfb786a4958ed8ceec59f134bde04b34a496fe85) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Run models on your own computer: the app's Models page (and its welcome) and `/local-models` in the TUI show which models suit your machine, how fast they'd be and what they can do, search Hugging Face, and download and set them up for you. They're free, work without a connection, and what you say to them stays on your computer.
+
+- [#69](https://github.com/sedge-hq/sedge/pull/69) [`99e892d`](https://github.com/sedge-hq/sedge/commit/99e892d98deca5f9ff9c09a1cd5b5cdc96436a94) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app has tabs: chats and pages open side by side along the top of the window, so one chat can work while you write in another. Each tab shows whether its chat is working, waits for you or has an answer you haven't seen; drag to rearrange, pin, reopen a closed one, and find them all again the next time you open the app. Closing a chat's tab while it works lets it finish.
+
+### Patch Changes
+
+- [#69](https://github.com/sedge-hq/sedge/pull/69) [`bfb786a`](https://github.com/sedge-hq/sedge/commit/bfb786a4958ed8ceec59f134bde04b34a496fe85) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Signing in to an AI model provider the first time works: the welcome waits for sedge to start and then shows Claude, ChatGPT, Gemini and the rest by the names you know, opens the sign-in page for you (on Windows its address was cut short, which Claude answered with an invalid request), and the chat can use your account straight away. pi packages install without npm, from `sedge pi install` and the app's Connectors › Extensions, where you can also paste a package's address.
+
+- [#69](https://github.com/sedge-hq/sedge/pull/69) [`99e892d`](https://github.com/sedge-hq/sedge/commit/99e892d98deca5f9ff9c09a1cd5b5cdc96436a94) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, New channel and New signal list everything sedge can connect to, not only what's installed: pick one and it's installed and its form opens. The form asks for what's needed first; the rest is under More settings.
+
 ## 0.17.13
 
 ### Patch Changes
