@@ -1,5 +1,27 @@
 # sedge
 
+## 0.19.0
+
+### Minor Changes
+
+- [#80](https://github.com/sedge-hq/sedge/pull/80) [`1848104`](https://github.com/sedge-hq/sedge/commit/1848104d637675297e4f9320007be3fc23c70f0b) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Packages can ship workflows: `defineWorkflow` in `@sedge-hq/kit` says what a workflow asks for and builds its graph, and a package lists them under `"workflows"`. After `sedge install`, the desktop app's New workflow offers them, and sedge can add one in the TUI; you see it before it's saved.
+
+- [#74](https://github.com/sedge-hq/sedge/pull/74) [`28602e2`](https://github.com/sedge-hq/sedge/commit/28602e2da40f7d8f29cf316e3e26bfcb143a26f0) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - MCP servers can wake sedge: the new `mcp` signal (in `@sedge-hq/local`) asks one of your MCP servers' tools or resources on a schedule and reports each new item in what it answers (a new issue, ticket or message), or the answer when it changes. Channels and signals you write reach your MCP servers by name with `kit.mcp`, over the daemon's own connections and sign-ins. In the desktop app the signal's form offers your servers and their tools; in the TUI, sedge's `mcp_servers` tool lists them.
+  
+  In the desktop app, make an agent where you need one: New agent… in a channel's or signal's Handled by (it then handles it), or the + beside Agents in the sidebar. Connectors' explanations moved into an ⓘ beside its tabs, and Extensions lists what's installed at once and suggests the most downloaded pi packages.
+
+- [#74](https://github.com/sedge-hq/sedge/pull/74) [`28602e2`](https://github.com/sedge-hq/sedge/commit/28602e2da40f7d8f29cf316e3e26bfcb143a26f0) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Choose how sedge decides what would ask you: Ask (as before), Auto, where a judge model you choose allows or refuses each step and asks you only when it isn't sure, or YOLO, where nothing asks. Settings › Permissions in the app, `/permissions sedge ask|auto|yolo` in the TUI. Chats can be set to auto too. The judge, and signal triage, can be a decision model such as Jev or Microsoft Decision, which answers fast and says how sure it is.
+
+- [#79](https://github.com/sedge-hq/sedge/pull/79) [`10c9e4b`](https://github.com/sedge-hq/sedge/commit/10c9e4be8122e9a873e25c4d73982b3ee8a56b32) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Skills from skills.sh: search it and install skills from GitHub in the desktop app (Connectors › Skills), or ask sedge in the TUI or on a channel. You read each SKILL.md before it's installed. No node, npm or git is needed: sedge downloads the repository itself and writes the skill into pi's skills folder, which every chat and run reads. Installed skills can be removed and updated from their source.
+
+- [#77](https://github.com/sedge-hq/sedge/pull/77) [`4d6832a`](https://github.com/sedge-hq/sedge/commit/4d6832af364ad040772a25db9681791296356a09) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Workflows: draw what happens to an event, step by step, and sedge runs it. Start from a signal or a schedule; filter, decide with a model (each answer a path of its own), ask an agent, call an MCP tool, ask you yes or no, tell you, wait, throttle or remember a value, wired however you like. Runs survive restarts and keep every step, so you see why one went the way it did. In the desktop app, Workflows is a canvas you edit by hand (drag, wire, zoom, right-click) with a chat beside it where sedge drafts and changes workflows for you; a step can have its own model, a model can answer Ask me for you (Fully automatic), and Share… exports and imports `.sflow` files. In the TUI, ask sedge, or `/workflows` for outlines and runs. Every list to pick from in the app now searches and takes ↑ ↓ Return, and Activity, Overview and Configuration use the whole window.
+
+### Patch Changes
+
+- [#78](https://github.com/sedge-hq/sedge/pull/78) [`9fa2700`](https://github.com/sedge-hq/sedge/commit/9fa27004927262815f5d3361f203db07b0282a9e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, New chat (the sidebar, ⌘N) takes you back to a blank chat when one is open instead of opening another; the tab bar's + and ⌘T still open a new tab every time.
+
+- [#79](https://github.com/sedge-hq/sedge/pull/79) [`10c9e4b`](https://github.com/sedge-hq/sedge/commit/10c9e4be8122e9a873e25c4d73982b3ee8a56b32) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, every list you pick one thing from searches and takes ↑ ↓ Return: who handles a channel or signal, accounts, MCP servers and tools, and the agent on Memory and Activity.
+
 ## 0.18.1
 
 ### Patch Changes
