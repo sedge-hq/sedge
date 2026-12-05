@@ -1,4 +1,4 @@
-import { statfs } from 'node:fs/promises';
+import { readdir, readFile, statfs } from 'node:fs/promises';
 import { cpus, totalmem } from 'node:os';
 
 const GB = 1024 ** 3;
@@ -91,6 +91,52 @@ const nvidia = async () => {
     return (await proc.exited) === 0 ? parseNvidia(output) : undefined;
 };
 
+/** Where Windows keeps each graphics adapter's name and memory (the usual query stops at 4 GB). */
+const WINDOWS_ADAPTERS =
+    'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}';
+
+/** What `reg query` says of the adapters: the one with the most memory of its own. */
+export const parseWindowsCards = (output: string) => {
+    const cards: Array<{ name: string; memory: number }> = [];
+    let name = '';
+    for (const line of output.split(/\r?\n/)) {
+        if (line.startsWith('HKEY')) name = '';
+        const described = /^\s+DriverDesc\s+REG_SZ\s+(.+)$/.exec(line);
+        if (described) name = described[1]!.trim();
+        const size = /^\s+HardwareInformation\.qwMemorySize\s+REG_QWORD\s+(0x[0-9a-f]+)/i.exec(
+            line,
+        );
+        if (size) cards.push({ name, memory: Number(size[1]) });
+    }
+    return cards.toSorted((a, b) => b.memory - a.memory)[0];
+};
+
+const windowsCard = async () => {
+    const proc = Bun.spawn(['reg', 'query', WINDOWS_ADAPTERS, '/s'], {
+        stdout: 'pipe',
+        stderr: 'ignore',
+        timeout: 5_000,
+    });
+    // It also says it may not read some keys, and ends with an error for that.
+    return parseWindowsCards(await new Response(proc.stdout).text());
+};
+
+/** AMD's driver on Linux says how much memory its card has. */
+const linuxCard = async () => {
+    for (const card of await readdir('/sys/class/drm')) {
+        const memory = Number(
+            await readFile(`/sys/class/drm/${card}/device/mem_info_vram_total`, 'utf8').catch(
+                () => 0,
+            ),
+        );
+        if (memory > 0) return { name: 'AMD graphics card', memory };
+    }
+    return undefined;
+};
+
+/** Less than this is a chip that borrows the computer's own memory: no faster than the processor. */
+const OWN_MEMORY = 3.5 * GB;
+
 export const readMachine = async (): Promise<Machine> => {
     const memory = totalmem();
     const cpu = cpus()[0]?.model.trim() ?? 'This computer';
@@ -102,7 +148,16 @@ export const readMachine = async (): Promise<Machine> => {
             graphics: true,
             bandwidth: appleBandwidth(cpu),
         };
-    const card = await nvidia().catch(() => undefined);
+    const found =
+        (await nvidia().catch(() => undefined)) ??
+        (await (
+            process.platform === 'win32'
+                ? windowsCard()
+                : process.platform === 'linux'
+                  ? linuxCard()
+                  : Promise.resolve(undefined)
+        ).catch(() => undefined));
+    const card = found && found.memory >= OWN_MEMORY ? found : undefined;
     return card
         ? // Cards differ, but all of them are much faster than the processor's memory.
           { name: card.name, memory, fast: card.memory, graphics: true, bandwidth: 400e9 }

@@ -206,6 +206,9 @@ const onceEach = () => {
 
 const YEAR = 365 * 24 * 3_600_000;
 
+/** Tokens a second: a bit under how fast people read. */
+const USABLE = 6;
+
 const promise = (model: { params: number; downloads: number; created: number }, now: number) =>
     Math.log2(model.params + 1) +
     Math.log10(model.downloads + 1) -
@@ -226,9 +229,13 @@ export const worthAsking = (
     return listed
         .flatMap((found) => {
             const { total = 0, chat_template: template = '' } = found.gguf ?? {};
-            const fits = fitOf((total * 4.5) / 8, machine, usedShare(found));
-            if (!/\btools\b/.test(template) || found.gated || !['good', 'tight'].includes(fits))
-                return [];
+            const size = (total * 4.5) / 8;
+            const used = usedShare(found);
+            const fits = fitOf(size, machine, used);
+            const worth = machine.graphics
+                ? fits === 'good' || fits === 'tight'
+                : fits === 'slow' && speedOf(size, used, machine) >= USABLE;
+            if (!/\btools\b/.test(template) || found.gated || !worth) return [];
             const model = {
                 params: total / 1e9,
                 downloads: found.downloads ?? 0,
@@ -248,14 +255,13 @@ export const worthAsking = (
  * so that's what counts; downloads only tell the ones people use from the rest.
  */
 export const suggest = (hits: ReadonlyArray<Hit>, now = Date.now(), count = 6) => {
-    const score = (hit: Hit) =>
-        promise(hit, now) -
-        (hit.choices.find((choice) => choice.quant === hit.best)?.fit === 'good' ? 0 : 1.5);
-    return hits
-        .filter((hit) => {
-            const fit = hit.choices.find((choice) => choice.quant === hit.best)?.fit;
-            return hit.tools && hit.context >= 32_768 && (fit === 'good' || fit === 'tight');
-        })
+    const bestOf = (hit: Hit) => hit.choices.find((choice) => choice.quant === hit.best)!;
+    const score = (hit: Hit) => promise(hit, now) - (bestOf(hit).fit === 'good' ? 0 : 1.5);
+    const able = hits.filter((hit) => hit.tools && hit.context >= 32_768);
+    const fast = able.filter((hit) => ['good', 'tight'].includes(bestOf(hit).fit));
+    // Without a graphics card nothing runs well. The ones that are still usable, then.
+    const usable = able.filter((hit) => bestOf(hit).fit === 'slow' && bestOf(hit).speed >= USABLE);
+    return (fast.length > 0 ? fast : usable)
         .toSorted((a, b) => score(b) - score(a))
         .filter(onceEach())
         .slice(0, count);

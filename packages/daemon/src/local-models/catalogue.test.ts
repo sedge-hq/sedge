@@ -9,7 +9,15 @@ import {
     usedShare,
     worthAsking,
 } from './catalogue';
-import { appleBandwidth, appleShare, fitOf, type Machine, parseNvidia, speedOf } from './machine';
+import {
+    appleBandwidth,
+    appleShare,
+    fitOf,
+    type Machine,
+    parseNvidia,
+    parseWindowsCards,
+    speedOf,
+} from './machine';
 
 const GB = 1024 ** 3;
 const mac = (gigabytes: number, chip = 'Apple M3 Pro'): Machine => ({
@@ -170,4 +178,47 @@ test("names read like names, not like a folder's", () => {
     expect(modelName('unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF')).toBe('Qwen3 Coder 30B A3B');
     expect(modelName('unsloth/gemma-4-12b-it-GGUF')).toBe('gemma 4 12b');
     expect(modelName('ggml-org/gpt-oss-20b-GGUF')).toBe('gpt-oss 20b');
+});
+
+test('on Windows, the card with the most memory of its own is found, past 4 GB', () => {
+    const output = [
+        'HKEY_LOCAL_MACHINE\\SYSTEM\\...\\0000',
+        '    DriverDesc    REG_SZ    Intel(R) UHD Graphics 770',
+        '    HardwareInformation.qwMemorySize    REG_QWORD    0x8000000',
+        '',
+        'HKEY_LOCAL_MACHINE\\SYSTEM\\...\\0001',
+        '    HardwareInformation.AdapterString    REG_SZ    AMD',
+        '    DriverDesc    REG_SZ    AMD Radeon RX 7800 XT',
+        '    HardwareInformation.qwMemorySize    REG_QWORD    0x3ff000000',
+        'ERROR: Access is denied.',
+    ].join('\r\n');
+    expect(parseWindowsCards(output)).toEqual({
+        name: 'AMD Radeon RX 7800 XT',
+        memory: 0x3ff000000,
+    });
+    expect(parseWindowsCards('')).toBeUndefined();
+});
+
+test('a PC without a graphics card is still offered what it can use', () => {
+    const pc: Machine = {
+        name: 'Intel Core i7',
+        memory: 32 * GB,
+        fast: 0,
+        graphics: false,
+        bandwidth: 50e9,
+    };
+    const small = listed({
+        id: 'unsloth/Small-3B-GGUF',
+        params: 3,
+        siblings: [file('Small-3B-Q4_K_M.gguf', 2)],
+    });
+    const big = listed({
+        id: 'unsloth/Big-27B-GGUF',
+        params: 27,
+        siblings: [file('Big-27B-Q4_K_M.gguf', 16)],
+    });
+    expect(worthAsking([big, small], pc).map((each) => each.id)).toEqual(['unsloth/Small-3B-GGUF']);
+    const hits = [toHit(big, pc)!, toHit(small, pc)!];
+    expect(suggest(hits, Date.parse('2026-12-01')).map((hit) => hit.name)).toEqual(['Small 3B']);
+    expect(hits[1]!.choices[0]!.fit).toBe('slow');
 });
