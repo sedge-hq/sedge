@@ -23,20 +23,22 @@ import { whyFailed } from '../plain';
 import { Popup } from '../popup';
 import { showToast } from '../chatmeta';
 import { C, R, S, SEDGE, T, z } from '../theme';
-import { Button, Header, Muted } from '../ui';
+import { Button, Header, Muted, tip } from '../ui';
 import { addAccount } from '../accounts';
 import { kindMark, markSource } from '../brand';
 import { Extensions } from './extensions';
 import { AddServerSheet, McpCard, mcpChecking, mcpList, parseMcpList, type McpServer } from './mcp';
 
 type Tab = 'All' | 'Channels' | 'Signals' | 'MCP servers' | 'Extensions' | 'Accounts';
-/** What each tab is, in a sentence, above its list. */
+/** What each tab is, in a sentence: the ⓘ beside the tabs says it on hover. */
 const INTRO: Partial<Record<Tab, string>> = {
     Channels:
         'Channels are where you and sedge talk: it answers you there, asks for approvals and tells you what happened while you were away.',
     Signals:
         'Signals wake sedge when something happens: a CI run fails, a page changes, mail arrives, a sensor reports. It decides what to do and tells you on a channel.',
     'MCP servers': "MCP servers give sedge more tools: your files, a database, a service's API.",
+    Extensions:
+        "Extensions add to sedge's chats: commands like /review, tools like web search, a status line, how it compacts long chats. They're pi packages, shared by the app and the sedge command.",
     Accounts:
         'Accounts are the Google, Microsoft and other sign-ins your channels and signals share. Sign in once; everything that names the account uses it.',
 };
@@ -755,6 +757,15 @@ export function Connectors() {
                         </View>
                     ))}
                 </View>
+                <If when={INTRO[connectorsTab()]}>
+                    <View
+                        tooltip={tip(INTRO[connectorsTab()] ?? '')}
+                        accessibilityLabel={INTRO[connectorsTab()] ?? ''}
+                        style={{ padding: z(4) }}
+                    >
+                        <Icon name="info" size={15} />
+                    </View>
+                </If>
                 <View
                     style={{
                         display: ['MCP servers', 'Extensions'].includes(connectorsTab())
@@ -793,11 +804,6 @@ export function Connectors() {
             </View>
             <Scroll style={{ flex: 1 }}>
                 <View style={{ padding: S.xl, gap: S.xl }}>
-                    <If when={INTRO[connectorsTab()]}>
-                        <Text style={{ fontSize: T.body, lineHeight: z(21), color: C().fg2 }}>
-                            {INTRO[connectorsTab()] ?? ''}
-                        </Text>
-                    </If>
                     <If when={connectorsTab() === 'Extensions'}>
                         <Extensions />
                     </If>

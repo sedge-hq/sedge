@@ -46,6 +46,7 @@ import {
     KindChooser,
     kindChooser,
     openAdd,
+    presetSettings,
     openEdit,
 } from './src/screens/connect-form';
 import { addProject, openIn, project, setProjectInfo } from './src/projects';
@@ -82,6 +83,7 @@ import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
 import { Activity, activityAgent, activityTab } from './src/screens/activity';
 import { AgentPage, openAgent, save as saveAgent } from './src/screens/agent';
+import { askNewAgent, NewAgentSheet, newAgentSheet } from './src/screens/new-agent';
 import { Manual, readPart, searchManual } from './src/screens/manual';
 import { Overview } from './src/screens/overview';
 import {
@@ -691,7 +693,15 @@ type DemoCmd = {
      * Opens the choice of kinds (New signal…, New channel…), the add form for a kind, or the edit
      * form of a connection; false closes it.
      */
-    connectForm?: { choose?: 'signal' | 'channel'; kind?: string; edit?: string } | false;
+    connectForm?:
+        | {
+              choose?: 'signal' | 'channel';
+              kind?: string;
+              edit?: string;
+              settings?: Record<string, string>;
+          }
+        | false;
+    newAgent?: boolean;
     /** DEV: scrolls Signals to its end (Named values). */
     signalsEnd?: boolean;
     /** Presses the background card's Start, Stop or Restart. */
@@ -848,11 +858,14 @@ async function devCommand() {
         const want = cmd.connectForm.kind;
         const kind = kinds().find((k) => k.name === want);
         if (kind) openAdd(kind);
+        if (kind && cmd.connectForm.settings) presetSettings(cmd.connectForm.settings);
     } else if (cmd.connectForm?.edit) {
         const want = cmd.connectForm.edit;
         const c = connections().find((x) => x.name === want);
         if (c) openEdit(c);
     }
+    if (cmd.newAgent === true) askNewAgent();
+    if (cmd.newAgent === false) newAgentSheet.set(null);
     if (cmd.signalsEnd) setTimeout(() => signalsPage.ref?.scrollTo({ y: 1e7 }), 300);
     if (cmd.daemonAction === 'start') void startNow();
     if (cmd.daemonAction === 'stop') void stopNow();
@@ -1011,6 +1024,8 @@ function App() {
             <If when={endpointForm()}>
                 <EndpointSheet />
             </If>
+            {/* Over a channel's or signal's form, when Handled by makes a new agent. */}
+            <NewAgentSheet />
             {/* Over everything, onboarding included: its model choice opens here. */}
             <ModelPicker />
         </View>

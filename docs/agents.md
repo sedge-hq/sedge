@@ -25,6 +25,8 @@ Ask in the TUI:
 > make an agent that watches the CI signal and only tells me when main breaks
 
 sedge proposes a name and a purpose, shows you, and creates it when you say yes (`create_agent`).
+In the desktop app you can also make one yourself: the + beside Agents in the sidebar, or New
+agent… where a channel or signal picks who handles it.
 Ask the same way to change its purpose, give it another channel or signal, or remove it.
 Removing an agent gives its channels and signals back to `main` and stops its timers; its memory
 folder stays.

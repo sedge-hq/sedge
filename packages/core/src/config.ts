@@ -11,7 +11,16 @@ export type Policy = typeof Policy.Type;
  * What runs nobody is watching may do without asking: the daemon's (`permissions`), or one
  * agent's over it (`agents.<name>.permissions`, key by key).
  */
+/**
+ * How sedge decides what `ask` covers: `ask` asks you, `auto` has a judge model decide first and asks
+ * you only when it isn't sure, `yolo` asks nothing.
+ */
+const Mode = Schema.Literals(['ask', 'auto', 'yolo']);
+export type Mode = typeof Mode.Type;
+
 const Permissions = Schema.Struct({
+    /** What `ask` means below: you (`ask`), a judge first (`auto`), or nobody (`yolo`). */
+    mode: Schema.optional(Mode),
     bash: Schema.optional(Policy),
     write: Schema.optional(Policy),
     mcp: Schema.optional(Policy),
@@ -30,7 +39,7 @@ const Permissions = Schema.Struct({
 export type Permissions = typeof Permissions.Type;
 
 /** Whether a chat you're in runs tools freely or asks you before each one that does something. */
-const ChatPolicy = Schema.Literals(['allow', 'ask']);
+const ChatPolicy = Schema.Literals(['allow', 'ask', 'auto']);
 export type ChatPolicy = typeof ChatPolicy.Type;
 
 /** Names to allow, or to deny: tools by name, MCP servers by the name in mcp.json. */
@@ -259,6 +268,11 @@ export const SedgeConfig = Schema.Struct({
      * model when unset.
      */
     titleModel: Schema.optional(Schema.String),
+    /**
+     * The model that judges tool calls in auto mode, as `provider/model`: a chat model, or a decision
+     * model (Jev, Microsoft Decision, Gemini Decision…). The triage model when unset.
+     */
+    judgeModel: Schema.optional(Schema.String),
     /**
      * Limits on what the agents may use. Each is off unless set. When one is reached, events from
      * signals, timers and agents wait in the inbox; your own messages still get answers.

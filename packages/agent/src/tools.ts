@@ -12,7 +12,12 @@ import { MANUAL_TOOL } from '@sedge-hq/core/manual';
 import { OPTION_HELP } from '@sedge-hq/protocol';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import type { AgentHost, RunContext } from './host';
+import type { AgentHost, RunContext, ToolDecision } from './host';
+
+/** A decision that asks a judge first. */
+export type Judged = Extract<ToolDecision, { allow: false }> & {
+    readonly judge: NonNullable<Extract<ToolDecision, { allow: false }>['judge']>;
+};
 import { resolveFrom } from './sandbox';
 
 const text = (value: string, isError = false): ToolExecutionResult => ({
@@ -42,7 +47,11 @@ export const SEDGE_TOOLS = new Set([
  * The always-on primitives as a durable extension: memory in the system prompt, and the permission
  * check in front of every tool call that isn't sedge's own. Subagents get this one too.
  */
-export const sedgeExtension = (host: AgentHost, runFor: (conversationId: number) => RunContext) =>
+export const sedgeExtension = (
+    host: AgentHost,
+    runFor: (conversationId: number) => RunContext,
+    judge?: (decision: Judged, run: RunContext, toolName: string) => Promise<ToolDecision>,
+) =>
     defineExtension({
         name: 'sedge',
         sections: [section('sedge', (input) => host.systemPrompt(runFor(input.conversationId)))],
@@ -51,9 +60,12 @@ export const sedgeExtension = (host: AgentHost, runFor: (conversationId: number)
                 beforeTool: async (call, api) => {
                     const run = runFor(api.conversationId);
                     // sedge's own never need approval, but an agent's settings can take one away.
-                    const decision = SEDGE_TOOLS.has(call.name)
+                    let decision = SEDGE_TOOLS.has(call.name)
                         ? ((await host.allowsTool?.(run, call.name)) ?? { allow: true })
                         : await host.checkTool(run, call.name, call.arguments);
+                    // Auto mode: the judge first, and the user only when it isn't sure.
+                    if (!decision.allow && decision.judge && judge)
+                        decision = await judge(decision as Judged, run, call.name);
                     return decision.allow ? undefined : { block: decision.reason };
                 },
             }),

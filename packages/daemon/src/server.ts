@@ -122,11 +122,19 @@ const HandlersLive = SedgeRpcs.toLayer(
             Effect.gen(function* () {
                 const named = models.filter((m): m is string => typeof m === 'string');
                 if (named.length === 0) return undefined;
-                const available = yield* agent.models.pipe(
-                    Effect.catch(() =>
-                        Effect.succeed([] as ReadonlyArray<{ id: string; name: string }>),
-                    ),
-                );
+                const available = [
+                    ...(yield* agent.models.pipe(
+                        Effect.catch(() =>
+                            Effect.succeed([] as ReadonlyArray<{ id: string; name: string }>),
+                        ),
+                    )),
+                    // A decision model can triage and judge.
+                    ...(yield* agent.decisionModels.pipe(
+                        Effect.catch(() =>
+                            Effect.succeed([] as ReadonlyArray<{ id: string; name: string }>),
+                        ),
+                    )),
+                ];
                 return named.find(
                     (model) =>
                         available.length > 0 &&
@@ -427,8 +435,13 @@ const HandlersLive = SedgeRpcs.toLayer(
                                 entry.model ? [[name, entry.model]] : [],
                             ),
                         );
+                    const decision = yield* agent.decisionModels.pipe(
+                        Effect.catch(() => Effect.succeed([])),
+                    );
                     return {
                         available: [...available],
+                        decision: [...decision],
+                        judge: config.judgeModel ?? null,
                         daemon: config.model ?? null,
                         agents: pick(config.agents),
                         connections: pick(config.connections),
@@ -530,6 +543,14 @@ const HandlersLive = SedgeRpcs.toLayer(
                 ),
             Connections: () => connections.list,
             Kinds: () => connections.kinds,
+            McpServers: () =>
+                agent.mcp.servers.pipe(
+                    Effect.mapError((error) => new AgentError({ message: error.message })),
+                ),
+            McpTools: ({ server }) =>
+                agent.mcp
+                    .tools(server)
+                    .pipe(Effect.mapError((error) => new AgentError({ message: error.message }))),
             CheckSettings: ({ kind, settings }) => connections.check(kind, settings),
             Connect: (input) => connections.connect(input),
             Disconnect: ({ name }) => connections.disconnect(name),
@@ -789,6 +810,27 @@ const HandlersLive = SedgeRpcs.toLayer(
                     yield* Effect.promise(() =>
                         forgetModels(paths, (model) => model.startsWith(`${id}/`)),
                     );
+                }),
+            JudgeCall: ({ tool, call, task, cwd }) =>
+                Effect.gen(function* () {
+                    const config = yield* live.current;
+                    const verdict = yield* agent
+                        .judge(
+                            { tool, call, ...(task ? { task } : {}), ...(cwd ? { cwd } : {}) },
+                            config.judgeModel ?? config.triageModel,
+                        )
+                        .pipe(
+                            Effect.mapError((error) => new AgentError({ message: error.message })),
+                        );
+                    if (verdict.spent) yield* limits.spend(verdict.spent);
+                    yield* Effect.logInfo(
+                        `judge ${verdict.model ?? ''}: ${verdict.verdict} ${tool} (${verdict.reason})`,
+                    );
+                    return {
+                        verdict: verdict.verdict,
+                        reason: verdict.reason,
+                        ...(verdict.model ? { model: verdict.model } : {}),
+                    };
                 }),
             JudgeGoal: ({ goal, answer }) =>
                 Effect.gen(function* () {

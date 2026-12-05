@@ -449,6 +449,41 @@ const ENDPOINT_KINDS = [
     'Microsoft Foundry',
 ];
 
+const MODE_WORDS: Record<string, string> = { ask: 'Ask me', auto: 'Auto', yolo: 'YOLO' };
+
+/** A model's name as the lists have it, from `provider/model`. */
+const nameOfModel = (id: string | undefined) =>
+    id
+        ? ([...(models()?.available ?? []), ...(models()?.decision ?? [])].find((m) => m.id === id)
+              ?.name ?? id.split('/').pop())
+        : undefined;
+
+/** The judge: a decision model, or any chat model, or the cheap one triage uses. */
+function chooseJudge() {
+    const decision = models()?.decision ?? [];
+    chooseOption(
+        'The model that judges in auto mode',
+        [
+            { value: '', label: 'The cheap one', detail: 'The model sedge triages with.' },
+            ...decision.map((m) => ({
+                value: m.id,
+                label: m.name,
+                detail: `Decision model · ${m.id}`,
+            })),
+            ...(models()?.available ?? []).map((m) => ({
+                value: m.id,
+                label: m.name,
+                detail: m.id,
+            })),
+        ],
+        config().judgeModel ?? '',
+        (judgeModel) =>
+            void daemon
+                .call('UpdateConfig', { changes: { judgeModel: judgeModel || null } })
+                .then(loadConfig, (e) => daemon.error.set(String(e))),
+    );
+}
+
 export function addModelProvider() {
     const open = providers()
         .filter((p) => !p.signedIn)
@@ -682,12 +717,61 @@ function settings(): Setting[] {
         // Permissions
         {
             section: 'Permissions',
+            title: 'When sedge would ask you',
+            detail: {
+                ask: 'It asks you, on a channel or here, before a step you set to ask first.',
+                auto: "A judge model decides first, and asks you only when it isn't sure. Runs woken by outside content still ask you.",
+                yolo: "It asks nobody: everything set to ask first just runs. What you set to never happen still doesn't.",
+            }[(config().permissions?.mode ?? 'ask') as 'ask' | 'auto' | 'yolo'],
+            keywords: 'yolo auto mode judge approve permission ask',
+            control: () => (
+                <RowAction
+                    label={`${MODE_WORDS[config().permissions?.mode ?? 'ask']} ▾`}
+                    onPress={() =>
+                        chooseOption(
+                            'When sedge would ask you',
+                            [
+                                {
+                                    value: 'ask',
+                                    label: 'Ask me',
+                                    detail: 'You approve each one here or on a paired channel.',
+                                },
+                                {
+                                    value: 'auto',
+                                    label: 'Auto: a judge decides',
+                                    detail: "A model you choose allows, refuses, or asks you when it isn't sure.",
+                                },
+                                {
+                                    value: 'yolo',
+                                    label: 'YOLO: never ask',
+                                    detail: 'Everything runs. Only for a computer and accounts you can afford to lose.',
+                                },
+                            ],
+                            config().permissions?.mode ?? 'ask',
+                            (mode) =>
+                                void daemon
+                                    .call('UpdateConfig', { changes: { permissions: { mode } } })
+                                    .then(loadConfig, (e) => daemon.error.set(String(e))),
+                        )
+                    }
+                />
+            ),
+        },
+        {
+            section: 'Permissions',
+            title: 'The judge',
+            detail: `${nameOfModel(config().judgeModel ?? config().triageModel) ?? 'The cheap model sedge triages with'} decides in auto mode, for sedge and for chats set to auto. A decision model (Jev, Microsoft Decision, Gemini Decision) answers fastest.`,
+            keywords: 'judge auto decision model jev microsoft gemini classifier',
+            control: () => <RowAction label="Change…" onPress={chooseJudge} />,
+        },
+        {
+            section: 'Permissions',
             title: 'Your chats',
             detail: 'Whether a chat asks you before it runs a command, changes a file or uses another tool. Each chat can be told otherwise, below its message box.',
             keywords: 'ask first run freely approve permission bash shell',
             control: () => (
                 <RowAction
-                    label={`${config().permissions?.chat === 'ask' ? 'Ask first' : 'Run freely'} ▾`}
+                    label={`${{ ask: 'Ask first', auto: 'Auto', allow: 'Run freely' }[(config().permissions?.chat ?? 'allow') as 'ask' | 'auto' | 'allow']} ▾`}
                     onPress={() =>
                         chooseOption(
                             'When a chat wants to run a command or change a file',
@@ -696,6 +780,11 @@ function settings(): Setting[] {
                                     value: 'allow',
                                     label: 'Run freely',
                                     detail: 'Commands, file changes and other tools run without asking.',
+                                },
+                                {
+                                    value: 'auto',
+                                    label: 'Auto: a judge decides',
+                                    detail: "sedge's judge allows or refuses each one, and asks you in the chat when it isn't sure.",
                                 },
                                 {
                                     value: 'ask',

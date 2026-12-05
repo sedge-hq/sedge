@@ -238,6 +238,9 @@ and one that can't marks the account as needing signing in again, which the user
 | `kit.receive(event)`                                | Channels: hand sedge a message or a pick.                                  |
 | `kit.claim(code, account)`                          | Channels: pair the account that sent this invite code.                     |
 | `kit.save(name, bytes)`                             | Keep a file that came in where sedge keeps them; its path, for `files`.    |
+| `kit.mcp.call(server, tool, args?)`                 | Call a tool of one of the user's MCP servers, named as in `mcp.json`.      |
+| `kit.mcp.read(server, uri)`, `.tools(server)`       | Read a server's resource as text; list a server's tools.                   |
+| `kit.mcp.servers()`                                 | The user's MCP servers, and how each is doing.                             |
 
 Setting descriptions are what the agent and the user see when connecting, so write them for a
 person.
@@ -260,8 +263,8 @@ export default defineSignal({
 });
 ```
 
-Actions work the same way, with `run(input, settings)` returning an `Effect` of what happened,
-and `kit.save(name, bytes)` is an `Effect` of the file's path.
+Actions work the same way, with `run(input, settings)` returning an `Effect` of what happened;
+`kit.save(name, bytes)` is an `Effect` of the file's path, and `kit.mcp`'s calls are `Effect`s too.
 
 ## Publish your own
 

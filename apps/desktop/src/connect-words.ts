@@ -75,6 +75,7 @@ export function testExample(kind: string): string {
         files: 'report.pdf was added to the folder',
         webhook: '{"status":"failed","branch":"main"}',
         command: "the command's output changed",
+        mcp: 'New from github/list_issues: Crash on save',
         syslog: 'sshd: Failed password for root from 10.0.0.5',
         presence: 'the laptop left the network',
         system: 'disk usage is at 91%',

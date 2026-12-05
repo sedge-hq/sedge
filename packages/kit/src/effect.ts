@@ -228,6 +228,25 @@ export interface Kit {
     readonly status: (line: string) => Effect.Effect<void>;
     /** Keeps a file that came in where sedge keeps them, and gives its path for `files`. */
     readonly save: (name: string, data: Uint8Array) => Effect.Effect<string>;
+    /** The user's MCP servers, by name (see `McpServers`). */
+    readonly mcp: {
+        readonly servers: Effect.Effect<
+            ReadonlyArray<{ readonly name: string; readonly status: string }>,
+            Error
+        >;
+        readonly tools: (
+            server: string,
+        ) => Effect.Effect<
+            ReadonlyArray<{ readonly name: string; readonly description: string }>,
+            Error
+        >;
+        readonly call: (
+            server: string,
+            tool: string,
+            args?: Record<string, unknown>,
+        ) => Effect.Effect<McpAnswer, Error>;
+        readonly read: (server: string, uri: string) => Effect.Effect<string, Error>;
+    };
 }
 
 export interface ChannelKit extends Kit {
@@ -321,7 +340,55 @@ export interface Host {
     readonly accessToken?: (account: string, scopes: ReadonlyArray<string>) => Promise<string>;
     /** The provider refused an account's token (a 401). (Newer daemons only.) */
     readonly tokenRefused?: (account: string) => void;
+    /** The user's MCP servers, by name. (Newer daemons only: see `mcpOf`.) */
+    readonly mcp?: McpServers;
 }
+
+/** What a tool of an MCP server answered. */
+export interface McpAnswer {
+    /** Its text; a structured answer as JSON when it gave no text. */
+    readonly text: string;
+    /** The tool said it failed. */
+    readonly isError: boolean;
+    /** Its structured answer, when it gave one. */
+    readonly structured?: unknown;
+}
+
+/**
+ * The MCP servers in the user's mcp.json (`~/.pi/agent/mcp.json`), by name: the same connections
+ * and sign-ins the agent's runs use. A server that isn't connected fails the call with why.
+ */
+export interface McpServers {
+    /** Each server, and how it's doing: `ready (n tools)`, why it isn't, or `off`. */
+    readonly servers: () => Promise<
+        ReadonlyArray<{ readonly name: string; readonly status: string }>
+    >;
+    /** The tools a server offers. */
+    readonly tools: (
+        server: string,
+    ) => Promise<ReadonlyArray<{ readonly name: string; readonly description: string }>>;
+    /** Calls a tool. Its answer, also when the tool says it failed (`isError`). */
+    readonly call: (
+        server: string,
+        tool: string,
+        args?: Record<string, unknown>,
+    ) => Promise<McpAnswer>;
+    /** Reads a resource, as text. */
+    readonly read: (server: string, uri: string) => Promise<string>;
+}
+
+const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
+
+const tooOld = () =>
+    Promise.reject(
+        new Error(
+            'This sedge is too old to use MCP servers from a kind: update it (sedge update).',
+        ),
+    );
+
+/** The host's MCP servers, or, with a daemon from before kinds could use them, ones that say so. */
+export const mcpOf = (host: Host): McpServers =>
+    host.mcp ?? { servers: tooOld, tools: tooOld, call: tooOld, read: tooOld };
 
 /**
  * Sign-in settings as the kind gets them. The daemon passes each as the account's name, with its
@@ -537,6 +604,15 @@ export const kitFor = (host: Host): Kit => ({
     },
     status: (line) => Effect.sync(() => host.status(line)),
     save: (name, data) => Effect.promise(() => saveFile(host, name, data)),
+    mcp: {
+        servers: Effect.tryPromise({ try: () => mcpOf(host).servers(), catch: toError }),
+        tools: (server) =>
+            Effect.tryPromise({ try: () => mcpOf(host).tools(server), catch: toError }),
+        call: (server, tool, args) =>
+            Effect.tryPromise({ try: () => mcpOf(host).call(server, tool, args), catch: toError }),
+        read: (server, uri) =>
+            Effect.tryPromise({ try: () => mcpOf(host).read(server, uri), catch: toError }),
+    },
 });
 
 /**

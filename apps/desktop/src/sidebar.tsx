@@ -35,6 +35,7 @@ import { deleteChat, meta, setArchived, setPinned } from './chatmeta';
 import { Icon, type IconName } from './glyphs';
 import { activityTab } from './screens/activity';
 import { openAgent } from './screens/agent';
+import { askNewAgent } from './screens/new-agent';
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
 import { front } from './sessions';
@@ -1031,6 +1032,11 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                     label="Agents"
                     open={agentsOpen()}
                     onPress={() => agentsOpen.set(!agentsOpen())}
+                    action={{
+                        icon: 'plus',
+                        label: 'New agent',
+                        onPress: () => askNewAgent(),
+                    }}
                 />
                 <If when={agentsOpen()}>
                     <Scroll style={{ maxHeight: z(190) }}>

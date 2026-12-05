@@ -25,6 +25,7 @@ import { State } from './state';
 import { ensureMemory } from './memory';
 import { ownProgram, type Program, untilReplaced } from './program';
 import { Runtime, WorkerWake } from './runtime';
+import { McpBridge } from './mcp-bridge';
 import { DaemonControl, ServerLive, type ShutdownRequest } from './server';
 import { daemonLog, startLoginService, startOnce } from './service';
 import { Settings } from './settings';
@@ -137,6 +138,7 @@ export const runDaemon = (
             StoresLive(paths.database),
             WorkerWake.layer,
             ApprovalWatch.layer,
+            McpBridge.layer,
             Settings.layer(paths, config),
         );
         // What the user hears about, from every part below; OS pop-ups through this platform's.
@@ -182,6 +184,13 @@ export const runDaemon = (
             AccountProblemsLive,
             Layer.effectDiscard(Effect.forkScoped(autoUpdate)),
             Layer.effectDiscard(Effect.forkScoped(restartWhenReplaced(program))),
+            // Channels and signals reach the agent's MCP servers once it's up.
+            Layer.effectDiscard(
+                Effect.gen(function* () {
+                    const bridge = yield* McpBridge;
+                    yield* bridge.attach((yield* Agent).mcp);
+                }),
+            ),
         ).pipe(
             Layer.provide(core),
             Layer.provide(Updater.layer(paths)),

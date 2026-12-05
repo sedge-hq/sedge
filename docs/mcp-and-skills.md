@@ -59,6 +59,10 @@ Not yet in the daemon:
   to runs nobody watches.
 - **Servers that use a `/login` provider's token** (`"auth"`) only work in the TUI for now.
 
+Your servers can also **wake sedge**: the [`mcp` signal](./channels-and-signals.md#webhooks-files-and-commands)
+asks a server's tool or resource on a schedule and reports what's new. Channels and signals you
+write reach the servers the same way, by name, with `kit.mcp` (see [the kit](./kit.md)).
+
 Servers that **sign in with OAuth** work in the daemon once you've signed in from the TUI: run
 `/mcp` in `sedge`, sign in, then restart the daemon (`sedge stop && sedge start`). The daemon uses
 the same sign-in and refreshes it the way pi does, without the two ever refreshing at once. If a

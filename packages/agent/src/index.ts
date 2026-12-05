@@ -11,10 +11,14 @@ import { loadPiExtensions, type PiExtensions } from './pi-extensions';
 import type { Sandbox } from './sandbox';
 import type { ModelProvider, SignInStep } from './sign-in';
 import type { Triage, TriageEvent } from './triage';
+import type { CallToJudge, Verdict } from './judge';
+import type { McpAnswer, McpServerState } from './mcp';
 
 export type { AgentHost, Outgoing, RunContext, TimerSpec, ToolDecision } from './host';
 export type { Item, ModelChoice, Spent } from './durable';
 export type { Triage, TriageEvent } from './triage';
+export { judgeCall, judgeModel, type CallToJudge, type Verdict } from './judge';
+export type { McpAnswer, McpServerState } from './mcp';
 export type { ModelProvider, SignInMethod, SignInStep } from './sign-in';
 export { cleanTitle, fallbackTitle } from './triage';
 export {
@@ -167,6 +171,23 @@ const piModels = async (config: AgentConfig) => {
  * in SQLite, so runs survive restarts. Each thread has one run at a time: the daemon's worker
  * already sends them that way, the lock makes that a guarantee rather than a convention.
  */
+/** The MCP servers in your mcp.json, by name. */
+export interface AgentMcp {
+    readonly servers: Effect.Effect<ReadonlyArray<McpServerState>, AgentRunError>;
+    readonly tools: (
+        server: string,
+    ) => Effect.Effect<
+        ReadonlyArray<{ readonly name: string; readonly description: string }>,
+        AgentRunError
+    >;
+    readonly call: (
+        server: string,
+        tool: string,
+        args?: Record<string, unknown>,
+    ) => Effect.Effect<McpAnswer, AgentRunError>;
+    readonly read: (server: string, uri: string) => Effect.Effect<string, AgentRunError>;
+}
+
 export class Agent extends Context.Service<
     Agent,
     {
@@ -182,6 +203,16 @@ export class Agent extends Context.Service<
             events: ReadonlyArray<TriageEvent>,
             model?: string,
         ) => Effect.Effect<Triage, AgentRunError>;
+        /** Judges a tool call (auto mode): allow, deny, or ask the user. */
+        readonly judge: (
+            call: CallToJudge,
+            model?: string,
+        ) => Effect.Effect<Verdict, AgentRunError>;
+        /** The decision models you're signed in to: for judging and triage, as `provider/model`. */
+        readonly decisionModels: Effect.Effect<
+            ReadonlyArray<{ readonly id: string; readonly name: string }>,
+            AgentRunError
+        >;
         /**
          * A few-word title for a conversation that starts with `text` (an app's chat list), from
          * a small model: `model` (`provider/model`), or the cheapest of your provider's.
@@ -221,6 +252,11 @@ export class Agent extends Context.Service<
         ) => Effect.Effect<boolean, AgentRunError>;
         /** Forgets your stored login or key for a provider. */
         readonly signOut: (provider: string) => Effect.Effect<void, AgentRunError>;
+        /**
+         * The MCP servers in your mcp.json, by name, for signals and kinds: how each is doing, its
+         * tools, a call to one, a resource read. The same connections and sign-ins runs use.
+         */
+        readonly mcp: AgentMcp;
         readonly abort: Effect.Effect<void>;
     }
 >()('sedge/agent/Agent') {
@@ -319,6 +355,16 @@ export class Agent extends Context.Service<
                         catch: (cause) => new AgentRunError({ message: describe(cause) }),
                     });
 
+                const judge = (call: CallToJudge, model?: string) =>
+                    Effect.tryPromise({
+                        try: async () => (await open()).judge(call, model),
+                        catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                    });
+                const decisionModels = Effect.tryPromise({
+                    try: async () => (await open()).decisionModels(),
+                    catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                });
+
                 const title = (text: string, model?: string) =>
                     Effect.tryPromise({
                         try: async () => (await open()).title(text, model),
@@ -363,9 +409,28 @@ export class Agent extends Context.Service<
                 const signOut = (provider: string) =>
                     attempt(async () => (await open()).signOut(provider));
 
+                const mcp: AgentMcp = {
+                    servers: attempt(async () => (await open()).mcp()),
+                    tools: (server) => attempt(async () => (await open()).mcpTools(server)),
+                    call: (server, tool, args) =>
+                        Effect.tryPromise({
+                            try: async (signal) =>
+                                (await open()).mcpCall(server, tool, args, signal),
+                            catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                        }),
+                    read: (server, uri) =>
+                        Effect.tryPromise({
+                            try: async (signal) => (await open()).mcpRead(server, uri, signal),
+                            catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                        }),
+                };
+
                 return Agent.of({
+                    mcp,
                     run,
                     triage,
+                    judge,
+                    decisionModels,
                     title,
                     models,
                     providers,

@@ -108,12 +108,17 @@ export function pickPermissions() {
                 detail: 'Commands, file changes and other tools run without asking.',
             },
             {
+                value: 'auto',
+                label: 'Auto: a judge decides',
+                detail: "sedge's judge allows or refuses each one, and asks you here when it isn't sure.",
+            },
+            {
                 value: 'ask',
                 label: 'Ask first',
                 detail: 'Each one waits here for your yes. Reading files never asks.',
             },
         ],
-        pi.asksFirst() ? 'ask' : 'free',
+        pi.chatMode(),
         (mode) =>
             void pi
                 .command(`/permissions ${mode}`)
@@ -1834,14 +1839,16 @@ export function Chat() {
                                 />
                                 <View
                                     tooltip={tip(
-                                        pi.asksFirst()
-                                            ? 'Asks you before it runs a command or changes a file'
-                                            : 'Runs commands and changes files without asking',
+                                        {
+                                            ask: 'Asks you before it runs a command or changes a file',
+                                            auto: "sedge's judge decides on each step, and asks you when it isn't sure",
+                                            free: 'Runs commands and changes files without asking',
+                                        }[pi.chatMode()],
                                     )}
                                 >
                                     <Chip
                                         icon="shield"
-                                        label={`${pi.asksFirst() ? 'Asks first' : 'Runs freely'} ▾`}
+                                        label={`${{ ask: 'Asks first', auto: 'Auto', free: 'Runs freely' }[pi.chatMode()]} ▾`}
                                         active={pi.asksFirst()}
                                         onPress={pickPermissions}
                                     />

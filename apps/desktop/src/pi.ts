@@ -183,6 +183,8 @@ export class PiSession {
     readonly thinking = signal('off');
     /** Whether this chat asks before it runs tools (`/permissions`, apps/cli chat-permissions.ts). */
     readonly asksFirst = signal(false);
+    /** How this chat decides on a tool: asks you, has the judge decide (`auto`), or runs it (`free`). */
+    readonly chatMode = signal<'free' | 'ask' | 'auto'>('free');
     /** The models picked with `/scoped-models`, as `provider/model`: listed first. */
     readonly firstModels = signal<string[]>([]);
     /** The MCP servers this chat couldn't connect to (mcp-problems.tsx). */
@@ -340,7 +342,8 @@ export class PiSession {
      */
     async relaunch(cwd: string, sessionDir: string, session?: string) {
         // A new chat told to ask first, moved before anything was said, still asks.
-        const asks = !session && this.asksFirst() && !this.items().some((i) => i.kind === 'user');
+        const said = this.items().some((i) => i.kind === 'user');
+        const asks = !session && this.asksFirst() && !said ? this.chatMode() : null;
         const args = [...this.config.args];
         const at = args.indexOf('--session-dir');
         if (at >= 0) args[at + 1] = sessionDir;
@@ -369,7 +372,7 @@ export class PiSession {
                 100,
             );
         });
-        if (asks) await this.command('/permissions ask');
+        if (asks) await this.command(`/permissions ${asks}`);
     }
 
     /**
@@ -976,7 +979,14 @@ export class PiSession {
                     });
                 }
                 if (r.method === 'setStatus' && r.statusKey === 'sedge-permissions')
-                    this.asksFirst.set(!!r.statusText);
+                    (this.asksFirst.set(!!r.statusText),
+                        this.chatMode.set(
+                            r.statusText === 'judge decides'
+                                ? 'auto'
+                                : r.statusText
+                                  ? 'ask'
+                                  : 'free',
+                        ));
                 if (r.method === 'setStatus' && r.statusKey === 'sedge-models')
                     this.firstModels.set(JSON.parse(r.statusText ?? '[]') as string[]);
                 if (r.method === 'setStatus') this.shellWaiting(r.statusKey ?? '', r.statusText);

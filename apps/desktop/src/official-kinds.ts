@@ -119,6 +119,14 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
     {
         package: 'local',
         type: 'signal',
+        name: 'mcp',
+        title: 'MCP server',
+        summary:
+            "one of your MCP servers (from mcp.json), asked on a schedule: a tool's or a resource's answer that changes, or new items in a list it gives (issues, tickets, messages)",
+    },
+    {
+        package: 'local',
+        type: 'signal',
         name: 'system',
         title: 'This computer',
         summary:

@@ -6,6 +6,7 @@ export const EDITABLE = [
     'model',
     'triageModel',
     'titleModel',
+    'judgeModel',
     'limits',
     'permissions',
     'sandbox',
@@ -31,7 +32,7 @@ const MANAGED: Readonly<Record<string, string>> = {
 };
 
 /** The settings in `changes` that name a model (checked against the models you're logged in to). */
-export const MODEL_KEYS = ['model', 'triageModel', 'titleModel'] as const;
+export const MODEL_KEYS = ['model', 'triageModel', 'titleModel', 'judgeModel'] as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);

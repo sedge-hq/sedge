@@ -39,6 +39,7 @@ import { makeAccounts } from './accounts';
 import { workspaceFor } from './agent-settings';
 import { answerApproval, ApprovalWatch } from './approval-answers';
 import { Notices } from './notices';
+import { McpBridge } from './mcp-bridge';
 import { configReader } from './live-config';
 import { discoverKinds, type Kind, loadPlugin } from './plugins';
 import { WorkerWake } from './runtime';
@@ -343,6 +344,8 @@ export class Connections extends Context.Service<
             const run = <A>(effect: Effect.Effect<A>) => Effect.runPromiseWith(services)(effect);
             // A status line that says it ended or keeps failing is a problem notice.
             const notices = yield* Effect.serviceOption(Notices);
+            // The agent's MCP servers, for kinds (kit.mcp); not in tests that don't give one.
+            const mcpBridge = yield* Effect.serviceOption(McpBridge);
             const noteStatus = (name: string, state: Live) => {
                 if (Option.isSome(notices))
                     void run(
@@ -683,6 +686,7 @@ export class Connections extends Context.Service<
                         tokenRefused: (account) => {
                             if (signedIn.allowed.has(account)) void accounts.refused(account);
                         },
+                        ...(Option.isSome(mcpBridge) ? { mcp: mcpBridge.value.forKinds } : {}),
                         happened: async (happening: Happening) => {
                             const { entry } = state;
                             if (state.ending) return;

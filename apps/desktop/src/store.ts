@@ -112,6 +112,9 @@ export type Models = {
     daemon: string | null;
     agents: Record<string, string>;
     connections: Record<string, string>;
+    /** Decision models: they judge (auto mode) and triage, never chat. */
+    decision?: Array<{ id: string; name: string }>;
+    judge?: string | null;
 };
 export type Stats = {
     runs: number;

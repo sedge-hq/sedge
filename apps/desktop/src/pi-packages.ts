@@ -28,3 +28,30 @@ export const pastedSource = (text: string): string | undefined => {
         .replace(/^(sedge\s+)?pi\s+install\s+/, '');
     return /^(npm:|git:|https:\/\/|ssh:\/\/|git@)\S+$/.test(source) ? source : undefined;
 };
+
+/**
+ * The packages in pi's settings.json (`packages`: a source, or `{ source, … }`), so the list shows
+ * at once instead of after `sedge pi list` loads pi.
+ */
+export const settingsPackages = (text: string): Array<string> => {
+    let settings: { packages?: unknown };
+    try {
+        settings = JSON.parse(text) as { packages?: unknown };
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(settings.packages)) return [];
+    return [
+        ...new Set(
+            settings.packages.flatMap((p: unknown) =>
+                typeof p === 'string'
+                    ? [p]
+                    : typeof p === 'object' &&
+                        p !== null &&
+                        typeof (p as { source?: unknown }).source === 'string'
+                      ? [(p as { source: string }).source]
+                      : [],
+            ),
+        ),
+    ];
+};

@@ -830,6 +830,30 @@ export class SedgeRpcs extends RpcGroup.make(
             daemon: Schema.NullOr(Schema.String),
             agents: Schema.Record(Schema.String, Schema.String),
             connections: Schema.Record(Schema.String, Schema.String),
+            /** Decision models: they judge tool calls (auto mode) and triage, never chat. */
+            decision: Schema.optional(
+                Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+            ),
+            /** The model that judges in auto mode, as set (`judgeModel`). */
+            judge: Schema.optional(Schema.NullOr(Schema.String)),
+        }),
+        error: AgentError,
+    }),
+    /**
+     * Auto mode, for a chat you're in: may this call run? `allow`, `deny` (with why), or `ask` the user.
+     * The judge is `judgeModel`, a chat or a decision model; what it costs counts against the limits.
+     */
+    Rpc.make('JudgeCall', {
+        payload: {
+            tool: Schema.String,
+            call: Schema.String,
+            task: Schema.optional(Schema.String),
+            cwd: Schema.optional(Schema.String),
+        },
+        success: Schema.Struct({
+            verdict: Schema.Literals(['allow', 'deny', 'ask']),
+            reason: Schema.String,
+            model: Schema.optional(Schema.String),
         }),
         error: AgentError,
     }),
@@ -854,6 +878,20 @@ export class SedgeRpcs extends RpcGroup.make(
     }),
     Rpc.make('Connections', { success: Schema.Array(ConnectionInfo) }),
     Rpc.make('Kinds', { success: Schema.Array(KindInfo) }),
+    /**
+     * The MCP servers the daemon connected from mcp.json, by name, and how each is doing: for the
+     * `mcp` signal and kinds that use `kit.mcp`.
+     */
+    Rpc.make('McpServers', {
+        success: Schema.Array(Schema.Struct({ name: Schema.String, status: Schema.String })),
+        error: AgentError,
+    }),
+    /** The tools an MCP server offers. */
+    Rpc.make('McpTools', {
+        payload: { server: Schema.String },
+        success: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
+        error: AgentError,
+    }),
     /** Checks settings against a kind without connecting anything: a problem, or null. */
     Rpc.make('CheckSettings', {
         payload: { kind: Schema.String, settings: Options },

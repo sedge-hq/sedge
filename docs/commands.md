@@ -61,21 +61,23 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 
 ## In the TUI
 
-| Command                      | What it does                                                                                                                                                            |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/sedge`                     | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                          |
-| `/sedge <tab> [agent]`       | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page.    |
-| `/sedge status`              | Show sedge's version and what it's working on.                                                                                                                          |
-| `/sedge run <task>`          | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                      |
-| `/sedge tell <agent> <task>` | Give a task to one agent; you're told when it's done.                                                                                                                   |
-| `/sedge approve <id>`        | Allow an action an agent is waiting on (the id is in its notice), typing any secret it needs, as a channel's Approve button does ([Notifications](./notifications.md)). |
-| `/sedge deny <id>`           | Refuse an action an agent is waiting on; it tries another way.                                                                                                          |
-| `/sedge stop`                | Stop sedge; a task cut short resumes at the next start.                                                                                                                 |
-| `/goal [rounds] <goal>`      | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                    |
-| `/permissions [ask\|free]`   | Whether this chat asks you before it runs tools ([Security](./security.md#chats-that-ask-first)). `/permissions default ask` or `free` sets it for every chat.          |
-| `/goal stop`                 | Stop working toward the goal.                                                                                                                                           |
-| `/local-models [words]`      | Models that run on your computer: what suits it, search, downloads, delete ([Models](./models.md)).                                                                     |
-| `/endpoints [address]`       | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                       |
+| Command                               | What it does                                                                                                                                                                       |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/sedge`                              | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                                     |
+| `/sedge <tab> [agent]`                | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page.               |
+| `/sedge status`                       | Show sedge's version and what it's working on.                                                                                                                                     |
+| `/sedge run <task>`                   | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                                 |
+| `/sedge tell <agent> <task>`          | Give a task to one agent; you're told when it's done.                                                                                                                              |
+| `/sedge approve <id>`                 | Allow an action an agent is waiting on (the id is in its notice), typing any secret it needs, as a channel's Approve button does ([Notifications](./notifications.md)).            |
+| `/sedge deny <id>`                    | Refuse an action an agent is waiting on; it tries another way.                                                                                                                     |
+| `/sedge stop`                         | Stop sedge; a task cut short resumes at the next start.                                                                                                                            |
+| `/goal [rounds] <goal>`               | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                               |
+| `/permissions [ask\|auto\|free]`      | Whether this chat asks you before it runs tools, has the judge decide (`auto`), or runs them ([Security](./security.md#chats-that-ask-first)). `default …` sets it for every chat. |
+| `/permissions sedge ask\|auto\|yolo`  | What sedge does unwatched when a step would ask you ([Security](./security.md#ask-auto-or-yolo)).                                                                                  |
+| `/permissions judge <provider/model>` | The model that judges in auto mode: a chat or a decision model.                                                                                                                    |
+| `/goal stop`                          | Stop working toward the goal.                                                                                                                                                      |
+| `/local-models [words]`               | Models that run on your computer: what suits it, search, downloads, delete ([Models](./models.md)).                                                                                |
+| `/endpoints [address]`                | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                                  |
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …), in the desktop app's chat as well:
 see [Commands in the app](./desktop.md#commands-in-the-app).
@@ -110,6 +112,7 @@ Ask in your own words; these are what it uses.
 | `set_value`     | Set a named value as you, or forget it (you confirm).                                          |
 | `models`        | The models the daemon, each agent and each channel or signal use.                              |
 | `set_model`     | Set one of those, with a thinking level if you like (you confirm).                             |
+| `mcp_servers`   | The MCP servers the daemon connected, and a server's tools: for an `mcp` signal.               |
 | `signal_events` | What became of a signal's last events: why it woke, or didn't.                                 |
 | `test_signal`   | Try an event against a signal, step by step, without doing anything.                           |
 | `accounts`      | The accounts signed in to (Google, GitHub, Slack …), and what uses each.                       |

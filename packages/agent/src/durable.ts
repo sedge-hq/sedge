@@ -22,13 +22,15 @@ import { fitImages } from '@earendil-works/pi-durable/images/fit';
 import type { AgentEvent } from '@sedge-hq/protocol';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { AgentHost, RunContext } from './host';
+import type { AgentHost, RunContext, ToolDecision } from './host';
+import { type CallToJudge, judgeCall, judgeModel, type Verdict } from './judge';
 import { imageProcessor } from './images';
 import { makeSignIns, modelProviders, type SignInStep } from './sign-in';
 import { type McpServerState, openMcp } from './mcp';
 import { recallExtension } from './recall';
 import {
     actionsExtension,
+    type Judged,
     searchTools,
     sedgeExtension,
     setupExtension,
@@ -175,6 +177,32 @@ export const openDurable = async (options: DurableOptions) => {
     // What each conversation's current run is about. A run the harness resumes after a restart has
     // no entry: it counts as unattended, the safe assumption.
     const runs = new Map<string, RunContext>();
+    /** Auto mode's judge: allows, refuses with its reason, or leaves it to the user. */
+    const judgeFirst = async (
+        decision: Judged,
+        current: RunContext,
+        toolName: string,
+    ): Promise<ToolDecision> => {
+        const cheap = await triageModel(options.models, await options.model(options.workspace));
+        const model = judgeModel(options.models, decision.judge.model, cheap);
+        if (!model) return decision.judge.otherwise();
+        const verdict = await judgeCall(options.models, model as never, {
+            tool: toolName,
+            call: decision.judge.call,
+            task: current.task,
+            untrusted: current.untrusted,
+            cwd: current.cwd,
+        });
+        decision.judge.onVerdict?.(verdict);
+        if (verdict.verdict === 'allow') return { allow: true };
+        if (verdict.verdict === 'deny')
+            return {
+                allow: false,
+                reason: `Not run: sedge's judge (${verdict.model}) refused it: ${verdict.reason}. Don't try to get the same done another way; say what you wanted to do and why.`,
+            };
+        return decision.judge.otherwise();
+    };
+
     const runFor = (conversationId: number): RunContext => {
         const thread = threadOf(conversationId);
         // A run a restart resumes: what woke it isn't known here, so it gets the stricter rules.
@@ -198,7 +226,7 @@ export const openDurable = async (options: DurableOptions) => {
                 (options.offLimits?.(path) ?? false) || (options.sandbox?.isHidden(path) ?? false),
         ),
     );
-    registry.install(sedgeExtension(options.host, runFor));
+    registry.install(sedgeExtension(options.host, runFor, judgeFirst));
     const actions = actionsExtension(options.host, runFor);
     registry.install(actions);
     const setup = setupExtension(options.host, runFor);
@@ -391,6 +419,7 @@ export const openDurable = async (options: DurableOptions) => {
             sources: input.sources,
             cwd: input.cwd,
             untrusted: input.untrusted ?? false,
+            task: input.items.map((item) => item.text).join('\n\n'),
         });
         active.set(input.thread, conversation);
         // One run per conversation at a time, so the change in its totals is this run's own.
@@ -493,6 +522,7 @@ export const openDurable = async (options: DurableOptions) => {
             options.models,
             await options.model(options.workspace),
             override,
+            true,
         );
         if (!model) return { wake: true, reason: 'no model to triage with' };
         return triage(options.models, model, events);
@@ -544,6 +574,19 @@ export const openDurable = async (options: DurableOptions) => {
         },
         triage: triageEvents,
         title: titleFor,
+        /** Auto mode's judge, for a chat's call: `model` (`provider/model`), or the cheap one. */
+        judge: async (call: CallToJudge, override?: string): Promise<Verdict> => {
+            const cheap = await triageModel(options.models, await options.model(options.workspace));
+            const model = judgeModel(options.models, override, cheap);
+            if (!model) return { verdict: 'ask', reason: 'no model to judge with' };
+            return judgeCall(options.models, model as never, call);
+        },
+        /** Decision models you can use: they only judge (auto mode) and triage, never chat. */
+        decisionModels: async () =>
+            (await options.models.getAvailableOfType('classifier')).map((model) => ({
+                id: `${model.provider}/${model.id}`,
+                name: model.name ?? model.id,
+            })),
         abort: async () => {
             await Promise.all([...active.values()].map((conversation) => conversation.abort(ctx)));
         },
@@ -551,6 +594,29 @@ export const openDurable = async (options: DurableOptions) => {
         mcp: async () => {
             await mcp;
             return mcpStates;
+        },
+        /** Calls a tool of an MCP server in mcp.json, by name: for signals and kinds. */
+        mcpCall: async (
+            server: string,
+            tool: string,
+            args?: Record<string, unknown>,
+            signal?: AbortSignal,
+        ) => {
+            const servers = await mcp;
+            if (!servers) throw new Error('MCP servers are off, or mcp.json could not be read.');
+            return servers.call(server, tool, args, signal);
+        },
+        /** Reads a resource of an MCP server in mcp.json, as text. */
+        mcpRead: async (server: string, uri: string, signal?: AbortSignal) => {
+            const servers = await mcp;
+            if (!servers) throw new Error('MCP servers are off, or mcp.json could not be read.');
+            return servers.read(server, uri, signal);
+        },
+        /** The tools an MCP server offers. */
+        mcpTools: async (server: string) => {
+            const servers = await mcp;
+            if (!servers) throw new Error('MCP servers are off, or mcp.json could not be read.');
+            return servers.tools(server);
         },
         close: async () => {
             await options.piExtensions?.close().catch(() => undefined);

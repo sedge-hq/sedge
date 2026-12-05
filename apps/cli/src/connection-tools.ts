@@ -445,6 +445,40 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
     });
 
     pi.registerTool({
+        name: 'mcp_servers',
+        label: 'MCP servers',
+        description:
+            "The MCP servers sedge's daemon connected from mcp.json, and how each is doing; with `server`, that server's tools. Use it to set up an `mcp` signal (which asks a server's tool or resource on a schedule) with the right server and tool names.",
+        parameters: Type.Object({ server: Type.Optional(Type.String()) }),
+        execute: async (_id, params) => {
+            if (params.server) {
+                const tools = await withDaemon(({ client }) =>
+                    client.McpTools({ server: params.server! }).pipe(Effect.result),
+                );
+                if (tools._tag === 'Failure') return text(`Can't tell: ${message(tools.failure)}`);
+                if (tools.success.length === 0) return text(`${params.server} offers no tools.`);
+                return text(
+                    tools.success
+                        .map(
+                            (t) =>
+                                `- ${t.name}${t.description ? `: ${t.description.split('\n')[0]}` : ''}`,
+                        )
+                        .join('\n'),
+                );
+            }
+            const servers = await withDaemon(({ client }) =>
+                client.McpServers().pipe(Effect.result),
+            );
+            if (servers._tag === 'Failure') return text(`Can't tell: ${message(servers.failure)}`);
+            if (servers.success.length === 0)
+                return text(
+                    'The daemon has no MCP servers: add them to ~/.pi/agent/mcp.json (or /mcp), then sedge stop && sedge start.',
+                );
+            return text(servers.success.map((s) => `- ${s.name}: ${s.status}`).join('\n'));
+        },
+    });
+
+    pi.registerTool({
         name: 'signal_events',
         label: 'Signal events',
         description:

@@ -278,6 +278,7 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 | `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                         |
 | `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder         |
 | `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                           |
+| `mcp`       | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): one of your MCP servers, asked on a schedule          |
 | `syslog`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): syslog from a NAS, router or server                   |
 | `presence`  | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): a device joining or leaving the local network         |
 | `system`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): battery, power, disks, sleep and screen lock          |
@@ -300,6 +301,7 @@ What each signal reports as details, for `when` conditions:
 | `syslog`    | `severity`, `level` (0 to 7), `facility`, `host`, `app`, `pid`, `time`, `message`, `from`                                                           |
 | `presence`  | `event` (`joined`, `left`), `present`, `device`, `name`, `ip`, `mac`, `lastSeen`                                                                    |
 | `system`    | `event` (`on-battery`, `on-power`, `battery-low`, `disk-full`, `woke`, `locked`, `unlocked`), `battery`, `onPower`, `path`, `used`, `free`, `slept` |
+| `mcp`       | each new item as it came (`id`, `title`…), or the whole answer as JSON when it is JSON                                                              |
 | `files`     | none: use `text`, which lists what was created, changed and removed                                                                                 |
 | `command`   | none: use `text`, the lines it printed                                                                                                              |
 
@@ -330,6 +332,30 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
   it exits. With `minutes`, it runs on a schedule instead and reports when its output changes
   (`df -h /`, `systemctl is-active api`). It runs in your home folder unless you set `cwd`. Anything a command can read becomes a signal this way:
   sensors, queues, MQTT topics, a service's status.
+- **`mcp`** asks one of your [MCP servers](./mcp-and-skills.md#mcp-servers) every `minutes`
+  (default 5): it calls a `tool` with `arguments` (a JSON object), or reads a `resource`. With
+  `report` set to `new` (the default when the answer is a list), each item that wasn't in the last
+  answer is an event: a new issue, ticket or message, told apart by its `id`, `url` or `number`.
+  With `changes`, the whole answer is, when it changes. The first look only learns what's there.
+  It uses the daemon's own connection to the server, with its sign-in, so the server is named as
+  in `mcp.json`:
+
+    ```json
+    {
+        "name": "new-bugs",
+        "kind": "mcp",
+        "settings": {
+            "server": "github",
+            "tool": "list_issues",
+            "arguments": "{\"owner\": \"acme\", \"repo\": \"app\", \"labels\": [\"bug\"]}"
+        },
+        "instruction": "Tell me about new bugs, with a guess at the cause."
+    }
+    ```
+
+    The tool is called as set up, without asking: choose one that only reads. In the desktop app the
+    form offers your servers and the chosen server's tools; in the TUI, ask sedge (its `mcp_servers`
+    tool lists them).
 
 ## Your network and this machine
 

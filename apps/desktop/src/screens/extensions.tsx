@@ -8,7 +8,7 @@ import { Input } from 'nsh/base';
 import { Icon } from '../glyphs';
 import { Paths } from 'sedge-native';
 import { sh } from '../projects';
-import { listedPackages, packageName, pastedSource } from '../pi-packages';
+import { listedPackages, packageName, pastedSource, settingsPackages } from '../pi-packages';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
 import { Button, Muted } from '../ui';
 import { AGENT_DIR, sedge } from './connectors';
@@ -56,9 +56,14 @@ export async function install(name: string) {
 
 async function npmSearch(text: string, size = 12): Promise<Hit[]> {
     const q = encodeURIComponent(`keywords:pi-package ${text}`.trim());
-    const res = await fetch(`https://registry.npmjs.org/-/v1/search?text=${q}&size=${size}`);
+    // With no words, the most used: a wider look, then the most downloaded this week.
+    const popular = !text.trim();
+    const res = await fetch(
+        `https://registry.npmjs.org/-/v1/search?text=${q}&size=${popular ? 40 : size}`,
+    );
     const body = (await res.json()) as {
         objects: Array<{
+            downloads?: { weekly?: number };
             package: {
                 name: string;
                 description?: string;
@@ -68,7 +73,12 @@ async function npmSearch(text: string, size = 12): Promise<Hit[]> {
             };
         }>;
     };
-    return body.objects.map((o) => ({
+    const objects = popular
+        ? [...body.objects]
+              .sort((a, b) => (b.downloads?.weekly ?? 0) - (a.downloads?.weekly ?? 0))
+              .slice(0, size)
+        : body.objects;
+    return objects.map((o) => ({
         name: o.package.name,
         description: o.package.description ?? '',
         version: o.package.version,
@@ -86,8 +96,12 @@ async function describeFile(path: string) {
 
 export async function loadExtensions() {
     const list: Installed[] = [];
-    const p = await sedge(['pi', 'list'], 60_000).catch(() => null);
-    for (const source of listedPackages(p?.stdout ?? '')) {
+    // pi's own settings first: instant, where `pi list` loads pi. It's asked only when they can't be read.
+    const settings = Paths.readBytes(`${AGENT_DIR}/settings.json`, 1_000_000);
+    const sources = settings
+        ? settingsPackages(new TextDecoder().decode(settings))
+        : listedPackages((await sedge(['pi', 'list'], 60_000).catch(() => null))?.stdout ?? '');
+    for (const source of sources) {
         const name = packageName(source);
         const pkg = Paths.readBytes(`${AGENT_DIR}/npm/node_modules/${name}/package.json`, 100_000);
         const meta = pkg
@@ -298,11 +312,6 @@ export function Extensions() {
     void loadExtensions();
     return (
         <View style={{ gap: S.xl }}>
-            <Text style={{ fontSize: T.body, lineHeight: z(21), color: C().fg2 }}>
-                Extensions add to sedge's chats: commands like /review, tools like web search, a
-                status line, how it compacts long chats. They're pi packages, shared by the app and
-                the sedge command.
-            </Text>
             <View style={{ gap: S.sm }}>
                 <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg2 }}>Installed</Text>
                 <If when={installed() === null}>

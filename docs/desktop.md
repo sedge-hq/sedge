@@ -93,7 +93,8 @@ offers a channel to reach you on.
   invite link once it's connected, New invite link makes another, and Remove… disconnects it after
   you confirm.
 - **Signals**: what wakes sedge when something happens. New signal… opens the same kind of form,
-  with a folder chooser for a path and the signal's instruction and filters (match, ignore, when,
+  with a folder chooser for a path (for an MCP server signal, your servers and the chosen server's
+  tools to pick from) and the signal's instruction and filters (match, ignore, when,
   debounce, throttle, batch, triage and labels). Each signal has its event log, a dry run and a
   test event, Turn off, Edit… for its agent, instruction and filters, and Remove…. Named values
   (`state.<name>` in conditions) can be set, edited and cleared there too. Channels and Signals
@@ -105,12 +106,16 @@ offers a channel to reach you on.
   message and send it. In the terminal, ask sedge the same way: "make a signal for …".
 - **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
   permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
-  none of its own ([Agents](./agents.md#per-agent-settings)).
+  none of its own ([Agents](./agents.md#per-agent-settings)). Make one with the + beside Agents in
+  the sidebar, or with New agent… in a channel's or signal's Handled by, which hands it that
+  channel or signal: a name and what it's for.
 - **Activity**, MCP servers and extensions, each on its own page.
 - **Connectors**: the channels and signals you can add, your MCP servers, extensions and accounts.
   Install gets a package from npm and then offers its settings; Uninstall removes one that isn't
   connected. A package that isn't sedge's own, and any extension, says who published it and asks
-  first. Asking sedge in a chat, or `sedge install` in a terminal, does the same.
+  first. Asking sedge in a chat, or `sedge install` in a terminal, does the same. The ⓘ beside the
+  tabs says what each one is. With no extensions yet, Extensions suggests the pi packages most
+  downloaded this week.
 - **Memory**: each agent's files in a Markdown editor, with find and replace (Ctrl/⌘F); Ctrl/⌘S
   saves.
 - **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
@@ -167,7 +172,7 @@ way:
 
 | Command                                       | In the app                                                                                         |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `/permissions`                                | Ask first or run freely, as the button below the message box.                                      |
+| `/permissions`                                | Ask first, auto (the judge decides) or run freely, as the button below the message box.            |
 | `/model`, `/thinking`                         | Open their lists; with a name, switch to it.                                                       |
 | `/scoped-models`                              | Pick the models listed first, as **Your models** (the one new chats use is always among them).     |
 | `/local-models`                               | Models that run on your computer, on the Models page.                                              |

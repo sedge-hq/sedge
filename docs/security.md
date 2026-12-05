@@ -15,6 +15,9 @@ sedge runs with your rights on your machine. These are the limits it keeps.
 
 ## Chats that ask first
 
+A chat can also be set to **auto**: sedge's judge decides each step, and asks you only when it isn't sure
+([Ask, auto or YOLO](#ask-auto-or-yolo)).
+
 A chat runs its tools freely until you say otherwise. `/permissions ask` makes it ask: before each
 command, file change, MCP tool or anything else that does something, it shows you the whole call
 and waits for **Allow**, **Allow … in this chat** (that kind of call, from then on) or **Deny**.
@@ -52,6 +55,33 @@ again. Denying tells the agent to find another way. An app that watches for held
 desktop app does) lists them too, with the same buttons, and while it's open a call is held for it even when no channel is
 connected; with neither a channel nor the app, an `ask` call is refused. Set any of the three to
 `allow`, `ask` or `deny` in the [config](./configuration.md).
+
+### Ask, auto or YOLO
+
+`permissions.mode` says what `ask` means, for everything sedge does unwatched (Settings › Permissions ›
+When sedge would ask you, or `/permissions sedge ask|auto|yolo` in the TUI):
+
+| Mode   | A call set to `ask`                                                                                                           |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `ask`  | Waits for your answer, as above. The default.                                                                                 |
+| `auto` | A judge model decides first: it runs the call, refuses it (the agent is told why), or, when it isn't sure, asks you as above. |
+| `yolo` | Runs, with nobody asked.                                                                                                      |
+
+In every mode, `deny` is still a no, setting sedge up still asks, and sedge's own files stay off limits. In
+`auto`, a run woken by outside content still asks you: the judge reads what the call does, but not everything
+the run read, so it can't see an injection. `yolo` runs those too, which is why it's only for a computer and
+accounts you can afford to lose. An agent's `permissions.mode` applies to its runs.
+
+The judge is `judgeModel` (Settings › Permissions › The judge, or `/permissions judge <provider/model>`):
+any chat model, or a decision model, which picks one of allow, deny and ask and says how sure it is. Under 75 %
+sure counts as not sure. pi knows over a hundred decision models: Jev (`opencode/jev-1.14`,
+`openrouter/~typesafe/jev-latest`), `github-copilot/microsoft-decision-1`, `opencode/gemini-decision-1` and
+more, in the list of models of the provider you sign in to. Without `judgeModel`, the triage model judges. The
+judge gets the call, what woke the run and the folder it works in, as data; anything that goes wrong with it
+asks you. What it costs counts against your [limits](./limits.md).
+
+Chats you're in have the same choice of their own: `permissions.chat` is `allow`, `ask` or `auto`, and in
+`auto` the same judge decides each step, and asks you in the chat when it isn't sure.
 
 ### Setting sedge up
 

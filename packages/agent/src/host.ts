@@ -1,3 +1,4 @@
+import type { Verdict } from './judge';
 /** The run the agent is in: which conversation, what woke it, where it works. */
 export interface RunContext {
     readonly thread: string;
@@ -9,6 +10,8 @@ export interface RunContext {
      * a subagent's task or answer). Its risky tools follow the stricter `permissions.signals`.
      */
     readonly untrusted?: boolean | undefined;
+    /** What it was asked to do: the events that woke it, as data (for the judge). */
+    readonly task?: string | undefined;
 }
 
 export interface TimerSpec {
@@ -35,7 +38,24 @@ export interface Outgoing {
 
 export type ToolDecision =
     | { readonly allow: true }
-    | { readonly allow: false; readonly reason: string };
+    | {
+          readonly allow: false;
+          readonly reason: string;
+          /**
+           * Auto mode: a judge model decides first (`model`, as `provider/model`; the cheap one when
+           * unset). It allows, refuses, or isn't sure: then `otherwise` is what happens, asking the user.
+           * Whatever doesn't know about judging refuses, as `reason` says.
+           */
+          readonly judge?:
+              | {
+                    readonly model?: string | undefined;
+                    readonly call: string;
+                    readonly otherwise: () => Promise<ToolDecision>;
+                    /** Told what the judge said, for the log. */
+                    readonly onVerdict?: (verdict: Verdict) => void;
+                }
+              | undefined;
+      };
 
 /**
  * What the daemon gives the agent: memory, the outbox, timers and the permission policy. The agent

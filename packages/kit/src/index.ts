@@ -8,6 +8,8 @@ import {
     fieldsOf,
     type Host,
     type Delivered,
+    mcpOf,
+    type McpServers,
     type Plugin,
     type RepliedTo,
     type ReceivedFile,
@@ -54,6 +56,8 @@ export type {
     AccountOptions,
     Delivered,
     Field,
+    McpAnswer,
+    McpServers,
     Plugin,
     Provider,
     ReceivedFile,
@@ -125,6 +129,11 @@ export interface Kit {
      * for a message's or happening's `files`.
      */
     readonly save: (name: string, data: Uint8Array) => Promise<string>;
+    /**
+     * The MCP servers in the user's mcp.json, by name, over the connections and sign-ins the
+     * agent uses: `await kit.mcp.call('github', 'list_issues', { repo: 'owner/name' })`.
+     */
+    readonly mcp: McpServers;
 }
 
 export interface ChannelKit extends Kit {
@@ -185,6 +194,7 @@ const kitFor = (host: Host, signal: AbortSignal): Kit => ({
     signal,
     sleep: sleep(signal),
     save: (name, data) => saveFile(host, name, data),
+    mcp: mcpOf(host),
 });
 
 // ── Settings as your code sees them ────────────────────────────────────────────────────────────

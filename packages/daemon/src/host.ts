@@ -18,7 +18,7 @@ import {
 } from '@sedge-hq/core';
 import { answerManual, manualParts } from '@sedge-hq/core/manual';
 import { Approvals, Inbox, Kv, Outbox, Timers } from '@sedge-hq/db';
-import { Context, Cron, Effect, Result } from 'effect';
+import { Context, Cron, Effect, Option, Result } from 'effect';
 import { createHash } from 'node:crypto';
 import { sandboxedCommand } from '@sedge-hq/agent';
 import { existsSync } from 'node:fs';
@@ -38,6 +38,7 @@ import { sedgeSandbox } from './sandbox';
 import { makeSetup, SETUP_TOOLS, type SetupPlan } from './setup';
 import { type NamedValue, State, STATE_NAME } from './state';
 import { WorkerWake } from './runtime';
+import { Limits } from './limits';
 import { agentOf, MAIN, memoryOf, signalOf, subagentOf, subagentThread } from './threads';
 
 /** Wakes the outbox dispatcher after a send, instead of waiting for its next poll. */
@@ -151,6 +152,8 @@ export const makeHost = Effect.gen(function* () {
     const outbox = yield* Outbox;
     const timers = yield* Timers;
     const approvals = yield* Approvals;
+    // What the judge costs counts against the limits, like triage (absent in some tests).
+    const limits = yield* Effect.serviceOption(Limits);
     const approvalWatch = yield* ApprovalWatch;
     const notices = yield* Notices;
     const wakeDispatcher = yield* DispatcherWake;
@@ -313,6 +316,31 @@ export const makeHost = Effect.gen(function* () {
         const permissions = permissionsFor(await run(live.current), agent);
         const policy = toolPolicy(permissions, toolName, untrusted);
         if (policy === 'allow') return { allow: true };
+        // What `ask` means: you, a judge first, or nobody. `deny` stays a no in every mode.
+        const mode = permissions?.mode ?? 'ask';
+        if (policy === 'ask' && mode === 'yolo') return { allow: true };
+        if (policy === 'ask' && mode === 'auto' && !untrusted) {
+            const config = await run(live.current);
+            return {
+                allow: false,
+                reason: `${toolName} needs the user's approval.`,
+                judge: {
+                    model: config.judgeModel ?? config.triageModel,
+                    call: describeCall(toolName, input),
+                    otherwise: () => hold(current, toolName, input, untrusted),
+                    onVerdict: (verdict) =>
+                        void run(
+                            Effect.gen(function* () {
+                                yield* Effect.logInfo(
+                                    `judge ${verdict.model ?? ''}: ${verdict.verdict} ${toolName} (${verdict.reason})`,
+                                );
+                                if (verdict.spent && Option.isSome(limits))
+                                    yield* limits.value.spend(verdict.spent);
+                            }),
+                        ),
+                },
+            };
+        }
         if (policy === 'deny') {
             const setting = agent === MAIN ? 'permissions' : `agents.${agent}.permissions`;
             return {

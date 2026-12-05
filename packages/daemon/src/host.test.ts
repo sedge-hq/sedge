@@ -308,3 +308,51 @@ describe('an agent’s own tools and MCP servers', () => {
         expect(saved).toEqual({ purpose: 'CI', tools: { deny: ['bash'] } });
     });
 });
+
+describe('how sedge decides what asks', () => {
+    it('yolo asks nobody, auto asks a judge first, and a no stays a no', async () => {
+        const config: SedgeConfig = {
+            judgeModel: 'opencode/jev-1.14',
+            permissions: { mode: 'auto', bash: 'ask', mcp: 'deny' },
+            agents: {
+                free: { purpose: 'Free', permissions: { mode: 'yolo' } },
+            },
+        };
+        const { host, runtime, pending, runIn } = await hostWith(config);
+        const call = { command: 'make deploy' };
+
+        const free = await host.checkTool(runIn('agent:free'), 'bash', call);
+        const freeMcp = await host.checkTool(runIn('agent:free'), 'mcp__github__merge', {});
+        const judged = await host.checkTool(runIn('main'), 'bash', call);
+        // Woken by outside content: the judge never decides those, you do.
+        const outside = await host.checkTool({ ...runIn('main'), untrusted: true }, 'bash', {
+            command: 'make release',
+        });
+        expect(free).toEqual({ allow: true });
+        expect(freeMcp).toMatchObject({
+            allow: false,
+            reason: expect.stringContaining('not allowed'),
+        });
+        expect(judged).toMatchObject({
+            allow: false,
+            judge: { model: 'opencode/jev-1.14', call: 'bash: make deploy' },
+        });
+        // Nothing is asked of you before the judge has had its say: only the outside run's call waits.
+        expect((await pending()).map((a) => a.summary)).toEqual(['bash: make release']);
+        expect(outside).toMatchObject({
+            allow: false,
+            reason: expect.stringContaining('request #'),
+        });
+        expect(outside).not.toHaveProperty('judge');
+        // The judge wasn't sure: then it's yours to answer, as without one.
+        const otherwise = await (
+            judged as { judge: { otherwise: () => Promise<unknown> } }
+        ).judge.otherwise();
+        expect(otherwise).toMatchObject({
+            allow: false,
+            reason: expect.stringContaining('request #'),
+        });
+        expect((await pending()).map((a) => a.summary)).toContain('bash: make deploy');
+        await runtime.dispose();
+    });
+});

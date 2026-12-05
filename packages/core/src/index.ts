@@ -15,6 +15,7 @@ export {
     type AgentEntry,
     type AllowDeny,
     type ChatPolicy,
+    type Mode,
     type ConnectionEntry,
     type Permissions,
     loadConfig,

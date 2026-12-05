@@ -3,7 +3,7 @@
 // confirmation. The same options the agent's connect, update_signal and disconnect tools take.
 // Secrets are typed into hidden fields and go to the daemon only (it puts them in the keychain);
 // the app neither logs nor keeps them.
-import { Image, Scroll, signal, Text, View, windowSize } from 'nsh';
+import { effect, Image, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { AlertDialog, Input } from 'nsh/base';
 import { addAccount } from '../accounts';
 import {
@@ -42,7 +42,11 @@ import { C, R, S, SEDGE, T, z } from '../theme';
 import { Button, Muted } from '../ui';
 import { startChat } from './chat';
 import { run } from './connectors';
+import { askNewAgent } from './new-agent';
 import { Switch } from './settings';
+
+/** Optional settings that are still the main choice, so they show before More settings. */
+const UP_FRONT: Record<string, ReadonlyArray<string>> = { mcp: ['tool', 'arguments'] };
 
 /** The open form: a new connection of `kind`, or `edit` of an existing signal. */
 export const connectForm = signal<{ kind: KindInfo; edit?: ConnectionInfo } | null>(null);
@@ -98,6 +102,11 @@ export async function remove(c: ConnectionInfo) {
 const set = (change: Partial<FormValues>) => values.set({ ...values()!, ...change });
 const setting = (name: string, value: string) =>
     set({ settings: { ...values()!.settings, [name]: value } });
+
+/** Fills in settings of the open form (the dev build's screenshots). */
+export const presetSettings = (settings: Record<string, string>) => {
+    for (const [name, value] of Object.entries(settings)) setting(name, value);
+};
 
 const messageOf = (e: unknown) =>
     (
@@ -160,6 +169,98 @@ function Help(props: { text: string }) {
     return <Text style={{ fontSize: T.meta, color: C().fg2 }}>{props.text}</Text>;
 }
 
+// The `mcp` signal's server and tool, picked from what the daemon connected.
+type McpServer = { name: string; status: string };
+type McpTool = { name: string; description: string };
+const mcpServers = signal<McpServer[] | null>(null);
+const mcpTools = signal<{ server: string; tools: McpTool[] | string } | null>(null);
+/** At most this many tools show as choices; typing narrows them. */
+const TOOL_CHOICES = 24;
+
+effect(() => {
+    if (connectForm()?.kind.name !== 'mcp') return;
+    void daemon.call<McpServer[]>('McpServers').then(
+        (servers) => mcpServers.set(servers),
+        () => mcpServers.set([]),
+    );
+});
+effect(() => {
+    const server = connectForm()?.kind.name === 'mcp' ? values()?.settings.server?.trim() : '';
+    if (!server || !mcpServers()?.some((s) => s.name === server)) return mcpTools.set(null);
+    if (mcpTools()?.server === server) return;
+    void daemon.call<McpTool[]>('McpTools', { server }).then(
+        (tools) => mcpTools.set({ server, tools }),
+        (e: unknown) => mcpTools.set({ server, tools: e instanceof Error ? e.message : String(e) }),
+    );
+});
+
+/** The `mcp` signal's server or tool: your servers, or the chosen server's tools, to pick. */
+function McpChoices(props: { field: 'server' | 'tool'; value: string }) {
+    const servers = () => mcpServers() ?? [];
+    const toolsProblem = () => {
+        const t = mcpTools()?.tools;
+        return typeof t === 'string' ? t : '';
+    };
+    const tools = () => {
+        const t = mcpTools()?.tools;
+        if (!Array.isArray(t)) return [];
+        const typed = props.value.trim();
+        const shown =
+            typed && !t.some((x) => x.name === typed) ? fuzzyFilter(t, typed, (x) => [x.name]) : t;
+        return shown.slice(0, TOOL_CHOICES);
+    };
+    return (
+        <If
+            when={props.field === 'server'}
+            else={
+                <If
+                    when={typeof mcpTools()?.tools === 'string'}
+                    else={
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                            <Each of={tools()} key={(t: McpTool) => t.name}>
+                                {(t) => (
+                                    <Button
+                                        label={t().name}
+                                        tooltip={t().description.split('\n')[0] || undefined}
+                                        tone={props.value === t().name ? 'primary' : 'plain'}
+                                        onPress={() => setting('tool', t().name)}
+                                    />
+                                )}
+                            </Each>
+                        </View>
+                    }
+                >
+                    <Help text={`Its tools can't be listed: ${toolsProblem()}`} />
+                </If>
+            }
+        >
+            <If
+                when={servers().length > 0}
+                else={
+                    <Help text="sedge has no MCP servers yet: add one in Connectors › MCP servers, then restart sedge (Settings › Restart)." />
+                }
+            >
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                    <Each of={servers()} key={(m: McpServer) => m.name}>
+                        {(m) => (
+                            <Button
+                                label={
+                                    m().status.startsWith('ready')
+                                        ? m().name
+                                        : `${m().name} · ${m().status.split(':')[0]}`
+                                }
+                                tooltip={m().status}
+                                tone={props.value === m().name ? 'primary' : 'plain'}
+                                onPress={() => setting('server', m().name)}
+                            />
+                        )}
+                    </Each>
+                </View>
+            </If>
+        </If>
+    );
+}
+
 /** One of the kind's settings: a hidden field for a secret, an account picker, a folder, or text. */
 function Field(props: { field: FieldInfo }) {
     const f = props.field;
@@ -220,6 +321,13 @@ function Field(props: { field: FieldInfo }) {
                     <Button label="Sign in…" onPress={() => addAccount()} />
                 </View>
             </If>
+            <If
+                when={
+                    connectForm()?.kind.name === 'mcp' && (f.name === 'server' || f.name === 'tool')
+                }
+            >
+                <McpChoices field={f.name as 'server' | 'tool'} value={value()} />
+            </If>
         </View>
     );
 }
@@ -246,7 +354,7 @@ function TextOption(props: {
     );
 }
 
-/** Which agent handles it: sedge itself, or one of its agents. */
+/** Which agent handles it: sedge itself, one of its agents, or a new one made here. */
 function AgentPicker() {
     const v = () => values()!;
     return (
@@ -270,6 +378,11 @@ function AgentPicker() {
                         />
                     )}
                 </Each>
+                <Button
+                    label="New agent…"
+                    icon="plus"
+                    onPress={() => askNewAgent((name) => set({ agent: name }))}
+                />
             </View>
         </View>
     );
@@ -356,7 +469,8 @@ export function ConnectForm() {
     const editing = () => !!form().edit;
     const signalKind = () => kind().type === 'signal';
     // What it can't do without, and a choice between two of those; the rest waits under More settings.
-    const isNeeded = (f: FieldInfo) => !f.optional || !!f.account || !!f.instead;
+    const isNeeded = (f: FieldInfo) =>
+        !f.optional || !!f.account || !!f.instead || !!UP_FRONT[kind().name]?.includes(f.name);
     const needed = () => kind().fields.filter(isNeeded);
     const rare = () => kind().fields.filter((f) => !isNeeded(f));
     const title = () =>

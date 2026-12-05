@@ -1,5 +1,6 @@
 import { defineExtension, defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import {
+    type CallToolResult,
     createMcpToolName,
     limitMcpContent,
     McpClient,
@@ -45,6 +46,37 @@ export interface McpServerState {
     /** `ready (n tools)`, why it isn't, or `off`. */
     readonly status: string;
 }
+
+/** What a tool of an MCP server answered, as text: for signals and kinds, not for a model. */
+export interface McpAnswer {
+    readonly text: string;
+    readonly isError: boolean;
+    /** The tool's structured answer, when it gave one. */
+    readonly structured?: unknown;
+}
+
+/** A tool's answer as text: its text parts, and a note for anything else. */
+export const answerText = (result: CallToolResult): McpAnswer => {
+    const text = result.content
+        .map((part) => {
+            if (part.type === 'text') return part.text;
+            if (part.type === 'resource')
+                return 'text' in part.resource ? part.resource.text : `[${part.resource.uri}]`;
+            if (part.type === 'resource_link') return `[${part.name}: ${part.uri}]`;
+            return `[${part.type}]`;
+        })
+        .join('\n')
+        .trim();
+    return {
+        text:
+            text ||
+            (result.structuredContent === undefined
+                ? ''
+                : JSON.stringify(result.structuredContent, null, 2)),
+        isError: result.isError === true,
+        ...(result.structuredContent === undefined ? {} : { structured: result.structuredContent }),
+    };
+};
 
 const expandHome = (value: string) =>
     value === '~' ? homedir() : value.startsWith('~/') ? join(homedir(), value.slice(2)) : value;
@@ -113,6 +145,8 @@ export const openMcp = async (options: {
     const states: Array<McpServerState> = [];
     const tools: Array<ToolRegistration> = [];
     const clients: Array<McpClient> = [];
+    /** The connected servers' clients, by name: for signals and kinds that call a server. */
+    const byName = new Map<string, McpClient>();
     const taken = new Set<string>();
 
     const connect = async (name: string, value: unknown) => {
@@ -171,6 +205,7 @@ export const openMcp = async (options: {
             });
             await client.connect(transport);
             clients.push(client);
+            byName.set(name, client);
             let count = 0;
             for (const tool of await client.listTools()) {
                 const exposure = exposureOf(config, tool.name);
@@ -219,9 +254,45 @@ export const openMcp = async (options: {
     // One at a time: tool names must come out the same on every start.
     for (const [name, value] of Object.entries(raw.mcpServers ?? {})) await connect(name, value);
 
+    /** A connected server's client, or why there is none. */
+    const clientOf = (server: string) => {
+        const client = byName.get(server);
+        if (client) return client;
+        const state = states.find((s) => s.name === server);
+        throw new Error(
+            state
+                ? `The MCP server "${server}" isn't connected: ${state.status}.`
+                : `There's no MCP server called "${server}" in ${options.file}${states.length ? ` (there are: ${states.map((s) => s.name).join(', ')})` : ''}.`,
+        );
+    };
+
     return {
         extension: defineExtension({ name: 'mcp', tools }),
         states,
+        /** Calls a tool of a server, by the server's name in mcp.json. */
+        call: async (
+            server: string,
+            tool: string,
+            args?: Record<string, unknown>,
+            signal?: AbortSignal,
+        ): Promise<McpAnswer> =>
+            answerText(await clientOf(server).callTool(tool, args ?? {}, signal ? { signal } : {})),
+        /** Reads a resource of a server, as text. */
+        read: async (server: string, uri: string, signal?: AbortSignal): Promise<string> => {
+            const { contents } = await clientOf(server).readResource(uri, signal ? { signal } : {});
+            return contents
+                .map((part) =>
+                    'text' in part ? part.text : `[${part.mimeType ?? 'binary'}: ${part.uri}]`,
+                )
+                .join('\n')
+                .trim();
+        },
+        /** The tools a server offers, by name, with what each says it does. */
+        tools: async (server: string) =>
+            (await clientOf(server).listTools()).map((tool) => ({
+                name: tool.name,
+                description: tool.description ?? '',
+            })),
         close: async () => {
             await Promise.all(clients.map((client) => client.close().catch(() => undefined)));
         },

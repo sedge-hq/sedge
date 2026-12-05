@@ -33,6 +33,25 @@ const CONFIRMS =
     'disconnect install uninstall create_signal';
 const NEVER_ASKS = new Set(`${LOOKS} ${CONFIRMS}`.split(' '));
 
+/** What you last asked in this chat: the task the judge weighs a call against. */
+const lastAsked = (ctx: ExtensionContext) => {
+    const message = ctx.sessionManager
+        .getEntries()
+        .findLast(
+            (e) =>
+                e.type === 'message' &&
+                (e as { message?: { role?: string } }).message?.role === 'user',
+        ) as { message?: { content?: unknown } } | undefined;
+    const content = message?.message?.content;
+    const text =
+        typeof content === 'string'
+            ? content
+            : Array.isArray(content)
+              ? content.map((part: { text?: string }) => part.text ?? '').join('')
+              : '';
+    return text.slice(0, 2_000) || undefined;
+};
+
 /** The question for a call, and what "don't ask again" would cover: every command, every edit, or the tool. */
 const question = (toolName: string, input: Record<string, unknown>) => {
     if (toolName === 'bash' || toolName === 'powershell')
@@ -49,12 +68,21 @@ const question = (toolName: string, input: Record<string, unknown>) => {
     return { title: `Use ${toolName}?`, covers: toolName, words: toolName };
 };
 
-const MODES: Record<string, ChatPolicy> = { ask: 'ask', free: 'allow' };
+const MODES: Record<string, ChatPolicy> = { ask: 'ask', auto: 'auto', free: 'allow' };
 const WORDS: Record<ChatPolicy, string> = {
     ask: 'This chat asks you before it runs a command, changes a file or uses another tool.',
+    auto: "This chat has sedge's judge decide on each command, file change or tool, and asks you when it isn't sure.",
     allow: 'This chat runs tools without asking.',
 };
-const USAGE = 'Usage: /permissions [ask|free], or /permissions default ask|free for every chat';
+const USAGE =
+    'Usage: /permissions [ask|auto|free] for this chat; /permissions default ask|auto|free for every chat; /permissions sedge ask|auto|yolo for what sedge does unwatched; /permissions judge <provider/model> for the judge';
+
+/** What sedge does unwatched, in words. */
+const SEDGE_MODES: Record<string, string> = {
+    ask: 'sedge asks you before the steps set to ask first.',
+    auto: "sedge's judge decides those steps, and asks you when it isn't sure. Runs woken by outside content still ask you.",
+    yolo: 'sedge asks nobody: everything set to ask first runs. What you set to never happen still does not.',
+};
 
 /**
  * "Ask first" for the chat you're in: `/permissions` in the TUI, the composer's chip in the desktop
@@ -82,7 +110,12 @@ export const chatPermissions = (paths: SedgePaths) => {
             return { mode, allowed: [] };
         };
         const show = async (ctx: ExtensionContext) =>
-            ctx.ui.setStatus(STATUS, (await choice()).mode === 'ask' ? 'asks first' : undefined);
+            ctx.ui.setStatus(
+                STATUS,
+                { ask: 'asks first', auto: 'judge decides', allow: undefined }[
+                    (await choice()).mode
+                ],
+            );
         const choose = async (next: Choice, ctx: ExtensionContext) => {
             current = next;
             pi.appendEntry<Choice>(ENTRY, next);
@@ -107,7 +140,24 @@ export const chatPermissions = (paths: SedgePaths) => {
         ): Promise<ToolCallEventResult | undefined> => {
             const now = await choice();
             const { title, covers, words } = question(toolName, input);
-            if (now.mode !== 'ask' || now.allowed.includes(covers)) return undefined;
+            if (now.mode === 'allow' || now.allowed.includes(covers)) return undefined;
+            // Auto: the judge first. It runs it, refuses it, or leaves it to you as before.
+            if (now.mode === 'auto') {
+                const verdict = await withDaemon(({ client }) =>
+                    client.JudgeCall({
+                        tool: toolName,
+                        call: describeCall(toolName, input),
+                        ...(lastAsked(ctx) ? { task: lastAsked(ctx) } : {}),
+                        cwd: ctx.cwd,
+                    }),
+                ).catch(() => undefined);
+                if (verdict?.verdict === 'allow') return undefined;
+                if (verdict?.verdict === 'deny')
+                    return {
+                        block: true,
+                        reason: `Not run: sedge's judge (${verdict.model ?? 'its model'}) refused it: ${verdict.reason}. Don't get the same done another way: tell the user what you wanted to do and why.`,
+                    };
+            }
             if (!ctx.hasUI)
                 return {
                     block: true,
@@ -140,13 +190,46 @@ export const chatPermissions = (paths: SedgePaths) => {
 
         pi.registerCommand('permissions', {
             description:
-                'Whether this chat asks before it runs tools: /permissions [ask|free]; /permissions default ask|free for every chat',
+                'Whether this chat asks before it runs tools: /permissions [ask|auto|free]; default ask|auto|free; sedge ask|auto|yolo; judge <provider/model>',
             getArgumentCompletions: (prefix) =>
-                ['ask', 'free', 'default ask', 'default free']
+                [
+                    'ask',
+                    'auto',
+                    'free',
+                    'default ask',
+                    'default auto',
+                    'default free',
+                    'sedge ask',
+                    'sedge auto',
+                    'sedge yolo',
+                    'judge ',
+                ]
                     .filter((value) => value.startsWith(prefix))
                     .map((value) => ({ value, label: value })),
             handler: async (args, ctx) => {
                 const [word = '', rest = ''] = args.trim().split(/\s+/);
+                // The whole of sedge, unwatched, and its judge: settings of the daemon's.
+                if (word === 'sedge' || word === 'judge') {
+                    if (word === 'sedge' && !SEDGE_MODES[rest])
+                        return ctx.ui.notify(USAGE, 'warning');
+                    const changes =
+                        word === 'sedge'
+                            ? { permissions: { mode: rest } }
+                            : { judgeModel: rest || null };
+                    try {
+                        await withDaemon(({ client }) => client.UpdateConfig({ changes }));
+                    } catch (error) {
+                        return ctx.ui.notify(`Not changed: ${String(error)}`, 'error');
+                    }
+                    return ctx.ui.notify(
+                        word === 'sedge'
+                            ? SEDGE_MODES[rest]!
+                            : rest
+                              ? `${rest} judges from now on, in auto mode.`
+                              : 'The cheap model sedge triages with judges from now on.',
+                        'info',
+                    );
+                }
                 if (word === 'default') {
                     const chat = MODES[rest];
                     if (!chat) return ctx.ui.notify(USAGE, 'warning');
@@ -159,9 +242,11 @@ export const chatPermissions = (paths: SedgePaths) => {
                     }
                     await show(ctx);
                     return ctx.ui.notify(
-                        chat === 'ask'
-                            ? 'Chats ask before they run tools, unless one is told otherwise.'
-                            : 'Chats run tools without asking, unless one is told otherwise.',
+                        {
+                            ask: 'Chats ask before they run tools, unless one is told otherwise.',
+                            auto: "Chats have sedge's judge decide, and ask you when it isn't sure, unless one is told otherwise.",
+                            allow: 'Chats run tools without asking, unless one is told otherwise.',
+                        }[chat],
                         'info',
                     );
                 }
@@ -169,7 +254,11 @@ export const chatPermissions = (paths: SedgePaths) => {
                 if (!mode) {
                     if (word) return ctx.ui.notify(USAGE, 'warning');
                     if (!ctx.hasUI) return;
-                    const options = { 'Ask first': 'ask', 'Run freely': 'allow' } as const;
+                    const options = {
+                        'Ask first': 'ask',
+                        'Auto: a judge decides, and asks you when unsure': 'auto',
+                        'Run freely': 'allow',
+                    } as const;
                     const now = (await choice()).mode;
                     const picked = await ctx.ui.select(
                         `${WORDS[now]}\nFrom now on:`,
