@@ -1,0 +1,49 @@
+packages/core/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 16,19
+apps/cli/src/user-shell.ts
+  s_fe732417ee9cdb::t_d9ed2c0d5b61e7 100-101,105-107,123-125,127,129
+.github/actions/install-nsh/action.yml
+  s_fe732417ee9cdb::t_21187c60a59a46 17-21
+apps/cli/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 28-30,37-38
+packages/agent/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 14-19,22,26
+apps/site/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 16-19,24,34
+package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 31
+packages/daemon/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 14,21-22,25
+packages/telegram/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 40
+packages/protocol/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 14
+packages/db/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 17,19,22
+packages/mail/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 40-41,50
+packages/kit/package.json
+  s_fe732417ee9cdb::t_84315e77419a7d 37
+apps/desktop/ext/sedge-native/Cargo.toml
+  s_fe732417ee9cdb::t_21187c60a59a46 10
+apps/desktop/ext/sedge-native/Cargo.lock
+  s_fe732417ee9cdb::t_190dd46e03d215 729,731,760,762
+bun.lock
+  s_fe732417ee9cdb::t_773b082a445885 8,28-30,37-38,55-58,63,73,80-85,88,92,126,129,140,147-148,151,162,164,167,193,222-223,232,269,299,375,411,413,415,417,419,421,423,427,429,431,433,435,437,439,441,443,445,447,449,451,453-455,529-530,535,537,539,541,543,545,547,549,551,553,555,557,559,561,563,565,567,569,571,573,575,577,579,581,583,585,611-623,625,627,629,631,633,635,637,639-651,771-772,887,1127,1173,1253,1255,1257,1421,1425,1545,1547,1567,1575,1715,1733,1791,1821,1861,1863,1903-1904,1933-1934,1951-1952,1955,1963-1964,1981-2030,2034-2041
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91e57cf43b7506c8f49dc597b7c6daddcb02d459",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
