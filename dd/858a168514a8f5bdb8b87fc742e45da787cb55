@@ -1,0 +1,90 @@
+apps/desktop/assets/docs/tui-sedge-inbox.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9,34-63
+docs/screenshots/dash-runs.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9,12,28-57,60-66
+apps/desktop/assets/docs/tui.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9
+apps/desktop/src/drafts.ts
+  s_fe732417ee9cdb::t_aebfc69d1ec4df 18-24
+docs/screenshots/tui-sedge-inbox.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9,34-63
+apps/desktop/assets/docs/dash-agents.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9,12
+apps/desktop/assets/docs/dash-memory.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9,12
+docs/screenshots/dash-memory.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9,12
+apps/desktop/scripts/screenshots.ts
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 324-325
+apps/desktop/src/tabs.ts
+  s_fe732417ee9cdb::t_aebfc69d1ec4df 8,11-20,44-48,160,199-200
+  s_fe732417ee9cdb::t_e79b7c31d7eb29 321,331,337-342
+  s_fe732417ee9cdb::t_1578c697af3ac8 140-144,158
+apps/desktop/assets/docs/dash-inbox.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9,12,27-36,38-57,65
+docs/screenshots/dash-outbox.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9,12,28-44,50
+.changeset/tabs-and-search.md
+  s_fe732417ee9cdb::t_b6aadc97403800 1-5
+apps/desktop/src/screens/models.tsx
+  s_fe732417ee9cdb::t_34a500afc7f1c9 22,846-870
+apps/desktop/src/onboarding.tsx
+  s_fe732417ee9cdb::t_1578c697af3ac8 271-276,463-464
+apps/desktop/src/tabbar.tsx
+  s_fe732417ee9cdb::t_aebfc69d1ec4df 308-312
+docs/desktop.md
+  s_fe732417ee9cdb::t_b6aadc97403800 136-137,148-156,250-252
+apps/desktop/src/docs-images.gen.ts
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 16-25,43-52
+docs/screenshots/dash-agents.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9,12
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 138,710-711,824-825
+  s_fe732417ee9cdb::t_1578c697af3ac8 307,313,315-317
+  s_fe732417ee9cdb::t_aebfc69d1ec4df 130
+docs/screenshots/dash-logs.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9,12,29,33,37,42
+apps/desktop/src/screens/endpoints.tsx
+  s_fe732417ee9cdb::t_34a500afc7f1c9 79-94
+docs/models.md
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 90-91
+apps/desktop/src/screens/settings.tsx
+  s_fe732417ee9cdb::t_a7b8b0e874fb63 226-227,441-451,458-474,477-478,480,485-488,823-850,858,1240
+  s_fe732417ee9cdb::t_1578c697af3ac8 30-37,489
+  s_fe732417ee9cdb::t_aebfc69d1ec4df 490-514
+  s_fe732417ee9cdb::t_dadd34ddfccb03 515-516
+docs/screenshots/dash-inbox.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9,12,27-36,38-57,65
+apps/desktop/assets/docs/dash-outbox.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9,12,28-44,50
+apps/desktop/assets/docs/dash-runs.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9,12,28-57,60-66
+apps/desktop/assets/docs/dash-logs.svg
+  s_fe732417ee9cdb::t_8c8a3e5d2aec4e 9,12,29,33,37,42
+apps/desktop/src/screens/chat.tsx
+  s_fe732417ee9cdb::t_aebfc69d1ec4df 65,127
+README.md
+  s_fe732417ee9cdb::t_b6aadc97403800 52-58
+docs/screenshots/tui.svg
+  s_fe732417ee9cdb::t_13f3d5bdba03d8 9
+apps/desktop/src/sessions.ts
+  s_fe732417ee9cdb::t_aebfc69d1ec4df 56-69
+docs/index.md
+  s_fe732417ee9cdb::t_b6aadc97403800 13,52-54,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dd858a168514a8f5bdb8b87fc742e45da787cb55",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
