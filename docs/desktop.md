@@ -154,7 +154,8 @@ open the app.
 
 | On macOS    | On Windows and Linux     | Does                                              |
 | ----------- | ------------------------ | ------------------------------------------------- |
-| ⌘T, ⌘N      | Ctrl+T, Ctrl+N           | A new chat                                        |
+| ⌘N          | Ctrl+N                   | New chat: back to a blank one, if one is open     |
+| ⌘T          | Ctrl+T                   | A new tab, with a new chat in it                  |
 | ⌘W          | Ctrl+W                   | Close the tab (the last one leaves an empty chat) |
 | ⇧⌘T         | Ctrl+Shift+T             | Open the last closed tab                          |
 | ⌃Tab, ⌃⇧Tab | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous tab                          |

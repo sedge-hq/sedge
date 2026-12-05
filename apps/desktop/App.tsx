@@ -308,7 +308,10 @@ const moveThread = (by: number) => {
     screen.set('conversations');
 };
 /** ⌘N: a plain chat (sedge's workspace); ⇧⌘N: a new chat in the open chat's project. */
-const newChat = () => (void openChatTab(null, undefined, true), showWindow('chat'));
+/** New chat (⌘N, the sidebar): the blank chat if one is open, else a new one. */
+const newChat = () => (void openChatTab(null), showWindow('chat'));
+/** New tab (⌘T, the tab bar's +): always a tab of its own. */
+const newTab = () => (void openChatTab(null, undefined, true), showWindow('chat'));
 const newProjectChat = () => (
     void openIn(project()).catch((e) => pi.fail('start a new chat', e)),
     showWindow('chat')
@@ -347,7 +350,7 @@ effect(() => {
                 label: 'File',
                 submenu: [
                     { label: 'New Chat', shortcut: 'mod+n', onSelect: newChat },
-                    { label: 'New Tab', shortcut: 'mod+t', onSelect: newChat },
+                    { label: 'New Tab', shortcut: 'mod+t', onSelect: newTab },
                     {
                         label: 'New Chat in Project',
                         shortcut: 'mod+shift+n',
@@ -480,7 +483,7 @@ if (!isMac) {
         'mod+n': newChat,
         'mod+shift+n': newProjectChat,
         'mod+k': () => switcherOpen.set(true),
-        'mod+t': newChat,
+        'mod+t': newTab,
         'mod+w': closeFront,
         'mod+shift+w': () => Window.get('main')?.close(),
         ...Object.fromEntries(
@@ -704,6 +707,8 @@ type DemoCmd = {
           }
         | false;
     newAgent?: boolean;
+    newChat?: boolean;
+    newTab?: boolean;
     workflow?: string;
     workflowNode?: string;
     workflowPane?: 'step' | 'runs' | 'chat';
@@ -872,6 +877,8 @@ async function devCommand() {
     if (cmd.workflow)
         (screen.set('workflows'), openWorkflow(cmd.workflow, undefined, cmd.workflowNode));
     if (cmd.workflowPane) workflowPane.set(cmd.workflowPane);
+    if (cmd.newChat) newChat();
+    if (cmd.newTab) newTab();
     if (cmd.newAgent === true) askNewAgent();
     if (cmd.newAgent === false) newAgentSheet.set(null);
     if (cmd.signalsEnd) setTimeout(() => signalsPage.ref?.scrollTo({ y: 1e7 }), 300);
