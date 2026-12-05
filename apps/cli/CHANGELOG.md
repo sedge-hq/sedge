@@ -1,5 +1,13 @@
 # sedge
 
+## 0.19.1
+
+### Patch Changes
+
+- [#81](https://github.com/sedge-hq/sedge/pull/81) [`7932ff4`](https://github.com/sedge-hq/sedge/commit/7932ff4fc6c8eeb0d5921fbd4322212b0d8fab64) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The workflow canvas in the desktop app works with the mouse: steps move where you drag them, a wire dragged from an output connects to the step you drop it on, and one let go on empty space asks which step to add there, wired. Each step shows its input, and text in a step has Insert value…, listing the event, the step before, earlier steps' outputs and your named values. Ask sedge's composer is a full chat composer, with attachments, its own model, thinking and permissions, and a stop button.
+
+- [#81](https://github.com/sedge-hq/sedge/pull/81) [`7932ff4`](https://github.com/sedge-hq/sedge/commit/7932ff4fc6c8eeb0d5921fbd4322212b0d8fab64) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, every chooser has a search field, however few choices it has, and an Agent step on the workflow canvas can make a new agent from its agent picker (New agent…).
+
 ## 0.19.0
 
 ### Minor Changes
