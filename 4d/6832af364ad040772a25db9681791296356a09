@@ -1,0 +1,179 @@
+packages/db/src/workflows.ts
+  s_fe732417ee9cdb::t_45f13c587be575 1-172
+docs/configuration.md
+  s_fe732417ee9cdb::t_2c6a885d48eff2 54
+packages/db/drizzle/20261205080902_workflows/snapshot.json
+  s_fe732417ee9cdb::t_45f13c587be575 1-988
+apps/desktop/src/screens/signals.tsx
+  s_fe732417ee9cdb::t_963611a97e2687 22-23,176-178
+  s_fe732417ee9cdb::t_286b6010af7fa4 179
+apps/desktop/src/screens/workflows.tsx
+  s_fe732417ee9cdb::t_2d60b7526f8893 1270,1273-1274,1358
+  s_fe732417ee9cdb::t_18632591ae5ac5 1-6,18,23-26,29,31-36,46-63,68-96,129-132,154-165,167-170,172-173,175-203,209-242,247-296,302-318,320-351,358-378,384,389-393,396-447,456-470,477-482,484-487,490,494-496,509-511,530,534-535,555-557,625-650,654-676,687,695-697,700-704,709,728-747,764-765,784-785,792-793,800-804,811-812,827-829,839,845-846,857,861,871,880-883,890,898-899,943-944,951-952,959-960,967-968,981-982,994,1002-1007,1012-1044,1049-1063,1072-1074,1079,1086-1091,1095,1101-1112,1152,1185-1189,1196-1204,1211-1216,1228,1235-1236,1244-1247,1251-1252,1259-1269,1271-1272,1275-1278,1292-1295,1313-1320,1323-1324,1332-1343,1353-1355,1359-1361,1365-1374,1387-1401,1405,1409-1410,1423,1436-1438,1454-1455,1470,1512,1522-1525,1566-1582
+  s_fe732417ee9cdb::t_8d491fdca73ba2 22,97-128,174,299-300,319,382,386-387,483,488-489,491-493,497-508,512-529,531-533,536-554,558-624
+  s_fe732417ee9cdb::t_76bbaeccc0d51b 7-14,16-17,166,171,243-246,297-298,301,352-357,379-381,383,385,388,394-395,448-455,471-476,651-653,678,681-682,684,698-699,710-719,751,754-763,766-783,786-791,794-799,805-810,817,824,830-838,858-860,863-870,872-879,884-889,891-897,900-901,903-905,945-950,953-958,961-966,969-980,983-993,995-1001,1008-1011,1045-1048,1064-1071,1075-1078,1080-1085,1092-1094,1096-1100,1190-1195,1205-1210,1217-1227,1229-1234,1238-1243,1248-1250,1253-1258,1288-1291,1296-1312,1321-1322,1325-1331,1344-1352,1356-1357,1362-1364,1375-1386,1402-1404,1406-1408,1424-1429,1431-1435,1439-1443,1448-1453,1456-1469
+  s_fe732417ee9cdb::t_5ce181469436c9 64-67,133,135-136,139-153,204,677,679-680,683,685-686,688-694,720-727,748-750,752-753,813-816,818-823,825-826,840-844,847-856,862,1168-1184,1237,1430,1494,1496-1511,1513-1521,1526-1565
+  s_fe732417ee9cdb::t_b9c2d8bb5126ed 207
+  s_fe732417ee9cdb::t_00ae2a810b74be 705-708
+  s_fe732417ee9cdb::t_2f82321571ae3f 19-21,27-28,30,137-138,902,906-942,1113-1123,1128,1132-1151,1153,1159-1167,1279-1281,1285-1287,1411-1422,1444-1447,1471-1484,1493,1495
+  s_fe732417ee9cdb::t_94615d29dd2e85 37-45,1124-1127,1129-1131,1154-1158,1282-1284,1485-1492
+  s_fe732417ee9cdb::t_d06a5b664ce1a0 205-206,208
+  s_fe732417ee9cdb::t_bd1f011daeb6fc 134
+  s_fe732417ee9cdb::t_2f5f4559e4982d 15
+packages/agent/src/triage.ts
+  s_fe732417ee9cdb::t_45f13c587be575 248-361
+packages/agent/src/durable.test.ts
+  s_fe732417ee9cdb::t_084ebd7b1ed18d 72
+packages/agent/src/durable.ts
+  s_fe732417ee9cdb::t_45f13c587be575 42-50,592-602
+packages/daemon/src/runtime.test.ts
+  s_fe732417ee9cdb::t_45f13c587be575 67-72
+packages/db/src/index.ts
+  s_fe732417ee9cdb::t_45f13c587be575 7,17,21-28
+packages/core/src/workflow-graph.ts
+  s_fe732417ee9cdb::t_62d5ddec5e51c0 195-215,217-219,221-256
+  s_fe732417ee9cdb::t_684b3e48f8ce37 35-36,216
+  s_fe732417ee9cdb::t_45f13c587be575 1-34,37-44,52-68,71-194
+  s_fe732417ee9cdb::t_5d93d4dbfe4e73 45-51,69-70,220
+  s_fe732417ee9cdb::t_14dbe340664fac 257-317
+  s_fe732417ee9cdb::t_1ca35675a7cef7 318-354
+docs/commands.md
+  s_fe732417ee9cdb::t_61e584dc8fb096 124-125
+  s_fe732417ee9cdb::t_76bbaeccc0d51b 93-123,126-130,134-150,152-155
+  s_fe732417ee9cdb::t_3df45e6b7612e4 79,151
+apps/desktop/src/glyphs.tsx
+  s_fe732417ee9cdb::t_963611a97e2687 43-44
+apps/desktop/src/shell.ts
+  s_fe732417ee9cdb::t_963611a97e2687 10
+apps/cli/src/connection-tools.ts
+  s_fe732417ee9cdb::t_76bbaeccc0d51b 22-24
+apps/desktop/src/tabs.ts
+  s_fe732417ee9cdb::t_963611a97e2687 292
+packages/daemon/src/workflows.ts
+  s_fe732417ee9cdb::t_45f13c587be575 1-6,8-10,13,16,18-26,28-30,32-65,67-227,229-239,241-276,315-326,328-594
+  s_fe732417ee9cdb::t_18d3a6c0503411 7,15,31,595-612,614-653,702
+  s_fe732417ee9cdb::t_62d5ddec5e51c0 11-12,14,17,27,654-701
+  s_fe732417ee9cdb::t_065bf77ac1ff8f 66,228,240
+  s_fe732417ee9cdb::t_b3772b344e1a2a 277-314,327
+  s_fe732417ee9cdb::t_0c0f32bace5798 613
+packages/core/src/workflow.ts
+  s_fe732417ee9cdb::t_5d93d4dbfe4e73 83-85,145-146
+  s_fe732417ee9cdb::t_45f13c587be575 1-61,64-82,86-144,147-154
+  s_fe732417ee9cdb::t_684b3e48f8ce37 62-63
+  s_fe732417ee9cdb::t_6f29e84c70f976 155
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_45f13c587be575 71
+packages/db/src/schema/index.ts
+  s_fe732417ee9cdb::t_45f13c587be575 160-228,239-240
+docs/workflows.md
+  s_fe732417ee9cdb::t_5a97eb1ae121a3 1-23,31,43-47,50-52,66-71,81-93,95-123
+  s_fe732417ee9cdb::t_2c6a885d48eff2 94
+  s_fe732417ee9cdb::t_8d491fdca73ba2 53-58,60,62-65
+  s_fe732417ee9cdb::t_2d7c0388a80cce 24-30,32-42,48-49,59,61,72-80
+docs/meta.json
+  s_fe732417ee9cdb::t_19832f2d3f920a 10
+packages/agent/src/host.ts
+  s_fe732417ee9cdb::t_084ebd7b1ed18d 132-133
+packages/daemon/src/live-config.ts
+  s_fe732417ee9cdb::t_065bf77ac1ff8f 52-54,56
+apps/desktop/src/screens/configuration.tsx
+  s_fe732417ee9cdb::t_eab60e2fc21c53 331
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_9ca5722ec58728 551-553
+  s_fe732417ee9cdb::t_62d5ddec5e51c0 40,558-563,565-568
+  s_fe732417ee9cdb::t_0c0f32bace5798 17,110-111,548-550,554-557,564,569-595
+packages/daemon/src/setup.ts
+  s_fe732417ee9cdb::t_71289865c4cb59 2-3,40-41,91,360-388,393-413,427
+  s_fe732417ee9cdb::t_005d0f812fc5a8 24
+apps/desktop/src/screens/activity.tsx
+  s_fe732417ee9cdb::t_eab60e2fc21c53 330
+apps/desktop/src/sidebar.tsx
+  s_fe732417ee9cdb::t_963611a97e2687 991-995
+  s_fe732417ee9cdb::t_ca86d11eb9dce0 990
+apps/desktop/src/workflow-canvas.ts
+  s_fe732417ee9cdb::t_eff185049c3b7d 1-91,96-123,130-132,138-184
+  s_fe732417ee9cdb::t_76bbaeccc0d51b 92-95,124-129,133-137
+packages/daemon/src/daemon.ts
+  s_fe732417ee9cdb::t_45f13c587be575 29,143,183-187
+packages/db/drizzle/20261205080902_workflows/migration.sql
+  s_fe732417ee9cdb::t_45f13c587be575 1-27
+apps/cli/src/docs.test.ts
+  s_fe732417ee9cdb::t_e4da789a6dad80 8,19,23
+apps/desktop/test/workflow-canvas.test.ts
+  s_fe732417ee9cdb::t_ac17198edcf076 1-71,77-85,91-112,118-119
+  s_fe732417ee9cdb::t_76bbaeccc0d51b 72-76,86-90,113-117
+  s_fe732417ee9cdb::t_b3772b344e1a2a 131-133
+  s_fe732417ee9cdb::t_1ca35675a7cef7 120-130,134-138
+packages/agent/src/index.ts
+  s_fe732417ee9cdb::t_45f13c587be575 13,23,211-219,372-379,450
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_45f13c587be575 15,46-52,356-358,600-606,767-785
+  s_fe732417ee9cdb::t_2a2a7a0de170e2 786
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_963611a97e2687 180,986-987
+  s_fe732417ee9cdb::t_76bbaeccc0d51b 707-708,872-873
+  s_fe732417ee9cdb::t_bd1f011daeb6fc 81,709,874
+apps/desktop/src/tabbar.tsx
+  s_fe732417ee9cdb::t_963611a97e2687 41
+apps/desktop/src/screens/workflow-chat.tsx
+  s_fe732417ee9cdb::t_5ce181469436c9 37-45,53-57,61-63,69-80,82-89,93,147-150,161-169
+  s_fe732417ee9cdb::t_08e92c860038a3 1-36,46-52,58-60,64-68,81,90-92,94-146,151-160,170-193
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_325e32ef69ea39 489-498,504-528,928-958
+  s_fe732417ee9cdb::t_18d3a6c0503411 499-503
+packages/daemon/src/workflows.test.ts
+  s_fe732417ee9cdb::t_acedc03b5c9f4f 51-77,90-108,208-213,235,306
+  s_fe732417ee9cdb::t_6ddc6e18f7d01c 87,153,195,197,231,236
+  s_fe732417ee9cdb::t_065bf77ac1ff8f 189
+  s_fe732417ee9cdb::t_71c0671dceab11 34,43
+  s_fe732417ee9cdb::t_b3772b344e1a2a 240-252,254-270
+  s_fe732417ee9cdb::t_2ae8e2d190e517 253
+  s_fe732417ee9cdb::t_41dff385d6e1ac 1-33,35-42,44-50,78-86,88-89,109-152,154-188,190-194,196,198-207,214-230,232-234,237-239,271-305,307-341
+packages/agent/src/tools.ts
+  s_fe732417ee9cdb::t_084ebd7b1ed18d 44,433-459
+apps/cli/src/extension.ts
+  s_fe732417ee9cdb::t_e4da789a6dad80 21,113
+.changeset/workflows.md
+  s_fe732417ee9cdb::t_2d7c0388a80cce 1-5
+packages/core/src/config.ts
+  s_fe732417ee9cdb::t_45f13c587be575 6,252-256
+packages/db/src/migrations.gen.ts
+  s_fe732417ee9cdb::t_45f13c587be575 89-101
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_084ebd7b1ed18d 686
+apps/desktop/src/picker-button.tsx
+  s_fe732417ee9cdb::t_e149bd57b3a918 1-22,26-53
+  s_fe732417ee9cdb::t_5ce181469436c9 23-25
+apps/cli/src/workflow-tools.ts
+  s_fe732417ee9cdb::t_789070120888ba 1,12-22,27-81,85-96,98-159,212-224,228-241
+  s_fe732417ee9cdb::t_f4b30a089ea32b 2-11,166-210
+  s_fe732417ee9cdb::t_e4da789a6dad80 23-26,82-84,97,160-165,211,225-227
+docs/channels-and-signals.md
+  s_fae533fd7639dd::t_e59ccd5ab27929 76-78
+docs/desktop.md
+  s_fae533fd7639dd::t_491a257bb8a9cb 102-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d6832af364ad040772a25db9681791296356a09",
+  "prompts": {},
+  "sessions": {
+    "s_fae533fd7639dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e28ce455-f420-4b3d-8906-b521aadb212d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    },
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
