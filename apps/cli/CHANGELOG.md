@@ -1,5 +1,11 @@
 # sedge
 
+## 0.18.1
+
+### Patch Changes
+
+- [#72](https://github.com/sedge-hq/sedge/pull/72) [`dd858a1`](https://github.com/sedge-hq/sedge/commit/dd858a168514a8f5bdb8b87fc742e45da787cb55) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In the desktop app, + and ⌘T always open a new chat in a tab of its own, each with its own unsent text, and closing the last tab leaves an empty chat instead of closing the window. The welcome starts on signing in again. Settings finds a provider by any of its names ("claude" finds Claude), and Add an AI model provider lists Ollama, LM Studio, llama.cpp, Unsloth, vLLM, Azure OpenAI and Microsoft Foundry. Built with pi 1.8.0, Effect 4.2.0 and Native Shell 0.8.1.
+
 ## 0.18.0
 
 ### Minor Changes
