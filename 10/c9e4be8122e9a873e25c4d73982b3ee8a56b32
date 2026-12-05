@@ -1,0 +1,87 @@
+apps/cli/src/docs.test.ts
+  s_fe732417ee9cdb::t_a2981d9bd7f8ff 9,25
+packages/daemon/src/setup.ts
+  s_fe732417ee9cdb::t_36b01e67fcf4b5 386,475
+  s_fe732417ee9cdb::t_edd66368f61882 25,43-44,379-380,387-418,470-474,476-484
+  s_fe732417ee9cdb::t_729e1eb9ddd648 381-385
+packages/agent/src/tools.ts
+  s_fe732417ee9cdb::t_edd66368f61882 45,453-482
+packages/core/src/skills.ts
+  s_fe732417ee9cdb::t_956c9608a28844 71
+  s_fe732417ee9cdb::t_78f26ee0aa2f42 39-42,120-121,146-147,204-206,221-240,277-278,333-335,340-343,397-403,429-430
+  s_fe732417ee9cdb::t_dd0aa988513458 150-158
+  s_fe732417ee9cdb::t_22c02926a6b2d8 383
+  s_fe732417ee9cdb::t_65ac214545d9ef 1-2,4-38,43-70,72-119,122-145,148-149,159-203,207-220,241-276,279-332,336-339,344-382,384-396,404-428,431-441
+  s_fe732417ee9cdb::t_db2c1acb7cef5d 3,442-450
+apps/desktop/src/screens/memory.tsx
+  s_fe732417ee9cdb::t_b2794f76ee9b0d 4,221-232
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_db2c1acb7cef5d 489-511,982-1020
+apps/desktop/src/screens/skills.tsx
+  s_fe732417ee9cdb::t_cd85dfa006b4f4 1-30,34-46,48-50,55-56,70-71,76-77,82-124,131-146,150-151,160-180,184-191,195-200,213-216,220-240,248-249,256-268,272,278-297,305-335,339-352,357-374
+  s_fe732417ee9cdb::t_827b5fab9d43d8 31-33,51-54,78-81,125-130,147-149,152-159,181-183,192-194,201-212,217-219,241-247,250-255,269-271,273-277,298-304,336-338,353-356
+  s_fe732417ee9cdb::t_bf6719961ec5d6 72-74
+  s_fe732417ee9cdb::t_89b2a9a27914e7 47,75
+  s_fe732417ee9cdb::t_d26774a5c6cb88 57-69
+packages/agent/src/durable.test.ts
+  s_fe732417ee9cdb::t_edd66368f61882 73
+apps/desktop/src/screens/activity.tsx
+  s_fe732417ee9cdb::t_b2794f76ee9b0d 5,309-322
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_9cdfb080ef1c6e 40-47,119-127,613-626
+packages/agent/src/host.ts
+  s_fe732417ee9cdb::t_edd66368f61882 134-135
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_78f26ee0aa2f42 72
+docs/desktop.md
+  s_fe732417ee9cdb::t_7d105e09d98c91 115-116
+  s_fe732417ee9cdb::t_08aef6de87cbb7 167-169
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_edd66368f61882 687
+apps/desktop/src/screens/connectors.tsx
+  s_fe732417ee9cdb::t_827b5fab9d43d8 30,33,43,47-55,781,817-819,897,909
+apps/cli/src/skill-tools.ts
+  s_fe732417ee9cdb::t_a2981d9bd7f8ff 13-16,49-53,68-69,93-94,123-126,132-134,151-153
+  s_fe732417ee9cdb::t_5cc11f82e62924 1-12,17-48,54-67,70-92,95-122,127-131,135-150,154-168
+.changeset/skills.md
+  s_fe732417ee9cdb::t_7d105e09d98c91 1-5
+.changeset/pickers-search.md
+  s_fe732417ee9cdb::t_08aef6de87cbb7 1-5
+apps/cli/src/extension.ts
+  s_fe732417ee9cdb::t_a2981d9bd7f8ff 22,115
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_bf6719961ec5d6 82-86,889-890
+  s_fe732417ee9cdb::t_7d105e09d98c91 887-888
+  s_fe732417ee9cdb::t_89b2a9a27914e7 716-717
+docs/mcp-and-skills.md
+  s_fe732417ee9cdb::t_7d105e09d98c91 12,75-103
+packages/core/src/skills.test.ts
+  s_fe732417ee9cdb::t_22c02926a6b2d8 175
+  s_fe732417ee9cdb::t_26c08e20750c46 1-40,45-64,70,74,81-102,109-112,116-174,176-178,188-190,198-201
+  s_fe732417ee9cdb::t_dd0aa988513458 75,80
+  s_fe732417ee9cdb::t_9cdfb080ef1c6e 41-44,65-69,71-73,103-108,113-115,179-187,191-197
+  s_fe732417ee9cdb::t_8c3b7c78e33020 76-79
+packages/daemon/src/skills.ts
+  s_fe732417ee9cdb::t_7e7b00478c6698 1-66,69-83,89-100
+  s_fe732417ee9cdb::t_9cdfb080ef1c6e 67-68,84-88
+apps/desktop/src/screens/connect-form.tsx
+  s_fe732417ee9cdb::t_b2794f76ee9b0d 45,195,203-205,207-213,221-229,242-248,301-315,317-318,362-375
+docs/commands.md
+  s_fe732417ee9cdb::t_7d105e09d98c91 80,127-131,158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10c9e4be8122e9a873e25c4d73982b3ee8a56b32",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
