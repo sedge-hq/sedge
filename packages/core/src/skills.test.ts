@@ -30,10 +30,10 @@ const archive = async (entries: Record<string, string>) => {
         await mkdir(dirname(join(top, path)), { recursive: true });
         await writeFile(join(top, path), text);
     }
-    const out = join(dir, 'repo.tar.gz');
-    const proc = Bun.spawn(['tar', 'czf', out, '-C', dir, 'repo-abc123']);
-    await proc.exited;
-    return new Uint8Array(await readFile(out));
+    // Relative paths from the folder itself: Git for Windows' tar reads `C:\…` as a remote host.
+    const proc = Bun.spawn(['tar', 'czf', 'repo.tar.gz', 'repo-abc123'], { cwd: dir });
+    if ((await proc.exited) !== 0) throw new Error('tar could not make the archive');
+    return new Uint8Array(await readFile(join(dir, 'repo.tar.gz')));
 };
 
 describe('skill sources', () => {
