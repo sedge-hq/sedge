@@ -1,0 +1,183 @@
+docs/desktop.md
+  s_fe732417ee9cdb::t_ca75db313d10da 175
+  s_fe732417ee9cdb::t_f70446d36fbaa5 96-97
+  s_fe732417ee9cdb::t_6602b79bb89680 109-111,116-118
+docs/agents.md
+  s_fe732417ee9cdb::t_6602b79bb89680 28-29
+packages/agent/src/judge.ts
+  s_fe732417ee9cdb::t_b9931d84a3f996 1-58,62-86,91-92,106-118,123-131,136-156
+  s_fe732417ee9cdb::t_3cc6c44b5bfccc 59-61,87-90,93-105,119-122,132-135
+packages/daemon/src/mcp-bridge.ts
+  s_fe732417ee9cdb::t_61148abb254060 1-29,31-48
+  s_fe732417ee9cdb::t_a9196fab5a0e5e 30
+apps/desktop/src/store.ts
+  s_fe732417ee9cdb::t_8743c1d8dc7227 115-117
+apps/desktop/src/screens/extensions.tsx
+  s_fe732417ee9cdb::t_0b5d5509eccbf3 59-63,66,76-81
+  s_fe732417ee9cdb::t_ccb4a2ff817475 11,99-104
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_a9c1b4a99f29f1 18
+apps/cli/src/connection-tools.ts
+  s_fe732417ee9cdb::t_f5d08131f430d5 448-461,466-480
+  s_fe732417ee9cdb::t_f70446d36fbaa5 462-465
+  s_fe732417ee9cdb::t_71e1f1a042b665 447
+apps/desktop/src/screens/new-agent.tsx
+  s_fe732417ee9cdb::t_b5537414c66d9d 1-2,33,84-88,90-93,99,115-120
+  s_fe732417ee9cdb::t_45c5893878a2cc 3-27,30-32,34-68,70-83,89,94-98,100-109,112-114,121-125
+  s_fe732417ee9cdb::t_959949cd3ab284 28-29
+  s_fe732417ee9cdb::t_61d5975f5afd77 69
+  s_fe732417ee9cdb::t_79ed81f5eef774 110-111
+packages/agent/src/judge.test.ts
+  s_fe732417ee9cdb::t_1137994f023b32 1-79
+packages/daemon/src/host.ts
+  s_fe732417ee9cdb::t_358ed4a87c9f5c 41,155-156,332-339
+  s_fe732417ee9cdb::t_79922483672847 21
+  s_fe732417ee9cdb::t_a9c1b4a99f29f1 319-331,340-343
+docs/commands.md
+  s_fe732417ee9cdb::t_ca75db313d10da 64-80
+  s_fe732417ee9cdb::t_c75689c8f210b8 115
+apps/desktop/src/official-kinds.ts
+  s_fe732417ee9cdb::t_680ba05911b7c4 122-126
+  s_fe732417ee9cdb::t_15972b4cabf42b 119-121
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_0fca97fee93c98 125-137,438-440,443-444,814-833
+  s_fe732417ee9cdb::t_657d4922210222 546-553
+  s_fe732417ee9cdb::t_6b3a45d48ecb22 834
+packages/local/package.json
+  s_fe732417ee9cdb::t_3320d8a28d439b 4,8,52
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_657d4922210222 881-894
+  s_fe732417ee9cdb::t_0fca97fee93c98 833-856
+apps/desktop/src/sidebar.tsx
+  s_fe732417ee9cdb::t_61d5975f5afd77 1035-1037,1039
+  s_fe732417ee9cdb::t_b5537414c66d9d 38,1038
+apps/desktop/src/connect-words.ts
+  s_fe732417ee9cdb::t_680ba05911b7c4 78
+docs/configuration.md
+  s_fe732417ee9cdb::t_ca75db313d10da 34-54,153-155
+  s_fe732417ee9cdb::t_90f7b63899ef71 156
+apps/cli/src/chat-permissions.ts
+  s_fe732417ee9cdb::t_2584ca94944ed4 78-85,193,195-206,211-232
+  s_fe732417ee9cdb::t_8aea6f87f113d4 36-54,71,74,77,113-118,143-160,245-249,257-261
+apps/desktop/src/screens/connectors.tsx
+  s_fe732417ee9cdb::t_79ed81f5eef774 26
+  s_fe732417ee9cdb::t_0e8856790c52b4 760-768
+  s_fe732417ee9cdb::t_ccb4a2ff817475 33,40-41
+packages/kit/src/index.ts
+  s_fe732417ee9cdb::t_56dd401c3a8ff0 11-12,59-60,132-136,197
+packages/daemon/src/host.test.ts
+  s_fe732417ee9cdb::t_1137994f023b32 311-339,342-354,356-358
+  s_fe732417ee9cdb::t_c200ea3458edd7 340-341,355
+apps/desktop/src/screens/settings.tsx
+  s_fe732417ee9cdb::t_e0aed46fbb5991 452-467,478-486,718-724,726-764,766,784-788
+  s_fe732417ee9cdb::t_8b471d9eed3e38 725,774
+  s_fe732417ee9cdb::t_8743c1d8dc7227 468-477,765
+docs/mcp-and-skills.md
+  s_fe732417ee9cdb::t_c75689c8f210b8 62-65
+.changeset/permission-modes.md
+  s_fe732417ee9cdb::t_ca75db313d10da 1-5
+packages/core/src/config.ts
+  s_fe732417ee9cdb::t_a9c1b4a99f29f1 14-20,22-23,42,271-275
+packages/agent/src/index.ts
+  s_fe732417ee9cdb::t_9933411e99392d 174-190,255-259,412-427,429
+  s_fe732417ee9cdb::t_3cc6c44b5bfccc 20
+  s_fe732417ee9cdb::t_0fca97fee93c98 14,206-215,358-366,432-433
+  s_fe732417ee9cdb::t_59e16934754c16 15,21
+  s_fe732417ee9cdb::t_8ef9b85a53dc10 367
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_4be32b368a4385 1027-1028
+  s_fe732417ee9cdb::t_f9c536328824c7 696-703
+  s_fe732417ee9cdb::t_b5537414c66d9d 86,867-868
+  s_fe732417ee9cdb::t_f060b2d18f7928 49,861
+  s_fe732417ee9cdb::t_7e19cf2552f43e 704
+packages/agent/src/durable.ts
+  s_fe732417ee9cdb::t_9933411e99392d 598-620
+  s_fe732417ee9cdb::t_862b1b5bb0a8c8 525
+  s_fe732417ee9cdb::t_3cc6c44b5bfccc 25,33
+  s_fe732417ee9cdb::t_0fca97fee93c98 26,577-589
+  s_fe732417ee9cdb::t_b9931d84a3f996 180-205,229,422
+packages/agent/src/triage.ts
+  s_fe732417ee9cdb::t_862b1b5bb0a8c8 1,41-42,46,48-53,76,126-178,181,184-194
+  s_fe732417ee9cdb::t_882c17a2cfa6e8 179-180,182-183
+  s_fe732417ee9cdb::t_a279367ca498a6 195-196
+apps/desktop/src/pi.ts
+  s_fe732417ee9cdb::t_684a72fd4da3a9 186-187,345-346,375,982-989
+apps/desktop/src/screens/connect-form.tsx
+  s_fe732417ee9cdb::t_43567ec534298f 224,252,324-329
+  s_fe732417ee9cdb::t_ffb82556103cdf 182
+  s_fe732417ee9cdb::t_b5537414c66d9d 45,381-384
+  s_fe732417ee9cdb::t_bfd634497007c0 6,172-181,183-199,204-207,210-223,225-232,234-246,253-261,330
+  s_fe732417ee9cdb::t_f70446d36fbaa5 208-209,247-251
+  s_fe732417ee9cdb::t_f264485b973db8 200-203,233
+  s_fe732417ee9cdb::t_61d5975f5afd77 357,385
+  s_fe732417ee9cdb::t_f060b2d18f7928 106-110
+  s_fe732417ee9cdb::t_2916ee524142bf 48-50,472-473
+  s_fe732417ee9cdb::t_c80e8e4b03a439 262-263
+docs/kit.md
+  s_fe732417ee9cdb::t_c75689c8f210b8 241-243
+  s_fe732417ee9cdb::t_5c6db5854a5e46 266-267
+apps/desktop/src/pi-packages.ts
+  s_fe732417ee9cdb::t_ccb4a2ff817475 31-48,52-57
+  s_fe732417ee9cdb::t_79ed81f5eef774 49-51
+packages/daemon/src/connections.ts
+  s_fe732417ee9cdb::t_a9196fab5a0e5e 42,347-348,689
+docs/channels-and-signals.md
+  s_fe732417ee9cdb::t_c75689c8f210b8 304,335-342
+  s_fe732417ee9cdb::t_f70446d36fbaa5 281,343-358
+apps/desktop/src/glyphs.tsx
+  s_fe732417ee9cdb::t_ccb4a2ff817475 43
+packages/agent/src/host.ts
+  s_fe732417ee9cdb::t_b9931d84a3f996 1,13-14,41-58
+apps/desktop/test/pi-packages.test.ts
+  s_fe732417ee9cdb::t_0b130e06b40a28 1-27,30-32
+  s_fe732417ee9cdb::t_6602b79bb89680 28-29
+packages/daemon/src/runtime.test.ts
+  s_fe732417ee9cdb::t_a9196fab5a0e5e 67-72
+  s_fe732417ee9cdb::t_8aea6f87f113d4 79-80
+apps/desktop/src/screens/chat.tsx
+  s_fe732417ee9cdb::t_684a72fd4da3a9 111-114,121,1842-1846,1851
+  s_fe732417ee9cdb::t_60d3b7e82720a4 110
+docs/security.md
+  s_fe732417ee9cdb::t_ca75db313d10da 18-20,59-84
+  s_fe732417ee9cdb::t_d475531fd99cff 85
+packages/agent/src/mcp.ts
+  s_fe732417ee9cdb::t_9933411e99392d 3
+  s_fe732417ee9cdb::t_f70446d36fbaa5 284-286
+  s_fe732417ee9cdb::t_cbe6a04225689d 50-80,148-149,208,257-268,272-283,287-295
+packages/daemon/src/config-edit.ts
+  s_fe732417ee9cdb::t_a9c1b4a99f29f1 9,35
+.changeset/mcp-signals.md
+  s_fe732417ee9cdb::t_6602b79bb89680 6-7
+  s_fe732417ee9cdb::t_5c6db5854a5e46 1-5
+packages/kit/src/effect.ts
+  s_fe732417ee9cdb::t_f70446d36fbaa5 363-365,384-386,609-610
+  s_fe732417ee9cdb::t_56dd401c3a8ff0 231-249,343-354,357-362,366-378,382-383,387-392,607-608,611-615
+  s_fe732417ee9cdb::t_9c5bbfb8e1e10d 380-381
+  s_fe732417ee9cdb::t_c0252da60b4ac4 379
+packages/daemon/src/daemon.ts
+  s_fe732417ee9cdb::t_a9196fab5a0e5e 28,141,187-193
+packages/local/src/mcp.ts
+  s_fe732417ee9cdb::t_540ffdca6a8339 1-55,59-81,85-127,131-148,152-153,157-158,162-180
+  s_fe732417ee9cdb::t_f70446d36fbaa5 56-58,82-84,128-130,149-151,154-156,159-161
+packages/agent/src/tools.ts
+  s_fe732417ee9cdb::t_b9931d84a3f996 15-20,50-54,63,66-68
+packages/local/src/mcp.test.ts
+  s_fe732417ee9cdb::t_f70446d36fbaa5 29-33,116
+  s_fe732417ee9cdb::t_4b4c0c514bd1b3 1-28,34-115,117-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28602e2da40f7d8f29cf316e3e26bfcb143a26f0",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
