@@ -1,0 +1,106 @@
+apps/desktop/src/screens/models.tsx
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 22,314-316,318-319,771
+  s_fe732417ee9cdb::t_63c3b2292924cf 9
+  s_fe732417ee9cdb::t_fa3bba70d3867c 317
+apps/desktop/src/screens/endpoints.tsx
+  s_fe732417ee9cdb::t_63c3b2292924cf 6,157
+  s_fe732417ee9cdb::t_033c4024d4f767 9
+  s_fe732417ee9cdb::t_53d2a05acda8dd 248-258,277-281
+  s_fe732417ee9cdb::t_fa3bba70d3867c 29-45,47,49-50,55,60-70,72-76,83,85-126,128-135,153,219-220,238-247,271,314,323,331-332,366,371-379
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 1-5,7-8,10-28,46,48,51-54,56-59,71,77-82,84,127,136-152,154-156,158-218,221-237,259-270,272-276,282-313,315-322,324-330,333-365,367-370,380-386
+packages/core/src/index.ts
+  s_fe732417ee9cdb::t_77a73ab1f6f0e2 52-60
+  s_fe732417ee9cdb::t_5f2ff6152717ab 50
+  s_fe732417ee9cdb::t_2e024ebea2f93c 51
+packages/protocol/src/index.ts
+  s_fe732417ee9cdb::t_77a73ab1f6f0e2 692-698,701-704,1067-1068,1081-1082,1085-1097
+  s_fe732417ee9cdb::t_5f2ff6152717ab 699-700,1069-1080,1083-1084
+apps/cli/src/local-models.ts
+  s_fe732417ee9cdb::t_77a73ab1f6f0e2 3-4,7,58,60,62-68
+docs/models.md
+  s_fe732417ee9cdb::t_8c6c0f1f40da22 42-45,47
+  s_fe732417ee9cdb::t_033c4024d4f767 3,46,77-78,82-83,86-91,94-97,99,103
+  s_fe732417ee9cdb::t_a2712a1193c96b 84-85,92-93,98,100-102,104-132
+apps/desktop/src/daemon.ts
+  s_fe732417ee9cdb::t_63c3b2292924cf 9-14
+apps/cli/src/endpoints.ts
+  s_fe732417ee9cdb::t_c6e1863f74ad16 1-3,5-15,22-23,25,37-46,49,51-65,69-70,75-76,81-82,84,87-98
+  s_fe732417ee9cdb::t_a1c84c40c692c0 4
+  s_fe732417ee9cdb::t_033c4024d4f767 66-68
+  s_fe732417ee9cdb::t_fa3bba70d3867c 16-21,24,26-36,47-48,50,71-74,77-80,83,85-86
+packages/core/src/azure.ts
+  s_fe732417ee9cdb::t_5f2ff6152717ab 1-44
+packages/daemon/src/endpoints.test.ts
+  s_fe732417ee9cdb::t_de351a80a6eecd 32
+  s_fe732417ee9cdb::t_ee5100c5e41ee9 11-12
+  s_fe732417ee9cdb::t_c6e1863f74ad16 1,3-4,6-10,13-31,33-76,79-161,298
+  s_fe732417ee9cdb::t_86f9ce5fce243b 77-78
+  s_fe732417ee9cdb::t_fa3bba70d3867c 2,5,162-297
+packages/daemon/src/server.ts
+  s_fe732417ee9cdb::t_c6e1863f74ad16 728-730,789-791,821-822,824
+  s_fe732417ee9cdb::t_77a73ab1f6f0e2 8,11,733,738-788,792,823,825-830
+  s_fe732417ee9cdb::t_5f2ff6152717ab 6,734-737
+  s_fe732417ee9cdb::t_9d1368254959a3 831
+packages/daemon/src/endpoints.ts
+  s_fe732417ee9cdb::t_a1c84c40c692c0 10,266-268
+  s_fe732417ee9cdb::t_de351a80a6eecd 32,34
+  s_fe732417ee9cdb::t_5f2ff6152717ab 1-9,44-45,62-72,87-204,210,212-215,243,257,286-339,341-342
+  s_fe732417ee9cdb::t_77a73ab1f6f0e2 11-17,23-31,33,35-43,46-61,73-86,205-209,211,216-242,244-256,258-265,269-285,340
+  s_fe732417ee9cdb::t_c6e1863f74ad16 18-22
+apps/desktop/src/slash.ts
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 17,343-348
+  s_fe732417ee9cdb::t_92ca213ce654d8 349-350
+apps/desktop/src/screens/local-models.tsx
+  s_fe732417ee9cdb::t_63c3b2292924cf 18
+apps/desktop/src/store.ts
+  s_fe732417ee9cdb::t_033c4024d4f767 11,21
+  s_fe732417ee9cdb::t_fa3bba70d3867c 12-20
+packages/core/src/endpoints.ts
+  s_fe732417ee9cdb::t_77a73ab1f6f0e2 1-2,4-19,22-51,53-100
+  s_fe732417ee9cdb::t_5f2ff6152717ab 3,20-21,52
+apps/desktop/src/provider-words.test.ts
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 4,60-66
+  s_fe732417ee9cdb::t_bfd72436eafe5c 67
+docs/commands.md
+  s_fe732417ee9cdb::t_8c6c0f1f40da22 78
+apps/desktop/src/onboarding.tsx
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 27,371-375
+apps/cli/src/extension.ts
+  s_fe732417ee9cdb::t_a1c84c40c692c0 18,117
+apps/desktop/App.tsx
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 137,1009-1010
+  s_fe732417ee9cdb::t_ab33054efb0ef6 1011
+apps/desktop/src/provider-words.ts
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 13,21-22
+  s_fe732417ee9cdb::t_f32aa888f4dccb 23
+docs/configuration.md
+  s_fe732417ee9cdb::t_a2712a1193c96b 196-209
+apps/desktop/src/modelpicker.tsx
+  s_fe732417ee9cdb::t_1e0efa690be06e 261-266,418
+  s_fe732417ee9cdb::t_8c6c0f1f40da22 11,13
+packages/agent/src/sign-in.ts
+  s_fe732417ee9cdb::t_ce59f8a27bf91d 8,52-55
+docs/desktop.md
+  s_fe732417ee9cdb::t_8c6c0f1f40da22 173
+.changeset/endpoints.md
+  s_fe732417ee9cdb::t_a2712a1193c96b 5
+  s_fe732417ee9cdb::t_033c4024d4f767 1-4
+packages/agent/src/index.ts
+  s_fe732417ee9cdb::t_77a73ab1f6f0e2 3,64-65,86,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6ec82d536391e44d2bb632ed48b2219cd883d49",
+  "prompts": {},
+  "sessions": {
+    "s_fe732417ee9cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6666194-df82-46a7-a1ef-33e06788ffe9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
