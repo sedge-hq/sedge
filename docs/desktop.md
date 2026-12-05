@@ -112,7 +112,8 @@ offers a channel to reach you on.
   the sidebar, or with New agent… in a channel's or signal's Handled by, which hands it that
   channel or signal: a name and what it's for.
 - **Activity**, MCP servers and extensions, each on its own page.
-- **Connectors**: the channels and signals you can add, your MCP servers, extensions and accounts.
+- **Connectors**: the channels and signals you can add, your MCP servers, extensions, skills
+  ([add skills](./mcp-and-skills.md#add-skills)) and accounts.
   Install gets a package from npm and then offers its settings; Uninstall removes one that isn't
   connected. A package that isn't sedge's own, and any extension, says who published it and asks
   first. Asking sedge in a chat, or `sedge install` in a terminal, does the same. The ⓘ beside the
@@ -162,6 +163,9 @@ open the app.
 | ⌘1 to ⌘9    | Ctrl+1 to Ctrl+9         | A tab by its place                                |
 | ⌘K          | Ctrl+K                   | Search tabs, pages and chats                      |
 | ⇧⌘W         | Ctrl+Shift+W             | Close the window                                  |
+
+Every list you pick one thing from (an agent, a model, an account, an MCP server or tool, a step to
+add) opens the same chooser: type to search, ↑ and ↓ to move, Return to pick, Esc to close.
 
 Four chats besides the one you're in stay ready; the others take a moment when you go back to them, so
 that many tabs don't fill your memory.

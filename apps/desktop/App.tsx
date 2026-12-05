@@ -79,6 +79,11 @@ import {
 } from './src/screens/signals';
 import { Conversations, post, selected } from './src/screens/conversations';
 import { openWorkflow, pane as workflowPane, Workflows } from './src/screens/workflows';
+import {
+    closePreview as closeSkillPreview,
+    preview as previewSkill,
+    search as searchSkills,
+} from './src/screens/skills';
 import { Memory } from './src/screens/memory';
 import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
@@ -708,6 +713,8 @@ type DemoCmd = {
         | false;
     newAgent?: boolean;
     newChat?: boolean;
+    skillSearch?: string;
+    skillPreview?: string;
     newTab?: boolean;
     workflow?: string;
     workflowNode?: string;
@@ -877,6 +884,10 @@ async function devCommand() {
     if (cmd.workflow)
         (screen.set('workflows'), openWorkflow(cmd.workflow, undefined, cmd.workflowNode));
     if (cmd.workflowPane) workflowPane.set(cmd.workflowPane);
+    if (cmd.skillSearch !== undefined)
+        (connectorsTab.set('Skills'), screen.set('connectors'), searchSkills(cmd.skillSearch));
+    if (cmd.skillPreview !== undefined)
+        cmd.skillPreview ? void previewSkill(cmd.skillPreview) : closeSkillPreview();
     if (cmd.newChat) newChat();
     if (cmd.newTab) newTab();
     if (cmd.newAgent === true) askNewAgent();

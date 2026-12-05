@@ -6,6 +6,7 @@ import { registerAccountTools } from './account-tools';
 import { registerAgentTools } from './agent-tools';
 import { registerConnectionTools } from './connection-tools';
 import { registerWorkflowTools } from './workflow-tools';
+import { registerSkillTools } from './skill-tools';
 import { registerManualTool } from './manual-tool';
 
 const docs = (page: string) => readFile(join(import.meta.dirname, '../../../docs', page), 'utf8');
@@ -21,6 +22,7 @@ describe('docs/commands.md', () => {
         const unused = () => Promise.reject(new Error('unused'));
         registerConnectionTools(pi, unused);
         registerWorkflowTools(pi, unused);
+        registerSkillTools(pi, unused);
         registerAgentTools(pi, unused);
         registerAccountTools(pi, unused);
         registerManualTool(pi, unused);

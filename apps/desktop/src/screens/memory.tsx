@@ -1,6 +1,7 @@
 // Each agent's memory: Markdown files with MEMORY.md as the index loaded into every run. List,
 // open, edit, save (Cmd+S), new, rename, delete, all through `memory-store.ts`: the daemon's memory
 // RPCs when it has them, else a direct-file stand-in with the same five operations.
+import { PickerButton } from '../picker-button';
 import { effect, Scroll, type Signal, signal, Text, View } from 'nsh';
 import { bindKeys } from '../keys';
 import { AlertDialog, Editor, type EditorRef, type EditorSearchResult, Input } from 'nsh/base';
@@ -217,17 +218,18 @@ export function Memory() {
             <View class="border-border" style={{ width: 250, borderRightWidth: 1 }}>
                 <Header title="Memory" />
                 <View style={{ padding: 8, gap: 6 }}>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                        <Each of={agents().map((a) => a.name)}>
-                            {(name) => (
-                                <Button
-                                    label={name()}
-                                    tone={agent() === name() ? 'primary' : 'plain'}
-                                    onPress={() => agent.set(name())}
-                                />
-                            )}
-                        </Each>
-                    </View>
+                    <PickerButton
+                        title="Whose memory"
+                        options={() =>
+                            agents().map((a) => ({
+                                value: a.name,
+                                label: a.name === 'main' ? 'sedge' : a.name,
+                                detail: a.purpose,
+                            }))
+                        }
+                        value={agent()}
+                        onPick={(name) => agent.set(name)}
+                    />
                     <Button label="New note…" onPress={() => void create()} />
                     <Scroll style={{ maxHeight: 600 }}>
                         <View style={{ gap: 2 }}>

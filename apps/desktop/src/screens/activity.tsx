@@ -2,6 +2,7 @@
 // went), Runs (agent, sources, time, tokens and cost, tools, outcome), Outbox (what was sent and
 // whether it got there), Timers, Approvals, Logs and Usage, each filtered by agent. Daemon RPCs:
 // Inbox, Runs, Outbox, Timers, WatchApprovals and Decide, Logs, Stats, Agents.
+import { PickerButton } from '../picker-button';
 import { effect, List, Scroll, signal, Text, View } from 'nsh';
 import { ApprovalList } from '../approvals';
 import { clock, relative } from '../chats';
@@ -305,23 +306,20 @@ export function Activity() {
                 </View>
                 <View style={{ flex: 1 }} />
                 <Text style={{ fontSize: T.meta, color: C().fg3 }}>Agent</Text>
-                {/* Each, not map: the buttons stay the same ones when the agents are fetched again. */}
-                <Each
-                    of={[null, ...agents().map((a) => a.name)]}
-                    key={(name: string | null) => name ?? ''}
-                >
-                    {(name) => (
-                        <Button
-                            label={
-                                name() === null
-                                    ? 'All'
-                                    : threadLabel(name() === 'main' ? 'main' : `agent:${name()}`)
-                            }
-                            tone={agent() === name() ? 'primary' : 'plain'}
-                            onPress={() => agent.set(name())}
-                        />
-                    )}
-                </Each>
+                <View style={{ width: z(180) }}>
+                    <PickerButton
+                        title="Which agent's activity"
+                        options={() => [
+                            { value: '', label: 'All' },
+                            ...agents().map((a) => ({
+                                value: a.name,
+                                label: threadLabel(a.name === 'main' ? 'main' : `agent:${a.name}`),
+                            })),
+                        ]}
+                        value={agent() ?? ''}
+                        onPick={(name) => agent.set(name || null)}
+                    />
+                </View>
             </View>
             <Scroll style={{ flex: 1 }}>
                 <View

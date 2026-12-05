@@ -37,6 +37,14 @@ import {
 import { Context, Deferred, Effect, Layer, PubSub, Queue, Ref, Result, Stream } from 'effect';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { Runtime, WorkerWake } from './runtime';
+import {
+    findSkills,
+    installFrom,
+    listSkills,
+    previewSource,
+    removeInstalled,
+    updateInstalled,
+} from './skills';
 import { checkWorkflow, removeWorkflow, saveWorkflow, workflowInfo, Workflows } from './workflows';
 import { type AgentView, Agents } from './agents';
 import { workspaceFor } from './agent-settings';
@@ -108,6 +116,15 @@ const HandlersLive = SedgeRpcs.toLayer(
         const localModels = yield* LocalModelStore;
         const state = yield* State;
         const workflows = yield* Workflows;
+        /** A skills call, its failure said in a line. */
+        const skillCall = <A>(work: () => Promise<A>) =>
+            Effect.tryPromise({
+                try: work,
+                catch: (error) =>
+                    new AgentError({
+                        message: error instanceof Error ? error.message : String(error),
+                    }),
+            });
         const workflowRuns = yield* WorkflowRuns;
         const memory = memoryFiles(paths, async () =>
             Object.keys((await loadConfig(paths)).agents ?? {}),
@@ -593,6 +610,20 @@ const HandlersLive = SedgeRpcs.toLayer(
                     ),
                 ),
             AnswerWorkflow: ({ run, yes }) => workflows.answer(run, yes),
+            Skills: () => skillCall(() => listSkills()),
+            SearchSkills: ({ query }) => skillCall(() => findSkills(query)),
+            PreviewSkills: ({ source }) => skillCall(() => previewSource(source)),
+            InstallSkills: ({ source, skills }) =>
+                skillCall(() => installFrom(source, skills)).pipe(
+                    Effect.tap((names) =>
+                        Effect.logInfo(`Skills installed from ${source}: ${names.join(', ')}`),
+                    ),
+                ),
+            RemoveSkill: ({ name }) =>
+                skillCall(() => removeInstalled(name)).pipe(
+                    Effect.tap(() => Effect.logInfo(`Skill ${name} removed`)),
+                ),
+            UpdateSkills: ({ name }) => skillCall(() => updateInstalled(name)),
             Kinds: () => connections.kinds,
             McpServers: () =>
                 agent.mcp.servers.pipe(

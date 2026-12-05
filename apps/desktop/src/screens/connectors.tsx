@@ -27,9 +27,10 @@ import { Button, Header, Muted, tip } from '../ui';
 import { addAccount } from '../accounts';
 import { kindMark, markSource } from '../brand';
 import { Extensions } from './extensions';
+import { Skills } from './skills';
 import { AddServerSheet, McpCard, mcpChecking, mcpList, parseMcpList, type McpServer } from './mcp';
 
-type Tab = 'All' | 'Channels' | 'Signals' | 'MCP servers' | 'Extensions' | 'Accounts';
+type Tab = 'All' | 'Channels' | 'Signals' | 'MCP servers' | 'Extensions' | 'Skills' | 'Accounts';
 /** What each tab is, in a sentence: the ⓘ beside the tabs says it on hover. */
 const INTRO: Partial<Record<Tab, string>> = {
     Channels:
@@ -39,10 +40,19 @@ const INTRO: Partial<Record<Tab, string>> = {
     'MCP servers': "MCP servers give sedge more tools: your files, a database, a service's API.",
     Extensions:
         "Extensions add to sedge's chats: commands like /review, tools like web search, a status line, how it compacts long chats. They're pi packages, shared by the app and the sedge command.",
+    Skills: "Skills are instructions sedge follows when a task calls for one: filling PDFs, a team's way of writing, a deploy checklist. Every chat and run has them.",
     Accounts:
         'Accounts are the Google, Microsoft and other sign-ins your channels and signals share. Sign in once; everything that names the account uses it.',
 };
-const TABS: Tab[] = ['All', 'Channels', 'Signals', 'MCP servers', 'Extensions', 'Accounts'];
+const TABS: Tab[] = [
+    'All',
+    'Channels',
+    'Signals',
+    'MCP servers',
+    'Extensions',
+    'Skills',
+    'Accounts',
+];
 export const connectorsTab = signal<Tab>('All');
 
 /** A card's mark: the brand from Simple Icons, Microsoft's squares, or a neutral icon (brand.ts). */
@@ -768,7 +778,7 @@ export function Connectors() {
                 </If>
                 <View
                     style={{
-                        display: ['MCP servers', 'Extensions'].includes(connectorsTab())
+                        display: ['MCP servers', 'Extensions', 'Skills'].includes(connectorsTab())
                             ? 'none'
                             : 'flex',
                         flex: 1,
@@ -804,6 +814,9 @@ export function Connectors() {
             </View>
             <Scroll style={{ flex: 1 }}>
                 <View style={{ padding: S.xl, gap: S.xl }}>
+                    <If when={connectorsTab() === 'Skills'}>
+                        <Skills />
+                    </If>
                     <If when={connectorsTab() === 'Extensions'}>
                         <Extensions />
                     </If>
@@ -881,7 +894,7 @@ export function Connectors() {
                     </If>
                     <If
                         when={
-                            !['MCP servers', 'Extensions'].includes(connectorsTab()) &&
+                            !['MCP servers', 'Extensions', 'Skills'].includes(connectorsTab()) &&
                             sections().length === 0
                         }
                     >
@@ -893,7 +906,7 @@ export function Connectors() {
                     </If>
                     <Each
                         of={
-                            ['MCP servers', 'Extensions'].includes(connectorsTab())
+                            ['MCP servers', 'Extensions', 'Skills'].includes(connectorsTab())
                                 ? []
                                 : sections()
                         }

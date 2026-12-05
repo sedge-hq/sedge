@@ -486,6 +486,29 @@ export class NamedValueInfo extends Schema.Class<NamedValueInfo>('sedge/protocol
     by: Schema.String,
 }) {}
 
+/** An installed skill. */
+export const SkillInfo = Schema.Struct({
+    name: Schema.String,
+    description: Schema.String,
+    /** `owner/repo/skill` when sedge installed it; none for one put there by hand. */
+    source: Schema.optional(Schema.String),
+    installedAt: Schema.optional(Schema.Number),
+});
+export type SkillInfo = typeof SkillInfo.Type;
+
+/** A skill a source offers, before it's installed. */
+export const SkillPreview = Schema.Struct({
+    name: Schema.String,
+    description: Schema.String,
+    folder: Schema.String,
+    files: Schema.Array(Schema.String),
+    /** Its SKILL.md: what the agent will read. */
+    text: Schema.String,
+    /** Installed already, from anywhere. */
+    installed: Schema.Boolean,
+});
+export type SkillPreview = typeof SkillPreview.Type;
+
 /** A workflow, what's wrong with it, and its runs at a glance. */
 export const WorkflowInfo = Schema.Struct({
     name: Schema.String,
@@ -955,6 +978,45 @@ export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('AnswerWorkflow', {
         payload: { run: Schema.String, yes: Schema.Boolean },
         success: Schema.Boolean,
+        error: AgentError,
+    }),
+    /** The skills installed (pi's skills folder): name, what it's for, where it came from. */
+    Rpc.make('Skills', { success: Schema.Array(SkillInfo), error: AgentError }),
+    /** Skills on skills.sh for some words, as it ranks them. */
+    Rpc.make('SearchSkills', {
+        payload: { query: Schema.String },
+        success: Schema.Array(
+            Schema.Struct({
+                id: Schema.String,
+                source: Schema.String,
+                skill: Schema.String,
+                name: Schema.String,
+                installs: Schema.Number,
+            }),
+        ),
+        error: AgentError,
+    }),
+    /**
+     * What a source would install, fetched but not installed: each skill's name, description,
+     * files and SKILL.md, to read before saying yes.
+     */
+    Rpc.make('PreviewSkills', {
+        payload: { source: Schema.String },
+        success: Schema.Array(SkillPreview),
+        error: AgentError,
+    }),
+    /** Installs a source's skills (`skills` names some of them); the names installed. */
+    Rpc.make('InstallSkills', {
+        payload: { source: Schema.String, skills: Schema.optional(Schema.Array(Schema.String)) },
+        success: Schema.Array(Schema.String),
+        error: AgentError,
+    }),
+    /** Removes an installed skill. */
+    Rpc.make('RemoveSkill', { payload: { name: Schema.String }, error: AgentError }),
+    /** Installs skills again from where they came from, when it changed: the names updated. */
+    Rpc.make('UpdateSkills', {
+        payload: { name: Schema.optional(Schema.String) },
+        success: Schema.Array(Schema.String),
         error: AgentError,
     }),
     /** The tools an MCP server offers. */

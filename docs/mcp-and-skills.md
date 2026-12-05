@@ -9,7 +9,7 @@ Three ways to give the agent more to work with, and where each one works:
 | ------------- | ------- | ---------------------------------------------- |
 | pi extensions | Yes     | The ones you list: see [below](#pi-extensions) |
 | MCP servers   | Yes     | Yes, from your global `mcp.json`               |
-| Skills        | Yes     | Yes                                            |
+| Skills        | Yes     | Yes ([add skills](#add-skills))                |
 
 ## In the TUI
 
@@ -72,7 +72,35 @@ sign-in expires, the server's status says so; sign in again from the TUI.
 
 The daemon lists your skills the way pi does (from `~/.pi/agent/skills` and the folders pi reads)
 in its system prompt, and the agent reads one with its `read` tool when a task calls for it.
-Skills marked `disable-model-invocation` are left out.
+Skills marked `disable-model-invocation` are left out. Every run reads them afresh: a skill you
+add is there at the next one, in the TUI and the app's chats too.
+
+## Add skills
+
+A skill is a folder with a `SKILL.md`: what it's for, then instructions, and sometimes scripts or
+other files it uses. [skills.sh](https://skills.sh) lists thousands, each from its author's
+GitHub repository.
+
+- **In the app**: Connectors › Skills. Search skills.sh, or paste `owner/repo` or a GitHub link;
+  Install… shows each skill's SKILL.md and files before anything is installed. Installed skills
+  can be removed, and **Update all** installs them again where they changed.
+- **In the TUI**: ask sedge ("find a skill for filling PDFs"); it searches (`find_skills`) and
+  installs (`install_skill`) after you've read the SKILL.md and said yes. `/skills` lists yours.
+- **The daemon's agent** can do the same, and asks you first.
+
+Sources are written as skills.sh writes them: `owner/repo` for all of a repository's skills,
+`owner/repo/skill` for one, `owner/repo@v1.2.0` for a version, or a GitHub URL
+(`https://github.com/owner/repo/tree/main/skills/pdf`). Skills are found where skills.sh looks:
+the repository's own `SKILL.md`, `skills/` (two levels deep), `.agents/skills`, `.claude/skills`
+and the like, then anywhere.
+
+No node, npm or git is needed: sedge downloads the repository from GitHub as one archive and
+writes the skill into `~/.pi/agent/skills/<name>`, with a note of where it came from
+(`.sedge-skill.json`) to update it. Searching sends only your words to skills.sh.
+
+A skill is instructions the agent follows, and its scripts run with your rights when it uses
+them: read one before you install it, as you would a script. Each skill keeps its author's
+license.
 
 ## pi extensions
 

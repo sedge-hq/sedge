@@ -32,7 +32,6 @@ import {
     kinds,
     refresh,
     refreshSettings,
-    type Account,
     type ConnectionInfo,
     type FieldInfo,
     type KindInfo,
@@ -43,6 +42,7 @@ import { Button, Muted } from '../ui';
 import { startChat } from './chat';
 import { run } from './connectors';
 import { askNewAgent } from './new-agent';
+import { PickerButton } from '../picker-button';
 import { Switch } from './settings';
 
 /** Optional settings that are still the main choice, so they show before More settings. */
@@ -174,8 +174,6 @@ type McpServer = { name: string; status: string };
 type McpTool = { name: string; description: string };
 const mcpServers = signal<McpServer[] | null>(null);
 const mcpTools = signal<{ server: string; tools: McpTool[] | string } | null>(null);
-/** At most this many tools show as choices; typing narrows them. */
-const TOOL_CHOICES = 24;
 
 effect(() => {
     if (connectForm()?.kind.name !== 'mcp') return;
@@ -194,21 +192,25 @@ effect(() => {
     );
 });
 
-/** The `mcp` signal's server or tool: your servers, or the chosen server's tools, to pick. */
+/** The `mcp` signal's server or tool, from the shared chooser: your servers, or that server's tools. */
 function McpChoices(props: { field: 'server' | 'tool'; value: string }) {
-    const servers = () => mcpServers() ?? [];
     const toolsProblem = () => {
         const t = mcpTools()?.tools;
         return typeof t === 'string' ? t : '';
     };
     const tools = () => {
         const t = mcpTools()?.tools;
-        if (!Array.isArray(t)) return [];
-        const typed = props.value.trim();
-        const shown =
-            typed && !t.some((x) => x.name === typed) ? fuzzyFilter(t, typed, (x) => [x.name]) : t;
-        return shown.slice(0, TOOL_CHOICES);
+        return Array.isArray(t)
+            ? t.map((x) => ({ value: x.name, label: x.name, detail: x.description.split('\n')[0] }))
+            : [];
     };
+    const servers = () =>
+        (mcpServers() ?? []).map((m) => ({
+            value: m.name,
+            label: m.name,
+            detail: m.status,
+            dim: !m.status.startsWith('ready'),
+        }));
     return (
         <If
             when={props.field === 'server'}
@@ -216,18 +218,15 @@ function McpChoices(props: { field: 'server' | 'tool'; value: string }) {
                 <If
                     when={typeof mcpTools()?.tools === 'string'}
                     else={
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-                            <Each of={tools()} key={(t: McpTool) => t.name}>
-                                {(t) => (
-                                    <Button
-                                        label={t().name}
-                                        tooltip={t().description.split('\n')[0] || undefined}
-                                        tone={props.value === t().name ? 'primary' : 'plain'}
-                                        onPress={() => setting('tool', t().name)}
-                                    />
-                                )}
-                            </Each>
-                        </View>
+                        <If when={tools().length > 0}>
+                            <PickerButton
+                                title="A tool of this server"
+                                options={tools}
+                                value={props.value || undefined}
+                                placeholder={`Choose one of its ${tools().length} tools`}
+                                onPick={(v) => setting('tool', v)}
+                            />
+                        </If>
                     }
                 >
                     <Help text={`Its tools can't be listed: ${toolsProblem()}`} />
@@ -240,22 +239,13 @@ function McpChoices(props: { field: 'server' | 'tool'; value: string }) {
                     <Help text="sedge has no MCP servers yet: add one in Connectors › MCP servers, then restart sedge (Settings › Restart)." />
                 }
             >
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-                    <Each of={servers()} key={(m: McpServer) => m.name}>
-                        {(m) => (
-                            <Button
-                                label={
-                                    m().status.startsWith('ready')
-                                        ? m().name
-                                        : `${m().name} · ${m().status.split(':')[0]}`
-                                }
-                                tooltip={m().status}
-                                tone={props.value === m().name ? 'primary' : 'plain'}
-                                onPress={() => setting('server', m().name)}
-                            />
-                        )}
-                    </Each>
-                </View>
+                <PickerButton
+                    title="One of your MCP servers"
+                    options={servers}
+                    value={props.value || undefined}
+                    placeholder="Choose a server"
+                    onPick={(v) => setting('server', v)}
+                />
             </If>
         </If>
     );
@@ -308,16 +298,24 @@ function Field(props: { field: FieldInfo }) {
                 }
             >
                 {/* A sign-in setting: one of your accounts, or sign in to one. */}
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-                    <Each of={usable()} key={(a: Account) => a.name}>
-                        {(a) => (
-                            <Button
-                                label={a().address ? `${a().title} · ${a().address}` : a().title}
-                                tone={value() === a().name ? 'primary' : 'plain'}
-                                onPress={() => setting(f.name, a().name)}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                    <If when={usable().length > 0}>
+                        <View style={{ flex: 1 }}>
+                            <PickerButton
+                                title={`An account for ${f.name}`}
+                                options={() =>
+                                    usable().map((a) => ({
+                                        value: a.name,
+                                        label: a.title,
+                                        detail: a.address ?? a.provider,
+                                    }))
+                                }
+                                value={value() || undefined}
+                                placeholder="Choose an account"
+                                onPick={(v) => setting(f.name, v)}
                             />
-                        )}
-                    </Each>
+                        </View>
+                    </If>
                     <Button label="Sign in…" onPress={() => addAccount()} />
                 </View>
             </If>
@@ -361,23 +359,20 @@ function AgentPicker() {
         <View style={{ gap: z(4) }}>
             <Label text="Handled by" />
             <Help text="The agent its events and messages go to." />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-                <Each
-                    of={[
-                        'main',
-                        ...agents()
-                            .map((a) => a.name)
-                            .filter((n) => n !== 'main'),
-                    ]}
-                >
-                    {(name) => (
-                        <Button
-                            label={name() === 'main' ? 'sedge' : name()}
-                            tone={v().agent === name() ? 'primary' : 'plain'}
-                            onPress={() => set({ agent: name() })}
-                        />
-                    )}
-                </Each>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <View style={{ flex: 1 }}>
+                    <PickerButton
+                        title="The agent that handles it"
+                        options={() => [
+                            { value: 'main', label: 'sedge', detail: 'sedge itself' },
+                            ...agents()
+                                .filter((a) => a.name !== 'main')
+                                .map((a) => ({ value: a.name, label: a.name, detail: a.purpose })),
+                        ]}
+                        value={v().agent || 'main'}
+                        onPick={(name) => set({ agent: name })}
+                    />
+                </View>
                 <Button
                     label="New agent…"
                     icon="plus"

@@ -77,6 +77,7 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/permissions judge <provider/model>` | The model that judges in auto mode: a chat or a decision model.                                                                                                                    |
 | `/goal stop`                          | Stop working toward the goal.                                                                                                                                                      |
 | `/workflows [name]`                   | Your [workflows](./workflows.md) as outlines with their last run; with a name, its latest runs step by step.                                                                       |
+| `/skills`                             | Your [skills](./mcp-and-skills.md#add-skills), and where each came from.                                                                                                           |
 | `/local-models [words]`               | Models that run on your computer: what suits it, search, downloads, delete ([Models](./models.md)).                                                                                |
 | `/endpoints [address]`                | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                                  |
 
@@ -123,6 +124,11 @@ Ask in your own words; these are what it uses.
 | `answer_workflow` | Answer a run's Ask me with what you said: yes or no.                                           |
 | `export_workflow` | Write a workflow to a `.sflow` file to share.                                                  |
 | `import_workflow` | Add a workflow from a `.sflow` file (you see what it does and confirm).                        |
+| `skills`          | Your skills, what each is for and where it came from.                                          |
+| `find_skills`     | Search skills.sh for skills by words.                                                          |
+| `install_skill`   | Install skills from GitHub (you read each SKILL.md and confirm).                               |
+| `remove_skill`    | Remove a skill (you confirm).                                                                  |
+| `update_skills`   | Install skills again where they changed at their source.                                       |
 | `test_signal`     | Try an event against a signal, step by step, without doing anything.                           |
 | `accounts`        | The accounts signed in to (Google, GitHub, Slack …), and what uses each.                       |
 | `sign_in`         | Sign in to an account in your browser, any OAuth service too (you confirm).                    |
@@ -149,6 +155,7 @@ Ask in your own words; these are what it uses.
 | `install`, `uninstall`                          | Add or remove a package from npm (you approve).                                                |
 | `connect`, `update_signal`, `disconnect`        | Connect, change or remove a signal (you approve, and type its secrets).                        |
 | `workflows`, `save_workflow`, `remove_workflow` | See, create, change or remove a [workflow](./workflows.md) (saving and removing, you approve). |
+| `find_skills`, `install_skill`, `remove_skill`  | Search skills.sh, and install or remove a skill (you approve).                                 |
 | `recall`                                        | Search all past conversations.                                                                 |
 | `tool_search`                                   | Find tools of MCP servers, and the ones that set sedge up.                                     |
 | `read`, `write`, `edit`, `bash`                 | Files and the shell (see [Security](./security.md)).                                           |

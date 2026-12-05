@@ -22,6 +22,7 @@ import { privateGuard } from './private';
 import { Settings } from './settings';
 import { agentOf, MAIN, subagentOf } from './threads';
 import { checkWorkflow, removeWorkflow, saveWorkflow } from './workflows';
+import { describePreview, findSkills, installFrom, previewSource, removeInstalled } from './skills';
 
 /**
  * What an agent may set up when you let it: agents, packages and signals. Every one of these calls
@@ -39,6 +40,8 @@ export const SETUP_TOOLS: ReadonlySet<string> = new Set([
     'disconnect',
     'save_workflow',
     'remove_workflow',
+    'install_skill',
+    'remove_skill',
 ]);
 
 /** A setup call, checked: what to ask the user, and how to do it once they say yes. */
@@ -373,6 +376,46 @@ export const makeSetup = Effect.gen(function* () {
                 };
             }
 
+            case 'install_skill': {
+                // `name` is the source: owner/repo, owner/repo/skill, or a GitHub URL.
+                const preview = yield* Effect.tryPromise({
+                    try: () => previewSource(name),
+                    catch: (e) => (e instanceof Error ? e.message : String(e)),
+                }).pipe(Effect.result);
+                if (preview._tag === 'Failure') return { refused: preview.failure };
+                const wanted = strings(input.skills) ?? [];
+                const chosen = wanted.length
+                    ? preview.success.filter((s) => wanted.includes(s.name))
+                    : preview.success;
+                if (chosen.length === 0)
+                    return { refused: `${name} has none of ${wanted.join(', ')}.` };
+                return {
+                    title: `Install ${chosen.length === 1 ? `the skill "${chosen[0]!.name}"` : `${chosen.length} skills`} from ${name}`,
+                    detail: `Skills are instructions the agent follows when a task calls for them; their files can include scripts it may run.\n\n${describePreview(chosen)}`,
+                    run: () =>
+                        Effect.tryPromise({
+                            try: () =>
+                                installFrom(
+                                    name,
+                                    chosen.map((s) => s.name),
+                                ),
+                            catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                        }).pipe(Effect.map((names) => `Installed ${names.join(', ')}.`)),
+                };
+            }
+
+            case 'remove_skill': {
+                return {
+                    title: `Remove the skill "${name}"`,
+                    detail: 'Its folder is deleted from your skills.',
+                    run: () =>
+                        Effect.tryPromise({
+                            try: () => removeInstalled(name),
+                            catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                        }).pipe(Effect.as(`Removed ${name}.`)),
+                };
+            }
+
             case 'remove_workflow': {
                 const existing = config.workflows?.[name];
                 if (!existing) return { refused: `There's no workflow called ${name}.` };
@@ -424,5 +467,19 @@ export const makeSetup = Effect.gen(function* () {
             ? Effect.succeed('Not in a run woken by outside content.')
             : Effect.promise(() => findPackages(query));
 
-    return { plan, signals, packages, workflows };
+    /** Skills on skills.sh: the words leave this machine, so outside content searches none. */
+    const skills = (current: RunContext, query: string) =>
+        current.untrusted
+            ? Effect.succeed('Not in a run woken by outside content.')
+            : Effect.promise(async () => {
+                  const found = await findSkills(query);
+                  return found.length
+                      ? found
+                            .slice(0, 20)
+                            .map((s) => `- ${s.id}: ${s.name} (${s.installs} installs)`)
+                            .join('\n')
+                      : `Nothing on skills.sh for "${query}".`;
+              });
+
+    return { plan, signals, packages, workflows, skills };
 });

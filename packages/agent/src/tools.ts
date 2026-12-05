@@ -42,6 +42,7 @@ export const SEDGE_TOOLS = new Set([
     'signals',
     'find_packages',
     'workflows',
+    'find_skills',
 ]);
 
 /**
@@ -448,6 +449,36 @@ export const setupExtension = (host: AgentHost, runFor: (conversationId: number)
                     workflow: unknown(),
                 }),
                 execute: setUp('save_workflow'),
+            }),
+            defineTool({
+                name: 'find_skills',
+                deferred,
+                description:
+                    'Set up sedge: search skills.sh for skills (folders of instructions, maybe with scripts, that you follow when a task calls for one), by words; each result is an id to install with install_skill.',
+                parameters: obj({ query: str() }),
+                execute: async (args, api) =>
+                    text(
+                        await host.findSkills(
+                            runFor(api.conversationId),
+                            (args as { query: string }).query,
+                        ),
+                    ),
+            }),
+            defineTool({
+                name: 'install_skill',
+                deferred,
+                description:
+                    "Set up sedge: install skills from GitHub into the user's skills, from `name`: owner/repo (all its skills), owner/repo/skill (one, as skills.sh's ids are) or a GitHub URL; `skills` picks some of a repository's. The user reads each SKILL.md and approves. Installed skills are listed for every later run.",
+                parameters: obj({ name: str(), skills: opt(arr(str())) }),
+                execute: setUp('install_skill'),
+            }),
+            defineTool({
+                name: 'remove_skill',
+                deferred,
+                description:
+                    "Set up sedge: remove one of the user's skills. Needs the user's approval.",
+                parameters: obj({ name: str() }),
+                execute: setUp('remove_skill'),
             }),
             defineTool({
                 name: 'remove_workflow',
