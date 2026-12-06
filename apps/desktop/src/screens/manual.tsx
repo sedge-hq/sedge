@@ -11,7 +11,7 @@ import { bindKeys } from '../keys';
 import { highlight, linkTarget, sectionsOf, snippet } from '../manual-words';
 import { key, prefs, setPref } from '../prefs';
 import { openExternal, sedgeRun } from '../run';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Header, Muted } from '../ui';
 
 type Toc = Array<{ title: string | null; pages: Array<{ id: string; title: string }> }>;
@@ -406,7 +406,7 @@ export function Manual() {
                     </View>
                     <If when={problem()}>
                         <View style={{ paddingHorizontal: S.md }}>
-                            <Text style={{ fontSize: T.meta, color: '#e5534b' }}>{problem()}</Text>
+                            <Text style={{ fontSize: T.meta, color: DANGER }}>{problem()}</Text>
                         </View>
                     </If>
                     <Scroll style={{ flex: 1 }}>

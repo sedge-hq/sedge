@@ -92,8 +92,9 @@ export class ApprovalWatch extends Context.Service<
 
 /**
  * Answers a pending approval and wakes the conversation that asked, the same way whether the
- * answer came from a channel's buttons or an app: approved, the agent makes exactly that call
- * again (and it goes through once); denied, it finds another way. Undefined when the request
+ * answer came from a channel's buttons or an app: approved, sedge makes a setup call itself
+ * (approved-calls.ts) and the agent makes any other again (it goes through once); denied, it finds
+ * another way. Undefined when the request
  * was already answered or doesn't exist. Answering doesn't clean what the asking run read: the run
  * it wakes keeps the stricter rules when that one had them.
  */
@@ -127,6 +128,8 @@ export const answerApproval = Effect.fn('answerApproval')(function* (
             typeof workspace === 'string'
                 ? workspace
                 : yield* Effect.promise(async () => workspace(decided.thread)),
+        // A setup call sedge makes itself before the agent hears this (approved-calls.ts), which
+        // then words it as what came of it; any other, the agent makes again.
         prompt: approved
             ? `The user approved request #${decided.id} (${decided.summary}). Make exactly that call again now.`
             : `The user denied request #${decided.id} (${decided.summary}). Do not make that call; find another way or tell them what you need.`,

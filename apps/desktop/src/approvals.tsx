@@ -8,7 +8,7 @@ import { Input } from 'nsh/base';
 import { clock, relative } from './chats';
 import { Icon } from './glyphs';
 import { answerable, approvalError, decide, deciding, threadLabel, type Approval } from './store';
-import { C, R, S, T, z } from './theme';
+import { C, R, S, T, z, DANGER, DANGER_DIM } from './theme';
 import { Button } from './ui';
 
 const WAITING = '#d29922';
@@ -52,10 +52,10 @@ export function ApprovalCard(props: { approval: () => Approval; showAgent?: bool
                             paddingHorizontal: z(6),
                             paddingVertical: z(1),
                             borderRadius: R.sm,
-                            backgroundColor: 'rgba(229,83,75,0.14)',
+                            backgroundColor: DANGER_DIM,
                         }}
                     >
-                        <Text style={{ fontSize: T.meta, color: '#e5534b' }}>outside content</Text>
+                        <Text style={{ fontSize: T.meta, color: DANGER }}>outside content</Text>
                     </View>
                 </If>
                 <View style={{ flex: 1 }} />
@@ -133,7 +133,7 @@ export function ApprovalList(props: {
     return (
         <View style={{ gap: S.sm }}>
             <If when={approvalError()}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b' }}>{approvalError()}</Text>
+                <Text style={{ fontSize: T.meta, color: DANGER }}>{approvalError()}</Text>
             </If>
             <If when={props.empty && props.items().length === 0}>
                 <Text style={{ fontSize: T.ui, color: C().fg2 }}>{props.empty!}</Text>

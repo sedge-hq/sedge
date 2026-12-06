@@ -26,10 +26,14 @@ describe('components', { timeout: READING }, () => {
     });
 });
 
+/** Web pages' CSS, not NSH styles: an app's page (app-page.ts) and ui-sdk's (ui-sdk.gen.ts). */
+const WEB = /(^|\/)(app-page\.ts|ui-sdk\.gen\.ts)$/;
+
 describe('style values', { timeout: READING }, () => {
     it('use only what NSH parses', async () => {
         const found: string[] = [];
         for (const { file, text } of await sources()) {
+            if (WEB.test(file)) continue;
             const lines = text.split('\n');
             lines.forEach((line, i) => {
                 const code = line.trim();
@@ -39,6 +43,36 @@ describe('style values', { timeout: READING }, () => {
                     for (const [pattern, what] of UNSUPPORTED)
                         if (pattern.test(literal))
                             found.push(`${file}:${i + 1}: ${what} in ${literal}`);
+            });
+        }
+        expect(found).toEqual([]);
+    });
+});
+
+describe('the look', { timeout: READING }, () => {
+    // A corner written as a number drifts: the same kind of thing ends up 4, 6, 7 or 8 round in
+    // different screens. Each corner is one of theme.ts's roles, so changing a role changes them all.
+    it('takes every corner from R', async () => {
+        const found: string[] = [];
+        for (const { file, text } of await sources()) {
+            if (WEB.test(file)) continue;
+            text.split('\n').forEach((line, i) => {
+                const m = /\b(border\w*Radius):\s*([^,}]+)/.exec(line);
+                if (m && !/^R\.(xs|sm|md|lg)$|^R\.round\(/.test(m[2]!.trim()))
+                    found.push(`${file}:${i + 1}: ${m[1]}: ${m[2]!.trim()}`);
+            });
+        }
+        expect(found).toEqual([]);
+    });
+
+    // Sedge's green and the red for failures are named in theme.ts; written out, they drift too.
+    it('names its green and red instead of writing them out', async () => {
+        const found: string[] = [];
+        for (const { file, text } of await sources()) {
+            if (WEB.test(file) || /(theme|tokens)\.ts$/.test(file)) continue;
+            text.split('\n').forEach((line, i) => {
+                if (/#3fb950|#e5534b|rgba\(63,\s*185,\s*80|rgba\(229,\s*83,\s*75/i.test(line))
+                    found.push(`${file}:${i + 1}: ${line.trim()}`);
             });
         }
         expect(found).toEqual([]);

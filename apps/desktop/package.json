@@ -11,10 +11,12 @@
         "dev": "bun scripts/configure.ts dev && nsh run .",
         "package": "bun scripts/package.ts",
         "test": "bun --bun vitest run --passWithNoTests --exclude 'test/ui/**' --exclude '.nsh/**'",
-        "test:ui": "nsh test test/ui/canvas.test.tsx"
+        "test:ui": "nsh test test/ui/canvas.test.tsx && nsh test test/ui/dashboard.test.tsx && nsh test test/ui/side-panel.test.tsx && nsh test test/ui/sidebar.test.tsx"
     },
     "devDependencies": {
         "@jsquash/oxipng": "2.3.0",
+        "@ui-sdk/core": "0.1.0-beta.24",
+        "@ui-sdk/web": "0.1.0-beta.24",
         "simple-icons": "16.39.0"
     }
 }

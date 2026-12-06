@@ -1,0 +1,47 @@
+// A dashboard with the mouse, as the user uses it (dashboard-test-app.tsx: two tiles on a board):
+// a tile goes where its header is dragged and the others make room; its corner resizes it, a
+// column or a row at a time on the 12-column grid.
+import { describe, expect, open, test } from 'nsh/test';
+
+const desktop = { platform: 'macos', width: 1200, height: 800 } as const;
+
+describe('a dashboard', () => {
+    test('has square cells: a tile as many cells tall as it is wide is square', async () => {
+        const app = await open('../../dashboard-test-app.tsx', desktop);
+        // todo is 12 × 6 cells: twice as wide as tall, give or take the gaps between cells.
+        const todo = app.layout('id:tile:todo')!;
+        expect(Math.abs(todo.width - 2 * todo.height)).toBeLessThan(12);
+    });
+
+    test('moves a tile where its header is dragged, and keeps it there', async () => {
+        const app = await open('../../dashboard-test-app.tsx', desktop);
+        const before = app.layout('id:tile:prs')!;
+        await app.drag('id:tile-head:prs', { x: 260, y: 0 });
+        const after = app.layout('id:tile:prs')!;
+        // Right by a few columns, snapped to the grid, the same height on the page.
+        expect(after.x).toBeGreaterThan(before.x + 150);
+        expect(Math.abs(after.y - before.y)).toBeLessThan(4);
+    });
+
+    test('drops a tile on another, which makes room', async () => {
+        const app = await open('../../dashboard-test-app.tsx', desktop);
+        const todo = app.layout('id:tile:todo')!;
+        const prs = app.layout('id:tile:prs')!;
+        await app.drag('id:tile-head:prs', { x: todo.x - prs.x, y: 0 });
+        const moved = app.layout('id:tile:prs')!;
+        const pushed = app.layout('id:tile:todo')!;
+        expect(Math.abs(moved.x - todo.x)).toBeLessThan(4);
+        // The board's first tile went down below the one dropped on it.
+        expect(pushed.y).toBeGreaterThanOrEqual(moved.y + moved.height - 2);
+    });
+
+    test('resizes a tile from its corner, finely', async () => {
+        const app = await open('../../dashboard-test-app.tsx', desktop);
+        const before = app.layout('id:tile:prs')!;
+        await app.drag('id:tile-corner:prs', { x: 180, y: 96 });
+        const after = app.layout('id:tile:prs')!;
+        expect(after.width).toBeGreaterThan(before.width + 120);
+        expect(after.height).toBeGreaterThan(before.height + 60);
+        expect(after.x).toBe(before.x);
+    });
+});

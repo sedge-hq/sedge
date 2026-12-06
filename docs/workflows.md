@@ -45,10 +45,10 @@ In the desktop app, **Workflows** in the sidebar:
   editing by hand. If you had changes of your own, you choose whose to keep. Its composer is a
   chat's: attach files or images, and pick its model, thinking and permissions (or `/model` and
   the other commands); while it works, the button stops it.
-- **Share…** › Export writes the workflow to `<name>.sflow` in your Downloads folder, to send to
-  anyone with sedge. Import opens one (or drop a `.sflow` file on the page) on the canvas, not
+- **More** › Export writes the workflow to `<name>.sflow` in your Downloads folder, to send to
+  anyone with sedge. **More** › Import opens one (or drop a `.sflow` file on the page) on the canvas, not
   saved: look at what it does, change what you need (a signal it names that you don't have), and
-  Save.
+  Save. **More** › Remove workflow deletes it.
 - On **Signals**, **Open as workflow** opens a signal's path (its triage or labels, then its
   agent) as a workflow to change and save.
 
@@ -67,23 +67,32 @@ outline. A workflow added this way says which package it came from, and is yours
 
 ## Steps
 
-| Step     | What it does                                                                   | Outputs                   |
-| -------- | ------------------------------------------------------------------------------ | ------------------------- |
-| Start    | A signal's events start runs, or a run starts every `15m`, `1h`, `1d`.         | next                      |
-| Filter   | Goes on only when the event matches: `match`, `ignore`, `when`, as a signal's. | next                      |
-| If       | A condition (`when`), as a signal's.                                           | yes, no                   |
-| Decide   | A model picks one of your answers to a question about the event.               | each answer, and `unsure` |
-| Agent    | An agent does what you say, with the event, with its model or the step's.      | next, failed              |
-| Tool     | Calls a tool of one of your [MCP servers](./mcp-and-skills.md#mcp-servers).    | next, failed              |
-| Ask me   | Asks you yes or no on your channels (and in the app's runs), or a model does.  | yes, no                   |
-| Tell me  | Sends you a message.                                                           | next                      |
-| Wait     | Goes on after `30s`, `5m`, `2h`.                                               | next                      |
-| Throttle | One run gets through per `10m`; the others stop here.                          | next                      |
-| Remember | Sets a [named value](./channels-and-signals.md#named-values) (`state.<name>`). | next                      |
+| Step     | What it does                                                                       | Outputs                   |
+| -------- | ---------------------------------------------------------------------------------- | ------------------------- |
+| Start    | A signal's events start runs, or a run starts every `15m`, `1h`, `1d`.             | next                      |
+| Filter   | Goes on only when the event matches: `match`, `ignore`, `when`, as a signal's.     | next                      |
+| If       | A condition (`when`), as a signal's.                                               | yes, no                   |
+| Decide   | A model picks one of your answers to a question about the event.                   | each answer, and `unsure` |
+| Agent    | An agent does what you say, with the event, with its model or the step's.          | next, failed              |
+| Tool     | Calls a tool of one of your [MCP servers](./mcp-and-skills.md#mcp-servers).        | next, failed              |
+| Ask me   | Asks you yes or no on your channels (and in the app's runs), or a model does.      | yes, no                   |
+| Tell me  | Sends you a message.                                                               | next                      |
+| Wait     | Goes on after `30s`, `5m`, `2h`.                                                   | next                      |
+| Throttle | One run gets through per `10m`; the others stop here.                              | next                      |
+| Remember | Sets a [named value](./channels-and-signals.md#named-values) (`state.<name>`).     | next                      |
+| App      | Puts records in an [app](./apps.md); or puts them in and waits until each is done. | next, failed              |
 
 Text in a step can use what the run has so far: `{{event.text}}`, `{{event.details.status}}`,
 `{{last}}` (the step before's output), `{{<step id>}}` (a step's output; `{{<step id>.field}}`
 reads into a JSON one) and `{{state.mode}}`.
+
+**App** puts records into one of your [apps](./apps.md) (a card on your board, a row in a
+table), written as JSON with `{{…}}` filled in; an array puts in one each, and plain text is a
+record with that title. With **Wait until done**, the run waits until every one of them has
+`status: "done"`: you work them in the app, or, when the step names an agent, each goes to that
+agent and its answer marks it done. The step's output is the records, for the steps after it. An
+app is also a signal of its own (`app:<name>`) when it says so: a Start can take your changes in
+it ("when a card moves to Doing").
 
 **Decide** uses the step's model, else the [judge](./security.md#ask-auto-or-yolo), else the cheap
 model triage uses. A decision model (Jev, Microsoft Decision) answers fastest and says how sure it

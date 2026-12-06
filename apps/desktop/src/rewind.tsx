@@ -21,7 +21,7 @@ import {
 } from './snapshots';
 import { pi } from './store';
 import { Popup } from './popup';
-import { C, R, S, SEDGE, T, z } from './theme';
+import { C, R, S, SEDGE, T, z, DANGER } from './theme';
 import { Button } from './ui';
 
 type User = Extract<Item, { kind: 'user' }>;
@@ -311,7 +311,7 @@ export function RewindSheets(props: { setDraft: (text: string) => void }) {
                                                         fontSize: T.meta,
                                                         color:
                                                             c().status === 'deleted'
-                                                                ? '#e5534b'
+                                                                ? DANGER
                                                                 : c().status === 'added'
                                                                   ? SEDGE
                                                                   : C().fg2,

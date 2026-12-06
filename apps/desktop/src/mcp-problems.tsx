@@ -37,7 +37,7 @@ function Line(props: { p: () => McpProblem }) {
                 style={{
                     width: z(7),
                     height: z(7),
-                    borderRadius: z(4),
+                    borderRadius: R.round(z(7)),
                     flexShrink: 0,
                     backgroundColor: color(),
                 }}

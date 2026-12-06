@@ -23,7 +23,7 @@ import { endpointNamed, Endpoints, openEndpoint } from './endpoints';
 import { LocalModels } from './local-models';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from '../theme';
 import { Button, Header, Muted, RowAction } from '../ui';
 
 export type Method = {
@@ -279,7 +279,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                                 gap: z(3),
                                 paddingHorizontal: S.xs + 2,
                                 height: z(18),
-                                borderRadius: z(9),
+                                borderRadius: R.round(z(18)),
                                 backgroundColor: SEDGE_DIM,
                             }}
                         >
@@ -556,7 +556,7 @@ export function SignInPanel(props: { width: number | '100%'; onDone?: () => void
         <View
             style={{
                 width: props.width,
-                borderRadius: z(14),
+                borderRadius: R.lg,
                 borderWidth: 1,
                 borderColor: C().border,
                 backgroundColor: C().raised,
@@ -592,11 +592,11 @@ export function SignInPanel(props: { width: number | '100%'; onDone?: () => void
                         padding: S.sm + 2,
                         borderRadius: R.sm,
                         borderWidth: 1,
-                        borderColor: 'rgba(229,83,75,0.5)',
-                        backgroundColor: 'rgba(229,83,75,0.08)',
+                        borderColor: DANGER_EDGE,
+                        backgroundColor: DANGER_DIM,
                     }}
                 >
-                    <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                    <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                         {f().error ?? ''}
                     </Text>
                 </View>
@@ -825,7 +825,7 @@ export function Models() {
                             <Text
                                 style={{
                                     fontSize: T.meta,
-                                    color: note()?.tone === 'error' ? '#e5534b' : SEDGE,
+                                    color: note()?.tone === 'error' ? DANGER : SEDGE,
                                 }}
                             >
                                 {note()?.text ?? ''}

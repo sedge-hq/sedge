@@ -9,12 +9,14 @@ import {
     type Duration,
     Effect,
     Layer,
+    Option,
     PubSub,
     Queue,
     Ref,
     Result,
     Schedule,
 } from 'effect';
+import { ApprovedCalls } from './approved-calls';
 import { Connections } from './connections';
 import { Telemetry, type ToolTiming } from './telemetry';
 import { DREAM_PROMPT } from './memory';
@@ -128,6 +130,8 @@ export class Runtime extends Context.Service<
             const inbox = yield* Inbox;
             const timers = yield* Timers;
             const agent = yield* Agent;
+            // Approved setup calls, made before the agent wakes to hear of them (absent in some tests).
+            const approvedCalls = yield* Effect.serviceOption(ApprovedCalls);
             const worker = yield* WorkerWake;
             const connections = yield* Connections;
             const telemetry = yield* Telemetry;
@@ -296,8 +300,11 @@ export class Runtime extends Context.Service<
                                           .working(first.thread)
                                           .pipe(Effect.repeat(Schedule.spaced('4 seconds'))),
                                   );
+                                  const handled = Option.isSome(approvedCalls)
+                                      ? yield* Effect.forEach(labelled, approvedCalls.value.handle)
+                                      : labelled;
                                   const items = yield* Effect.promise(() =>
-                                      Promise.all(labelled.map(runItem)),
+                                      Promise.all(handled.map(runItem)),
                                   );
                                   return yield* agent
                                       .run(

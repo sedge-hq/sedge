@@ -1,0 +1,208 @@
+// An app's page as its web view shows it: the page sedge wrote, inside a document that brings
+// ui-sdk, sedge's look (light and dark), a content policy that keeps it off the network, and the
+// `sedge` bridge, its only way to reach anything. No imports from nsh: it's plain text, tested as such.
+import { DANGER, DARK, LIGHT, RADIUS, SEDGE, SEDGE_DIM, SPACE, TYPE } from './tokens';
+
+/**
+ * Sedge's colours for each appearance, from tokens.ts (what the app itself uses), plus what only
+ * pages need: a deeper green and red that read on white, a warning, an overlay and a shadow.
+ */
+const TOKENS = {
+    dark: {
+        bg: DARK.bg,
+        raised: DARK.raised,
+        sunken: DARK.sunken,
+        fg: DARK.fg,
+        fg2: DARK.fg2,
+        fg3: DARK.fg3,
+        border: DARK.border,
+        hover: DARK.hover,
+        selected: DARK.selected,
+        accent: SEDGE,
+        'accent-dim': SEDGE_DIM,
+        'on-accent': DARK.onAccent,
+        danger: DANGER,
+        warning: '#d29922',
+        overlay: 'rgba(0,0,0,0.5)',
+        shadow: '0 8px 24px rgba(0,0,0,0.4)',
+    },
+    light: {
+        bg: LIGHT.bg,
+        raised: LIGHT.raised,
+        sunken: LIGHT.sunken,
+        fg: LIGHT.fg,
+        fg2: LIGHT.fg2,
+        fg3: LIGHT.fg3,
+        border: LIGHT.border,
+        hover: LIGHT.hover,
+        selected: LIGHT.selected,
+        accent: '#1a7f37',
+        'accent-dim': 'rgba(26,127,55,0.12)',
+        'on-accent': LIGHT.onAccent,
+        danger: '#cf222e',
+        warning: '#9a6700',
+        overlay: 'rgba(0,0,0,0.3)',
+        shadow: '0 8px 24px rgba(0,0,0,0.12)',
+    },
+} as const;
+
+/** `--sedge-<group>-<name>: <n>px;` for each of a scale's steps. */
+const px = (group: string, scale: Record<string, number>) =>
+    Object.entries(scale)
+        .map(([name, n]) => `--sedge-${group}-${name}: ${n}px;`)
+        .join(' ');
+
+const vars = (tokens: Record<string, string>) =>
+    Object.entries(tokens)
+        .map(([name, value]) => `--sedge-${name}: ${value};`)
+        .join(' ');
+
+/**
+ * Sedge's look: the tokens for both appearances (the page's `data-theme` picks), sizes, and
+ * ui-sdk's `--ui-*` tokens mapped onto them. An app with its own look gets the tokens and the base
+ * but not the mapping or the body's defaults.
+ */
+export const themeCss = (own: boolean) => `
+:root { color-scheme: light dark; ${vars(TOKENS.dark)}
+  --sedge-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --sedge-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  ${px('text', TYPE)}
+  ${px('radius', RADIUS)}
+  ${Object.values(SPACE)
+      .map((n, i) => `--sedge-space-${i + 1}: ${n}px;`)
+      .join(' ')} }
+:root[data-theme="light"] { color-scheme: light; ${vars(TOKENS.light)} }
+:root[data-theme="dark"] { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+${
+    own
+        ? ''
+        : `:root {
+  --ui-background: var(--sedge-bg); --ui-foreground: var(--sedge-fg);
+  --ui-muted: var(--sedge-hover); --ui-muted-foreground: var(--sedge-fg2);
+  --ui-border: var(--sedge-border); --ui-input: var(--sedge-border);
+  --ui-primary: var(--sedge-accent); --ui-primary-foreground: var(--sedge-on-accent);
+  --ui-destructive: var(--sedge-danger); --ui-ring: var(--sedge-accent); --ui-ring-border: var(--sedge-accent);
+  --ui-overlay: var(--sedge-overlay); --ui-shadow: var(--sedge-shadow);
+  --ui-radius: var(--sedge-radius-sm); --ui-spacing: 4px;
+  --ui-font-size: var(--sedge-text-ui); --ui-line-height: 1.4;
+  --ui-font-sans: var(--sedge-font); --ui-font-mono: var(--sedge-mono); }
+body { background: var(--sedge-bg); color: var(--sedge-fg); font: var(--sedge-text-body)/1.45 var(--sedge-font);
+  -webkit-font-smoothing: antialiased; }
+:root[data-view="tile"] body { background: transparent; }
+::selection { background: var(--sedge-accent-dim); }
+a { color: var(--sedge-accent); }`
+}`;
+
+/** No network, no frames, no plugins: only what's in the page itself, and images it makes. */
+export const CONTENT_POLICY =
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+
+/**
+ * The `sedge` object pages use, and the side of ui-sdk's agent bridge sedge talks to. Calls go to
+ * the app as `window.nsh.postMessage(JSON)`; answers and pushes come back as `message` events.
+ */
+export const BRIDGE = `(() => {
+  const pending = new Map(); let next = 1;
+  const listeners = { change: new Set(), theme: new Set(), view: new Set() };
+  const post = (message) => window.nsh.postMessage(JSON.stringify(message));
+  const call = (method, args) => new Promise((resolve, reject) => {
+    const id = next++; pending.set(id, { resolve, reject }); post({ kind: 'call', id, method, args });
+  });
+  const now = { app: null, view: 'page', theme: 'dark', size: { width: 0, height: 0 }, state: { records: [], sources: {} } };
+  let ready; const whenReady = new Promise((resolve) => { ready = resolve; });
+  const sedge = {
+    /** { name, title } of this app. */
+    get app() { return now.app; },
+    /** 'page' (a tab of its own) or 'tile' (on a dashboard). */
+    get view() { return now.view; },
+    get size() { return now.size; },
+    /** 'light' or 'dark'. */
+    get theme() { return now.theme; },
+    /** The latest records and sources, as on('change') last had them. */
+    get state() { return now.state; },
+    /** Resolves with the first state, once the app has sent it. */
+    ready: whenReady,
+    records: () => call('records', {}),
+    put: (data, options = {}) => call('put', { data, id: options.id, merge: options.merge }),
+    remove: (id) => call('remove', { id }),
+    source: (id) => call('source', { id }),
+    refresh: (id) => call('refresh', { id }),
+    emit: (text, details) => call('emit', { text, details }),
+    ask: (text) => call('ask', { text }),
+    run: (workflow, text) => call('run', { workflow, text }),
+    tool: (tool, args) => call('tool', { tool, args }),
+    /** Opens this app in a tab of its own (from a tile). */
+    open: () => post({ kind: 'open' }),
+    /** Asks the person yes or no, in the app; resolves true or false. */
+    confirm: (text) => call('confirm', { text }),
+    on: (event, listener) => { listeners[event]?.add(listener); return () => listeners[event]?.delete(listener); },
+  };
+  let agent = null;
+  const agentOf = () => agent ??= window.ui.createAgent({
+    allow: (step) => step.confirm ? sedge.confirm(step.confirm) : true,
+  });
+  window.addEventListener('message', async (event) => {
+    let message; try { message = JSON.parse(event.data); } catch { return; }
+    if (message.kind === 'answer') {
+      const waiting = pending.get(message.id); if (!waiting) return; pending.delete(message.id);
+      if (message.error !== undefined) waiting.reject(new Error(message.error)); else waiting.resolve(message.value);
+    } else if (message.kind === 'hello') {
+      now.app = message.app;
+    } else if (message.kind === 'state') {
+      now.state = message.state; ready(message.state); for (const l of listeners.change) l(message.state);
+    } else if (message.kind === 'theme') {
+      now.theme = message.theme; document.documentElement.dataset.theme = message.theme;
+      for (const l of listeners.theme) l(message.theme);
+    } else if (message.kind === 'view') {
+      now.view = message.view; now.size = message.size; document.documentElement.dataset.view = message.view;
+      for (const l of listeners.view) l({ view: message.view, size: message.size });
+    } else if (message.kind === 'agent') {
+      try {
+        const a = agentOf();
+        const value = message.op === 'snapshot' ? a.snapshot() : message.op === 'query' ? await a.query(message.input ?? {}) : await a.act(message.input ?? { steps: [] });
+        post({ kind: 'agent', id: message.id, value });
+      } catch (error) { post({ kind: 'agent', id: message.id, error: String(error && error.message || error) }); }
+    }
+  });
+  window.addEventListener('error', (event) => post({ kind: 'error', text: String(event.message), line: event.lineno }));
+  window.addEventListener('unhandledrejection', (event) => post({ kind: 'error', text: String(event.reason && event.reason.message || event.reason) }));
+  Object.defineProperty(window, 'sedge', { value: Object.freeze(sedge), configurable: false });
+  queueMicrotask(agentOf);
+})();`;
+
+/** `</script>` inside a script ends it: written so it can't. */
+const inline = (script: string) => script.replace(/<\/script/gi, '<\\/script');
+
+/** The whole document a web view shows for an app. */
+export const pageDocument = (options: {
+    readonly html: string;
+    readonly app: { readonly name: string; readonly title: string };
+    readonly theme: 'light' | 'dark';
+    readonly view: 'page' | 'tile';
+    readonly own: boolean;
+    readonly uiSdk: { readonly js: string; readonly css: string };
+}) => {
+    const page = options.html.trim();
+    // A whole document of its own: its head and body, inside ours.
+    const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(page)?.[1] ?? '';
+    const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(page)?.[1] ?? (head ? '' : page);
+    return `<!doctype html>
+<html lang="en" data-theme="${options.theme}" data-view="${options.view}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CONTENT_POLICY}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${options.app.title.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</title>
+<style>${options.uiSdk.css}</style>
+<style>${themeCss(options.own)}</style>
+<script>${inline(options.uiSdk.js)}</script>
+<script>${inline(BRIDGE)}</script>
+${head.replace(/<meta[^>]+Content-Security-Policy[^>]*>/gi, '')}
+</head>
+<body>
+${body}
+</body>
+</html>`;
+};

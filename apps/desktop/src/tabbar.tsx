@@ -1,6 +1,7 @@
 // The row of tabs along the top of the window: a press goes to one, a drag moves it, × (or a middle
 // click's menu) closes it. At its end: a new chat, and the list of everything open. NSH's dock area
 // does the dragging; it's only ever one row here, what a tab shows is drawn below it (App.tsx).
+import { isDynamicPage, pageTitle } from './apps';
 import { Text, View, windowSize } from 'nsh';
 import { DockArea } from 'nsh/base';
 import { Menu, type MenuItem, titleBar } from 'nsh/desktop';
@@ -35,6 +36,7 @@ import { IconButton, tip } from './ui';
 
 const PAGES: Record<string, { label: string; icon: IconName }> = {
     overview: { label: 'Overview', icon: 'gauge' },
+    browser: { label: 'Browser', icon: 'output' },
     activity: { label: 'Activity', icon: 'inbox' },
     channels: { label: 'Channels', icon: 'chat' },
     signals: { label: 'Signals', icon: 'signal' },
@@ -70,9 +72,17 @@ export const tabTitle = (tab: Tab): string =>
             ? agentPage() === 'main' || !agentPage()
                 ? 'sedge'
                 : agentPage()!
-            : (PAGES[tab.page!]?.label ?? tab.page!);
+            : isDynamicPage(tab.page!)
+              ? pageTitle(tab.page!)
+              : (PAGES[tab.page!]?.label ?? tab.page!);
 export const tabIcon = (tab: Tab): IconName =>
-    isChat(tab) ? 'chat' : (PAGES[tab.page!]?.icon ?? 'file');
+    isChat(tab)
+        ? 'chat'
+        : tab.page!.startsWith('dashboard:')
+          ? 'gauge'
+          : tab.page!.startsWith('app:')
+            ? 'panel'
+            : (PAGES[tab.page!]?.icon ?? 'file');
 
 const STATUS = {
     asks: { color: '#d29922', words: 'waits for your answer' },
@@ -177,7 +187,7 @@ function TabView(props: { id: string }) {
                         style={{
                             width: z(7),
                             height: z(7),
-                            borderRadius: z(4),
+                            borderRadius: R.round(z(7)),
                             backgroundColor: status() ? STATUS[status()!].color : 'transparent',
                         }}
                     />

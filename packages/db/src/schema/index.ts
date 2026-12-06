@@ -93,6 +93,15 @@ export interface OutboxExtra {
     readonly untrusted?: boolean;
     /** The messages it became, as `<channel>\n<the channel's id>`: how a reply to one finds it. */
     readonly sentAs?: ReadonlyArray<string>;
+    /**
+     * Sent to an app (thread `app:<name>`): the record to add, or to change when `id` is one it has
+     * (`merge` keeps the fields not given). Without it, the text becomes a record of its own.
+     */
+    readonly record?: {
+        readonly id?: string;
+        readonly data: Readonly<Record<string, unknown>>;
+        readonly merge?: boolean;
+    };
 }
 
 export const outbox = sqliteTable(
@@ -124,8 +133,8 @@ export const outbox = sqliteTable(
 
 /**
  * Deferred tool calls. A call that needs the user's say-so is blocked and recorded here; the
- * answer comes back through the inbox, and an approval lets that exact call (same tool, same
- * input) through once.
+ * answer comes back through the inbox. A setup call keeps its input and sedge makes it once it's
+ * approved; any other approval lets that exact call (same tool, same input) through once.
  */
 /** A secret a held call needs: which, and what to tell the user about it. */
 export interface SecretNeed {
@@ -153,6 +162,13 @@ export const approvals = sqliteTable(
         detail: text('detail'),
         /** Secrets the call needs, which the user types as they approve it: never the values. */
         needs: text('needs', { mode: 'json' }).$type<ReadonlyArray<SecretNeed>>(),
+        /**
+         * The call's input, for one sedge makes itself once it's approved (setting sedge up), so
+         * the agent isn't asked to send it all again. Never secrets: those are typed apart.
+         */
+        input: text('input', { mode: 'json' }).$type<Record<string, unknown>>(),
+        /** What making it said, kept so an answer handled twice doesn't make it twice. */
+        result: text('result'),
     },
     (table) => [index('approvals_lookup_idx').on(table.thread, table.inputHash, table.status)],
 );
@@ -176,7 +192,17 @@ export type WorkflowWait =
           readonly source: string;
           readonly externalId: string;
       }
-    | { readonly kind: 'answer'; readonly node: string; readonly question: string };
+    | { readonly kind: 'answer'; readonly node: string; readonly question: string }
+    | {
+          /** Records the step put in an app, waiting until each is done (or failed). */
+          readonly kind: 'app';
+          readonly node: string;
+          readonly app: string;
+          readonly records: ReadonlyArray<string>;
+          /** The agent working each record, through the inbox; you, when unset. */
+          readonly agent?: string;
+          readonly source?: string;
+      };
 
 /**
  * A workflow's runs: an event goes through its graph node by node. `frontier` is the nodes still to
@@ -226,6 +252,23 @@ export const workflowSteps = sqliteTable(
     (table) => [index('workflow_steps_run_idx').on(table.runId, table.createdAt)],
 );
 
+/**
+ * The records of apps and widgets (config `apps`): what their pages keep, sedge writes into them
+ * (through the outbox) and workflows wait on. `data` is the page's own shape; a record with
+ * `status: "done"` is done for a workflow waiting on it.
+ */
+export const appRecords = sqliteTable(
+    'app_records',
+    {
+        id: text('id').primaryKey(),
+        app: text('app').notNull(),
+        data: text('data', { mode: 'json' }).$type<Readonly<Record<string, unknown>>>().notNull(),
+        createdAt,
+        updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
+    },
+    (table) => [index('app_records_app_idx').on(table.app, table.createdAt)],
+);
+
 /** Small bits of daemon state that must survive restarts, such as Telegram's update offset. */
 export const kv = sqliteTable('kv', {
     key: text('key').primaryKey(),
@@ -238,3 +281,4 @@ export type OutboxMessage = typeof outbox.$inferSelect;
 export type Approval = typeof approvals.$inferSelect;
 export type WorkflowRun = typeof workflowRuns.$inferSelect;
 export type WorkflowStep = typeof workflowSteps.$inferSelect;
+export type AppRecordRow = typeof appRecords.$inferSelect;

@@ -9,7 +9,11 @@ import { Agents } from './agents';
 import { openTelemetry } from './telemetry';
 import { Connections } from './connections';
 import { DispatcherLive } from './dispatcher';
+import { AppChanges, PageBridge } from './app-changes';
+import { Apps } from './apps';
+import { Browser } from './browser';
 import { ApprovalWatch } from './approval-answers';
+import { ApprovedCalls } from './approved-calls';
 import { makeHost } from './host';
 import { Limits } from './limits';
 import { LocalModelStore } from './local-models';
@@ -141,6 +145,8 @@ export const runDaemon = (
             ApprovalWatch.layer,
             McpBridge.layer,
             WorkflowWake.layer,
+            AppChanges.layer,
+            PageBridge.layer,
             Settings.layer(paths, config),
         );
         // What the user hears about, from every part below; OS pop-ups through this platform's.
@@ -150,6 +156,7 @@ export const runDaemon = (
             Layer.provideMerge(base),
         );
         const delivery = Agents.layer.pipe(
+            Layer.provideMerge(Browser.layer),
             Layer.provideMerge(Limits.layer),
             Layer.provideMerge(DispatcherLive),
             Layer.provideMerge(Connections.layer),
@@ -180,8 +187,10 @@ export const runDaemon = (
                 ),
             ),
         ).pipe(Layer.provide(delivery));
-        const core = Workflows.layer.pipe(
+        const core = Apps.layer.pipe(
+            Layer.provideMerge(Workflows.layer),
             Layer.provideMerge(Runtime.layer),
+            Layer.provideMerge(ApprovedCalls.layer),
             Layer.provideMerge(agent),
             Layer.provideMerge(delivery),
         );

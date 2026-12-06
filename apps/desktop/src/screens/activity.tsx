@@ -15,7 +15,7 @@ import {
     type OutboxEntry,
     type Stats,
 } from '../store';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { plainLine } from '../plain';
 import { Button, Empty, Header, Muted } from '../ui';
 
@@ -105,7 +105,7 @@ function Line(props: {
                         style={{
                             width: z(7),
                             height: z(7),
-                            borderRadius: z(4),
+                            borderRadius: R.round(z(7)),
                             backgroundColor: props.dot!,
                         }}
                     />
@@ -159,7 +159,7 @@ const statusDot = (s: string) =>
     s === 'done' || s === 'sent'
         ? SEDGE
         : s === 'failed' || s === 'error'
-          ? '#e5534b'
+          ? DANGER
           : s === 'skipped'
             ? C().fg3
             : '#d29922';
@@ -172,7 +172,7 @@ function RunLine(props: { run: () => Run }) {
     const open = () => !!unfolded()[r().id];
     return (
         <Line
-            dot={r().ok ? SEDGE : '#e5534b'}
+            dot={r().ok ? SEDGE : DANGER}
             title={`${threadLabel(r().thread)} · ${r().sources.join(', ')}`}
             detail={`${secs(r().finishedAt - r().startedAt)} · ${r().tools.length} tool call${r().tools.length === 1 ? '' : 's'}${r().tokens ? ` · ${r().tokens} tokens` : ''}${r().cost ? ` · $${(r().cost ?? 0).toFixed(4)}` : ''}${r().error ? ` · ${r().error}` : ''}`}
             at={r().startedAt}
@@ -186,7 +186,7 @@ function RunLine(props: { run: () => Run }) {
                                     style={{
                                         fontSize: T.meta,
                                         fontFamily: 'monospace',
-                                        color: t().error ? '#e5534b' : C().fg2,
+                                        color: t().error ? DANGER : C().fg2,
                                     }}
                                 >{`${t().name}  ${secs(t().ms)}${t().error ? '  failed' : ''}`}</Text>
                             )}
@@ -224,13 +224,15 @@ function Meter(props: {
             <Text style={{ fontSize: z(20), fontWeight: '600', color: C().fg }}>
                 {props.format(props.used)}
             </Text>
-            <View style={{ height: z(4), borderRadius: z(2), backgroundColor: C().selected }}>
+            <View
+                style={{ height: z(4), borderRadius: R.round(z(4)), backgroundColor: C().selected }}
+            >
                 <View
                     style={{
                         width: `${pct() * 100}%`,
                         height: z(4),
-                        borderRadius: z(2),
-                        backgroundColor: pct() > 0.9 ? '#e5534b' : SEDGE,
+                        borderRadius: R.round(z(4)),
+                        backgroundColor: pct() > 0.9 ? DANGER : SEDGE,
                     }}
                 />
             </View>
@@ -272,7 +274,7 @@ export function Activity() {
                     style={{
                         flexDirection: 'row',
                         padding: z(2),
-                        borderRadius: R.sm + 2,
+                        borderRadius: R.md,
                         backgroundColor: C().sunken,
                         gap: z(2),
                     }}
@@ -487,7 +489,7 @@ export function Activity() {
                                                             lineHeight: z(17),
                                                             color:
                                                                 l().level === 'error'
-                                                                    ? '#e5534b'
+                                                                    ? DANGER
                                                                     : l().level === 'warn'
                                                                       ? '#d29922'
                                                                       : C().fg2,

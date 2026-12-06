@@ -4,17 +4,7 @@
 // drag on empty space or the scroll wheel. The node you select is edited on the right; with none
 // selected, the right shows the runs, and a run you pick lights the steps it went through. The
 // geometry is workflow-canvas.ts; the TUI shows the same graphs as outlines (/workflows).
-import {
-    Canvas,
-    cleanup,
-    effect,
-    PanResponder,
-    Scroll as ScrollBox,
-    signal,
-    Text,
-    untracked,
-    View,
-} from 'nsh';
+import { Canvas, cleanup, effect, Scroll as ScrollBox, signal, Text, untracked, View } from 'nsh';
 import { Input } from 'nsh/base';
 import fs from 'fs/promises';
 import { Paths } from 'sedge-native';
@@ -34,6 +24,8 @@ import {
     type Workflow,
     type WorkflowNode,
 } from '../../../../packages/core/src/workflow-graph';
+import { apps } from '../apps';
+import { holding } from '../drag';
 import { Icon } from '../glyphs';
 import { Popup } from '../popup';
 import {
@@ -46,7 +38,7 @@ import {
     status,
     type ConnectionInfo,
 } from '../store';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import {
     freshNode,
@@ -65,6 +57,7 @@ import {
     type Point,
 } from '../workflow-canvas';
 import { Segmented, Switch } from './settings';
+import { SidePanel } from '../side-panel';
 import { WorkflowChat } from './workflow-chat';
 import { askNewAgent } from './new-agent';
 import { chooseOption } from '../modelpicker';
@@ -130,24 +123,6 @@ const fit = () => {
     scale.set(k);
     pan.set({ x: 30 / k - left, y: 30 / k - top });
 };
-/**
- * A drag's handlers: it keeps the drag once it has it (a step moving, a wire being drawn), so the
- * canvas around it can't take it over mid-way (PanResponder's move and termination rules).
- */
-const holding = (handlers: {
-    grant: () => void;
-    move: (dx: number, dy: number) => void;
-    release?: (dx: number, dy: number) => void;
-}) =>
-    PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => false,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => handlers.grant(),
-        onPanResponderMove: (_, g) => handlers.move(g.dx, g.dy),
-        onPanResponderRelease: (_, g) => handlers.release?.(g.dx, g.dy),
-        onPanResponderTerminate: (_, g) => handlers.release?.(g.dx, g.dy),
-    });
 
 /** The step the pointer is over: a wire dropped there connects to it. */
 const over = signal<string | null>(null);
@@ -301,7 +276,7 @@ const litSteps = () => {
 };
 const stepColor = (outcome: string) =>
     /^(stopped|throttled|failed|skipped)|fail/i.test(outcome)
-        ? '#e5534b'
+        ? DANGER
         : /^(asked|waiting)/.test(outcome)
           ? '#d29922'
           : SEDGE;
@@ -357,7 +332,7 @@ function NodeCard(props: { id: string }) {
                         top: z(HEAD_H / 2 - 6),
                         width: z(12),
                         height: z(12),
-                        borderRadius: z(6),
+                        borderRadius: R.round(z(12)),
                         borderWidth: 2,
                         borderColor: SEDGE,
                         backgroundColor:
@@ -467,7 +442,7 @@ function Port(props: { id: string; out: string }) {
                     width: z(12),
                     height: z(12),
                     marginRight: z(-8),
-                    borderRadius: z(6),
+                    borderRadius: R.round(z(12)),
                     borderWidth: 2,
                     borderColor: SEDGE,
                     backgroundColor: wired() ? SEDGE : C().raised,
@@ -689,6 +664,7 @@ const ICONS: Record<NodeType, Parameters<typeof Icon>[0]['name']> = {
     wait: 'gauge',
     throttle: 'gauge',
     remember: 'memory',
+    app: 'panel',
 };
 
 // ── Editing a node ─────────────────────────────────────────────────────────────────────────────
@@ -1059,6 +1035,77 @@ export function Inspector(props: { id: string }) {
                         onChange={(v) => set({ every: v })}
                     />
                 </If>
+                <If when={node()!.type === 'app'}>
+                    <Choices
+                        title="Which app"
+                        options={apps().map((a) => ({
+                            value: a.name,
+                            label: a.entry.title,
+                            detail: a.entry.description ?? a.name,
+                        }))}
+                        value={text('app')}
+                        placeholder="Pick an app"
+                        onPick={(v) => set({ app: v })}
+                    />
+                    <If when={apps().length === 0}>
+                        <Muted>
+                            No apps yet: ask sedge for one ("a to-do board for these"), in Ask sedge
+                            on the right or any chat.
+                        </Muted>
+                    </If>
+                    <Segmented
+                        options={[
+                            ['add', 'Put in and go on'],
+                            ['wait', 'Wait until done'],
+                        ]}
+                        value={() => (text('action') === 'wait' ? 'wait' : 'add')}
+                        onChange={(v) =>
+                            set(
+                                v === 'wait'
+                                    ? { action: 'wait' }
+                                    : { action: 'add', agent: undefined },
+                            )
+                        }
+                    />
+                    <Field
+                        label="Record"
+                        help={`JSON: one record, or an array for several. Plain text is a record with that title. ${TEMPLATES}`}
+                        values={valuesHere}
+                        value={text('record')}
+                        onChange={(v) => set({ record: v })}
+                    />
+                    <If when={text('action') === 'wait'}>
+                        <Choices
+                            title="Who works each record"
+                            options={[
+                                {
+                                    value: '',
+                                    label: 'Me, in the app',
+                                    detail: 'Each is done when you mark it done',
+                                },
+                                {
+                                    value: 'main',
+                                    label: 'sedge',
+                                    detail: 'Each goes to sedge; its answer marks it done',
+                                },
+                                ...agents()
+                                    .filter((a) => a.name !== 'main')
+                                    .map((a) => ({
+                                        value: a.name,
+                                        label: a.name,
+                                        detail: a.purpose ?? '',
+                                    })),
+                            ]}
+                            value={text('agent')}
+                            placeholder="Me, in the app"
+                            onPick={(v) => set({ agent: v || undefined })}
+                        />
+                        <Muted>
+                            The run waits until every record's status is done; their records are
+                            this step's output.
+                        </Muted>
+                    </If>
+                </If>
                 <If when={node()!.type === 'remember'}>
                     <Field
                         label="Named value"
@@ -1221,9 +1268,7 @@ async function exportOpen() {
             toSflow(name, placed(workflow), `sedge ${status()?.info.version ?? ''}`.trim()),
         );
         problem.set('');
-        shared.set(
-            `Saved ${path}. Send it to anyone with sedge; they open it with Share… › Import.`,
-        );
+        shared.set(`Saved ${path}. Send it to anyone with sedge; they open it with More › Import.`);
     } catch (e) {
         problem.set(`Couldn't save ${path}: ${failure(e)}`);
     }
@@ -1413,12 +1458,12 @@ function NewWorkflow() {
                 </If>
             </If>
             <If when={taken()}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b' }}>
+                <Text style={{ fontSize: T.meta, color: DANGER }}>
                     There's already a workflow by that name.
                 </Text>
             </If>
             <If when={problem()}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                     {problem()}
                 </Text>
             </If>
@@ -1506,9 +1551,9 @@ export function Workflows() {
                                             style={{
                                                 width: z(7),
                                                 height: z(7),
-                                                borderRadius: z(4),
+                                                borderRadius: R.round(z(7)),
                                                 backgroundColor: w().problems.length
-                                                    ? '#e5534b'
+                                                    ? DANGER
                                                     : w().workflow.enabled === false
                                                       ? C().fg3
                                                       : SEDGE,
@@ -1560,10 +1605,11 @@ export function Workflows() {
                         </View>
                     }
                 >
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                         <View
                             style={{
                                 flexDirection: 'row',
+                                flexWrap: 'wrap',
                                 alignItems: 'center',
                                 gap: S.sm,
                                 paddingHorizontal: S.md,
@@ -1616,13 +1662,19 @@ export function Workflows() {
                                 onPress={() => void save()}
                             />
                             <Button
-                                label="Share…"
-                                onPress={(() => void Menu.popup(shareMenu())) as () => void}
-                            />
-                            <Button
-                                label="Remove"
-                                tone="danger"
-                                onPress={() => void removeOpen()}
+                                label="More"
+                                icon="more"
+                                onPress={
+                                    (() =>
+                                        void Menu.popup([
+                                            ...shareMenu(),
+                                            { type: 'separator' },
+                                            {
+                                                label: 'Remove workflow',
+                                                onSelect: () => void removeOpen(),
+                                            },
+                                        ])) as () => void
+                                }
                             />
                         </View>
                         <If when={problem() || info()?.problems.length}>
@@ -1630,13 +1682,13 @@ export function Workflows() {
                                 style={{
                                     paddingHorizontal: S.md,
                                     paddingVertical: z(6),
-                                    backgroundColor: 'rgba(229,83,75,0.12)',
+                                    backgroundColor: DANGER_DIM,
                                 }}
                             >
                                 <Text
                                     style={{
                                         fontSize: T.meta,
-                                        color: '#e5534b',
+                                        color: DANGER,
                                         userSelect: 'text',
                                     }}
                                 >
@@ -1697,7 +1749,7 @@ export function Workflows() {
                         <Board />
                     </View>
                     {/* The selected step, the runs, or sedge to ask. */}
-                    <View style={{ width: z(320), borderLeftWidth: 1, borderColor: C().border }}>
+                    <SidePanel id="workflows" width={320}>
                         <View
                             style={{ padding: S.sm, borderBottomWidth: 1, borderColor: C().border }}
                         >
@@ -1736,7 +1788,7 @@ export function Workflows() {
                                 </If>
                             </Scrolling>
                         </If>
-                    </View>
+                    </SidePanel>
                 </If>
             </View>
             <If when={creating()}>

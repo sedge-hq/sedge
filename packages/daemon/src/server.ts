@@ -5,6 +5,9 @@ import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
 import { dropEndpoint, endpointId, findModels, findServers, saveEndpoint } from './endpoints';
 import {
+    appSignal,
+    mcpProblems,
+    type McpServerSpec,
     type Endpoint,
     loadConfig,
     LOCAL_PROVIDER,
@@ -47,6 +50,11 @@ import {
     removeInstalled,
     updateInstalled,
 } from './skills';
+import { Apps } from './apps';
+import { Browser } from './browser';
+import { DispatcherWake } from './host';
+import { addMcpServer, mcpFile, mcpServers, removeMcpServer } from './mcp-config';
+import { PageBridge } from './app-changes';
 import { checkWorkflow, removeWorkflow, saveWorkflow, workflowInfo, Workflows } from './workflows';
 import { type AgentView, Agents } from './agents';
 import { workspaceFor } from './agent-settings';
@@ -118,6 +126,12 @@ const HandlersLive = SedgeRpcs.toLayer(
         const localModels = yield* LocalModelStore;
         const state = yield* State;
         const workflows = yield* Workflows;
+        const apps = yield* Apps;
+        const browser = yield* Browser;
+        const wakeDispatcher = yield* DispatcherWake;
+        const pages = yield* PageBridge;
+        /** An app call, its failure said as the protocol says it. */
+        const appError = (error: Error) => new AgentError({ message: error.message });
         /** A skills call, its failure said in a line. */
         const skillCall = <A>(work: () => Promise<A>) =>
             Effect.tryPromise({
@@ -651,6 +665,77 @@ const HandlersLive = SedgeRpcs.toLayer(
                     ),
                 ),
             AnswerWorkflow: ({ run, yes }) => workflows.answer(run, yes),
+            Apps: () => apps.list,
+            App: ({ name }) => apps.read(name).pipe(Effect.mapError(appError)),
+            SaveApp: ({ name, entry, html }) =>
+                apps.save(name, entry, html).pipe(Effect.mapError(appError)),
+            RemoveApp: ({ name }) => apps.remove(name).pipe(Effect.mapError(appError)),
+            WatchApp: ({ name }) => apps.watch(name).pipe(Stream.mapError(appError)),
+            AppCall: ({ app, method, args }) =>
+                apps.call(app, method, args).pipe(Effect.mapError(appError)),
+            WatchPages: () => pages.requests,
+            AnswerPage: ({ id, value, error }) =>
+                pages.answer(id, error === undefined ? { value } : { error }),
+            WriteApp: ({ app, id, data, merge }) =>
+                Effect.gen(function* () {
+                    const config = yield* live.current;
+                    if (!config.apps?.[app])
+                        return yield* new AgentError({ message: `There's no app called ${app}.` });
+                    yield* outbox.enqueue({
+                        thread: appSignal(app),
+                        text:
+                            typeof data.title === 'string'
+                                ? data.title
+                                : JSON.stringify(data).slice(0, 200),
+                        extra: {
+                            record: {
+                                ...(id ? { id } : {}),
+                                data,
+                                ...(merge === undefined ? {} : { merge }),
+                            },
+                        },
+                    });
+                    yield* wakeDispatcher;
+                }),
+            AskPage: ({ app, op, input }) =>
+                pages.ask(app, op, input).pipe(Effect.mapError(appError)),
+            McpConfig: () =>
+                Effect.tryPromise({
+                    try: async () => ({ file: mcpFile(), servers: await mcpServers() }),
+                    catch: (e) => new AgentError({ message: String(e) }),
+                }),
+            AddMcpServer: ({ name, server, secrets }) =>
+                Effect.gen(function* () {
+                    const spec = server as McpServerSpec;
+                    const problems = mcpProblems(name, spec);
+                    if (problems.length > 0)
+                        return yield* new AgentError({ message: problems.join(' ') });
+                    yield* Effect.tryPromise({
+                        try: () => addMcpServer(paths, name, spec, secrets),
+                        catch: (e) =>
+                            new AgentError({ message: e instanceof Error ? e.message : String(e) }),
+                    });
+                    const states = yield* agent.mcp.reload.pipe(
+                        Effect.mapError((e) => new AgentError({ message: e.message })),
+                    );
+                    return states.find((s) => s.name === name)?.status ?? 'not connected';
+                }),
+            RemoveMcpServer: ({ name }) =>
+                Effect.gen(function* () {
+                    const removed = yield* Effect.promise(() => removeMcpServer(paths, name));
+                    if (!removed)
+                        return yield* new AgentError({
+                            message: `There's no MCP server called ${name}.`,
+                        });
+                    yield* agent.mcp.reload.pipe(Effect.ignore);
+                }),
+            Browser: ({ args }) => browser.run(args).pipe(Effect.mapError(appError)),
+            BrowserStatus: () => browser.status,
+            Dashboards: () => apps.dashboards,
+            SaveDashboard: ({ name, dashboard }) =>
+                apps.saveDashboard(name, dashboard).pipe(Effect.mapError(appError)),
+            RemoveDashboard: ({ name }) =>
+                apps.removeDashboard(name).pipe(Effect.mapError(appError)),
             Skills: () => skillCall(() => listSkills()),
             SearchSkills: ({ query }) => skillCall(() => findSkills(query)),
             PreviewSkills: ({ source }) => skillCall(() => previewSource(source)),

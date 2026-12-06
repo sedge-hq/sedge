@@ -14,7 +14,7 @@ import { BAR } from './shell';
 import { pi } from './store';
 
 type Tool = Extract<Item, { kind: 'tool' }>;
-import { C, R, S, SEDGE, T, z } from './theme';
+import { C, R, S, SEDGE, T, z, DANGER } from './theme';
 import { IconButton, tip } from './ui';
 
 export const panelOpen = signal(false);
@@ -204,7 +204,7 @@ function Changes(props: { root: string }) {
     const WORD: Record<string, [string, string]> = {
         M: ['Changed', '#d29922'],
         A: ['Added', SEDGE],
-        D: ['Deleted', '#e5534b'],
+        D: ['Deleted', DANGER],
         '??': ['New', SEDGE],
         R: ['Renamed', '#58a6ff'],
     };
@@ -410,7 +410,7 @@ function Terminal(props: { root: string }) {
                                     style={{
                                         fontSize: T.meta,
                                         fontFamily: 'monospace',
-                                        color: l().code ? '#e5534b' : C().fg,
+                                        color: l().code ? DANGER : C().fg,
                                         userSelect: 'text',
                                     }}
                                 >

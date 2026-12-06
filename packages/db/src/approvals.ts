@@ -14,6 +14,8 @@ export interface ApprovalRequest {
     readonly detail?: string | undefined;
     /** The secrets it needs, typed by the user as they approve it. */
     readonly needs?: ReadonlyArray<SecretNeed> | undefined;
+    /** The call's input, for a call sedge makes itself once it's approved. */
+    readonly input?: Record<string, unknown> | undefined;
 }
 
 /** Deferred tool calls: asked once, answered through the inbox, usable once when approved. */
@@ -32,6 +34,13 @@ export class Approvals extends Context.Service<
         readonly waiting: (id: string) => Effect.Effect<Approval | undefined>;
         /** The requests waiting for an answer, oldest first, for an app to show. */
         readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
+        /** A request, whatever its answer. */
+        readonly get: (id: string) => Effect.Effect<Approval | undefined>;
+        /**
+         * Spends an approved request sedge made itself, keeping what making it said. Undefined when
+         * it wasn't approved and unused: someone else made it first.
+         */
+        readonly done: (id: string, result: string) => Effect.Effect<Approval | undefined>;
     }
 >()('sedge/db/Approvals') {
     static readonly layer = Layer.effect(
@@ -119,7 +128,29 @@ export class Approvals extends Context.Service<
                 .limit(200)
                 .pipe(Effect.orDie);
 
-            return Approvals.of({ request, consume, decide, waiting, pending });
+            const get = (id: string) =>
+                db
+                    .select()
+                    .from(approvals)
+                    .where(eq(approvals.id, id))
+                    .limit(1)
+                    .pipe(
+                        Effect.map((rows) => rows[0]),
+                        Effect.orDie,
+                    );
+
+            const done = (id: string, result: string) =>
+                db
+                    .update(approvals)
+                    .set({ status: 'used', result })
+                    .where(and(eq(approvals.id, id), eq(approvals.status, 'approved')))
+                    .returning()
+                    .pipe(
+                        Effect.map((rows) => rows[0]),
+                        Effect.orDie,
+                    );
+
+            return Approvals.of({ request, consume, decide, waiting, pending, get, done });
         }),
     );
 }

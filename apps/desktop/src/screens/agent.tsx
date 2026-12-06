@@ -28,7 +28,7 @@ import {
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import { agents, daemon, failure, models, refresh, type AgentInfo } from '../store';
 import { screen } from '../shell';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import { loadCli } from './connectors';
 import { mcpList } from './mcp';
@@ -171,7 +171,7 @@ function NameList(props: {
                                         paddingHorizontal: z(8),
                                         height: z(24),
                                         justifyContent: 'center',
-                                        borderRadius: z(12),
+                                        borderRadius: R.round(z(24)),
                                         borderWidth: 1,
                                         borderColor: picked(name()) ? SEDGE : C().border,
                                         backgroundColor: picked(name())
@@ -621,7 +621,7 @@ export function AgentPage() {
                                         <View
                                             style={{
                                                 height: z(6),
-                                                borderRadius: z(3),
+                                                borderRadius: R.round(z(6)),
                                                 backgroundColor: C().sunken,
                                                 overflow: 'hidden',
                                             }}
@@ -632,7 +632,7 @@ export function AgentPage() {
                                                     height: '100%',
                                                     backgroundColor:
                                                         (share ?? 0) >= 1
-                                                            ? '#e5534b'
+                                                            ? DANGER
                                                             : (share ?? 0) > 0.8
                                                               ? '#d29922'
                                                               : SEDGE,
@@ -655,14 +655,14 @@ export function AgentPage() {
                                             padding: S.sm + 2,
                                             borderRadius: R.sm,
                                             borderWidth: 1,
-                                            borderColor: 'rgba(229,83,75,0.5)',
-                                            backgroundColor: 'rgba(229,83,75,0.08)',
+                                            borderColor: DANGER_EDGE,
+                                            backgroundColor: DANGER_DIM,
                                         }}
                                     >
                                         <Text
                                             style={{
                                                 fontSize: T.meta,
-                                                color: '#e5534b',
+                                                color: DANGER,
                                                 userSelect: 'text',
                                             }}
                                         >

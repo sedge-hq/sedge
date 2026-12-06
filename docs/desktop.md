@@ -92,6 +92,11 @@ offers a channel to reach you on.
   offers to sign in, and which agent handles it (sedge or one of its agents). A channel shows its
   invite link once it's connected, New invite link makes another, and Remove… disconnects it after
   you confirm.
+- **Apps and dashboards**: the [apps](./apps.md) sedge makes for you, each in a tab, and
+  dashboards of them as tiles you drag and resize on a grid of square cells. **Ask sedge** beside one
+  changes it, or adds a tile.
+- **Browser**: sedge's [browser](./browser.md), live: watch it work, and click and type in it to
+  take over.
 - **Signals**: what wakes sedge when something happens. New signal… opens the same kind of form,
   with a folder chooser for a path (for an MCP server signal, your servers and the chosen server's
   tools to pick from) and the signal's instruction and filters (match, ignore, when,

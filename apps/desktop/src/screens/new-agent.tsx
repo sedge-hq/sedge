@@ -5,7 +5,7 @@ import { signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { Popup } from '../popup';
 import { agents, daemon, failure, refresh } from '../store';
-import { C, R, S, T, z } from '../theme';
+import { C, R, S, T, z, DANGER } from '../theme';
 import { Button } from '../ui';
 import { openAgent } from './agent';
 
@@ -66,7 +66,7 @@ function NewAgentFields(props: { onCreated: (name: string) => void; onCancel: ()
                 style={inputStyle()}
             />
             <If when={problem()}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b' }}>{problem()}</Text>
+                <Text style={{ fontSize: T.meta, color: DANGER }}>{problem()}</Text>
             </If>
             <View style={{ flexDirection: 'row', gap: S.sm }}>
                 <Button

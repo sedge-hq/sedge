@@ -15,8 +15,13 @@ import {
     type Workflow,
     type WorkflowNode,
     WorkflowSchema,
+    appOf,
+    appSignal,
 } from '@sedge-hq/core';
+import { AppChanges } from './app-changes';
+import { DispatcherWake } from './host';
 import {
+    AppRecords,
     Inbox,
     Kv,
     Outbox,
@@ -68,6 +73,13 @@ export const workflowSource = (workflow: string, node: string) => `workflow:${wo
 export const answerKey = (run: string) => `wf-answer:${run}`;
 /** A pick that answers a run's Ask me. */
 export const answerPick = /^wf:([\w-]+):(yes|no)$/;
+
+/** A record is done for a waiting App step when its status says so (any case). */
+const finished = (status: unknown) =>
+    typeof status === 'string' &&
+    /^(done|complete|completed|finished|failed|cancelled|canceled)$/i.test(status.trim());
+const failedStatus = (status: unknown) =>
+    typeof status === 'string' && /^(failed|cancelled|canceled)$/i.test(status.trim());
 
 /** At most this many steps in one go: a wire that loops back stops here instead of spinning. */
 const STEPS = 200;
@@ -141,6 +153,9 @@ export class Workflows extends Context.Service<
             const { paths, workspace } = yield* Settings;
             const limits = yield* Effect.serviceOption(Limits);
             const workerWake = yield* Effect.serviceOption(WorkerWake);
+            const appRecords = yield* AppRecords;
+            const appChanges = yield* Effect.serviceOption(AppChanges);
+            const dispatcherWake = yield* Effect.serviceOption(DispatcherWake);
 
             const record = (run: string, node: string, outcome: string, output?: string) =>
                 runs.step({
@@ -353,6 +368,95 @@ export class Workflows extends Context.Service<
                             yield* kv.set(key, String(Date.now()));
                             return { go: 'next', outcome: 'passed' };
                         }
+                        case 'app': {
+                            if (!config.apps?.[node.app])
+                                return {
+                                    go: 'failed',
+                                    outcome: `there's no app called ${node.app}`,
+                                    output: '',
+                                };
+                            const filled = fill(node.record, ctx);
+                            let parsed: unknown;
+                            try {
+                                parsed = JSON.parse(filled);
+                            } catch {
+                                // Plain text is a record with that title.
+                                parsed = { title: filled };
+                            }
+                            const items = (Array.isArray(parsed) ? parsed : [parsed]).map(
+                                (item): Record<string, unknown> =>
+                                    item && typeof item === 'object' && !Array.isArray(item)
+                                        ? (item as Record<string, unknown>)
+                                        : {
+                                              title:
+                                                  typeof item === 'string'
+                                                      ? item
+                                                      : JSON.stringify(item),
+                                          },
+                            );
+                            const waits = node.action === 'wait';
+                            const ids = items.map((_, i) => `${run.id}-${id}-${i}`);
+                            // Through the outbox like everything sedge tells you; the ids are
+                            // known, so the run can wait on them.
+                            for (const [i, item] of items.entries())
+                                yield* outbox.enqueue({
+                                    thread: appSignal(node.app),
+                                    text:
+                                        typeof item.title === 'string'
+                                            ? item.title
+                                            : typeof item.text === 'string'
+                                              ? item.text
+                                              : `${name}: ${node.title ?? id}`,
+                                    extra: {
+                                        record: {
+                                            id: ids[i],
+                                            data: waits
+                                                ? {
+                                                      status: 'todo',
+                                                      ...item,
+                                                      workflow: name,
+                                                      run: run.id,
+                                                      step: id,
+                                                  }
+                                                : item,
+                                        },
+                                    },
+                                });
+                            if (Option.isSome(dispatcherWake)) yield* dispatcherWake.value;
+                            const output = JSON.stringify(items.length === 1 ? items[0] : items);
+                            if (!waits)
+                                return {
+                                    go: 'next',
+                                    outcome: `put ${items.length} in ${node.app}`,
+                                    output,
+                                };
+                            if (node.agent) {
+                                const owner = node.agent;
+                                const cwd = workspaceFor(config, owner, paths, workspace);
+                                for (const [i, item] of items.entries())
+                                    yield* inbox.enqueue({
+                                        source: workflowSource(name, id),
+                                        externalId: ids[i]!,
+                                        thread: signalThread(owner, `workflow-${name}#${ids[i]}`),
+                                        cwd,
+                                        untrusted: run.untrusted,
+                                        prompt: `Workflow "${name}", step "${node.title ?? id}": work this item from the app "${node.app}".\n\n${JSON.stringify(item, null, 2)}\n\nWhat started it (${run.event.source}):\n${eventText(event)}\n\nYour answer is the item's result; it's marked done when you finish.`,
+                                    });
+                                if (Option.isSome(workerWake)) yield* workerWake.value.wake;
+                            }
+                            return {
+                                waitFor: {
+                                    kind: 'app',
+                                    node: id,
+                                    app: node.app,
+                                    records: ids,
+                                    ...(node.agent
+                                        ? { agent: node.agent, source: workflowSource(name, id) }
+                                        : {}),
+                                },
+                                outcome: `waiting on ${items.length} in ${node.app}${node.agent ? ` (${node.agent} works them)` : ''}`,
+                            };
+                        }
                         case 'remember': {
                             const value = fill(node.value, ctx);
                             yield* state.set(node.name, value, `workflow:${name}`);
@@ -453,6 +557,64 @@ export class Workflows extends Context.Service<
                     });
                 });
 
+            /**
+             * Whether the records an App step waits on are all done (or failed, or gone). Those an
+             * agent works are marked with its answer first.
+             */
+            const appSettled = (
+                wait: Extract<NonNullable<WorkflowRun['waitingFor']>, { kind: 'app' }>,
+            ) =>
+                Effect.gen(function* () {
+                    if (wait.source) {
+                        const rows = yield* appRecords.some(wait.app, wait.records);
+                        for (const record of wait.records) {
+                            const row = rows.find((r) => r.id === record);
+                            if (!row || finished(row.data.status)) continue;
+                            const item = yield* inbox.find(wait.source, record);
+                            if (!item || (item.status !== 'done' && item.status !== 'failed'))
+                                continue;
+                            yield* appRecords.put(
+                                wait.app,
+                                {
+                                    id: record,
+                                    data: {
+                                        status: item.status === 'done' ? 'done' : 'failed',
+                                        result:
+                                            item.status === 'done'
+                                                ? (item.result ?? '')
+                                                : (item.error ?? 'failed'),
+                                    },
+                                },
+                                true,
+                            );
+                            if (Option.isSome(appChanges))
+                                yield* appChanges.value.changed(wait.app);
+                        }
+                    }
+                    const rows = yield* appRecords.some(wait.app, wait.records);
+                    // A record not delivered yet isn't there: still waiting.
+                    const delivered = yield* Effect.forEach(wait.records, (record) =>
+                        outbox.sentAs(`app:${wait.app}\n${record}`),
+                    );
+                    if (
+                        delivered.some((m) => m === undefined) &&
+                        rows.length < wait.records.length
+                    ) {
+                        const pending = wait.records.filter(
+                            (record, i) => !delivered[i] && !rows.some((r) => r.id === record),
+                        );
+                        if (pending.length > 0) return undefined;
+                    }
+                    if (rows.some((row) => !finished(row.data.status))) return undefined;
+                    const failed = rows.filter((row) => failedStatus(row.data.status)).length;
+                    const results = rows.map((row) => ({ id: row.id, ...row.data }));
+                    return {
+                        failed: failed > 0,
+                        output: JSON.stringify(results.length === 1 ? results[0] : results),
+                        outcome: `${rows.length - failed} done${failed ? `, ${failed} failed` : ''}${rows.length < wait.records.length ? `, ${wait.records.length - rows.length} removed` : ''}`,
+                    };
+                });
+
             /** A waiting run whose agent or you answered goes on from that node. */
             const resume = (run: WorkflowRun, config: SedgeConfig) =>
                 Effect.gen(function* () {
@@ -471,6 +633,12 @@ export class Workflows extends Context.Service<
                             item.status === 'done' ? (item.result ?? '') : (item.error ?? 'failed');
                         outcome =
                             item.status === 'done' ? 'answered' : `failed: ${output.slice(0, 120)}`;
+                    } else if (wait.kind === 'app') {
+                        const settled = yield* appSettled(wait);
+                        if (!settled) return;
+                        go = settled.failed ? 'failed' : 'next';
+                        output = settled.output;
+                        outcome = settled.outcome;
                     } else {
                         const answer = yield* kv.get(answerKey(run.id));
                         if (answer !== 'yes' && answer !== 'no') return;
@@ -600,8 +768,28 @@ export class Workflows extends Context.Service<
 export const workflowProblems = (config: SedgeConfig, workflow: Workflow): Array<string> => {
     const problems = [...problemsOf(workflow)];
     for (const [id, node] of Object.entries(workflow.nodes)) {
-        if (node.type === 'start' && node.signal && !config.connections?.[node.signal])
-            problems.push(`${id}: there's no signal called ${node.signal}.`);
+        if (node.type === 'start' && node.signal) {
+            // An app is a signal of its own (`app:<name>`) once it says so.
+            const app = appOf(node.signal);
+            const known =
+                app !== undefined
+                    ? Boolean(config.apps?.[app]?.signal)
+                    : Boolean(config.connections?.[node.signal]);
+            if (!known)
+                problems.push(
+                    app !== undefined && config.apps?.[app]
+                        ? `${id}: ${app} isn't a signal: turn its changes into events (its entry's signal).`
+                        : `${id}: there's no signal called ${node.signal}.`,
+                );
+        }
+        if (node.type === 'app') {
+            if (node.app && !config.apps?.[node.app])
+                problems.push(`${id}: there's no app called ${node.app}.`);
+            if (node.agent && node.agent !== MAIN && !config.agents?.[node.agent])
+                problems.push(`${id}: there's no agent called ${node.agent}.`);
+            if (node.agent && node.action !== 'wait')
+                problems.push(`${id}: an agent works the records only when the step waits.`);
+        }
         if (
             node.type === 'agent' &&
             node.agent &&

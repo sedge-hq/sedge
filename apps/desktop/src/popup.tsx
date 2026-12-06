@@ -4,7 +4,7 @@
 import { windowSize, type ViewStyle } from 'nsh';
 import { Dialog } from 'nsh/base';
 import { bindKeys } from './keys';
-import { C, z } from './theme';
+import { C, z, R } from './theme';
 
 export function Popup(props: {
     /** What screen readers call it: its title. */
@@ -48,7 +48,7 @@ export function Popup(props: {
                 marginRight: 'auto',
                 marginTop: top(),
                 marginBottom: 'auto',
-                borderRadius: z(14),
+                borderRadius: R.lg,
                 borderWidth: 1,
                 borderColor: C().border,
                 backgroundColor: C().raised,

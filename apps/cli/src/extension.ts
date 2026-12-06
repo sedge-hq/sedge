@@ -1,3 +1,4 @@
+import { registerAppTools } from './app-tools';
 import type {
     ExtensionAPI,
     ExtensionContext,
@@ -5,7 +6,14 @@ import type {
     Theme,
 } from '@earendil-works/pi-coding-agent';
 import { Text, truncateToWidth } from '@earendil-works/pi-tui';
-import { formatSedgeHelp, loadConfig, LOGO, type SedgePaths, VERSION } from '@sedge-hq/core';
+import {
+    builtinSkills,
+    formatSedgeHelp,
+    loadConfig,
+    LOGO,
+    type SedgePaths,
+    VERSION,
+} from '@sedge-hq/core';
 import type { Notice } from '@sedge-hq/protocol';
 import { Effect, Fiber, ManagedRuntime, Schedule, Stream } from 'effect';
 import { Daemon, DaemonLive, waitUntil } from './client';
@@ -113,6 +121,7 @@ export const sedgeExtension = (
         registerConnectionTools(pi, withDaemon);
         registerWorkflowTools(pi, withDaemon);
         registerSkillTools(pi, withDaemon);
+        registerAppTools(pi, withDaemon);
         registerAgentTools(pi, withDaemon);
         registerAccountTools(pi, withDaemon);
         registerManualTool(pi, withDaemon);
@@ -123,6 +132,8 @@ export const sedgeExtension = (
         registerAppCommands(pi);
         registerUserShell(pi);
         registerTheme(pi, paths);
+        // Sedge's own skills (apps, ui-sdk, the browser): for its chats, never written into pi's.
+        pi.on('resources_discover', async () => ({ skillPaths: [builtinSkills()] }));
 
         // The agent here knows pi; this is what it needs to know about sedge.
         const guide = sedgeGuide(paths);

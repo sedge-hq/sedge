@@ -1,3 +1,4 @@
+import { registerAppTools } from './app-tools';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ describe('docs/commands.md', () => {
         registerConnectionTools(pi, unused);
         registerWorkflowTools(pi, unused);
         registerSkillTools(pi, unused);
+        registerAppTools(pi, unused);
         registerAgentTools(pi, unused);
         registerAccountTools(pi, unused);
         registerManualTool(pi, unused);

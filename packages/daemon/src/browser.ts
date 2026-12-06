@@ -1,0 +1,225 @@
+import { chmod, mkdir, rename, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { AGENT_BROWSER_VERSION, isCompiled, type SedgePaths, untar } from '@sedge-hq/core';
+import { Context, Effect, Layer, Ref } from 'effect';
+import { Settings } from './settings';
+
+/**
+ * The browser sedge drives: agent-browser (vercel-labs/agent-browser, a native binary, pinned in
+ * core's pins.ts) running a real Chromium over CDP, in sedge's own session and profile, so your own
+ * browser and its logins stay out of it. The release ships the binary beside sedge; from source,
+ * or where it's missing, sedge fetches the pinned build once and checks it against its checksum.
+ * agent-browser uses a Chrome, Edge, Brave or Chromium already installed, else Chrome for Testing,
+ * downloaded the first time. Every session streams its screen (the desktop app's Browser pane) and
+ * takes input back.
+ */
+
+/** Each platform's build of AGENT_BROWSER_VERSION: its npm package and that tarball's checksum. */
+export const BUILDS: Readonly<
+    Record<string, { readonly pkg: string; readonly integrity: string }>
+> = {
+    'darwin-arm64': {
+        pkg: 'cli-darwin-arm64',
+        integrity:
+            'sha512-5oXJso0waXDJ4JhRlf0HMFWPfzCVGCDsAmQKrN05cDluqCCUj55ImWK0XEtiFkjwdJDpHJIJV3f6OOJD+K85Bg==',
+    },
+    'darwin-x64': {
+        pkg: 'cli-darwin-x64',
+        integrity:
+            'sha512-ILY9co+hxsupMFvKsh+qi3+5I2QiDM44eEgf/3S8scKpP4rVX/vXEk6gScJQ9fw4qQyg37A58JLqbVSZbKUsbw==',
+    },
+    'linux-x64': {
+        pkg: 'cli-linux-x64-gnu',
+        integrity:
+            'sha512-3Ep+BDxFHLEqPElw/68w1OWJNs+/ucQ9RvJ47O2weqsXCLvjiDF2pmVhteXcMgbH0hUI3QK6+LG3/2ZIuC2jBQ==',
+    },
+    'linux-arm64': {
+        pkg: 'cli-linux-arm64-gnu',
+        integrity:
+            'sha512-CpYFt3QaKtnKoytgXHt/pdQjN5ZSC179YrXXhLATEGxNhyJgfuSyHGPrAtfSJ1EKDEWwhcf7Lm1yn7UKBiT8XQ==',
+    },
+    'win32-x64': {
+        pkg: 'cli-win32-x64-msvc',
+        integrity:
+            'sha512-rxOyErhSwNpEh9o+fJke8NCGrVRJ0j3BtdsX7HV5qpHq2OE0UDPgkIZFPaz+bzjRLCmqTNXLh20NAFqWDYXoRQ==',
+    },
+};
+
+const EXE = process.platform === 'win32' ? 'agent-browser.exe' : 'agent-browser';
+/** The session every run and the Browser pane share. */
+export const SESSION = 'sedge';
+const TIMEOUT = 120_000;
+
+export const buildFor = (platform: string = process.platform, arch: string = process.arch) =>
+    BUILDS[`${platform}-${arch}`];
+
+/** Where the binary is: beside sedge in a release, else the copy sedge fetched. */
+export const binaryCandidates = (paths: SedgePaths) => [
+    ...(isCompiled() ? [join(dirname(process.execPath), EXE)] : []),
+    join(paths.home, 'browser', AGENT_BROWSER_VERSION, EXE),
+];
+
+/** Checks `bytes` against an npm `sha512-…` integrity string. */
+export const matches = (bytes: Uint8Array, integrity: string) => {
+    const [algorithm, expected] = integrity.split('-', 2) as [string, string];
+    if (algorithm !== 'sha512') return false;
+    return new Bun.CryptoHasher('sha512').update(bytes).digest('base64') === expected;
+};
+
+/** A platform's pinned build, downloaded and checked against its checksum: the binary's bytes. */
+export const downloadBuild = async (
+    platform: string = process.platform,
+    arch: string = process.arch,
+    fetcher: typeof fetch = fetch,
+) => {
+    const build = buildFor(platform, arch);
+    if (!build) throw new Error(`agent-browser has no build for ${platform} on ${arch}.`);
+    const url = `https://registry.npmjs.org/@agent-browser/${build.pkg}/-/${build.pkg}-${AGENT_BROWSER_VERSION}.tgz`;
+    const response = await fetcher(url);
+    if (!response.ok) throw new Error(`Couldn't download agent-browser (${response.status}).`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!matches(bytes, build.integrity))
+        throw new Error(
+            "The agent-browser download doesn't match its checksum; nothing was installed.",
+        );
+    const exe = platform === 'win32' ? 'agent-browser.exe' : 'agent-browser';
+    const binary = untar(bytes).get(`bin/${exe}`);
+    if (!binary) throw new Error('The agent-browser package has no binary.');
+    return binary;
+};
+
+/** Fetches this platform's pinned build into sedge's home; refuses one that doesn't match. */
+export const fetchBinary = async (paths: SedgePaths, fetcher: typeof fetch = fetch) => {
+    const binary = await downloadBuild(process.platform, process.arch, fetcher);
+    const target = join(paths.home, 'browser', AGENT_BROWSER_VERSION, EXE);
+    await mkdir(dirname(target), { recursive: true });
+    const temp = `${target}.${process.pid}.tmp`;
+    await writeFile(temp, binary);
+    await chmod(temp, 0o755);
+    await rename(temp, target);
+    return target;
+};
+
+export interface BrowserRun {
+    readonly ok: boolean;
+    readonly output: string;
+}
+
+/** The browser's state for the pane: its stream's port, and whether a browser is up. */
+export interface BrowserStatus {
+    readonly installed: boolean;
+    readonly port?: number;
+    readonly connected: boolean;
+}
+
+export class Browser extends Context.Service<
+    Browser,
+    {
+        /** One agent-browser command (`open example.com`, `snapshot -i`, `click @e2`) in sedge's session. */
+        readonly run: (args: ReadonlyArray<string>) => Effect.Effect<BrowserRun, Error>;
+        readonly status: Effect.Effect<BrowserStatus>;
+    }
+>()('sedge/daemon/Browser') {
+    static readonly layer = Layer.effect(
+        Browser,
+        Effect.gen(function* () {
+            const { paths } = yield* Settings;
+            const found = yield* Ref.make<string | undefined>(undefined);
+            const profile = join(paths.home, 'browser', 'profile');
+
+            /** The binary, fetched the first time when it isn't there. */
+            const binary = Effect.gen(function* () {
+                const known = yield* Ref.get(found);
+                if (known && existsSync(known)) return known;
+                const there = binaryCandidates(paths).find((p) => existsSync(p));
+                const path =
+                    there ??
+                    (yield* Effect.tryPromise({
+                        try: () => fetchBinary(paths),
+                        catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                    }));
+                yield* Ref.set(found, path);
+                return path;
+            });
+
+            const spawn = (path: string, args: ReadonlyArray<string>) =>
+                Effect.tryPromise({
+                    try: async (signal) => {
+                        await mkdir(profile, { recursive: true });
+                        const proc = Bun.spawn(
+                            [path, '--session', SESSION, '--profile', profile, ...args],
+                            {
+                                env: {
+                                    ...process.env,
+                                    AGENT_BROWSER_NO_VERSION_CHECK: '1',
+                                    // A preview good enough to read, light on the socket.
+                                    AGENT_BROWSER_STREAM_QUALITY:
+                                        process.env.AGENT_BROWSER_STREAM_QUALITY ?? '70',
+                                },
+                                stdin: 'ignore',
+                                stdout: 'pipe',
+                                stderr: 'pipe',
+                                signal,
+                            },
+                        );
+                        const timer = setTimeout(() => proc.kill(), TIMEOUT);
+                        const [code, out, err] = await Promise.all([
+                            proc.exited,
+                            new Response(proc.stdout).text(),
+                            new Response(proc.stderr).text(),
+                        ]).finally(() => clearTimeout(timer));
+                        const output = [out.trim(), err.trim()].filter(Boolean).join('\n');
+                        return {
+                            ok: code === 0,
+                            output:
+                                output.slice(0, 60_000) ||
+                                (code === 0 ? 'Done.' : `It ended with ${code}.`),
+                        };
+                    },
+                    catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                });
+
+            return Browser.of({
+                run: (args) =>
+                    Effect.gen(function* () {
+                        const path = yield* binary;
+                        const first = yield* spawn(path, args);
+                        // No browser yet: install Chrome for Testing once (unless one is on the
+                        // machine), then try again.
+                        if (
+                            !first.ok &&
+                            /no (chrome|browser)|executable.*not found|install/i.test(first.output)
+                        ) {
+                            const installed = yield* spawn(path, ['install']);
+                            if (!installed.ok) return installed;
+                            return yield* spawn(path, args);
+                        }
+                        return first;
+                    }),
+                status: Effect.gen(function* () {
+                    const path = binaryCandidates(paths).find((p) => existsSync(p));
+                    if (!path) return { installed: false, connected: false };
+                    const answer = yield* spawn(path, ['stream', 'status', '--json']).pipe(
+                        Effect.orElseSucceed(() => ({ ok: false, output: '' })),
+                    );
+                    try {
+                        const parsed = JSON.parse(answer.output) as {
+                            data?: { port?: number; connected?: boolean };
+                            port?: number;
+                            connected?: boolean;
+                        };
+                        const data = parsed.data ?? parsed;
+                        return {
+                            installed: true,
+                            connected: Boolean(data.connected),
+                            ...(data.port ? { port: data.port } : {}),
+                        };
+                    } catch {
+                        return { installed: true, connected: false };
+                    }
+                }),
+            });
+        }),
+    );
+}

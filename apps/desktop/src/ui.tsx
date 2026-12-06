@@ -3,7 +3,7 @@
 import { Clipboard, type InputRef, signal, Text, View } from 'nsh';
 import { Button as Press, Input } from 'nsh/base';
 import { Icon, type IconName } from './glyphs';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z } from './theme';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE } from './theme';
 import { key, words } from './prefs';
 import { config } from './config';
 
@@ -48,14 +48,14 @@ export function Button(props: {
                 <Icon
                     name={props.icon!}
                     size={14}
-                    color={primary() ? C().onAccent : danger() ? '#e5534b' : C().fg2}
+                    color={primary() ? C().onAccent : danger() ? DANGER : C().fg2}
                 />
             </If>
             <Text
                 style={{
                     fontSize: T.ui,
                     fontWeight: primary() ? '600' : '400',
-                    color: primary() ? C().onAccent : danger() ? '#e5534b' : C().fg,
+                    color: primary() ? C().onAccent : danger() ? DANGER : C().fg,
                 }}
             >
                 {props.label}
@@ -133,8 +133,8 @@ export function Dot(props: { on: boolean; label: string; small?: boolean; warn?:
                 style={{
                     width: z(7),
                     height: z(7),
-                    borderRadius: z(4),
-                    backgroundColor: props.on ? SEDGE : props.warn ? '#d29922' : '#e5534b',
+                    borderRadius: R.round(z(7)),
+                    backgroundColor: props.on ? SEDGE : props.warn ? '#d29922' : DANGER,
                 }}
             />
             <Text style={{ fontSize: props.small ? T.meta : T.ui, color: C().fg2 }}>
@@ -391,9 +391,9 @@ export function Composer(props: {
                     maxWidth: props.maxWidth ?? 9999,
                     backgroundColor: C().raised,
                     borderWidth: 1,
-                    borderColor: dragging() || focused() ? 'rgba(63,185,80,0.6)' : C().border,
+                    borderColor: dragging() || focused() ? SEDGE_EDGE : C().border,
                     borderStyle: dragging() ? 'dashed' : 'solid',
-                    borderRadius: z(14),
+                    borderRadius: R.lg,
                     paddingHorizontal: S.md + 2,
                     paddingTop: S.md,
                     paddingBottom: S.sm + 2,
@@ -505,7 +505,7 @@ export function Composer(props: {
                                 style={{
                                     width: z(28),
                                     height: z(28),
-                                    borderRadius: z(14),
+                                    borderRadius: R.round(z(28)),
                                     flexShrink: 0,
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -532,7 +532,7 @@ export function Composer(props: {
                             style={{
                                 width: z(28),
                                 height: z(28),
-                                borderRadius: z(14),
+                                borderRadius: R.round(z(28)),
                                 flexShrink: 0,
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -543,7 +543,7 @@ export function Composer(props: {
                                 style={{
                                     width: z(9),
                                     height: z(9),
-                                    borderRadius: z(2),
+                                    borderRadius: R.xs,
                                     backgroundColor: C().bg,
                                 }}
                             />
@@ -588,13 +588,13 @@ export function Chip(props: {
                 gap: S.xs,
                 height: z(24),
                 flexShrink: 0,
-                borderRadius: z(12),
+                borderRadius: R.round(z(24)),
                 ...(props.round
                     ? { width: z(24), paddingHorizontal: 0 }
                     : { paddingHorizontal: S.sm + 1 }),
                 backgroundColor: props.active ? SEDGE_DIM : hover() ? C().hover : 'transparent',
                 borderWidth: 1,
-                borderColor: props.active ? 'rgba(63,185,80,0.4)' : C().border,
+                borderColor: props.active ? SEDGE_EDGE : C().border,
             }}
         >
             <If when={props.icon}>
@@ -652,7 +652,7 @@ export function DevBadge() {
                         marginLeft: z(6),
                         paddingHorizontal: z(4),
                         height: z(14),
-                        borderRadius: z(3),
+                        borderRadius: R.xs,
                         justifyContent: 'center',
                         borderWidth: 1,
                         borderColor: C().border,
@@ -679,32 +679,67 @@ export function DevBadge() {
  * case in the body font) that wrap from the middle with one even gap. Pressing one puts it in the
  * composer.
  */
-export function Suggestions(props: { items: string[]; onPick: (text: string) => void }) {
+/**
+ * Things to try, each put in the composer when pressed: pills in a centered row, or `stacked`,
+ * one under another and left-aligned, for a narrow panel where they wrap.
+ */
+export function Suggestions(props: {
+    items: string[];
+    onPick: (text: string) => void;
+    stacked?: boolean;
+}) {
     return (
         <View
-            style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                justifyContent: 'center',
-                gap: S.sm,
-                maxWidth: z(560),
-            }}
+            style={
+                props.stacked
+                    ? { gap: S.xs, alignSelf: 'stretch' }
+                    : {
+                          flexDirection: 'row',
+                          flexWrap: 'wrap',
+                          justifyContent: 'center',
+                          gap: S.sm,
+                          maxWidth: z(560),
+                      }
+            }
         >
             <Each of={props.items}>
                 {(item) => (
                     <View
                         role="button"
+                        accessibilityLabel={`Write: ${item()}`}
                         onPress={() => props.onPick(item())}
-                        style={{
-                            height: z(30),
-                            justifyContent: 'center',
-                            paddingHorizontal: S.md,
-                            borderRadius: z(15),
-                            borderWidth: 1,
-                            borderColor: C().border,
-                        }}
+                        hoverStyle={{ backgroundColor: C().hover }}
+                        style={
+                            props.stacked
+                                ? {
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      gap: S.sm,
+                                      paddingHorizontal: S.sm + 2,
+                                      paddingVertical: S.xs + 2,
+                                      borderRadius: R.sm,
+                                      borderWidth: 1,
+                                      borderColor: C().border,
+                                  }
+                                : {
+                                      height: z(30),
+                                      justifyContent: 'center',
+                                      paddingHorizontal: S.md,
+                                      borderRadius: R.round(z(30)),
+                                      borderWidth: 1,
+                                      borderColor: C().border,
+                                  }
+                        }
                     >
-                        <Text style={{ fontSize: T.ui, color: C().fg2 }}>{item()}</Text>
+                        <Text
+                            style={{
+                                fontSize: props.stacked ? T.meta : T.ui,
+                                color: C().fg2,
+                                flexShrink: 1,
+                            }}
+                        >
+                            {item()}
+                        </Text>
                     </View>
                 )}
             </Each>

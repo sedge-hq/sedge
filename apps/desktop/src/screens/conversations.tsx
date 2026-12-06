@@ -31,7 +31,7 @@ import {
     type InboxEntry,
 } from '../store';
 import { screen } from '../shell';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Chip, Composer, Header, IconButton, Suggestions, tip } from '../ui';
 import { suggestionsFor } from '../suggestions';
 import { words } from '../prefs';
@@ -221,7 +221,7 @@ function LineView(props: { line: () => Line }) {
                             style={{
                                 maxWidth: '82%',
                                 backgroundColor: SEDGE,
-                                borderRadius: z(12),
+                                borderRadius: R.lg,
                                 paddingHorizontal: S.lg,
                                 paddingVertical: S.sm + 2,
                             }}
@@ -302,9 +302,7 @@ function LineView(props: { line: () => Line }) {
                 <View {...hoverable} style={{ gap: S.xs }}>
                     <If
                         when={!l().failed}
-                        else={
-                            <Text style={{ fontSize: T.body, color: '#e5534b' }}>{l().text}</Text>
-                        }
+                        else={<Text style={{ fontSize: T.body, color: DANGER }}>{l().text}</Text>}
                     >
                         <TextView
                             markdown={l().text}
@@ -329,7 +327,7 @@ function LineView(props: { line: () => Line }) {
                                 style={{
                                     width: z(6),
                                     height: z(6),
-                                    borderRadius: z(3),
+                                    borderRadius: R.round(z(6)),
                                     backgroundColor: C().fg2,
                                     opacity: tick() === i ? 0.95 : 0.3,
                                 }}
@@ -594,7 +592,7 @@ export function Conversations() {
                 <Text
                     style={{
                         fontSize: T.meta,
-                        color: '#e5534b',
+                        color: DANGER,
                         textAlign: 'center',
                         paddingTop: S.sm,
                     }}

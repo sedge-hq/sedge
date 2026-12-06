@@ -31,18 +31,51 @@ import { AlertDialog, Input } from 'nsh/base';
 import { Menu, titleBar, type MenuItem } from 'nsh/desktop';
 import logo from '../assets/tray-colour.png';
 import { type Chat, chats, grouped } from './chats';
-import { deleteChat, meta, setArchived, setPinned } from './chatmeta';
+import { reloadApp } from './app-view';
+import { deleteChat, meta, setArchived, setPinned, showToast } from './chatmeta';
+import { askAboutApp, putAppOnDashboard, removeApp, renameApp } from './screens/app-screen';
+import {
+    askAboutDashboard,
+    chooseBackground,
+    reloadDashboard,
+    removeDashboard,
+    renameDashboard,
+} from './screens/dashboard';
 import { Icon, type IconName } from './glyphs';
 import { activityTab } from './screens/activity';
+import { activityAgent } from './screens/activity';
 import { openAgent } from './screens/agent';
+import { memoryAgent } from './screens/memory';
 import { askNewAgent } from './screens/new-agent';
+import { startChat } from './screens/chat';
+import {
+    appPage,
+    apps,
+    dashboardPage,
+    dashboards,
+    openApp,
+    openDashboard,
+    saveDashboard,
+    type AppInfo,
+    type Dashboard,
+} from './apps';
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen } from './shell';
 import { front } from './sessions';
 import { chatMoved } from './tabs';
-import { agents, approvals, ownerOf, pi, threadLabel, threads } from './store';
+import {
+    agents,
+    approvals,
+    daemon,
+    failure,
+    ownerOf,
+    pi,
+    refresh,
+    threadLabel,
+    threads,
+} from './store';
 import { Popup } from './popup';
-import { C, R, S, SEDGE, T, z } from './theme';
+import { C, R, S, SEDGE, T, z, DANGER } from './theme';
 import { DevBadge, IconButton, tip } from './ui';
 
 export const switcherOpen = signal(false);
@@ -250,7 +283,7 @@ function SideRow(props: {
                         height: z(20),
                         borderWidth: 1,
                         borderColor: SEDGE,
-                        borderRadius: z(4),
+                        borderRadius: R.xs,
                         backgroundColor: C().bg,
                         color: C().fg,
                     }}
@@ -265,7 +298,7 @@ function SideRow(props: {
                         style={{
                             minWidth: z(16),
                             height: z(16),
-                            borderRadius: z(8),
+                            borderRadius: R.round(z(16)),
                             paddingHorizontal: z(4),
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -332,7 +365,7 @@ function SideRow(props: {
                             style={{
                                 width: z(8),
                                 height: z(8),
-                                borderRadius: z(4),
+                                borderRadius: R.round(z(8)),
                                 backgroundColor: props.status!.color,
                             }}
                         />
@@ -351,6 +384,11 @@ const NavItem = (props: {
     trailing?: string;
     badge?: number;
     status?: { color: string; label: string };
+    /** Its context menu (a right-click, or Control-click). */
+    menu?: () => MenuItem[];
+    /** Renaming in place: the field shows instead of the label while this is set. */
+    editing?: boolean;
+    onRename?: (name: string | null) => void;
 }) => (
     <SideRow
         icon={props.icon}
@@ -360,8 +398,36 @@ const NavItem = (props: {
         shortcut={props.trailing}
         badge={props.badge}
         status={props.status}
+        menu={props.menu}
+        editing={props.editing}
+        onRename={props.onRename}
     />
 );
+
+/** The app or dashboard being renamed in place (`a:<name>`, `d:<name>`). */
+const renamingApp = signal<string | null>(null);
+
+/** A dashboard's menu in the sidebar: what its own More has, and renaming in place. */
+const dashboardMenu = (name: string): MenuItem[] => [
+    { label: 'Open', onSelect: () => openDashboard(name) },
+    { label: 'Rename', onSelect: () => renamingApp.set(`d:${name}`) },
+    { label: 'Background…', onSelect: () => chooseBackground(name) },
+    { label: 'Ask sedge…', onSelect: () => askAboutDashboard(name) },
+    { label: 'Reload', onSelect: () => reloadDashboard(name) },
+    { type: 'separator' },
+    { label: 'Remove dashboard', onSelect: () => removeDashboard(name) },
+];
+
+/** An app's menu in the sidebar: what its own More has, and renaming in place. */
+const appMenu = (name: string): MenuItem[] => [
+    { label: 'Open', onSelect: () => openApp(name) },
+    { label: 'Rename', onSelect: () => renamingApp.set(`a:${name}`) },
+    { label: 'Put on a dashboard…', onSelect: () => putAppOnDashboard(name) },
+    { label: 'Ask sedge…', onSelect: () => askAboutApp(name) },
+    { label: 'Reload', onSelect: () => reloadApp(name) },
+    { type: 'separator' },
+    { label: 'Remove app…', onSelect: () => removeApp(name) },
+];
 
 /**
  * A section header, on the rows' grid: its label where row text starts, its trailing controls in
@@ -525,16 +591,62 @@ export function chatMenu(chat: Chat): MenuItem[] {
     ];
 }
 
-/** The daemon owns its conversations: open them here; clearing or archiving one needs an RPC. */
+/**
+ * An agent's conversations (the daemon keeps them): the agent's own row opens it, its settings, what
+ * it did and what it remembers, and removes it; a signal's or subagent's conversation under it opens
+ * that one, and its agent's activity and settings.
+ */
 function threadMenu(thread: string): MenuItem[] {
     const owner = ownerOf(thread);
+    const own = thread === 'main' || thread === `agent:${owner}`;
+    const named = owner === 'main' ? 'sedge' : owner;
     return [
-        { label: 'Open', onSelect: () => (selected.set(thread), screen.set('conversations')) },
-        ...(thread === `agent:${owner}`
-            ? [{ label: 'Settings…', onSelect: () => openAgent(owner) }]
+        {
+            label: own ? 'Open conversation' : 'Open',
+            onSelect: () => (selected.set(thread), screen.set('conversations')),
+        },
+        { label: own ? 'Settings…' : `${named}'s settings…`, onSelect: () => openAgent(owner) },
+        {
+            label: own ? 'Activity' : `${named}'s activity`,
+            onSelect: () => (activityAgent.set(owner), screen.set('activity')),
+        },
+        ...(own
+            ? [
+                  {
+                      label: 'Memory',
+                      onSelect: () => (memoryAgent.set(owner), screen.set('memory')),
+                  },
+              ]
             : []),
-        { label: 'Archive (needs a daemon RPC)', disabled: true },
+        ...(own && owner !== 'main'
+            ? [
+                  { type: 'separator' as const },
+                  { label: 'Remove agent…', onSelect: () => void removeAgent(owner) },
+              ]
+            : []),
     ];
+}
+
+/** Removes an agent, after asking: its channels and signals go back to sedge, its memory stays. */
+async function removeAgent(name: string) {
+    const { action } = await AlertDialog.show({
+        title: `Remove the agent "${name}"?`,
+        description:
+            'Its channels and signals go back to sedge and its timers stop. Its conversation and its memory folder stay.',
+        actions: [
+            { id: 'cancel', label: 'Cancel', role: 'cancel' },
+            { id: 'remove', label: 'Remove', role: 'destructive' },
+        ],
+    });
+    if (action !== 'remove') return;
+    try {
+        await daemon.call('RemoveAgent', { name });
+        await refresh();
+        if (screen() === 'conversations' && ownerOf(selected() ?? '') === name)
+            selected.set('main');
+    } catch (e) {
+        showToast(failure(e));
+    }
 }
 
 /** The open chat, for the keyboard shortcuts. */
@@ -642,7 +754,7 @@ const COLOURS: Array<[string, string]> = [
     ['Blue', '#58a6ff'],
     ['Violet', '#bc8cff'],
     ['Orange', '#f0883e'],
-    ['Red', '#e5534b'],
+    ['Red', DANGER],
     ['Yellow', '#d29922'],
 ];
 const EMOJI = ['🌿', '🌱', '📓', '🛠️', '📦', '🧪', '🚀', '📊', '🎨', '🏡'];
@@ -788,6 +900,27 @@ effect(() => (projectList(), void checkMissing()));
 const showMore = signal(false);
 const workspaceOpen = signal(true);
 const agentsOpen = signal(true);
+const appsOpen = signal(true);
+
+/** A chat asking sedge for an app, or a new dashboard (a page of apps, empty, to fill). */
+const newAppMenu = () =>
+    void Menu.popup([
+        {
+            label: 'New app…',
+            onSelect: () => startChat('Make me an app: '),
+        },
+        {
+            label: 'New dashboard',
+            onSelect: () => {
+                const taken = dashboards();
+                let name = 'dashboard';
+                for (let n = 2; taken[name]; n++) name = `dashboard-${n}`;
+                void saveDashboard(name, { title: 'Dashboard', tiles: [] }).then(() =>
+                    openDashboard(name),
+                );
+            },
+        },
+    ]);
 
 /** sedge's state, as the dot in the Settings row shows it: the Settings card's (daemon-view.ts). */
 function daemonState(): { color: string; label: string } {
@@ -795,7 +928,7 @@ function daemonState(): { color: string; label: string } {
     if (w.dot === 'ok' && pi.state() !== 'exited')
         return { color: SEDGE, label: `sedge: ${w.title.toLowerCase()}` };
     if (w.dot === 'down' || pi.state() === 'exited')
-        return { color: '#e5534b', label: `sedge: ${w.title.toLowerCase()}. ${w.detail}` };
+        return { color: DANGER, label: `sedge: ${w.title.toLowerCase()}. ${w.detail}` };
     return { color: '#d29922', label: 'sedge is starting…' };
 }
 
@@ -994,6 +1127,12 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                         onPress={() => screen.set('workflows')}
                     />
                     <NavItem
+                        icon="output"
+                        label="Browser"
+                        selected={screen() === 'browser'}
+                        onPress={() => screen.set('browser')}
+                    />
+                    <NavItem
                         icon="memory"
                         label="Memory"
                         selected={screen() === 'memory'}
@@ -1054,6 +1193,83 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                             >
                                 {(name) => <AgentTree name={name} />}
                             </Each>
+                        </View>
+                    </Scroll>
+                </If>
+            </View>
+            {/* Apps: dashboards first, then the apps listed in the sidebar. */}
+            <View style={{ paddingHorizontal: z(6), flexShrink: 0, overflow: 'hidden' }}>
+                <Section
+                    label="Apps"
+                    open={appsOpen()}
+                    onPress={() => appsOpen.set(!appsOpen())}
+                    action={{ icon: 'plus', label: 'New app or dashboard', onPress: newAppMenu }}
+                />
+                <If when={appsOpen()}>
+                    <Scroll style={{ maxHeight: z(220) }}>
+                        <View style={{ gap: z(1) }}>
+                            <Each
+                                of={Object.entries(dashboards()).filter(([, d]) => fits(d.title))}
+                                key={([name]: [string, Dashboard]) => `d:${name}`}
+                            >
+                                {(entry) => (
+                                    <NavItem
+                                        icon="gauge"
+                                        label={entry()[1].title}
+                                        selected={screen() === dashboardPage(entry()[0])}
+                                        onPress={() => openDashboard(entry()[0])}
+                                        menu={() => dashboardMenu(entry()[0])}
+                                        editing={renamingApp() === `d:${entry()[0]}`}
+                                        onRename={(title) => {
+                                            renamingApp.set(null);
+                                            if (title && title !== entry()[1].title)
+                                                renameDashboard(entry()[0], title);
+                                        }}
+                                    />
+                                )}
+                            </Each>
+                            <Each
+                                of={apps().filter(
+                                    (a) => a.entry.sidebar !== false && fits(a.entry.title),
+                                )}
+                                key={(a: AppInfo) => `a:${a.name}`}
+                            >
+                                {(app) => (
+                                    <NavItem
+                                        icon="panel"
+                                        label={app().entry.title}
+                                        selected={screen() === appPage(app().name)}
+                                        onPress={() => openApp(app().name)}
+                                        menu={() => appMenu(app().name)}
+                                        editing={renamingApp() === `a:${app().name}`}
+                                        onRename={(title) => {
+                                            renamingApp.set(null);
+                                            if (title && title !== app().entry.title)
+                                                void renameApp(app().name, title).catch((e) =>
+                                                    showToast(failure(e)),
+                                                );
+                                        }}
+                                        status={
+                                            app().problems.length
+                                                ? { color: '#d29922', label: app().problems[0]! }
+                                                : undefined
+                                        }
+                                    />
+                                )}
+                            </Each>
+                            <If
+                                when={apps().length === 0 && Object.keys(dashboards()).length === 0}
+                            >
+                                <View
+                                    role="button"
+                                    onPress={newAppMenu}
+                                    style={{ paddingLeft: z(ROW.pad), paddingVertical: z(4) }}
+                                >
+                                    <Text style={{ fontSize: T.meta, color: C().fg3 }}>
+                                        Ask sedge for an app, or make a dashboard
+                                    </Text>
+                                </View>
+                            </If>
                         </View>
                     </Scroll>
                 </If>
@@ -1296,7 +1512,7 @@ export function ArchivedSheet() {
                                         borderRadius: R.sm,
                                     }}
                                 >
-                                    <Text style={{ fontSize: T.ui, color: '#e5534b' }}>Delete</Text>
+                                    <Text style={{ fontSize: T.ui, color: DANGER }}>Delete</Text>
                                 </View>
                             </View>
                         )}

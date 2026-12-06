@@ -84,7 +84,7 @@ export const sizeWords = (n: number) =>
           ? `${Math.round(n / 1024)} KB`
           : `${(n / 1024 / 1024).toFixed(1)} MB`;
 
-function base64(bytes: Uint8Array) {
+export function base64(bytes: Uint8Array) {
     let out = '';
     for (let i = 0; i < bytes.length; i += 0x8000)
         out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

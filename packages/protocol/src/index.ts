@@ -549,6 +549,47 @@ export const WorkflowRunInfo = Schema.Struct({
 });
 export type WorkflowRunInfo = typeof WorkflowRunInfo.Type;
 
+/** An app (see core's apps.ts): its entry as config.json has it, and what's wrong with it. */
+export const AppInfo = Schema.Struct({
+    name: Schema.String,
+    entry: Schema.Unknown,
+    records: Schema.Number,
+    problems: Schema.Array(Schema.String),
+});
+export type AppInfo = typeof AppInfo.Type;
+
+/** A record of an app: its id and data. */
+export const AppRecordInfo = Schema.Struct({
+    id: Schema.String,
+    data: Schema.Unknown,
+    createdAt: Schema.Number,
+    updatedAt: Schema.Number,
+});
+
+/** What an app's page shows: its records, and what each of its sources reads now. */
+export const AppSnapshotInfo = Schema.Struct({
+    records: Schema.Array(AppRecordInfo),
+    sources: Schema.Record(
+        Schema.String,
+        Schema.Struct({
+            value: Schema.Unknown,
+            at: Schema.Number,
+            error: Schema.optional(Schema.String),
+        }),
+    ),
+    /** When its page was last saved: an open page reads it again when this changes. */
+    page: Schema.optional(Schema.Number),
+});
+export type AppSnapshotInfo = typeof AppSnapshotInfo.Type;
+
+/** Sedge asking an open app's page something, through ui-sdk's agent bridge. */
+export const PageRequestInfo = Schema.Struct({
+    id: Schema.String,
+    app: Schema.String,
+    op: Schema.Literals(['snapshot', 'query', 'act']),
+    input: Schema.Unknown,
+});
+
 export class AgentError extends Schema.TaggedError<AgentError>()('AgentError', {
     message: Schema.String,
 }) {}
@@ -1001,6 +1042,114 @@ export class SedgeRpcs extends RpcGroup.make(
         success: Schema.Boolean,
         error: AgentError,
     }),
+    /** Your apps: each one's entry, how many records it keeps, what's wrong with it. */
+    Rpc.make('Apps', { success: Schema.Array(AppInfo), error: AgentError }),
+    /** An app's entry and its page. */
+    Rpc.make('App', {
+        payload: { name: Schema.String },
+        success: Schema.Struct({ entry: Schema.Unknown, html: Schema.String }),
+        error: AgentError,
+    }),
+    /** Creates or replaces an app: its entry and its page; refused, with why, when wrong. */
+    Rpc.make('SaveApp', {
+        payload: { name: Schema.String, entry: Schema.Unknown, html: Schema.String },
+        success: AppInfo,
+        error: AgentError,
+    }),
+    /** Removes an app with its page and records, and takes it off every dashboard. */
+    Rpc.make('RemoveApp', { payload: { name: Schema.String }, error: AgentError }),
+    /** An app's records and what its sources read: now, and on every change while it's open. */
+    Rpc.make('WatchApp', {
+        payload: { name: Schema.String },
+        success: AppSnapshotInfo,
+        error: AgentError,
+        stream: true,
+    }),
+    /** An app's page asking through the bridge (`sedge.*`), checked against what it may do. */
+    Rpc.make('AppCall', {
+        payload: { app: Schema.String, method: Schema.String, args: Schema.Unknown },
+        success: Schema.Unknown,
+        error: AgentError,
+    }),
+    /** Sedge's requests to open apps' pages (the desktop app answers them with AnswerPage). */
+    Rpc.make('WatchPages', { success: PageRequestInfo, stream: true }),
+    Rpc.make('AnswerPage', {
+        payload: {
+            id: Schema.String,
+            value: Schema.optional(Schema.Unknown),
+            error: Schema.optional(Schema.String),
+        },
+        success: Schema.Boolean,
+    }),
+    /** Writes a record into an app as sedge: through the outbox, so it isn't an event of the app. */
+    Rpc.make('WriteApp', {
+        payload: {
+            app: Schema.String,
+            id: Schema.optional(Schema.String),
+            data: Schema.Record(Schema.String, Schema.Unknown),
+            merge: Schema.optional(Schema.Boolean),
+        },
+        error: AgentError,
+    }),
+    /** Asks an open app's page through ui-sdk's agent bridge (the desktop app passes it on). */
+    Rpc.make('AskPage', {
+        payload: {
+            app: Schema.String,
+            op: Schema.Literals(['snapshot', 'query', 'act']),
+            input: Schema.Unknown,
+        },
+        success: Schema.Unknown,
+        error: AgentError,
+    }),
+    /** The MCP servers in pi's mcp.json, as written. */
+    Rpc.make('McpConfig', {
+        success: Schema.Struct({
+            file: Schema.String,
+            servers: Schema.Record(Schema.String, Schema.Unknown),
+        }),
+        error: AgentError,
+    }),
+    /**
+     * Adds an MCP server to mcp.json, its secrets to the keychain, and connects the daemon's
+     * servers again; how the server is doing. The client asked the user first.
+     */
+    Rpc.make('AddMcpServer', {
+        payload: {
+            name: Schema.String,
+            server: Schema.Unknown,
+            secrets: Schema.Record(Schema.String, Schema.String),
+        },
+        success: Schema.String,
+        error: AgentError,
+    }),
+    Rpc.make('RemoveMcpServer', { payload: { name: Schema.String }, error: AgentError }),
+    /**
+     * One agent-browser command in sedge's browser session (`open example.com`, `snapshot -i`,
+     * `click @e2`): what it said. The first one fetches what the browser needs.
+     */
+    Rpc.make('Browser', {
+        payload: { args: Schema.Array(Schema.String) },
+        success: Schema.Struct({ ok: Schema.Boolean, output: Schema.String }),
+        error: AgentError,
+    }),
+    /** Whether sedge's browser is there and up, and the port its screen streams on (the Browser pane). */
+    Rpc.make('BrowserStatus', {
+        success: Schema.Struct({
+            installed: Schema.Boolean,
+            connected: Schema.Boolean,
+            port: Schema.optional(Schema.Number),
+        }),
+    }),
+    /** Dashboards by name: their apps on a grid. */
+    Rpc.make('Dashboards', {
+        success: Schema.Record(Schema.String, Schema.Unknown),
+        error: AgentError,
+    }),
+    Rpc.make('SaveDashboard', {
+        payload: { name: Schema.String, dashboard: Schema.Unknown },
+        error: AgentError,
+    }),
+    Rpc.make('RemoveDashboard', { payload: { name: Schema.String }, error: AgentError }),
     /** The skills installed (pi's skills folder): name, what it's for, where it came from. */
     Rpc.make('Skills', { success: Schema.Array(SkillInfo), error: AgentError }),
     /** Skills on skills.sh for some words, as it ranks them. */

@@ -9,7 +9,7 @@ import { Icon } from '../glyphs';
 import { Paths } from 'sedge-native';
 import { sh } from '../projects';
 import { listedPackages, packageName, pastedSource, settingsPackages } from '../pi-packages';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 import { AGENT_DIR, sedge } from './connectors';
 
@@ -287,7 +287,7 @@ function HitRow(props: { h: () => Hit; first: () => boolean }) {
                         </View>
                     </If>
                     <If when={installError()?.name === props.h().name}>
-                        <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                        <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                             {`Not installed: ${installError()?.message ?? ''}`}
                         </Text>
                     </If>
@@ -360,7 +360,7 @@ export function Extensions() {
                                                     gap: z(4),
                                                     paddingHorizontal: S.sm,
                                                     height: z(22),
-                                                    borderRadius: z(11),
+                                                    borderRadius: R.round(z(22)),
                                                     backgroundColor: SEDGE_DIM,
                                                 }}
                                             >
@@ -368,7 +368,7 @@ export function Extensions() {
                                                     style={{
                                                         width: z(6),
                                                         height: z(6),
-                                                        borderRadius: z(3),
+                                                        borderRadius: R.round(z(6)),
                                                         backgroundColor: SEDGE,
                                                     }}
                                                 />
@@ -429,7 +429,7 @@ export function Extensions() {
                     </If>
                 </View>
                 <If when={installError() && !hits().some((h) => h.name === installError()!.name)}>
-                    <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                    <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                         {`${installError()?.name ?? ''} wasn't installed: ${installError()?.message ?? ''}`}
                     </Text>
                 </If>

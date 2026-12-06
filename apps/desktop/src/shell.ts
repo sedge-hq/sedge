@@ -16,7 +16,11 @@ export type Screen =
     | 'models'
     | 'agent'
     | 'manual'
-    | 'overview';
+    | 'overview'
+    | 'browser'
+    // An app in a tab of its own, and a dashboard (apps.ts).
+    | `app:${string}`
+    | `dashboard:${string}`;
 export const screen = signal<Screen>('chat');
 export const sidebarOpen = signal(true);
 /** Bumped when a new chat starts, from wherever: the chat's composer takes the cursor. */

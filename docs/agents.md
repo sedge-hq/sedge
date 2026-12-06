@@ -27,7 +27,9 @@ Ask in the TUI:
 sedge proposes a name and a purpose, shows you, and creates it when you say yes (`create_agent`).
 In the desktop app you can also make one yourself: the + beside Agents in the sidebar, or New
 agent… where a channel or signal picks who handles it.
-Ask the same way to change its purpose, give it another channel or signal, or remove it.
+Ask the same way to change its purpose, give it another channel or signal, or remove it. In the
+desktop app, right-click an agent in the sidebar to open its settings, what it did (Activity) or
+what it remembers (Memory), or to remove it.
 Removing an agent gives its channels and signals back to `main` and stops its timers; its memory
 folder stays.
 

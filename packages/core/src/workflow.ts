@@ -116,6 +116,20 @@ export const RememberNode = Schema.Struct({
     ...At,
 });
 
+export const AppNode = Schema.Struct({
+    type: Schema.Literal('app'),
+    /** The app (config `apps`) the step writes into. */
+    app: Schema.String,
+    /** `add`: puts the records in and goes on. `wait`: and waits until each one is done. */
+    action: Schema.Literals(['add', 'wait']),
+    /** The record, as JSON with `{{…}}` filled in; an array puts in one each. */
+    record: Schema.String,
+    /** With `wait`: the agent that works each record; you, when left out. */
+    agent: Schema.optional(Schema.String),
+    ...Title,
+    ...At,
+});
+
 export const WorkflowNodeSchema = Schema.Union([
     StartNode,
     FilterNode,
@@ -128,6 +142,7 @@ export const WorkflowNodeSchema = Schema.Union([
     WaitNode,
     ThrottleNode,
     RememberNode,
+    AppNode,
 ]);
 
 export const WorkflowEdgeSchema = Schema.Struct({

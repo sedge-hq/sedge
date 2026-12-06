@@ -1,4 +1,6 @@
-import { cp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { AGENT_BROWSER_VERSION } from '../packages/core/src/pins';
+import { buildFor, downloadBuild } from '../packages/daemon/src/browser';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTON_WASM } from '../packages/agent/src/images';
@@ -131,6 +133,21 @@ for (const { os, cpu } of targets) {
     });
     await cp(join(pi, 'docs'), join(bin, 'docs'), { recursive: true });
     await cp(join(pi, 'README.md'), join(bin, 'README.md'));
+    // The skills sedge ships (core's builtin-skills.ts finds them here).
+    await cp(join(root, 'skills'), join(bin, 'skills'), { recursive: true });
+    // The browser sedge drives (daemon/browser.ts looks beside sedge first): the pinned build,
+    // checked against its checksum. Windows on ARM has none; there sedge says so when asked.
+    const browserOs = os === 'windows' ? 'win32' : os;
+    if (buildFor(browserOs, cpu)) {
+        const exe = join(bin, os === 'windows' ? 'agent-browser.exe' : 'agent-browser');
+        await writeFile(exe, await downloadBuild(browserOs, cpu));
+        await chmod(exe, 0o755);
+        if (os === 'darwin' && signer) {
+            await sign(exe, signer.identity, { identifier: 'sh.sedge.agent-browser', jit: false });
+            if (signer.notary) toNotarize.push(exe);
+        }
+        console.log(`  agent-browser ${AGENT_BROWSER_VERSION}`);
+    }
     // "What's new" and /changelog read this: sedge's changes, not pi's.
     await cp(join(cli, 'CHANGELOG.md'), join(bin, 'CHANGELOG.md'));
     await cp(

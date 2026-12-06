@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { THINKING_LEVELS } from './model';
 import type { SedgePaths } from './paths';
 import { WorkflowSchema } from './workflow';
+import { AppEntry, DashboardEntry } from './apps';
 
 const Policy = Schema.Literals(['allow', 'ask', 'deny']);
 export type Policy = typeof Policy.Type;
@@ -254,6 +255,13 @@ export const SedgeConfig = Schema.Struct({
      * starts from hands it its events instead of waking its agent.
      */
     workflows: Schema.optional(Schema.Record(Schema.String, WorkflowSchema)),
+    /**
+     * Apps by name (see apps.ts): what each is, reads and may do. Their pages are in the apps
+     * folder of sedge's home; their records in the database.
+     */
+    apps: Schema.optional(Schema.Record(Schema.String, AppEntry)),
+    /** Dashboards by name: apps laid out on a grid, each a tile. */
+    dashboards: Schema.optional(Schema.Record(Schema.String, DashboardEntry)),
     /**
      * Accounts signed in to with OAuth (Google, Microsoft), by name. Connections name the account
      * they use in a sign-in setting, so one sign-in serves several. Added by signing in.

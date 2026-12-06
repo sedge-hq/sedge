@@ -10,7 +10,7 @@ import { sh } from '../projects';
 import { prefs, setPref, words } from '../prefs';
 import { Popup } from '../popup';
 import { whyNot } from '../mcp-words';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE } from '../theme';
 import { Button, Muted, tip } from '../ui';
 import { config } from '../config';
 
@@ -127,19 +127,19 @@ export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy:
                             style={{
                                 width: z(7),
                                 height: z(7),
-                                borderRadius: z(4),
+                                borderRadius: R.round(z(7)),
                                 backgroundColor:
                                     s().state === 'connected'
                                         ? SEDGE
                                         : s().state === 'disabled'
                                           ? C().fg3
-                                          : '#e5534b',
+                                          : DANGER,
                             }}
                         />
                         <Text
                             style={{
                                 fontSize: T.meta,
-                                color: s().state === 'connected' ? C().fg2 : '#e5534b',
+                                color: s().state === 'connected' ? C().fg2 : DANGER,
                                 numberOfLines: 1,
                                 textOverflow: 'ellipsis',
                                 flexShrink: 1,
@@ -169,11 +169,9 @@ export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy:
                             gap: z(4),
                             height: z(22),
                             paddingHorizontal: S.sm,
-                            borderRadius: z(11),
+                            borderRadius: R.round(z(22)),
                             borderWidth: 1,
-                            borderColor: outside(s().name)
-                                ? 'rgba(210,153,34,0.5)'
-                                : 'rgba(63,185,80,0.45)',
+                            borderColor: outside(s().name) ? 'rgba(210,153,34,0.5)' : SEDGE_EDGE,
                             backgroundColor: outside(s().name)
                                 ? 'rgba(210,153,34,0.12)'
                                 : SEDGE_DIM,
@@ -216,7 +214,7 @@ export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy:
                                     paddingHorizontal: S.sm,
                                     height: z(20),
                                     justifyContent: 'center',
-                                    borderRadius: z(10),
+                                    borderRadius: R.round(z(20)),
                                     backgroundColor: C().sunken,
                                 }}
                             >
@@ -310,7 +308,7 @@ export function AddServerSheet(props: {
                 style={{
                     flexDirection: 'row',
                     padding: z(2),
-                    borderRadius: R.sm + 1,
+                    borderRadius: R.sm,
                     backgroundColor: C().sunken,
                     borderWidth: 1,
                     borderColor: C().border,
@@ -330,7 +328,7 @@ export function AddServerSheet(props: {
                             paddingHorizontal: S.md,
                             height: z(26),
                             justifyContent: 'center',
-                            borderRadius: R.sm - 1,
+                            borderRadius: R.xs,
                             backgroundColor: kind() === v ? C().raised : 'transparent',
                         }}
                     >
@@ -381,10 +379,10 @@ export function AddServerSheet(props: {
                         paddingHorizontal: S.sm + 2,
                         height: z(26),
                         justifyContent: 'center',
-                        borderRadius: z(13),
+                        borderRadius: R.round(z(26)),
                         backgroundColor: SEDGE_DIM,
                         borderWidth: 1,
-                        borderColor: 'rgba(63,185,80,0.4)',
+                        borderColor: SEDGE_EDGE,
                     }}
                 >
                     <Text style={{ fontSize: T.meta, color: SEDGE }}>All agents</Text>
@@ -405,7 +403,7 @@ export function AddServerSheet(props: {
                     style={{
                         width: z(16),
                         height: z(16),
-                        borderRadius: z(4),
+                        borderRadius: R.xs,
                         marginTop: z(1),
                         borderWidth: 1,
                         borderColor: isOutside() ? SEDGE : C().fg3,

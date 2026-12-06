@@ -70,6 +70,11 @@ const setup = async (extras: (dir: string) => Promise<Extras> = async () => ({})
         },
         signals: async () => 'Connected:\n(none)',
         workflows: async () => 'No workflows yet.',
+        apps: async () => 'No apps yet.',
+        app: async () => 'No such app.',
+        postToApp: async () => 'Put in.',
+        appPage: async () => 'Not open.',
+        browser: async () => 'No browser.',
         findSkills: async () => 'Nothing on skills.sh.',
         findPackages: async () => 'No packages yet.',
         setTimer: async (run) => {
