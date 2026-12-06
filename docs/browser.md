@@ -1,6 +1,6 @@
 ---
 title: Browser
-description: Sedge has a browser of its own: it browses, fills forms and checks pages, and you watch or take over.
+description: 'Sedge has a browser of its own: it browses, fills forms and checks pages, and you watch or take over.'
 ---
 
 Sedge can use a real browser: open pages, read them, click, type, fill forms, take screenshots.

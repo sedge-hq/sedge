@@ -318,6 +318,7 @@ await sedge.saveDashboard('ops', {
         { app: 'releases', x: 0, y: 0, w: 15, h: 10 },
         { app: 'ci-failures', x: 15, y: 0, w: 9, h: 6 },
     ],
+    background: { fill: 'aurora', pattern: 'dots' },
 });
 log('saved the releases app and the ops dashboard');
 Bun.spawnSync(
