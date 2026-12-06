@@ -27,7 +27,7 @@ describe('components', { timeout: READING }, () => {
 });
 
 /** Web pages' CSS, not NSH styles: an app's page (app-page.ts) and ui-sdk's (ui-sdk.gen.ts). */
-const WEB = /(^|\/)(app-page\.ts|ui-sdk\.gen\.ts)$/;
+const WEB = /(^|[\\/])(app-page\.ts|ui-sdk\.gen\.ts)$/;
 
 describe('style values', { timeout: READING }, () => {
     it('use only what NSH parses', async () => {
