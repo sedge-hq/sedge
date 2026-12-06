@@ -40,8 +40,9 @@ tar -xzf sedge-desktop-*-linux-x64.tar.gz
 ./*/install.sh
 ```
 
-It needs GTK 4. You can also run the program in the unpacked folder as it is. There's no AppImage
-yet.
+It needs GTK 4 and WebKitGTK 6.0, which shows [apps](./apps.md) (`libgtk-4-1` and
+`libwebkitgtk-6.0-4` on Debian and Ubuntu). You can also run the program in the unpacked folder as
+it is. There's no AppImage yet.
 
 ### Windows
 
