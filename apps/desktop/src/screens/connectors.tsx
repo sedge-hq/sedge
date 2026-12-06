@@ -22,7 +22,7 @@ import {
 import { whyFailed } from '../plain';
 import { Popup } from '../popup';
 import { showToast } from '../chatmeta';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Header, Muted, tip } from '../ui';
 import { addAccount } from '../accounts';
 import { kindMark, markSource } from '../brand';
@@ -317,12 +317,12 @@ function StateDot(props: { state?: Item['state'] }) {
                     style={{
                         width: z(6),
                         height: z(6),
-                        borderRadius: z(3),
+                        borderRadius: R.round(z(6)),
                         backgroundColor:
                             props.state === 'Connected'
                                 ? SEDGE
                                 : props.state === 'Failed'
-                                  ? '#e5534b'
+                                  ? DANGER
                                   : C().fg3,
                     }}
                 />
@@ -356,7 +356,7 @@ function CardView(props: { item: () => Item }) {
                 minHeight: z(112),
                 padding: S.md + 2,
                 gap: S.sm,
-                borderRadius: R.md + 2,
+                borderRadius: R.lg,
                 borderWidth: 1,
                 borderColor: hover() ? C().fg3 : C().border,
                 backgroundColor: C().raised,
@@ -367,7 +367,7 @@ function CardView(props: { item: () => Item }) {
                     style={{
                         width: z(32),
                         height: z(32),
-                        borderRadius: z(8),
+                        borderRadius: R.md,
                         alignItems: 'center',
                         justifyContent: 'center',
                         backgroundColor: C().sunken,
@@ -486,7 +486,7 @@ function Sheet() {
                     style={{
                         width: z(44),
                         height: z(44),
-                        borderRadius: z(10),
+                        borderRadius: R.md,
                         alignItems: 'center',
                         justifyContent: 'center',
                         backgroundColor: C().sunken,
@@ -607,7 +607,7 @@ function Sheet() {
                         >{`Open this link to pair: ${invite()}`}</Text>
                     </If>
                     <If when={error()}>
-                        <Text style={{ fontSize: T.meta, color: '#e5534b' }}>{error()}</Text>
+                        <Text style={{ fontSize: T.meta, color: DANGER }}>{error()}</Text>
                     </If>
                 </View>
             </Scroll>
@@ -737,7 +737,7 @@ export function Connectors() {
                     style={{
                         flexDirection: 'row',
                         padding: z(2),
-                        borderRadius: R.sm + 2,
+                        borderRadius: R.md,
                         backgroundColor: C().sunken,
                         gap: z(2),
                     }}

@@ -268,6 +268,58 @@ await sedge.saveWorkflow('ci-triage', {
     ],
 });
 log('saved the ci-triage workflow');
+
+// Apps: the Kanban board from sedge's own skill, with a few cards; a tile of ci's latest events;
+// and a dashboard of the two.
+const skill = await Bun.file(join(repo, 'skills/sedge-apps/SKILL.md')).text();
+const board = /```html\n([\s\S]*?)```/.exec(skill)![1]!;
+await sedge.saveApp(
+    'releases',
+    { title: 'Release 0.20', signal: {}, size: { w: 16, h: 10 } },
+    board,
+);
+for (const [title, status] of [
+    ['Write the release notes', 'doing'],
+    ['Check the Windows installer', 'todo'],
+    ['Record the demo', 'todo'],
+    ['Fix the flaky sandbox test', 'done'],
+    ['Bump pi to 1.8', 'done'],
+] as const)
+    await sedge.writeApp('releases', { title, status });
+await sedge.saveApp(
+    'ci-failures',
+    {
+        title: 'CI failures',
+        sidebar: false,
+        size: { w: 8, h: 6 },
+        sources: [{ id: 'ci', kind: 'signal', signal: 'ci', keep: 6 }],
+    },
+    `<style>
+  ul { list-style: none; margin: 0; padding: var(--sedge-space-3); display: grid; gap: var(--sedge-space-2); }
+  li { display: grid; gap: 2px; padding: var(--sedge-space-2) var(--sedge-space-3); border: 1px solid var(--sedge-border); border-radius: var(--sedge-radius-sm); background: var(--sedge-raised); }
+  .t { font-size: var(--sedge-text-ui); } .m { font-size: var(--sedge-text-meta); color: var(--sedge-fg3); }
+  .empty { padding: var(--sedge-space-3); color: var(--sedge-fg3); }
+</style>
+<ul id="list"></ul>
+<script type="module">
+  const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const render = ({ sources }) => {
+    const events = sources.ci?.value ?? [];
+    document.getElementById('list').innerHTML = events.length
+      ? events.map((e) => \`<li><span class="t">\${esc(e.text.split('\\n')[0])}</span><span class="m">\${new Date(e.at).toLocaleTimeString()} · \${esc(e.outcome)}</span></li>\`).join('')
+      : '<li class="empty">No failures. Good.</li>';
+  };
+  sedge.on('change', render); render(await sedge.ready);
+</script>`,
+);
+await sedge.saveDashboard('ops', {
+    title: 'Ops',
+    tiles: [
+        { app: 'releases', x: 0, y: 0, w: 15, h: 10 },
+        { app: 'ci-failures', x: 15, y: 0, w: 9, h: 6 },
+    ],
+});
+log('saved the releases app and the ops dashboard');
 Bun.spawnSync(
     [
         ...cli,
@@ -375,6 +427,9 @@ if (process.env.SHOTS_CHECK) {
 }
 // The canvas gets the window's width: the sidebar folds away for this one.
 await shot('workflows', { sidebar: false, workflow: 'ci-triage', workflowPane: 'runs' }, 4);
+await command({ sidebar: true }, 1);
+await shot('app', { screen: 'app:releases' }, 6);
+await shot('dashboard', { sidebar: false, screen: 'dashboard:ops' }, 7);
 await command({ sidebar: true }, 1);
 await shot('skills', { skillSearch: 'pdf' }, 6);
 await shot('agent', { agentPage: 'ci' });

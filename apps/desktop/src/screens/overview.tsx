@@ -18,7 +18,7 @@ import {
     status,
     threadLabel,
 } from '../store';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { shortPaths } from '../config';
 import { daemonNow, daemonWords } from '../lifecycle';
 
@@ -133,7 +133,7 @@ function Line(props: {
                 style={{
                     width: z(7),
                     height: z(7),
-                    borderRadius: z(4),
+                    borderRadius: R.round(z(7)),
                     backgroundColor: props.dot,
                 }}
             />
@@ -284,7 +284,7 @@ export function Overview() {
                                 <Line
                                     dot={
                                         troubled().includes(c())
-                                            ? '#e5534b'
+                                            ? DANGER
                                             : c().running
                                               ? SEDGE
                                               : C().fg3
@@ -314,7 +314,7 @@ export function Overview() {
                                 <Line
                                     dot={
                                         e().error
-                                            ? '#e5534b'
+                                            ? DANGER
                                             : e().status === 'done'
                                               ? SEDGE
                                               : '#d29922'

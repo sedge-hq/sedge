@@ -7,7 +7,7 @@ import { effect, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { pickModel, pickThinking, THINKING_LEVELS } from '../pickers';
 import { daemon, models, refreshSettings } from '../store';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Card, Header, Muted } from '../ui';
 
 type Config = Record<string, any>;
@@ -159,7 +159,7 @@ function NumberField(props: { path: string; label: string; help: string; unit?: 
                 <Muted>{props.unit!}</Muted>
             </If>
             <If when={get(props.path) !== undefined && !Number.isFinite(Number(get(props.path)))}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b' }}>Enter a number</Text>
+                <Text style={{ fontSize: T.meta, color: DANGER }}>Enter a number</Text>
             </If>
         </Field>
     );
@@ -200,7 +200,7 @@ function Toggle(props: { path: string; label: string; help: string; fallback: bo
                 style={{
                     width: z(36),
                     height: z(20),
-                    borderRadius: z(10),
+                    borderRadius: R.round(z(20)),
                     padding: z(2),
                     backgroundColor: on() ? SEDGE : C().selected,
                     alignItems: on() ? 'flex-end' : 'flex-start',
@@ -210,7 +210,7 @@ function Toggle(props: { path: string; label: string; help: string; fallback: bo
                     style={{
                         width: z(16),
                         height: z(16),
-                        borderRadius: z(8),
+                        borderRadius: R.round(z(16)),
                         backgroundColor: '#fff',
                     }}
                 />
@@ -295,7 +295,7 @@ export function Configuration() {
                     <Text
                         style={{
                             fontSize: T.meta,
-                            color: message()?.tone === 'error' ? '#e5534b' : C().fg2,
+                            color: message()?.tone === 'error' ? DANGER : C().fg2,
                             numberOfLines: 1,
                             textOverflow: 'ellipsis',
                             flexShrink: 1,

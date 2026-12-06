@@ -269,7 +269,12 @@ export async function decide(
     return true;
 }
 
+/** More to read with every refresh (apps.ts reads the apps and dashboards). */
+const refreshListeners: Array<() => Promise<void>> = [];
+export const onRefresh = (listener: () => Promise<void>) => refreshListeners.push(listener);
+
 export async function refresh() {
+    for (const listener of refreshListeners) void listener().catch(() => undefined);
     const started = Date.now();
     try {
         const [a, i, o, c, s] = await Promise.all([
@@ -303,12 +308,17 @@ export async function refreshSettings() {
     ]);
 }
 
+/** More to do each time the daemon is reached (apps.ts loads the apps; app-view.ts watches pages). */
+const connectListeners: Array<() => void> = [];
+export const onDaemon = (listener: () => void) => connectListeners.push(listener);
+
 export function startAll() {
     daemon.onConnect(() => {
         void refresh();
         void refreshSettings();
         watchApprovals();
         void daemon.stream('Watch', null, () => void refresh()).catch(() => undefined);
+        for (const listener of connectListeners) listener();
     });
     setInterval(() => {
         if (daemon.status() === 'connected') void refresh();

@@ -32,6 +32,10 @@
         },
         "clipboard": true,
         "picker": true,
-        "notifications": true
+        "notifications": true,
+        "webview": {
+            "hosts": ["127.0.0.1"],
+            "runtimeOrigin": true
+        }
     }
 }

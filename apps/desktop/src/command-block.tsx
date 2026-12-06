@@ -6,10 +6,10 @@ import { Input } from 'nsh/base';
 import { endedAs, shownOutput } from './command-output';
 import type { ShellWaiting } from '../../../packages/core/src/shell-input';
 import { bindKeys } from './keys';
-import { C, R, S, SEDGE, T, z } from './theme';
+import { C, R, S, SEDGE, T, z, DANGER, SEDGE_EDGE } from './theme';
 import { IconButton, tip } from './ui';
 
-const RED = '#e5534b';
+const RED = DANGER;
 /** Blocks showing their whole output, by id: a row that scrolls away forgets its own state. */
 const whole = signal<Record<string, boolean>>({});
 
@@ -93,7 +93,7 @@ function InputLine(props: {
                 paddingRight: S.xs,
                 paddingVertical: z(2),
                 borderTopWidth: 1,
-                borderColor: asking() ? 'rgba(63,185,80,0.6)' : C().border,
+                borderColor: asking() ? SEDGE_EDGE : C().border,
             }}
         >
             <Text

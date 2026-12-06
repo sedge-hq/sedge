@@ -20,7 +20,7 @@ import { chooseOption } from '../modelpicker';
 import { openExternal } from '../run';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { chatsSignedIn } from '../tabs';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z } from '../theme';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 import { words } from '../prefs';
 
@@ -66,7 +66,7 @@ type Info = {
     downloads: Download[];
 };
 
-const RED = '#e5534b';
+const RED = DANGER;
 const PROVIDER = 'sedge-local';
 
 export const localInfo = signal<Info | null>(null);
@@ -183,7 +183,7 @@ function FitPill(props: { fit: () => Fit }) {
             style={{
                 height: z(20),
                 paddingHorizontal: S.sm,
-                borderRadius: z(10),
+                borderRadius: R.round(z(20)),
                 justifyContent: 'center',
                 backgroundColor: props.fit() === 'good' ? SEDGE_DIM : C().sunken,
             }}
@@ -288,11 +288,17 @@ function DownloadRow(props: { d: () => Download; first: () => boolean }) {
         <View style={row(props.first())}>
             <View style={{ flex: 1, minWidth: 0, gap: z(6) }}>
                 <Name text={() => props.d().name} />
-                <View style={{ height: z(4), borderRadius: z(2), backgroundColor: C().selected }}>
+                <View
+                    style={{
+                        height: z(4),
+                        borderRadius: R.round(z(4)),
+                        backgroundColor: C().selected,
+                    }}
+                >
                     <View
                         style={{
                             height: z(4),
-                            borderRadius: z(2),
+                            borderRadius: R.round(z(4)),
                             width: `${Math.round(share() * 1000) / 10}%`,
                             backgroundColor: going() ? SEDGE : C().fg3,
                         }}

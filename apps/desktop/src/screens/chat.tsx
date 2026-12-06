@@ -73,7 +73,7 @@ import { draftKey, front } from '../sessions';
 import { pi } from '../store';
 import { chatMoved } from '../tabs';
 import { switcherOpen } from '../sidebar';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER, DANGER_EDGE } from '../theme';
 import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
 
 /** The readable column. */
@@ -435,7 +435,7 @@ function ChatItem(props: { item: () => Item }) {
                             style={{
                                 maxWidth: '82%',
                                 backgroundColor: SEDGE,
-                                borderRadius: z(12),
+                                borderRadius: R.lg,
                                 paddingHorizontal: S.lg,
                                 paddingVertical: S.sm + 2,
                             }}
@@ -532,11 +532,7 @@ function ChatItem(props: { item: () => Item }) {
                     icon="terminal"
                     label={() => toolLine(String(it().name), String(it().args))}
                     tone={() =>
-                        it().state === 'error'
-                            ? '#e5534b'
-                            : it().state === 'running'
-                              ? SEDGE
-                              : C().fg3
+                        it().state === 'error' ? DANGER : it().state === 'running' ? SEDGE : C().fg3
                     }
                 >
                     <If
@@ -763,7 +759,7 @@ function ToolStatus(props: { id: string; since: number }) {
                         fontSize: T.ui,
                         color:
                             tool()?.state === 'error'
-                                ? '#e5534b'
+                                ? DANGER
                                 : tool()?.state === 'ok'
                                   ? SEDGE
                                   : C().fg2,
@@ -820,7 +816,7 @@ function Typing(props: { label: string }) {
                         style={{
                             width: z(6),
                             height: z(6),
-                            borderRadius: z(3),
+                            borderRadius: R.round(z(6)),
                             backgroundColor: C().fg2,
                             opacity: tick() === i ? 0.95 : 0.3,
                         }}
@@ -893,14 +889,14 @@ export function AttachmentChip(props: { a: () => Attachment; onRemove: () => voi
                 paddingRight: z(4),
                 borderRadius: R.md,
                 borderWidth: 1,
-                borderColor: bad() ? 'rgba(229,83,75,0.55)' : C().border,
+                borderColor: bad() ? DANGER_EDGE : C().border,
                 backgroundColor: C().sunken,
                 maxWidth: z(260),
             }}
         >
             <If
                 when={props.a().kind === 'image'}
-                else={<Icon name="file" size={16} color={bad() ? '#e5534b' : C().fg2} />}
+                else={<Icon name="file" size={16} color={bad() ? DANGER : C().fg2} />}
             >
                 <View
                     role="button"
@@ -914,7 +910,7 @@ export function AttachmentChip(props: { a: () => Attachment; onRemove: () => voi
                     style={{
                         width: z(36),
                         height: z(36),
-                        borderRadius: z(6),
+                        borderRadius: R.sm,
                         overflow: 'hidden',
                         flexShrink: 0,
                         alignItems: 'center',
@@ -946,7 +942,7 @@ export function AttachmentChip(props: { a: () => Attachment; onRemove: () => voi
                 <Text
                     style={{
                         fontSize: z(10.5),
-                        color: bad() ? '#e5534b' : C().fg3,
+                        color: bad() ? DANGER : C().fg3,
                         numberOfLines: 1,
                         textOverflow: 'ellipsis',
                     }}

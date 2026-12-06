@@ -147,6 +147,14 @@ export const freshNode = (type: NodeType, at: Point): WorkflowNode => {
             return { type, every: '10m', ...place };
         case 'remember':
             return { type, name: 'last_event', value: '{{event.text}}', ...place };
+        case 'app':
+            return {
+                type,
+                app: '',
+                action: 'add',
+                record: '{"title": "{{event.text}}", "status": "todo"}',
+                ...place,
+            };
     }
 };
 

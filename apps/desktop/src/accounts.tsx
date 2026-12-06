@@ -11,7 +11,7 @@ import { accounts, connections, daemon, kinds, refreshSettings, type Account } f
 import { connectorsTab } from './screens/connectors';
 import { screen } from './shell';
 import { Popup } from './popup';
-import { C, R, S, SEDGE, T, z } from './theme';
+import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from './theme';
 import { Button, Muted } from './ui';
 import { BUILT_IN } from './builtin-providers';
 import {
@@ -191,11 +191,11 @@ function Problem(props: { message: string }) {
                 padding: S.sm + 2,
                 borderRadius: R.sm,
                 borderWidth: 1,
-                borderColor: 'rgba(229,83,75,0.5)',
-                backgroundColor: 'rgba(229,83,75,0.08)',
+                borderColor: DANGER_EDGE,
+                backgroundColor: DANGER_DIM,
             }}
         >
-            <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+            <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                 {props.message}
             </Text>
         </View>
@@ -337,7 +337,7 @@ function ProviderChoice(props: { f: () => Found }) {
                 style={{
                     width: z(32),
                     height: z(32),
-                    borderRadius: z(16),
+                    borderRadius: R.round(z(32)),
                     alignItems: 'center',
                     justifyContent: 'center',
                     backgroundColor: C().raised,
@@ -900,7 +900,7 @@ export function AccountSheet() {
                                             style={field()}
                                         />
                                         <If when={problem && custom.authorize() && custom.token()}>
-                                            <Text style={{ fontSize: T.meta, color: '#e5534b' }}>
+                                            <Text style={{ fontSize: T.meta, color: DANGER }}>
                                                 {problem ?? ''}
                                             </Text>
                                         </If>

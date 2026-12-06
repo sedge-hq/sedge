@@ -8,6 +8,8 @@
         "use-cases",
         "channels-and-signals",
         "workflows",
+        "apps",
+        "browser",
         "accounts",
         "agents",
         "memory",

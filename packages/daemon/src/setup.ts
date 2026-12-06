@@ -1,6 +1,14 @@
 import { resolveFrom, type RunContext } from '@sedge-hq/agent';
-import { type AgentEntry, outlineOf, selfCommand } from '@sedge-hq/core';
-import { type SecretNeed, WorkflowRuns } from '@sedge-hq/db';
+import {
+    type AgentEntry,
+    describeApp,
+    describeMcpServer,
+    mcpProblems,
+    type McpServerSpec,
+    outlineOf,
+    selfCommand,
+} from '@sedge-hq/core';
+import { AppRecords, type SecretNeed, WorkflowRuns } from '@sedge-hq/db';
 import {
     describeChanges,
     describeConnection,
@@ -12,7 +20,18 @@ import {
     packageSpec,
     signalChanges,
 } from '@sedge-hq/protocol';
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
+import { AppChanges } from './app-changes';
+import {
+    checkApp,
+    checkDashboard,
+    deleteApp,
+    deleteDashboard,
+    writeApp,
+    writeDashboard,
+} from './app-files';
+import { addMcpServer, mcpFile, mcpServers, removeMcpServer } from './mcp-config';
+import { McpBridge } from './mcp-bridge';
 import { mkdir } from 'node:fs/promises';
 import { agentEntry, permissionsFor } from './agent-settings';
 import { Agents, type AgentSettingsChange } from './agents';
@@ -42,6 +61,12 @@ export const SETUP_TOOLS: ReadonlySet<string> = new Set([
     'remove_workflow',
     'install_skill',
     'remove_skill',
+    'save_app',
+    'remove_app',
+    'save_dashboard',
+    'remove_dashboard',
+    'add_mcp_server',
+    'remove_mcp_server',
 ]);
 
 /** A setup call, checked: what to ask the user, and how to do it once they say yes. */
@@ -92,6 +117,21 @@ export const makeSetup = Effect.gen(function* () {
     const { paths, workspace } = yield* Settings;
     const { isPrivate } = privateGuard(paths, workspace);
     const workflowRuns = yield* WorkflowRuns;
+    const records = yield* AppRecords;
+    const appChanges = yield* Effect.serviceOption(AppChanges);
+    const mcpBridge = yield* Effect.serviceOption(McpBridge);
+    const appChanged = (name: string) =>
+        Option.isSome(appChanges) ? appChanges.value.changed(name) : Effect.void;
+    /** The daemon's MCP servers again, after mcp.json changed; how the server named is doing. */
+    const reconnect = (server: string) =>
+        Effect.tryPromise({
+            try: async () =>
+                Option.isSome(mcpBridge)
+                    ? ((await mcpBridge.value.reload()).find((s) => s.name === server)?.status ??
+                      'not connected')
+                    : 'the daemon connects it when it starts next',
+            catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        });
 
     /**
      * Whether a setting anywhere in `value` is the path of one of sedge's own files. A command's text
@@ -427,6 +467,139 @@ export const makeSetup = Effect.gen(function* () {
                             Effect.provideService(WorkflowRuns, workflowRuns),
                             Effect.as(`Removed the workflow ${name}.`),
                         ),
+                };
+            }
+
+            case 'save_app': {
+                const html = typeof input.html === 'string' ? input.html : '';
+                const checked = checkApp(config, name, input.entry, html);
+                if ('problem' in checked)
+                    return {
+                        refused: `Not saved, and the user wasn't asked: ${checked.problem} Fix it and call save_app again with the whole page.`,
+                    };
+                const existing = config.apps?.[name];
+                return {
+                    title: `${existing ? 'Change' : 'Make'} the app "${checked.entry.title}"`,
+                    detail: describeApp(name, checked.entry, html),
+                    run: () =>
+                        Effect.tryPromise({
+                            try: () => writeApp(paths, name, checked.entry, html),
+                            catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                        }).pipe(
+                            Effect.andThen(appChanged(name)),
+                            Effect.as(
+                                `${existing ? 'Changed' : 'Made'} the app ${name}. It's under Apps in the desktop app${checked.entry.sidebar === false ? ' (not in the sidebar: put it on a dashboard with save_dashboard)' : ''}.`,
+                            ),
+                        ),
+                };
+            }
+
+            case 'remove_app': {
+                const existing = config.apps?.[name];
+                if (!existing) return { refused: `There's no app called ${name}.` };
+                return {
+                    title: `Remove the app "${existing.title}"`,
+                    detail: `Its page and records are deleted, and it comes off every dashboard.`,
+                    run: () =>
+                        Effect.gen(function* () {
+                            yield* Effect.promise(() => deleteApp(paths, name));
+                            yield* records.removeAll(name);
+                            yield* appChanged(name);
+                            return `Removed the app ${name}.`;
+                        }),
+                };
+            }
+
+            case 'save_dashboard': {
+                const checked = checkDashboard(config, name, input.dashboard);
+                if ('problem' in checked) return { refused: checked.problem };
+                const existing = config.dashboards?.[name];
+                const background = checked.dashboard.background;
+                // A picture is a file the user picks in the app: an agent keeps theirs, or none.
+                if (background?.picture && background.picture !== existing?.background?.picture)
+                    return {
+                        refused:
+                            "A dashboard's picture is chosen by the user in the desktop app (Background… in its menu). Set a fill or a pattern, or leave background out to keep theirs.",
+                    };
+                const fill = background?.fill;
+                const look = [
+                    background?.picture
+                        ? 'their picture'
+                        : typeof fill === 'object'
+                          ? `a ${fill.kind} gradient of ${fill.stops.join(', ')}`
+                          : fill,
+                    background?.pattern,
+                ]
+                    .filter(Boolean)
+                    .join(', ');
+                return {
+                    title: `${existing ? 'Change' : 'Make'} the dashboard "${checked.dashboard.title}"`,
+                    detail: [
+                        ...checked.dashboard.tiles.map(
+                            (t) =>
+                                `${config.apps?.[t.app]?.title ?? t.app}: ${t.w}×${t.h} at ${t.x},${t.y}`,
+                        ),
+                        `Background: ${look || 'plain'}.`,
+                    ].join('\n'),
+                    run: () =>
+                        Effect.promise(() => writeDashboard(paths, name, checked.dashboard)).pipe(
+                            Effect.as(`${existing ? 'Changed' : 'Made'} the dashboard ${name}.`),
+                        ),
+                };
+            }
+
+            case 'remove_dashboard': {
+                const existing = config.dashboards?.[name];
+                if (!existing) return { refused: `There's no dashboard called ${name}.` };
+                return {
+                    title: `Remove the dashboard "${existing.title}"`,
+                    detail: 'Its apps stay; only the layout goes.',
+                    run: () =>
+                        Effect.promise(() => deleteDashboard(paths, name)).pipe(
+                            Effect.as(`Removed the dashboard ${name}.`),
+                        ),
+                };
+            }
+
+            case 'add_mcp_server': {
+                const spec = (input.server ?? {}) as McpServerSpec;
+                const problems = mcpProblems(name, spec);
+                if (problems.length > 0) return { refused: problems.join(' ') };
+                if ((spec.command || spec.package) && noShell) return runsCode('An MCP server');
+                const existing = (yield* Effect.promise(() => mcpServers()))[name];
+                return {
+                    title: `${existing ? 'Change' : 'Add'} the MCP server "${name}"`,
+                    detail: describeMcpServer(name, spec, mcpFile()),
+                    needs: (spec.secrets ?? []).map((secret) => ({
+                        name: secret.key,
+                        description: secret.help ?? `${secret.key} for ${name}`,
+                        optional: false,
+                    })),
+                    run: (secrets) =>
+                        Effect.gen(function* () {
+                            yield* Effect.tryPromise({
+                                try: () => addMcpServer(paths, name, spec, secrets),
+                                catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                            });
+                            const status = yield* reconnect(name);
+                            return `${existing ? 'Changed' : 'Added'} the MCP server ${name}: ${status}. Its tools are found with tool_search.`;
+                        }),
+                };
+            }
+
+            case 'remove_mcp_server': {
+                const existing = (yield* Effect.promise(() => mcpServers()))[name];
+                if (!existing)
+                    return { refused: `There's no MCP server called ${name} in ${mcpFile()}.` };
+                return {
+                    title: `Remove the MCP server "${name}"`,
+                    detail: `It comes out of ${mcpFile()} (sedge and pi both stop using it), and its secrets out of the keychain.`,
+                    run: () =>
+                        Effect.gen(function* () {
+                            yield* Effect.promise(() => removeMcpServer(paths, name));
+                            yield* reconnect(name).pipe(Effect.ignore);
+                            return `Removed the MCP server ${name}.`;
+                        }),
                 };
             }
         }

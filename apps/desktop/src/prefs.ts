@@ -33,6 +33,8 @@ export type Prefs = {
     manualPage?: string;
     /** The Manual's nav groups closed. */
     manualClosed?: string[];
+    /** Side panels' widths as dragged, by kind (`app`, `dashboard`, `workflows`), at 100 %. */
+    panelWidths?: Record<string, number>;
 };
 
 const file = config.files.prefs;

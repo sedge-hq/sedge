@@ -68,12 +68,44 @@ Servers that **sign in with OAuth** work in the daemon once you've signed in fro
 the same sign-in and refreshes it the way pi does, without the two ever refreshing at once. If a
 sign-in expires, the server's status says so; sign in again from the TUI.
 
+### Add MCP servers
+
+Ask sedge ("add the Linear MCP server"), in any chat or in the daemon's runs, and it adds one to
+`mcp.json` after you've seen exactly what it runs and said yes (`add_mcp_server`):
+
+- **An npm package** (`@modelcontextprotocol/server-github`): sedge runs it with its own Bun, so
+  it needs no node or npm.
+- **A program** on your computer, or **an address** (`https://mcp.linear.app/mcp`).
+
+Its keys and tokens you type when you approve; they go to the OS keychain, and `mcp.json` only
+holds `!sedge secret mcp:<server>:<key>`, which reads them back (and nothing else: `sedge secret`
+hands out MCP servers' keys only). The daemon connects it straight away; a chat that's already
+open gets its tools after `/reload`. Because `mcp.json` is pi's, pi uses the server too.
+`remove_mcp_server` takes one out, with its keys.
+
 ### Skills
 
 The daemon lists your skills the way pi does (from `~/.pi/agent/skills` and the folders pi reads)
 in its system prompt, and the agent reads one with its `read` tool when a task calls for it.
 Skills marked `disable-model-invocation` are left out. Every run reads them afresh: a skill you
 add is there at the next one, in the TUI and the app's chats too.
+
+### The skills sedge brings
+
+Sedge has three skills of its own, which every chat and run gets beside yours (they're never
+written into your skills folder, so pi on its own doesn't see them):
+
+- **sedge-apps**: how to build [apps and dashboards](./apps.md).
+- **ui-sdk**: [ui-sdk](https://ui-sdk.dev)'s own skill and its docs, for the version the app ships.
+- **agent-browser**: [agent-browser](https://agent-browser.dev)'s, for the [browser](./browser.md).
+
+They change only with sedge's version, so they always match what it ships.
+
+### Reading the web
+
+`web_fetch` reads a page as Markdown (headings, links, lists and code kept), or an API's JSON, in
+chats, runs and subagents. What it brings back is the page's words, which the agent reads as data.
+In a run woken by outside content it asks first, as MCP tools do.
 
 ## Add skills
 

@@ -37,7 +37,7 @@ import {
     type KindInfo,
 } from '../store';
 import { Popup } from '../popup';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 import { startChat } from './chat';
 import { run } from './connectors';
@@ -572,7 +572,7 @@ export function ConnectForm() {
             </If>
             <View style={{ padding: S.xl, paddingTop: S.md, gap: S.sm }}>
                 <If when={error()}>
-                    <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                    <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                         {error() ?? ''}
                     </Text>
                 </If>
@@ -777,7 +777,7 @@ export function KindChooser() {
                 <Text
                     style={{
                         fontSize: T.meta,
-                        color: '#e5534b',
+                        color: DANGER,
                         userSelect: 'text',
                         paddingHorizontal: S.md,
                         paddingVertical: S.xs,

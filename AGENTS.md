@@ -27,13 +27,20 @@
   it takes about a second to load. Load pi only through `load-pi.ts`.
 - The TUI never waits for the daemon: `sedge` starts it in the background and the extension
   connects when the socket is up.
-- The TUI and the desktop app (`apps/desktop`, Native Shell) are two faces of one sedge: keep them
-  in parity. What users get in one (a command, a setting, a screen, a fix in how something works)
-  goes into the other in the same change where it can: a TUI `/command` gets a desktop action, a
-  desktop screen gets a TUI command or a `sedge dash` view. Both reach the daemon only through
-  `packages/protocol`, so a new capability goes into the daemon first, then into both. Where one
-  can't follow (a terminal or a window can't do it), say so in the PR and in the docs page that
-  covers it.
+- The TUI and the desktop app (`apps/desktop`, Native Shell) are two faces of one sedge. The TUI is
+  chat plus commands: what sedge can do (its tools, settings, commands) works in both, and both
+  reach the daemon only through `packages/protocol`, so a new capability goes into the daemon
+  first, then into both. Visual features (the workflow canvas, apps and dashboards, the Browser
+  pane) are desktop-only: the TUI keeps the tools behind them and lists what they show, and the
+  docs page that covers one says so. Native Shell stays; there is no Electron.
+- Apps and dashboards (`packages/core/src/apps.ts`, `packages/daemon/src/apps.ts`,
+  `apps/desktop/src/app-view.tsx`): an app's page runs in a web view with no network and reaches
+  sedge only through the bridge in `app-page.ts`, checked by the daemon against its entry. ui-sdk
+  is bundled into `src/ui-sdk.gen.ts` by `bun apps/desktop/scripts/ui-sdk.ts`; the skills sedge
+  ships are in `skills/` (`sedge-apps` is ours; `ui-sdk` and `agent-browser` come from
+  `bun scripts/vendor-skills.ts`). Versions of what sedge ships from others are pinned in
+  `packages/core/src/pins.ts`: change one, then rerun both scripts (and agent-browser's checksums
+  in `packages/daemon/src/browser.ts`).
 - pi's interactive session lives in the TUI process. The daemon's agent is pi-durable
   (`packages/agent`): one durable conversation per thread ("main" is the root) in
   `~/.sedge/agent/durable.sqlite`, with your pi logins and default model. Inbox items are submitted

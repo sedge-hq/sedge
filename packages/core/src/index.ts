@@ -70,3 +70,8 @@ export {
 } from './local-models';
 export * from './workflow';
 export * from './skills';
+export { FETCH_LIMIT, fetchedText, fetchPage, type FetchedPage, pageMarkdown } from './web-fetch';
+export * from './apps';
+export * from './mcp-spec';
+export * from './pins';
+export { builtinSkills } from './builtin-skills';

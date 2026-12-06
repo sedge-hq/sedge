@@ -1,9 +1,9 @@
-// Ask sedge, beside the workflow canvas: a chat of its own (a sedge process like any chat tab) where
-// you say what you want and sedge drafts, changes or explains workflows with its workflow tools
-// (workflows, save_workflow, workflow_runs…). Each message tells it which workflow you have open and
-// what it looks like now, unsaved changes included, so "add a step that…" means this one. What it
-// saves asks you first, here; the canvas then shows it, and you can go on editing by hand.
-import { effect, Picker, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
+// Ask sedge, beside a workflow, an app or a dashboard: a chat of its own for each place (a sedge
+// process like any chat tab, with all of sedge's tools), where you say what you want and sedge makes
+// or changes it. Each message tells it what you have open and what it looks like now (unsaved
+// changes included), so "add a step that…" or "add a tile with…" means this one. What it saves or
+// sets up asks you first, here; the screen then shows it, and you can go on by hand.
+import { effect, Picker, Scroll, signal, Text, View, type ScrollRef, type Signal } from 'nsh';
 import { outlineOf, type Workflow } from '../../../../packages/core/src/workflow-graph';
 import {
     fromFile,
@@ -26,22 +26,30 @@ import {
 } from '../pickers';
 import { makeChat } from '../sessions';
 import { submit, type SlashUi } from '../slash';
-import { C, R, S, SEDGE, T, z } from '../theme';
-import { Button, Chip, Composer, Muted, tip } from '../ui';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
+import { Button, Chip, Composer, Muted, Suggestions, tip } from '../ui';
 
-let chat: PiSession | undefined;
-const typed = signal('');
-/** Files and images going with the next message. */
-const attached = signal<Attachment[]>([]);
-
-/** The chat, started the first time the panel opens. */
-const builder = () => {
-    if (!chat) {
-        chat = makeChat();
-        chat.start();
+/** Each place's chat, with what's typed and attached in it: started the first time it opens. */
+const places = new Map<
+    string,
+    { session: PiSession; typed: Signal<string>; attached: Signal<Attachment[]> }
+>();
+const placeOf = (key: string) => {
+    let place = places.get(key);
+    if (!place) {
+        const session = makeChat();
+        session.start();
+        place = { session, typed: signal(''), attached: signal<Attachment[]>([]) };
+        places.set(key, place);
     }
-    return chat;
+    return place;
 };
+
+/** Puts a message in a place's box, ready to send (an app's "Ask sedge to fix it"). */
+export const draftIn = (key: string, text: string) => placeOf(key).typed.set(text);
+
+/** What each message says first: the context, which the panel doesn't show again. */
+const CONTEXT = /^\[(On the |Context: )[\s\S]*?\]\n\n/;
 
 /** What sedge is told about the canvas with each message: the workflow open, as it is now. */
 const context = (name: string | null, workflow: Workflow | null, dirty: boolean) =>
@@ -64,7 +72,7 @@ function Line(props: { item: Item; session: PiSession }) {
                     }}
                 >
                     <Text style={{ fontSize: T.ui, color: C().fg, userSelect: 'text' }}>
-                        {it.text.replace(/^\[On the Workflows screen[\s\S]*?\]\n\n/, '')}
+                        {it.text.replace(CONTEXT, '')}
                     </Text>
                 </View>
             );
@@ -78,9 +86,7 @@ function Line(props: { item: Item; session: PiSession }) {
             ) : null;
         case 'tool':
             return (
-                <Text
-                    style={{ fontSize: T.meta, color: it.state === 'error' ? '#e5534b' : C().fg3 }}
-                >
+                <Text style={{ fontSize: T.meta, color: it.state === 'error' ? DANGER : C().fg3 }}>
                     {`${it.state === 'running' ? '…' : it.state === 'ok' ? '✓' : '✕'} ${it.name}`}
                 </Text>
             );
@@ -102,7 +108,7 @@ function Line(props: { item: Item; session: PiSession }) {
                         <Text
                             style={{
                                 fontSize: T.meta,
-                                fontFamily: 'monospace',
+                                lineHeight: z(17),
                                 color: C().fg2,
                                 userSelect: 'text',
                             }}
@@ -132,17 +138,45 @@ function Line(props: { item: Item; session: PiSession }) {
     }
 }
 
-/**
- * The panel: what you and sedge said, and where you type. `onSaved` runs when sedge's run ends, so
- * the canvas can take in what it saved.
- */
+/** Ask sedge beside the workflow canvas. */
 export function WorkflowChat(props: {
     name: () => string | null;
     workflow: () => Workflow | null;
     dirty: () => boolean;
     onSettled: () => void;
 }) {
-    const session = builder();
+    return (
+        <AskPanel
+            place="workflows"
+            context={() => context(props.name(), props.workflow(), props.dirty())}
+            intro={{
+                title: 'Build it with sedge',
+                text: 'Say what should happen and sedge draws it. It asks before it saves, and you can edit what it makes.',
+                examples: [
+                    'When a CI run fails on main, ask me whether to page the team',
+                    'Add a step that waits 10 minutes',
+                    'Why did the last run stop?',
+                ],
+            }}
+            placeholder="Ask sedge about workflows"
+            onSettled={props.onSettled}
+        />
+    );
+}
+
+/**
+ * The panel: what you and sedge said, and where you type. `context` goes first in each message;
+ * `onSettled` runs when sedge's run ends, so the screen can take in what it saved.
+ */
+export function AskPanel(props: {
+    place: string;
+    context: () => string;
+    /** Shown until the first message: what the panel is for, and things to try. */
+    intro: { title: string; text: string; examples: string[] };
+    placeholder: string;
+    onSettled: () => void;
+}) {
+    const { session, typed, attached } = placeOf(props.place);
     let list: ScrollRef | undefined;
     let wasBusy = false;
     effect(() => {
@@ -201,7 +235,7 @@ export function WorkflowChat(props: {
         if (problem) return showToast(problem);
         typed.set('');
         attached.set([]);
-        const said = `${context(props.name(), props.workflow(), props.dirty())}\n\n${text}`;
+        const said = `${props.context()}\n\n${text}`;
         if (!atts.length) return session.prompt(said);
         const { message, images } = toPrompt(said, atts);
         session.prompt(message, 'followUp', images);
@@ -211,18 +245,31 @@ export function WorkflowChat(props: {
             <Scroll ref={(r) => (list = r)} style={{ flex: 1 }}>
                 <View style={{ padding: S.md, gap: S.md }}>
                     <If when={session.items().length === 0}>
-                        <Muted>
-                            Tell sedge what should happen, and it draws it: "when a CI run fails on
-                            main, ask me whether to page the team", "add a step that waits 10
-                            minutes", "why did the last run stop?". It asks before it saves; you can
-                            edit what it makes.
-                        </Muted>
+                        <View style={{ gap: S.sm }}>
+                            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                                {props.intro.title}
+                            </Text>
+                            <Text style={{ fontSize: T.meta, color: C().fg2, lineHeight: z(18) }}>
+                                {props.intro.text}
+                            </Text>
+                            <View style={{ marginTop: S.xs }}>
+                                <Suggestions
+                                    stacked
+                                    items={props.intro.examples}
+                                    onPick={(text) => typed.set(text)}
+                                />
+                            </View>
+                        </View>
                     </If>
                     <Each of={session.items()} key={(i: Item) => i.id}>
                         {(i) => <Line item={i()} session={session} />}
                     </Each>
                     <If when={session.busy()}>
-                        <Muted>sedge is working…</Muted>
+                        <Muted>
+                            {session.items().some((i) => i.kind === 'dialog' && !i.answered)
+                                ? 'Waiting for your answer above.'
+                                : 'sedge is working…'}
+                        </Muted>
                     </If>
                 </View>
             </Scroll>
@@ -233,7 +280,7 @@ export function WorkflowChat(props: {
                 canSend={() => attached().length > 0}
                 busy={session.busy}
                 onStop={() => session.abort()}
-                placeholder={session.busy() ? 'Queue a message' : 'Ask sedge about workflows'}
+                placeholder={session.busy() ? 'Queue a message' : props.placeholder}
                 onPaste={(e) => {
                     if (e.files.length || e.uris.length)
                         return void readDropped({

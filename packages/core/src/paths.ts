@@ -33,6 +33,8 @@ export interface SedgePaths {
     readonly packages: string;
     /** Channel and signal modules you registered; copied here so nothing can change them later. */
     readonly kinds: string;
+    /** The pages of apps and widgets, `<name>.html`. */
+    readonly apps: string;
 }
 
 export const sedgePaths = (home: string = sedgeHome()): SedgePaths => ({
@@ -52,4 +54,5 @@ export const sedgePaths = (home: string = sedgeHome()): SedgePaths => ({
     secrets: join(home, 'secrets.json'),
     packages: join(home, 'packages'),
     kinds: join(home, 'kinds'),
+    apps: join(home, 'apps'),
 });

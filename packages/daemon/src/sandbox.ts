@@ -30,6 +30,9 @@ export const sedgePrivatePaths = (paths: SedgePaths, workspace: string): Readonl
         paths.packages,
         paths.kinds,
         paths.bin,
+        // Apps are made with save_app, which asks first; the browser's profile has its logins.
+        paths.apps,
+        join(paths.home, 'browser'),
         ...(process.platform === 'win32' ? [] : [paths.socket]),
         ...(process.env.SEDGE_AGENT_DIR
             ? [

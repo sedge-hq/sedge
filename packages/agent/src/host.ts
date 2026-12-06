@@ -131,6 +131,29 @@ export interface AgentHost {
     readonly signals: (run: RunContext) => Promise<string>;
     /** The workflows, as outlines, with their latest runs. */
     readonly workflows: (run: RunContext) => Promise<string>;
+    /** The apps and dashboards, in a line each. */
+    readonly apps: (run: RunContext) => Promise<string>;
+    /** One app: its entry, its page and its records. */
+    readonly app: (run: RunContext, name: string) => Promise<string>;
+    /** Writes a record into an app, through the outbox; what happened. */
+    readonly postToApp: (
+        run: RunContext,
+        app: string,
+        record: {
+            readonly id?: string;
+            readonly data: Record<string, unknown>;
+            readonly merge?: boolean;
+        },
+    ) => Promise<string>;
+    /** An open app's page, through ui-sdk's agent bridge: its snapshot, a query, or actions. */
+    readonly appPage: (
+        run: RunContext,
+        app: string,
+        op: 'snapshot' | 'query' | 'act',
+        input: unknown,
+    ) => Promise<string>;
+    /** One agent-browser command in sedge's browser session; what it said. */
+    readonly browser: (run: RunContext, args: ReadonlyArray<string>) => Promise<string>;
     /** Skills on skills.sh for some words. */
     readonly findSkills: (run: RunContext, query: string) => Promise<string>;
     /** Packages of channels and signals on npm. */

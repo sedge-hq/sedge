@@ -49,7 +49,7 @@ function Steps() {
                         style={{
                             width: z(18),
                             height: z(18),
-                            borderRadius: z(9),
+                            borderRadius: R.round(z(18)),
                             alignItems: 'center',
                             justifyContent: 'center',
                             backgroundColor: i < onboardingStep() ? SEDGE : 'transparent',
@@ -119,7 +119,7 @@ function Toggle(props: {
                 style={{
                     width: z(34),
                     height: z(20),
-                    borderRadius: z(10),
+                    borderRadius: R.round(z(20)),
                     padding: z(2),
                     backgroundColor: props.on() ? SEDGE : C().selected,
                     alignItems: props.on() ? 'flex-end' : 'flex-start',
@@ -129,7 +129,7 @@ function Toggle(props: {
                     style={{
                         width: z(16),
                         height: z(16),
-                        borderRadius: z(8),
+                        borderRadius: R.round(z(16)),
                         backgroundColor: '#fff',
                     }}
                 />
@@ -158,7 +158,7 @@ function Choice(props: { title: string; detail: string; on: () => boolean; pick:
                 style={{
                     width: z(16),
                     height: z(16),
-                    borderRadius: z(8),
+                    borderRadius: R.round(z(16)),
                     marginTop: z(1),
                     borderWidth: props.on() ? z(5) : 1,
                     borderColor: props.on() ? SEDGE : C().fg3,

@@ -99,5 +99,25 @@ export const migrations: Array<MigrationMeta> = [
         "folderMillis": 1796458142000,
         "hash": "b16eabdcce09cf030651e9ea5b4f9da28fec1674a9ca01682d788ef4449f8f34",
         "name": "20261205080902_workflows"
+    },
+    {
+        "sql": [
+            "CREATE TABLE `app_records` (\n\t`id` text PRIMARY KEY,\n\t`app` text NOT NULL,\n\t`data` text NOT NULL,\n\t`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL,\n\t`updated_at` integer NOT NULL\n);\n",
+            "\nCREATE INDEX `app_records_app_idx` ON `app_records` (`app`,`created_at`);"
+        ],
+        "bps": true,
+        "folderMillis": 1796553481000,
+        "hash": "219827ad9576ea3bd6948838375757f44a7d268f133b9f801dab161f6a8479bd",
+        "name": "20261206103801_apps"
+    },
+    {
+        "sql": [
+            "ALTER TABLE `approvals` ADD `input` text;",
+            "\nALTER TABLE `approvals` ADD `result` text;"
+        ],
+        "bps": true,
+        "folderMillis": 1796574139000,
+        "hash": "d3c1ec5f40d19166af5452fbc50f68becee6ed2c15cd52f3258eb7069deec1f0",
+        "name": "20261206162219_approval-input"
     }
 ];

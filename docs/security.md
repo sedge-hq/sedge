@@ -86,11 +86,15 @@ Chats you're in have the same choice of their own: `permissions.chat` is `allow`
 ### Setting sedge up
 
 Agents can set sedge up when you ask them to: create, change and remove agents, install and
-uninstall packages, and connect, change and disconnect signals. These calls have a rule of their
-own:
+uninstall packages and skills, connect, change and disconnect signals, save and remove workflows,
+apps and dashboards, and add and remove MCP servers. These calls have a rule of their own:
 
 - **Every one waits for your approval**, whatever `permissions` allow, and in tasks you start with
   `/sedge run` too. The request says everything it would do, and approving it covers that once.
+- **Sedge makes what you approved.** It keeps the call while it waits for you, and when you say
+  yes it checks it again and makes it, then tells the agent how it went. What runs is exactly what
+  you read; the agent doesn't send it again (a whole app's page, say). Other approved calls, such
+  as a shell command, the agent makes again, and that one call goes through.
 - **You type the secrets.** A signal that needs a token asks you for it as you approve: in the
   desktop app's card, or with `/sedge approve <id>` in the terminal, in a hidden field. It goes to
   your keychain; no agent sees it. A channel's Approve button can't do that, so it says where to.

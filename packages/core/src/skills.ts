@@ -440,6 +440,16 @@ export const previewSkills = async (
 export const skillText = (skill: FoundSkill) =>
     new TextDecoder().decode(skill.files.get('SKILL.md') ?? new Uint8Array());
 
+/**
+ * The agent folder the daemon reads pi's logins, models and mcp.json from: SEDGE_AGENT_DIR when it
+ * moves them, else pi's own.
+ */
+export const piAgentDir = () =>
+    process.env.SEDGE_AGENT_DIR ??
+    process.env.SEDGE_CODING_AGENT_DIR ??
+    process.env.PI_CODING_AGENT_DIR ??
+    join(homedir(), '.pi', 'agent');
+
 /** pi's skills folder, where sedge installs skills: in pi's agent folder, as pi finds it. */
 export const skillsFolder = () =>
     join(

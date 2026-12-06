@@ -37,6 +37,7 @@ ${bold('Usage')}
   sedge pi <command>            pi's commands: install, remove, list, config, mcp, update --extensions
   sedge completions <shell>     print tab completion for bash, zsh, fish or powershell
   sedge manual [query]          look something up in sedge's manual (also: man sedge)
+  sedge secret <name>           print an MCP server's secret from the keychain, for mcp.json
 
 Each command has its own help: sedge <command> --help.
 
@@ -83,6 +84,17 @@ if (first === '--version' || first === '-v') {
 } else if (first === 'read-pdf') {
     const { runReadPdf } = await import('./read-pdf');
     await runReadPdf(args.slice(1));
+} else if (first === 'secret') {
+    // mcp.json runs this for an MCP server's key (add_mcp_server): MCP secrets only, nothing else.
+    const { readMcpSecret } = await import('@sedge-hq/daemon/mcp-config');
+    const prefixAt = args.indexOf('--prefix');
+    const prefix = prefixAt > 0 ? (args[prefixAt + 1] ?? '') : '';
+    try {
+        process.stdout.write(`${prefix}${await readMcpSecret(paths, args[1] ?? '')}`);
+    } catch (error) {
+        console.error(`sedge: ${error instanceof Error ? error.message : String(error)}`);
+        process.exitCode = 1;
+    }
 } else if (first === 'package-manager') {
     const { runPackageManager } = await import('./package-manager');
     process.exitCode = await runPackageManager(args.slice(1));

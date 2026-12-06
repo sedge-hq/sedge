@@ -106,8 +106,11 @@ function Find(props: {
     );
 }
 
+/** Whose memory the page shows: kept here so an agent's menu can open it at theirs. */
+export const memoryAgent = signal('main');
+
 export function Memory() {
-    const agent = signal('main');
+    const agent = memoryAgent;
     const files = signal<MemoryFile[]>([]);
     const open = signal<string | null>(null);
     const body = signal('');
@@ -241,7 +244,7 @@ export function Memory() {
                                         style={{
                                             paddingHorizontal: 8,
                                             paddingVertical: 5,
-                                            borderRadius: 6,
+                                            borderRadius: R.sm,
                                             backgroundColor:
                                                 open() === file().path
                                                     ? 'rgba(127,127,127,0.25)'

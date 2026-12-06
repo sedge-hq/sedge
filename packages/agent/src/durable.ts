@@ -34,6 +34,7 @@ import {
     searchTools,
     sedgeExtension,
     setupExtension,
+    webExtension,
     skillsExtension,
 } from './tools';
 import type { PiExtensions } from './pi-extensions';
@@ -234,6 +235,7 @@ export const openDurable = async (options: DurableOptions) => {
                 (options.offLimits?.(path) ?? false) || (options.sandbox?.isHidden(path) ?? false),
         ),
     );
+    registry.install(webExtension());
     registry.install(sedgeExtension(options.host, runFor, judgeFirst));
     const actions = actionsExtension(options.host, runFor);
     registry.install(actions);
@@ -293,26 +295,30 @@ export const openDurable = async (options: DurableOptions) => {
     // MCP servers connect in the background; their tools join the registry when they are up, so a
     // slow server never holds up a run.
     let mcpStates: ReadonlyArray<McpServerState> = [];
-    const mcp = options.mcp
-        ? openMcp({ ...options.mcp, cwd: options.workspace }).then(
-              (servers) => {
-                  registry.install(servers.extension);
-                  mcpStates = servers.states;
-                  for (const state of servers.states)
+    const connectMcp = () =>
+        options.mcp
+            ? openMcp({ ...options.mcp, cwd: options.workspace }).then(
+                  (servers) => {
+                      registry.install(servers.extension);
+                      mcpStates = servers.states;
+                      for (const state of servers.states)
+                          options.report(
+                              `mcp ${state.name}: ${state.status}`,
+                              state.status.startsWith('ready') || state.status === 'off'
+                                  ? 'info'
+                                  : 'warn',
+                          );
+                      return servers;
+                  },
+                  (error: unknown) => {
                       options.report(
-                          `mcp ${state.name}: ${state.status}`,
-                          state.status.startsWith('ready') || state.status === 'off'
-                              ? 'info'
-                              : 'warn',
+                          `mcp: ${error instanceof Error ? error.message : String(error)}`,
                       );
-                  return servers;
-              },
-              (error: unknown) => {
-                  options.report(`mcp: ${error instanceof Error ? error.message : String(error)}`);
-                  return undefined;
-              },
-          )
-        : Promise.resolve(undefined);
+                      return undefined;
+                  },
+              )
+            : Promise.resolve(undefined);
+    let mcp = connectMcp();
 
     const conversationFor = async (thread: string, subagent: boolean): Promise<Conversation> => {
         if (thread === MAIN) {
@@ -611,6 +617,17 @@ export const openDurable = async (options: DurableOptions) => {
         /** How each MCP server is doing, once they have connected. */
         mcp: async () => {
             await mcp;
+            return mcpStates;
+        },
+        /**
+         * Connects mcp.json's servers again (one was added or removed): the new set's tools replace
+         * the old in place, and the old connections close.
+         */
+        mcpReload: async () => {
+            const before = await mcp;
+            mcp = connectMcp();
+            await mcp;
+            await before?.close().catch(() => undefined);
             return mcpStates;
         },
         /** Calls a tool of an MCP server in mcp.json, by name: for signals and kinds. */

@@ -16,6 +16,10 @@ export class McpBridge extends Context.Service<
         readonly attach: (mcp: AgentMcp) => Effect.Effect<void>;
         /** The servers as a kind sees them. */
         readonly forKinds: McpServers;
+        /** Connects mcp.json's servers again (one was added or removed); how each is doing. */
+        readonly reload: () => Promise<
+            ReadonlyArray<{ readonly name: string; readonly status: string }>
+        >;
     }
 >()('sedge/daemon/McpBridge') {
     static readonly layer = Layer.effect(
@@ -36,6 +40,7 @@ export class McpBridge extends Context.Service<
                 );
             return McpBridge.of({
                 attach: (mcp) => Deferred.succeed(agent, mcp).pipe(Effect.asVoid),
+                reload: () => use((mcp) => mcp.reload),
                 forKinds: {
                     servers: () => use((mcp) => mcp.servers),
                     tools: (server) => use((mcp) => mcp.tools(server)),

@@ -8,7 +8,7 @@ import { words } from '../prefs';
 import { Popup } from '../popup';
 import { daemon, type Endpoint, endpoints, models, refreshSettings } from '../store';
 import { chatsSignedIn } from '../tabs';
-import { C, R, S, T, z } from '../theme';
+import { C, R, S, T, z, DANGER } from '../theme';
 import { Button, Muted, RowAction } from '../ui';
 
 type Form = { name: string; url: string; key: string; models: string };
@@ -307,7 +307,7 @@ export function EndpointSheet() {
                 set={(names) => set({ models: names })}
             />
             <If when={error()}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                     {error()}
                 </Text>
             </If>

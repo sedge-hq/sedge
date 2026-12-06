@@ -4,7 +4,9 @@
     "private": true,
     "type": "module",
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./mcp-config": "./src/mcp-config.ts",
+        "./browser": "./src/browser.ts"
     },
     "scripts": {
         "typecheck": "tsc --noEmit",

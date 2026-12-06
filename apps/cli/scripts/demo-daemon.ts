@@ -30,6 +30,12 @@ export function demoDaemon(home: string) {
         approvals: () => run(({ client }) => client.Approvals()),
         setValue: (name: string, value: unknown) =>
             run(({ client }) => client.SetNamedValue({ name, value })),
+        saveApp: (name: string, entry: unknown, html: string) =>
+            run(({ client }) => client.SaveApp({ name, entry, html })),
+        saveDashboard: (name: string, dashboard: unknown) =>
+            run(({ client }) => client.SaveDashboard({ name, dashboard })),
+        writeApp: (app: string, data: Record<string, unknown>) =>
+            run(({ client }) => client.WriteApp({ app, data })),
         saveWorkflow: (name: string, workflow: unknown) =>
             run(({ client }) => client.SaveWorkflow({ name, workflow })),
         runWorkflow: (name: string, text: string) =>

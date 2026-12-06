@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Agents } from './agents';
 import { answerApproval, ApprovalWatch } from './approval-answers';
+import { ApprovedCalls } from './approved-calls';
 import { Connections } from './connections';
 import { DispatcherWake, makeHost } from './host';
 import { LiveConfig } from './live-config';
@@ -117,11 +118,21 @@ const setup = async (config: SedgeConfig = {}) => {
                 Effect.match({ onFailure: (e) => e.message, onSuccess: () => 'answered' }),
             ),
         );
+    /** What the thread's worker does with the answer's event before the agent hears it. */
+    const handled = () =>
+        runtime.runPromise(
+            Effect.gen(function* () {
+                const [event] = (yield* (yield* Inbox).list({ limit: 10 })).filter(
+                    (item) => item.source === 'approval',
+                );
+                return yield* (yield* ApprovedCalls).handle(event!);
+            }).pipe(Effect.provide(ApprovedCalls.layer)),
+        );
     const stop = async () => {
         await runtime.runPromise(Fiber.interrupt(app));
         await runtime.dispose();
     };
-    return { paths, runtime, host, run, call, pending, answer, stop };
+    return { paths, runtime, host, run, call, pending, answer, handled, stop };
 };
 
 const CI = { name: 'ci', purpose: 'Watch CI. Tell me only when main breaks.' };
@@ -154,6 +165,83 @@ describe('an agent setting sedge up', () => {
         expect(made.done).toContain('Created ci');
         expect(again.refused).toContain('approval');
         expect(after).toEqual({ ci: { purpose: CI.purpose } });
+    });
+
+    it('makes what you approved itself, so the agent never has to send it again', async () => {
+        const { paths, run, call, pending, answer, handled, stop } = await setup();
+        const first = await call(run(), 'create_agent', CI);
+        const [held] = await pending();
+        await answer(held!.id, true);
+        const before = (await loadConfig(paths)).agents;
+        const event = await handled();
+        const made = (await loadConfig(paths)).agents;
+        // The same event handled again (sedge restarted mid-run) doesn't make it twice.
+        const again = await handled();
+        // And the agent sending it anyway is asked about, as a new call.
+        const repeat = await call(run(), 'create_agent', CI);
+        await stop();
+
+        expect(first.refused).toContain("don't make it again");
+        expect(held!.input).toEqual(CI);
+        expect(before).toBeUndefined();
+        expect(made).toEqual({ ci: { purpose: CI.purpose } });
+        expect(event.prompt).toContain('sedge made that create_agent call');
+        expect(event.prompt).toContain('Created ci');
+        expect(again.prompt).toBe(event.prompt);
+        expect(repeat.refused).toContain('approval');
+    });
+
+    it('connects a signal itself with the token you typed, which the agent never sees', async () => {
+        const { run, call, pending, answer, handled, stop } = await setup();
+        await call(run(), 'connect', BUILDS);
+        const [held] = await pending();
+        await answer(held!.id, true, { token: 'tok-456' });
+        const event = await handled();
+        await stop();
+        expect(event.prompt).toContain('Connected');
+        expect(started('builds')!.settings).toMatchObject({ token: 'tok-456' });
+        expect(JSON.stringify([held, event])).not.toContain('tok-456');
+    });
+
+    it('dresses a dashboard in a fill and a pattern, but never picks its picture', async () => {
+        const { paths, run, call, pending, answer, handled, stop } = await setup({
+            apps: { todo: { title: 'To do' } },
+            dashboards: {
+                home: {
+                    title: 'Home',
+                    tiles: [],
+                    background: { picture: 'home-1.jpg' },
+                },
+            },
+        });
+        const tiles = [{ app: 'todo', x: 0, y: 0, w: 12, h: 6 }];
+        const picture = await call(run(), 'save_dashboard', {
+            name: 'home',
+            dashboard: { title: 'Home', tiles, background: { picture: 'mine.jpg' } },
+        });
+        // Adding a tile without a word about the background keeps the user's picture.
+        await call(run(), 'save_dashboard', { name: 'home', dashboard: { title: 'Home', tiles } });
+        const [held] = await pending();
+        await answer(held!.id, true);
+        await handled();
+        const kept = (await loadConfig(paths)).dashboards?.home;
+        // A gradient is described in words in the request, not as an object.
+        const glow = await call(run(), 'save_dashboard', {
+            name: 'home',
+            dashboard: {
+                title: 'Home',
+                tiles,
+                background: { fill: { kind: 'radial', stops: ['#1e2a3b', '#3d2440'] } },
+            },
+        });
+        const [asked] = (await pending()).filter((a) => a.detail?.includes('gradient'));
+        await stop();
+        expect(glow.refused).toContain('approval');
+        expect(asked!.detail).toContain('Background: a radial gradient of #1e2a3b, #3d2440.');
+
+        expect(picture.refused).toContain('chosen by the user');
+        expect(held!.detail).toContain('Background: their picture.');
+        expect(kept).toMatchObject({ tiles, background: { picture: 'home-1.jpg' } });
     });
 
     it('does nothing when you say no', async () => {

@@ -23,6 +23,7 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 | `sedge completions <shell>`  | Print tab completion for `bash`, `zsh`, `fish` or `powershell`.                              |
 | `sedge manual [query]`       | Look something up in these docs, which sedge carries. `man sedge` for the man page.          |
 | `sedge read-pdf <file>`      | Print a PDF's text by page as JSON, and the pages that are only pictures as PNGs.            |
+| `sedge secret <name>`        | Print an MCP server's key from the keychain; `mcp.json` runs it for servers sedge added.     |
 | `sedge --version`, `--help`  |                                                                                              |
 
 Every command takes `--help` (`sedge dash --help`, `sedge install --help`). The TUI and `-p` also
@@ -78,6 +79,7 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/goal stop`                          | Stop working toward the goal.                                                                                                                                                      |
 | `/workflows [name]`                   | Your [workflows](./workflows.md) as outlines with their last run; with a name, its latest runs step by step.                                                                       |
 | `/skills`                             | Your [skills](./mcp-and-skills.md#add-skills), and where each came from.                                                                                                           |
+| `/apps`                               | Your [apps](./apps.md) and dashboards. The desktop app shows them; here, ask sedge to change them.                                                                                 |
 | `/local-models [words]`               | Models that run on your computer: what suits it, search, downloads, delete ([Models](./models.md)).                                                                                |
 | `/endpoints [address]`                | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                                  |
 
@@ -136,6 +138,18 @@ Ask in your own words; these are what it uses.
 | `sign_in`            | Sign in to an account in your browser, any OAuth service too (you confirm).                    |
 | `sign_out`           | Forget an account and its tokens (you confirm).                                                |
 | `manual`             | Search and read these docs, and the installed kinds' settings and actions.                     |
+| `apps`               | Your [apps](./apps.md) and dashboards.                                                         |
+| `app`                | One app's entry and page, to change it or answer about it.                                     |
+| `app_records`        | An app's records (the cards of a board, the rows of a table).                                  |
+| `save_app`           | Make or replace an app: its entry and its page (you confirm).                                  |
+| `remove_app`         | Remove an app with its page and records (you confirm).                                         |
+| `save_dashboard`     | Make or change a dashboard of apps (you confirm).                                              |
+| `post_to_app`        | Put a record into an app, or change one.                                                       |
+| `app_page`           | Read and use an app that's open in the desktop app (ui-sdk's agent bridge).                    |
+| `add_mcp_server`     | Add an MCP server to `mcp.json`, its keys to the keychain (you confirm and type them).         |
+| `remove_mcp_server`  | Remove an MCP server and its keys (you confirm).                                               |
+| `web_fetch`          | Read a web page as Markdown, or an API's JSON.                                                 |
+| `browser`            | Drive sedge's [browser](./browser.md): one agent-browser command per call.                     |
 
 ## Tools the daemon's agent has
 
@@ -158,11 +172,17 @@ Ask in your own words; these are what it uses.
 | `connect`, `update_signal`, `disconnect`        | Connect, change or remove a signal (you approve, and type its secrets).                        |
 | `workflows`, `save_workflow`, `remove_workflow` | See, create, change or remove a [workflow](./workflows.md) (saving and removing, you approve). |
 | `find_skills`, `install_skill`, `remove_skill`  | Search skills.sh, and install or remove a skill (you approve).                                 |
+| `apps`, `app`, `save_app`, `remove_app`         | See, make, change or remove an [app](./apps.md) (saving and removing, you approve).            |
+| `save_dashboard`, `remove_dashboard`            | Make, change or remove a dashboard of apps (you approve).                                      |
+| `post_to_app`, `app_page`                       | Write into an app; read and use one that's open in the desktop app.                            |
+| `add_mcp_server`, `remove_mcp_server`           | Add or remove an MCP server (you approve, and type its keys).                                  |
+| `web_fetch`                                     | Read a web page as Markdown; in runs woken by outside content, it asks as MCP tools do.        |
+| `browser`                                       | Drive sedge's [browser](./browser.md); it asks as MCP tools do.                                |
 | `recall`                                        | Search all past conversations.                                                                 |
 | `tool_search`                                   | Find tools of MCP servers, and the ones that set sedge up.                                     |
 | `read`, `write`, `edit`, `bash`                 | Files and the shell (see [Security](./security.md)).                                           |
 | `ls`, `find`, `grep`                            | Look around without the shell.                                                                 |
 
 On Windows the shell tool is `powershell` instead of `bash`. A [subagent](./agents.md#subagents)
-has all of these except `send_message`, `tell`, `subagent`, `subagents`, `set_goal`, `run_in_background`, `set_state`, the timer tools and the ones that set sedge up. `act`
+has all of these except `send_message`, `tell`, `subagent`, `subagents`, `set_goal`, `run_in_background`, `set_state`, the timer tools and the ones that set sedge up; it does have `web_fetch` and `browser`. `act`
 lists only the actions of channels and signals that are running.

@@ -69,7 +69,7 @@ export const toKeep = ({ tabs, active }: Open): Open => {
 /** What was kept, as far as it still makes sense: known pages once each, chats whose file is there. */
 export const restore = (
     kept: unknown,
-    pages: ReadonlyArray<string>,
+    pages: ReadonlyArray<string> | ((page: string) => boolean),
     exists: (file: string) => boolean,
 ): Open => {
     const { tabs = [], active = null } = (kept ?? {}) as Partial<Open>;
@@ -78,7 +78,11 @@ export const restore = (
         const what = t?.page ?? t?.file;
         if (!t?.id || !what || seen.has(what)) return false;
         seen.add(what);
-        return t.page ? pages.includes(t.page) : exists(t.file!);
+        return t.page
+            ? typeof pages === 'function'
+                ? pages(t.page)
+                : pages.includes(t.page)
+            : exists(t.file!);
     });
     return {
         tabs: good,

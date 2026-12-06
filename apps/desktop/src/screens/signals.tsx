@@ -4,7 +4,7 @@
 // read (State). Channels have their own screen (channels.tsx).
 import { cleanup, effect, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
 import { Input } from 'nsh/base';
-import { C, S, T, z } from '../theme';
+import { C, S, T, z, DANGER, R } from '../theme';
 import {
     connections,
     daemon,
@@ -31,7 +31,7 @@ const outcomeColor = (outcome: string) =>
         : /^(throttled|debounced|unchanged)/.test(outcome)
           ? '#d29922'
           : /fail|error/i.test(outcome)
-            ? '#e5534b'
+            ? DANGER
             : '#768390';
 
 /**
@@ -85,7 +85,7 @@ function EventLog(props: { name: () => string }) {
                 <Muted>{sent()}</Muted>
             </If>
             <If when={problem()}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                     {problem()}
                 </Text>
             </If>
@@ -104,7 +104,7 @@ function EventLog(props: { name: () => string }) {
                                 width: z(7),
                                 height: z(7),
                                 marginTop: z(5),
-                                borderRadius: z(4),
+                                borderRadius: R.round(z(7)),
                                 backgroundColor: outcomeColor(e().outcome),
                             }}
                         />
@@ -215,7 +215,7 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                         paddingHorizontal: 8,
                         paddingVertical: 4,
                         borderWidth: 1,
-                        borderRadius: 6,
+                        borderRadius: R.sm,
                     }}
                 />
                 <Button
@@ -291,7 +291,7 @@ function NamedValues() {
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderWidth: 1,
-        borderRadius: 6,
+        borderRadius: R.sm,
     } as const;
     return (
         <Card title={`Named values (${namedValues().length})`}>
@@ -370,7 +370,7 @@ function NamedValues() {
                 </View>
             </If>
             <If when={problem()}>
-                <Text style={{ fontSize: 12, color: '#e5534b' }}>{problem()}</Text>
+                <Text style={{ fontSize: 12, color: DANGER }}>{problem()}</Text>
             </If>
         </Card>
     );

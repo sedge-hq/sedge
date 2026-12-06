@@ -14,6 +14,7 @@ import { Limits } from './limits';
 import { LiveConfig } from './live-config';
 import { Notices } from './notices';
 import { type Popup, SystemNotifier } from './system-notify';
+import { ApprovedCalls } from './approved-calls';
 import { Runtime, WorkerWake } from './runtime';
 import { Settings } from './settings';
 import { openTelemetry, Telemetry } from './telemetry';
@@ -49,6 +50,17 @@ const setup = async (
     const deps = Layer.mergeAll(
         StoresLive(':memory:'),
         WorkerWake.layer,
+        // An approved setup call, made: what the agent then hears instead of the answer itself.
+        Layer.succeed(ApprovedCalls)(
+            ApprovedCalls.of({
+                handle: (item) =>
+                    Effect.succeed(
+                        item.source === 'approval'
+                            ? { ...item, prompt: `sedge made it: ${item.prompt}` }
+                            : item,
+                    ),
+            }),
+        ),
         Settings.layer(paths, { dreaming: false }),
         await openTelemetry(paths),
         Layer.succeed(Agent)(
@@ -75,6 +87,7 @@ const setup = async (
                     tools: () => Effect.succeed([]),
                     call: () => Effect.fail(new AgentRunError({ message: 'no MCP here' })),
                     read: () => Effect.fail(new AgentRunError({ message: 'no MCP here' })),
+                    reload: Effect.succeed([]),
                 },
                 models: Effect.succeed([
                     { id: 'anthropic/claude-opus-5-5', name: 'Claude Opus 5.5' },
@@ -186,6 +199,18 @@ const setup = async (
 };
 
 describe('the inbox worker', () => {
+    it('makes an approved setup call before the agent hears of it, and tells it so', async () => {
+        const heard: string[] = [];
+        const { enqueue, settled } = await setup(async (input) => {
+            heard.push(input.items.map((item) => item.text).join(' | '));
+            return 'ok';
+        });
+        await enqueue('main', 'The user approved request #a1.', 'approval');
+        await settled(1);
+        expect(heard).toHaveLength(1);
+        expect(heard[0]).toContain('sedge made it: The user approved request #a1.');
+    });
+
     it('runs every conversation with work at the same time, however many there are', async () => {
         const threads = Array.from({ length: 8 }, (_, i) => `agent:a${i}`);
         let started = 0;

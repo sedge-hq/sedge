@@ -7,6 +7,7 @@ import { effect, signal, untracked } from 'nsh';
 import { Paths } from 'sedge-native';
 import { dropDraft, hasDraft } from './drafts';
 import type { PiSession } from './pi';
+import { isDynamicPage } from './apps';
 import { config } from './config';
 import {
     anyChanged,
@@ -299,6 +300,7 @@ const PAGES: Screen[] = [
     'agent',
     'manual',
     'overview',
+    'browser',
 ];
 
 /** What was open last time, then the chat in front starts. After sedge is there, or couldn't be. */
@@ -307,7 +309,12 @@ export async function startTabs() {
         (text) => JSON.parse(text as string) as unknown,
         () => null,
     );
-    const kept = list.restore(saved, PAGES, (file) => Paths.readBytes(file, 1) !== null);
+    const kept = list.restore(
+        saved,
+        // Apps and dashboards too: one that's gone since shows that it is.
+        (page) => PAGES.includes(page as Screen) || isDynamicPage(page),
+        (file) => Paths.readBytes(file, 1) !== null,
+    );
     // Opened by something before this (a notification that started the app): that stays in front.
     const now = state();
     state.set({

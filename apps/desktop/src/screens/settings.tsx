@@ -58,7 +58,7 @@ export const settingsQuery = signal('');
 const query = settingsQuery;
 
 const ACCENTS: Record<string, { light: string; dark: string }> = {
-    sedge: { light: '#2f9a3f', dark: '#3fb950' },
+    sedge: { light: '#2f9a3f', dark: SEDGE },
     green: { light: '#16a34a', dark: '#22c55e' },
     blue: { light: '#2563eb', dark: '#3b82f6' },
     violet: { light: '#7c3aed', dark: '#8b5cf6' },
@@ -116,7 +116,7 @@ export function Switch(props: {
             style={{
                 width: z(34),
                 height: z(20),
-                borderRadius: z(10),
+                borderRadius: R.round(z(20)),
                 padding: z(2),
                 backgroundColor: props.on() ? SEDGE : C().selected,
                 alignItems: props.on() ? 'flex-end' : 'flex-start',
@@ -127,7 +127,7 @@ export function Switch(props: {
                 style={{
                     width: z(16),
                     height: z(16),
-                    borderRadius: z(8),
+                    borderRadius: R.round(z(16)),
                     backgroundColor: '#fff',
                     boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
                 }}
@@ -147,7 +147,7 @@ export function Segmented<V extends string>(props: {
             style={{
                 flexDirection: 'row',
                 padding: z(2),
-                borderRadius: R.sm + 1,
+                borderRadius: R.sm,
                 backgroundColor: C().sunken,
                 borderWidth: 1,
                 borderColor: C().border,
@@ -161,7 +161,7 @@ export function Segmented<V extends string>(props: {
                         paddingHorizontal: S.sm + 2,
                         height: z(24),
                         justifyContent: 'center',
-                        borderRadius: R.sm - 1,
+                        borderRadius: R.xs,
                         backgroundColor: props.value() === v ? C().raised : 'transparent',
                         boxShadow: props.value() === v ? '0 1px 2px rgba(0,0,0,0.2)' : 'none',
                     }}
@@ -199,7 +199,7 @@ function Radio<V extends string>(props: {
                         style={{
                             width: z(16),
                             height: z(16),
-                            borderRadius: z(8),
+                            borderRadius: R.round(z(16)),
                             marginTop: z(1),
                             borderWidth: props.value() === v ? z(5) : 1,
                             borderColor: props.value() === v ? SEDGE : C().fg3,
@@ -652,7 +652,7 @@ function settings(): Setting[] {
                             style={{
                                 width: z(20),
                                 height: z(20),
-                                borderRadius: z(10),
+                                borderRadius: R.round(z(20)),
                                 backgroundColor: ACCENTS[a]!.dark,
                                 borderWidth: accent() === a ? z(2) : 0,
                                 borderColor: C().fg,

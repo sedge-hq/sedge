@@ -1,6 +1,12 @@
 import type * as PiModule from '@earendil-works/pi-coding-agent';
 import type { AuthType, Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
-import { keepProviders, type SedgeProvider, sedgeProviders, VERSION } from '@sedge-hq/core';
+import {
+    builtinSkills,
+    keepProviders,
+    type SedgeProvider,
+    sedgeProviders,
+    VERSION,
+} from '@sedge-hq/core';
 import { AgentRunError, type AgentEvent } from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Semaphore } from 'effect';
 import { join } from 'node:path';
@@ -148,7 +154,8 @@ const piModels = async (config: AgentConfig) => {
         const { skills: found } = pi.loadSkills({
             cwd,
             agentDir,
-            skillPaths: [],
+            // Sedge's own (apps, ui-sdk, the browser), beside yours.
+            skillPaths: [builtinSkills()],
             includeDefaults: true,
         });
         const listed = found.filter((skill) => !skill.disableModelInvocation);
@@ -186,6 +193,11 @@ export interface AgentMcp {
         args?: Record<string, unknown>,
     ) => Effect.Effect<McpAnswer, AgentRunError>;
     readonly read: (server: string, uri: string) => Effect.Effect<string, AgentRunError>;
+    /** Connects mcp.json's servers again, after one was added or removed; how each is doing. */
+    readonly reload: Effect.Effect<
+        ReadonlyArray<{ readonly name: string; readonly status: string }>,
+        AgentRunError
+    >;
 }
 
 export class Agent extends Context.Service<
@@ -440,6 +452,7 @@ export class Agent extends Context.Service<
                             try: async (signal) => (await open()).mcpRead(server, uri, signal),
                             catch: (cause) => new AgentRunError({ message: describe(cause) }),
                         }),
+                    reload: attempt(async () => (await open()).mcpReload()),
                 };
 
                 return Agent.of({

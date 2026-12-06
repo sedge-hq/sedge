@@ -1,3 +1,4 @@
+export { AppRecords, RECORDS_PER_APP } from './app-records';
 export { Approvals, type ApprovalRequest } from './approvals';
 export { Database, type DatabaseClient } from './database';
 export { Inbox, type NewEvent, type Outcome, type Waiting } from './inbox';
@@ -8,6 +9,7 @@ export { WorkflowRuns, type RunChange } from './workflows';
 export * from './schema';
 
 import { Layer } from 'effect';
+import { AppRecords } from './app-records';
 import { Approvals } from './approvals';
 import { Database } from './database';
 import { Inbox } from './inbox';
@@ -25,4 +27,5 @@ export const StoresLive = (filename: string) =>
         Approvals.layer,
         Kv.layer,
         WorkflowRuns.layer,
+        AppRecords.layer,
     ).pipe(Layer.provideMerge(Database.layer(filename)));

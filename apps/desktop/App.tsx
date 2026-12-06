@@ -78,6 +78,11 @@ import {
     testRequest,
 } from './src/screens/signals';
 import { Conversations, post, selected } from './src/screens/conversations';
+import { AppScreen } from './src/screens/app-screen';
+import { Browser as BrowserScreen } from './src/screens/browser';
+import { DashboardScreen } from './src/screens/dashboard';
+import { loadApps, pageApp, pageDashboard } from './src/apps';
+import { watchPages } from './src/app-view';
 import { openWorkflow, pane as workflowPane, Workflows } from './src/screens/workflows';
 import {
     closePreview as closeSkillPreview,
@@ -123,6 +128,7 @@ import {
     models,
     pi,
     startAll,
+    onDaemon,
     status,
     threadLabel,
     threads,
@@ -153,7 +159,14 @@ import { C, R, S, SEDGE, T, z } from './src/theme';
 console.log(
     `Sedge ${config.dev ? 'dev' : 'release'} build starting on ${config.os}; log: ${logFile() ?? 'the terminal'}`,
 );
-step('daemon client', () => startAll());
+step('daemon client', () => {
+    // Apps and dashboards are listed, and sedge's requests to open pages answered, once it's reached.
+    onDaemon(() => {
+        void loadApps();
+        watchPages();
+    });
+    startAll();
+});
 step('updates', () => startUpdates());
 // A pressed notification opens what it's about.
 step('notifications', () =>
@@ -636,7 +649,7 @@ function Toast() {
                     gap: S.md,
                     paddingHorizontal: S.lg,
                     height: z(36),
-                    borderRadius: z(18),
+                    borderRadius: R.round(z(36)),
                     backgroundColor: C().fg,
                     boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
                 }}
@@ -1021,7 +1034,15 @@ function App() {
                             return <Manual />;
                         case 'overview':
                             return <Overview />;
+                        case 'browser':
+                            return <BrowserScreen />;
                     }
+                    const page = screen();
+                    const app = pageApp(page);
+                    if (app) return <AppScreen name={app} />;
+                    const board = pageDashboard(page);
+                    if (board) return <DashboardScreen name={board} />;
+                    return null;
                 }}
             </View>
             <If when={switcherOpen()}>

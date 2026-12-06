@@ -7,7 +7,7 @@ import { Input } from 'nsh/base';
 import { Icon } from '../glyphs';
 import { Popup } from '../popup';
 import { daemon, failure } from '../store';
-import { C, R, S, SEDGE, T, z } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 
 type Installed = { name: string; description: string; source?: string; installedAt?: number };
@@ -189,7 +189,7 @@ function PreviewSheet() {
                 <Muted>Getting it from GitHub…</Muted>
             </If>
             <If when={p().error}>
-                <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                     {p().error!}
                 </Text>
             </If>
@@ -333,7 +333,7 @@ export function Skills() {
                     <Muted>Searching…</Muted>
                 </If>
                 <If when={problem()}>
-                    <Text style={{ fontSize: T.meta, color: '#e5534b', userSelect: 'text' }}>
+                    <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>
                         {problem()}
                     </Text>
                 </If>

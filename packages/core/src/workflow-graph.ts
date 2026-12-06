@@ -53,6 +53,17 @@ export type WorkflowNode = Placed &
         | { readonly type: 'wait'; readonly for: string }
         | { readonly type: 'throttle'; readonly every: string }
         | { readonly type: 'remember'; readonly name: string; readonly value: string }
+        | {
+              readonly type: 'app';
+              /** The app (config `apps`) the step writes into. */
+              readonly app: string;
+              /** `add`: puts the records in and goes on. `wait`: and waits until each is done. */
+              readonly action: 'add' | 'wait';
+              /** The record, as JSON with `{{…}}` filled in; an array puts in one each. */
+              readonly record: string;
+              /** With `wait`: the agent that works each record; you, when left out. */
+              readonly agent?: string | undefined;
+          }
     );
 export type NodeType = WorkflowNode['type'];
 
@@ -83,6 +94,7 @@ export const outputsOf = (node: WorkflowNode): ReadonlyArray<string> => {
             return ['yes', 'no'];
         case 'agent':
         case 'tool':
+        case 'app':
             return ['next', 'failed'];
         default:
             return ['next'];
@@ -102,6 +114,7 @@ export const NODE_WORDS: Record<NodeType, { readonly name: string; readonly does
     wait: { name: 'Wait', does: 'goes on after a while' },
     throttle: { name: 'Throttle', does: 'one run per time window; the rest stop' },
     remember: { name: 'Remember', does: 'sets a named value' },
+    app: { name: 'App', does: 'puts records in an app, or waits until they are done' },
 };
 
 /** The nodes `node`'s output `out` goes to, in the order they were wired. */
@@ -130,6 +143,9 @@ export const problemsOf = (workflow: Workflow): ReadonlyArray<string> => {
             problems.push(`${id}: say which signal starts it, or how often (every).`);
         if (node.type === 'decide' && node.answers.length < 2)
             problems.push(`${id}: a decision needs two answers or more.`);
+        if (node.type === 'app' && !node.app.trim()) problems.push(`${id}: which app?`);
+        if (node.type === 'app' && !node.record.trim())
+            problems.push(`${id}: say what record to put in ${node.app || 'the app'}.`);
         if (node.type === 'decide' && node.answers.includes('unsure'))
             problems.push(`${id}: "unsure" is always an answer; leave it out.`);
     }
@@ -226,6 +242,10 @@ export const summaryOf = (node: WorkflowNode): string => {
             return `one per ${node.every}`;
         case 'remember':
             return `state.${node.name} = ${node.value}`;
+        case 'app':
+            return node.action === 'wait'
+                ? `${node.app}: ${node.record}, until done${node.agent ? ` (${node.agent} works them)` : ' (by you)'}`
+                : `${node.app}: ${node.record}`;
     }
 };
 
@@ -243,6 +263,7 @@ export const describeNode = (node: WorkflowNode): string => {
         wait: 'Wait',
         throttle: 'Throttle',
         remember: 'Remember',
+        app: 'App',
     };
     // An agent step reads "Agent ci: …": its agent is part of its name.
     return node.type === 'agent'
