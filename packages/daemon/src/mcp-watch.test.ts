@@ -33,4 +33,24 @@ describe('signing in to an MCP server', () => {
         expect(reloads).toBe(2);
         stop();
     });
+
+    it("watches a folder that isn't there yet, and never throws", async () => {
+        const dir = join(await mkdtemp(join(tmpdir(), 'sedge-mcp-watch-')), 'pi', 'agent');
+        let reloads = 0;
+        const stop = watchMcpFiles(
+            dir,
+            async () => {
+                reloads++;
+            },
+            { settle: 50, quiet: 100 },
+        );
+        await writeFile(join(dir, 'mcp.json'), '{"mcpServers": {}}');
+        await wait(300);
+        expect(reloads).toBe(1);
+        stop();
+        // A path that can't be a folder (under a file): no watcher, and no throw.
+        expect(() =>
+            watchMcpFiles(join(dir, 'mcp.json', 'x'), async () => undefined)(),
+        ).not.toThrow();
+    });
 });
