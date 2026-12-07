@@ -1,5 +1,22 @@
 # sedge
 
+## 0.22.0
+
+### Minor Changes
+
+- [#87](https://github.com/sedge-hq/sedge/pull/87) [`0c7f4d5`](https://github.com/sedge-hq/sedge/commit/0c7f4d52b5e1eac45a05ec51362ff59fb0eaa522) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app's tabs are in the sidebar now, under Pinned, as **Open**, and the strip of tabs along
+  the top is gone, so every page gets the window's full height. Each thing has one row: pin an open
+  tab's chat, app, dashboard, workflow or agent and it moves up into Pinned; unpin it and it moves back
+  down. A chat's row shows whether it's working, waiting for you or has an answer you haven't seen,
+  wherever it's listed. Open folds to just the tab you're in, ⌃Tab and ⌘1 to ⌘9 follow the sidebar's
+  order, and each page's header has the sidebar button when the sidebar is hidden.
+
+### Patch Changes
+
+- [#87](https://github.com/sedge-hq/sedge/pull/87) [`0c7f4d5`](https://github.com/sedge-hq/sedge/commit/0c7f4d52b5e1eac45a05ec51362ff59fb0eaa522) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - On Windows, sedge no longer flashes console windows: opening the browser, a command the agent runs, an MCP server or a model on this computer each opened a console window that closed again at once. The daemon now starts with a console of its own that has no window, which everything it runs shares, and closing the terminal you ran `sedge start` in still leaves it running.
+
+- [#87](https://github.com/sedge-hq/sedge/pull/87) [`0c7f4d5`](https://github.com/sedge-hq/sedge/commit/0c7f4d52b5e1eac45a05ec51362ff59fb0eaa522) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - A starter (New app, New dashboard or New workflow, then one of the starters) puts its prompt in the chat it opens again: with another empty chat open, the new chat's box could stay empty while the prompt went to the other one.
+
 ## 0.21.0
 
 ### Minor Changes
