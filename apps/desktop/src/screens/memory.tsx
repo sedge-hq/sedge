@@ -233,7 +233,7 @@ export function Memory() {
                         value={agent()}
                         onPick={(name) => agent.set(name)}
                     />
-                    <Button label="New note…" onPress={() => void create()} />
+                    <Button label="New note" onPress={() => void create()} />
                     <Scroll style={{ maxHeight: 600 }}>
                         <View style={{ gap: 2 }}>
                             <Each of={files()} key={(f: MemoryFile) => f.path}>
@@ -286,12 +286,12 @@ export function Memory() {
                         onPress={() => void save()}
                     />
                     <Button
-                        label="Rename…"
+                        label="Rename"
                         disabled={!open() || open() === INDEX}
                         onPress={() => void rename()}
                     />
                     <Button
-                        label="Delete…"
+                        label="Delete"
                         tone="danger"
                         disabled={!open() || open() === INDEX}
                         onPress={() => void remove()}

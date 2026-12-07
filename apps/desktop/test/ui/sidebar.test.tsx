@@ -3,41 +3,122 @@
 import { describe, expect, open, test } from 'nsh/test';
 
 const desktop = { platform: 'macos', width: 320, height: 800 } as const;
-const labels = (menu: Array<{ label: string }> | null) => (menu ?? []).map((e) => e.label);
+/** A menu's own items, with its submenus' items ("Icon > 🎹") counted as the one item they're under. */
+const labels = (menu: Array<{ label: string }> | null) => [
+    ...new Set((menu ?? []).map((e) => e.label.split(' > ')[0]!)),
+];
 
 describe('apps in the sidebar', () => {
     test("a dashboard's right-click has what its page's More has", async () => {
         const app = await open('../../sidebar-test-app.tsx', desktop);
-        await app.rightClick('text:Home');
-        expect(labels(app.menu())).toEqual([
+        await app.rightClick('text:Team board');
+        // Pin or Unpin, as the dev home's pins have it.
+        expect(labels(app.menu()).map((l) => (l === 'Unpin' ? 'Pin' : l))).toEqual([
             'Open',
-            'Rename',
-            'Background…',
-            'Ask sedge…',
+            'Background',
+            'Ask sedge',
             'Reload',
-            'Remove dashboard',
+            'Rename',
+            'Icon and colour',
+            'Pin',
+            'Pin as a tab',
+            'Archive',
+            'Delete',
         ]);
     });
 
     test("an app's right-click puts it on a dashboard, asks sedge, reloads or removes it", async () => {
         const app = await open('../../sidebar-test-app.tsx', desktop);
         await app.rightClick('text:To do');
-        expect(labels(app.menu())).toEqual([
+        // Pin or Unpin, as the dev home's pins have it.
+        expect(labels(app.menu()).map((l) => (l === 'Unpin' ? 'Pin' : l))).toEqual([
             'Open',
-            'Rename',
-            'Put on a dashboard…',
-            'Ask sedge…',
+            'Put on a dashboard',
+            'Ask sedge',
             'Reload',
-            'Remove app…',
+            'Rename',
+            'Icon and colour',
+            'Pin',
+            'Pin as a tab',
+            'Archive',
+            'Delete',
         ]);
     });
 
     test('Rename edits the title right there in the sidebar', async () => {
         const app = await open('../../sidebar-test-app.tsx', desktop);
-        await app.rightClick('text:Home');
+        await app.rightClick('text:Team board');
         await app.chooseMenuItem('Rename');
-        await app.type('text:Home', 'Ops\n');
+        await app.type('text:Team board', 'Ops\n');
         await app.waitFor('text:Ops');
+    });
+});
+
+describe('pinning in the sidebar', () => {
+    test('an app found by the filter can be pinned, and Unpin takes it out of Pinned', async () => {
+        const app = await open('../../sidebar-test-app.tsx', desktop);
+        // The pins are the dev home's preferences: start with Reading list not pinned.
+        if (app.count('text:Reading list')) {
+            await app.rightClick('text:Reading list');
+            await app.chooseMenuItem('Unpin');
+        }
+        await app.waitUntil(() => app.count('text:Reading list') === 0);
+        // Filtering shows what matches, pinned or not.
+        await app.type('label:Filter chats, projects and agents', 'Reading');
+        await app.waitFor('text:Reading list');
+        await app.rightClick('text:Reading list');
+        await app.chooseMenuItem('Pin');
+        await app.press('label:Clear the filter');
+        await app.waitUntil(() => app.count('text:Reading list') === 1);
+        await app.rightClick('text:Reading list');
+        await app.chooseMenuItem('Unpin');
+        await app.waitUntil(() => app.count('text:Reading list') === 0);
+    });
+});
+
+describe('the places and the pages at the foot', () => {
+    test("every page that isn't a place is a click away at the foot of the sidebar", async () => {
+        const app = await open('../../sidebar-test-app.tsx', desktop);
+        for (const place of ['Home', 'Apps', 'Flows', 'Agents', 'Inbox'])
+            expect(app.count(`text:${place}`)).toBeGreaterThan(0);
+        for (const page of [
+            'Channels',
+            'Signals',
+            'Browser',
+            'Memory',
+            'Models',
+            'Connectors',
+            'Manual',
+        ])
+            expect(app.count(`label:${page}`), page).toBe(1);
+    });
+});
+
+describe('archiving in the sidebar', () => {
+    test('an archived app leaves the sidebar, and Archived brings it back', async () => {
+        const app = await open('../../sidebar-test-app.tsx', desktop);
+        const archived = async () => {
+            await app.press('label:Which chats to show');
+            await app.chooseMenuItem('Archived');
+        };
+        // The archive is the dev home's preferences: start with To do in the sidebar.
+        if (app.count('text:To do') === 0) {
+            await archived();
+            await app.press('label:Unarchive To do');
+            await app.keyboard.press('escape');
+        }
+        await app.waitUntil(() => app.count('text:To do') === 1);
+        await app.rightClick('text:To do');
+        await app.chooseMenuItem('Archive');
+        await app.waitUntil(() => app.count('text:To do') === 0);
+        // Archived lists it, and Unarchive puts it back in the sidebar.
+        await archived();
+        await app.waitUntil(() => app.count('text:To do') === 1);
+        await app.press('label:Unarchive To do');
+        await app.keyboard.press('escape');
+        await app.waitUntil(
+            () => app.count('text:To do') === 1 && app.count('label:Unarchive To do') === 0,
+        );
     });
 });
 
@@ -45,30 +126,48 @@ describe('agents in the sidebar', () => {
     test("sedge's own menu opens its conversation, settings, activity and memory, and can't remove it", async () => {
         const app = await open('../../sidebar-test-app.tsx', desktop);
         await app.rightClick('text:sedge');
-        expect(labels(app.menu())).toEqual([
+        // Pin or Unpin, as the dev home's pins have it.
+        expect(labels(app.menu()).map((l) => (l === 'Unpin' ? 'Pin' : l))).toEqual([
             'Open conversation',
-            'Settings…',
+            'Settings',
             'Activity',
             'Memory',
+            'Icon and colour',
+            'Pin',
         ]);
     });
 
     test('another agent can be removed from its menu, after you say so', async () => {
         const app = await open('../../sidebar-test-app.tsx', desktop);
         await app.rightClick('text:ci');
-        expect(labels(app.menu())).toEqual([
+        // Pin or Unpin, as the dev home's pins have it.
+        expect(labels(app.menu()).map((l) => (l === 'Unpin' ? 'Pin' : l))).toEqual([
             'Open conversation',
-            'Settings…',
+            'Settings',
             'Activity',
             'Memory',
-            'Remove agent…',
+            'Icon and colour',
+            'Pin',
+            'Delete',
         ]);
         // It asks first, saying what goes and what stays; Cancel leaves the agent where it was.
         const asked: Array<{ title?: string | null; message?: string | null }> = [];
         app.onDialog((dialog) => (asked.push(dialog), 'Cancel'));
-        await app.chooseMenuItem('Remove agent…');
-        expect(asked[0]?.title).toBe('Remove the agent "ci"?');
+        await app.chooseMenuItem('Delete');
+        expect(asked[0]?.title).toBe('Delete the agent "ci"?');
         expect(asked[0]?.message).toContain('memory folder stay');
         await app.waitFor('text:ci');
+    });
+});
+
+describe('chats in the sidebar', () => {
+    test('a day collapses and opens again from its header', async () => {
+        const app = await open('../../sidebar-test-app.tsx', desktop);
+        await app.waitFor('text:Plan the release');
+        await app.press('text:Today');
+        await app.waitUntil(() => app.count('text:Plan the release') === 0);
+        expect(app.count('text:Fix the login page')).toBe(0);
+        await app.press('text:Today');
+        await app.waitFor('text:Fix the login page');
     });
 });

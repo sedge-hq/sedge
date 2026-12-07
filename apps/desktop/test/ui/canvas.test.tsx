@@ -41,7 +41,7 @@ describe('the workflow canvas', () => {
         const to = middle(app, 'id:step:how');
         await app.drag('id:port:ask:next', { x: to.x - from.x, y: to.y - from.y });
         await app.press('id:step:how');
-        await app.press('text:Insert value…');
+        await app.press('text:Insert value');
         // What the decision can read: the event, the step before, and the agent step by name.
         await app.waitFor('text:Insert a value');
         expect(app.texts()).toContain('The step before');

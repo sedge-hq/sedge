@@ -13,6 +13,9 @@ import {
     LOGO,
     type SedgePaths,
     VERSION,
+    APP_STARTERS,
+    DASHBOARD_STARTERS,
+    WORKFLOW_STARTERS,
 } from '@sedge-hq/core';
 import type { Notice } from '@sedge-hq/protocol';
 import { Effect, Fiber, ManagedRuntime, Schedule, Stream } from 'effect';
@@ -312,7 +315,7 @@ export const sedgeExtension = (
             description:
                 'sedge: its dashboard, status, and tasks for it and its agents (run, tell, approve, deny, stop)',
             getArgumentCompletions: (prefix) =>
-                [...TABS, 'status', 'run', 'tell', 'approve', 'deny', 'stop']
+                [...TABS, 'status', 'starters', 'run', 'tell', 'approve', 'deny', 'stop']
                     .filter((value) => value.startsWith(prefix))
                     .map((value) => ({ value, label: value })),
             handler: async (args, ctx) => {
@@ -325,6 +328,19 @@ export const sedgeExtension = (
                             'info',
                         );
                     return openDashboard(ctx, withDaemon, (sub || 'agents') as Tab, rest[0]);
+                }
+                if (sub === 'starters') {
+                    // Something to make: its prompt goes in the box, to change and send.
+                    const all = [
+                        ...APP_STARTERS.map((s) => ({ ...s, kind: 'App' })),
+                        ...DASHBOARD_STARTERS.map((s) => ({ ...s, kind: 'Dashboard' })),
+                        ...WORKFLOW_STARTERS.map((s) => ({ ...s, kind: 'Workflow' })),
+                    ];
+                    const labels = all.map((s) => `${s.kind} · ${s.title}: ${s.detail}`);
+                    const picked = await ctx.ui.select('Make something from a starter', labels);
+                    const starter = all[labels.indexOf(picked ?? '')];
+                    if (starter) ctx.ui.setEditorText(starter.prompt);
+                    return;
                 }
                 if (sub === 'status') {
                     const status = await showStatus(ctx);

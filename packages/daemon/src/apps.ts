@@ -13,8 +13,16 @@ import {
     type SedgeConfig,
     type SourceValue,
 } from '@sedge-hq/core';
-import { AppRecords, Inbox, Kv, Outbox, WorkflowRuns, type AppRecordRow } from '@sedge-hq/db';
-import { Context, Effect, Layer, Option, Result, Stream } from 'effect';
+import {
+    AppRecords,
+    Inbox,
+    Kv,
+    Outbox,
+    WorkflowRuns,
+    type AppRecordRow,
+    type ChangedBy,
+} from '@sedge-hq/db';
+import { Context, Effect, Layer, Option, Queue, Result, Stream } from 'effect';
 import { AppChanges } from './app-changes';
 import {
     checkApp,
@@ -75,6 +83,20 @@ const KEEP = 20;
 const TICK = '2 seconds';
 
 /** A record's title in a few words, for the events its changes become. */
+/** A workflow started this often by changes to one record within a minute is looping. */
+const LOOP_STARTS = 5;
+const LOOP_WINDOW = 60_000;
+
+/** Who made a change, for its event's text: nothing for the page, else sedge or the workflow. */
+export const byText = (by: ChangedBy) =>
+    by.kind === 'workflow'
+        ? by.workflow
+            ? ` (by the workflow ${by.workflow})`
+            : ' (by a workflow)'
+        : by.kind === 'sedge'
+          ? ` (by ${by.agent && by.agent !== MAIN ? by.agent : 'sedge'}${by.from?.length ? `, from ${by.from.join(', ')}` : ''})`
+          : '';
+
 const titleOf = (data: Readonly<Record<string, unknown>>) => {
     for (const key of ['title', 'name', 'text', 'label', 'subject'])
         if (typeof data[key] === 'string' && data[key]) return (data[key] as string).slice(0, 80);
@@ -335,21 +357,63 @@ export class Apps extends Context.Service<
             });
             yield* Effect.forkScoped(supervise('App sources', polling));
 
-            /** A change made on the page: an event of its signal, for workflows or its agent. */
-            const emit = (name: string, text: string, details: unknown) =>
+            /**
+             * How often each workflow was started lately, by changes to one record, or by changes
+             * it made itself anywhere in the app. Who changed a record doesn't matter for what
+             * starts, so a workflow that changes the records it starts from would start itself
+             * for ever: past `LOOP_STARTS` in `LOOP_WINDOW` it isn't started from them again until
+             * things calm down.
+             */
+            const recent = new Map<string, Array<number>>();
+            const notLooping =
+                (name: string, record: string | undefined, by: ChangedBy | undefined) =>
+                (workflow: string) => {
+                    const key =
+                        by?.kind === 'workflow' && by.workflow === workflow
+                            ? `${workflow}\n${name}`
+                            : record === undefined
+                              ? undefined
+                              : `${workflow}\n${name}\n${record}`;
+                    if (key === undefined) return true;
+                    const now = Date.now();
+                    const times = (recent.get(key) ?? []).filter((t) => now - t < LOOP_WINDOW);
+                    if (times.length >= LOOP_STARTS) {
+                        recent.set(key, times);
+                        return false;
+                    }
+                    recent.set(key, [...times, now]);
+                    return true;
+                };
+
+            /** A change to its records: an event of its signal, for workflows or its agent. */
+            const emit = (
+                name: string,
+                text: string,
+                details: unknown,
+                record?: string,
+                by?: ChangedBy,
+            ) =>
                 Effect.gen(function* () {
                     const config = yield* live.current;
                     const entry = config.apps?.[name];
                     if (!entry?.signal) return 'not a signal';
                     const signal = appSignal(name);
                     if (handledByWorkflow(config, signal)) {
-                        const started = yield* startFromSignal(config, signal, {
-                            text,
-                            details,
-                        }).pipe(
+                        const allow = notLooping(name, record, by);
+                        const skipped: Array<string> = [];
+                        const started = yield* startFromSignal(
+                            config,
+                            signal,
+                            { text, details },
+                            (workflow) => allow(workflow) || (skipped.push(workflow), false),
+                        ).pipe(
                             Effect.provideService(WorkflowRuns, runs),
                             Effect.provideService(WorkflowWake, workflowWake),
                         );
+                        if (skipped.length)
+                            yield* Effect.logWarning(
+                                `Not starting ${skipped.join(', ')} from ${name} again: it started ${LOOP_STARTS} times in a minute from the same records, which looks like a loop.`,
+                            );
                         return `started ${started} workflow run${started === 1 ? '' : 's'}`;
                     }
                     if (!entry.signal.wake) return 'kept';
@@ -367,6 +431,29 @@ export class Apps extends Context.Service<
                     return 'woke its agent';
                 });
 
+            /** Its change event: the same whoever made it, with `by` saying who. */
+            const raise = (
+                name: string,
+                change: 'added' | 'changed' | 'removed',
+                row: { readonly id: string; readonly data: Readonly<Record<string, unknown>> },
+                before: Readonly<Record<string, unknown>> | undefined,
+                by: ChangedBy,
+            ) =>
+                emit(
+                    name,
+                    `${change} "${titleOf(row.data)}"${byText(by)}`,
+                    {
+                        app: name,
+                        change,
+                        record: { id: row.id, ...row.data },
+                        ...(before ? { before } : {}),
+                        by,
+                    },
+                    row.id,
+                    by,
+                );
+
+            /** A change made on the page. */
             const changedRecord = (
                 name: string,
                 entry: AppEntry,
@@ -378,14 +465,22 @@ export class Apps extends Context.Service<
                     yield* changes.changed(name);
                     // A record a workflow waits on may be done now.
                     yield* workflowWake.wake;
-                    if (entry.signal)
-                        yield* emit(name, `${change} "${titleOf(row.data)}"`, {
-                            app: name,
-                            change,
-                            record: { id: row.id, ...row.data },
-                            ...(before ? { before } : {}),
-                        });
+                    if (entry.signal) yield* raise(name, change, row, before, { kind: 'page' });
                 });
+
+            // What sedge wrote (delivered by the dispatcher) raises its event the same way.
+            yield* Effect.forkScoped(
+                supervise(
+                    'App changes by sedge',
+                    Effect.forever(
+                        Queue.take(changes.writes).pipe(
+                            Effect.flatMap((w) =>
+                                raise(w.app, w.before ? 'changed' : 'added', w.row, w.before, w.by),
+                            ),
+                        ),
+                    ),
+                ),
+            );
 
             const allowed = (ok: boolean | undefined, what: string, name: string) =>
                 ok

@@ -5,6 +5,7 @@
 // Daemon RPCs where it has them (Kinds, Connections, Connect, Disconnect, ReloadKinds, Accounts,
 // SignOut); the `sedge` CLI where it doesn't (install / uninstall, `pi mcp`, `pi install`). The
 // CLI runs with the build's environment: a dev build's throwaway folders, or yours in a release.
+import { mcpServersChanged } from '../pi';
 import { effect, Image, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { config } from '../config';
@@ -28,7 +29,16 @@ import { addAccount } from '../accounts';
 import { kindMark, markSource } from '../brand';
 import { Extensions } from './extensions';
 import { Skills } from './skills';
-import { AddServerSheet, McpCard, mcpChecking, mcpList, parseMcpList, type McpServer } from './mcp';
+import {
+    AddServerSheet,
+    EditServerSheet,
+    editingMcp,
+    McpCard,
+    mcpChecking,
+    mcpList,
+    parseMcpList,
+    type McpServer,
+} from './mcp';
 
 type Tab = 'All' | 'Channels' | 'Signals' | 'MCP servers' | 'Extensions' | 'Skills' | 'Accounts';
 /** What each tab is, in a sentence: the ⓘ beside the tabs says it on hover. */
@@ -112,6 +122,15 @@ const piInstalled = signal<string[]>([]);
 const busy = signal<string | null>(null);
 const sheet = signal<Item | null>(null);
 const addingMcp = signal(false);
+
+// A chat added or removed an MCP server: read the list again (the first change, not at start).
+let seenMcpChange = 0;
+effect(() => {
+    const now = mcpServersChanged();
+    if (now === seenMcpChange) return;
+    seenMcpChange = now;
+    void loadCli();
+});
 
 export async function loadCli() {
     const m = await sedge(['pi', 'mcp', 'list'], 60_000).catch(() => null);
@@ -590,7 +609,7 @@ function Sheet() {
                         </Muted>
                         <View style={{ alignSelf: 'flex-start' }}>
                             <Button
-                                label="Add account…"
+                                label="Add account"
                                 tone="primary"
                                 onPress={() => (sheet.set(null), addAccount())}
                             />
@@ -710,11 +729,12 @@ export function Connectors() {
                     <Text style={{ fontSize: T.meta, color: C().fg2 }}>{`${busy()}…`}</Text>
                 </If>
                 <If when={connectorsTab() === 'Accounts'}>
-                    <Button label="Add account…" tone="primary" onPress={() => addAccount()} />
+                    <Button label="Add account" tone="primary" onPress={() => addAccount()} />
                 </If>
                 <If when={connectorsTab() === 'MCP servers'}>
                     <Button
-                        label={mcpChecking() ? 'Checking…' : 'Check again'}
+                        label={mcpChecking() ? 'Checking' : 'Check again'}
+                        icon="retry"
                         disabled={mcpChecking()}
                         onPress={() => (mcpChecking.set(true), void loadCli())}
                     />
@@ -838,7 +858,7 @@ export function Connectors() {
                                 channels and signals that need your Google or Microsoft data.
                             </Text>
                             <Button
-                                label="Add account…"
+                                label="Add account"
                                 tone="primary"
                                 onPress={() => addAccount()}
                             />
@@ -879,6 +899,7 @@ export function Connectors() {
                                     <McpCard
                                         s={s}
                                         busy={() => !!busy()}
+                                        onChanged={() => void loadCli()}
                                         onRemove={() =>
                                             void run(`Removing ${s().name}`, [
                                                 'pi',
@@ -929,6 +950,9 @@ export function Connectors() {
             </Scroll>
             <If when={sheet()}>
                 <Sheet />
+            </If>
+            <If when={editingMcp()}>
+                <EditServerSheet onChanged={() => void loadCli()} />
             </If>
             <If when={addingMcp()}>
                 <AddServerSheet

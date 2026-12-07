@@ -1,4 +1,4 @@
-import { type AccountEntry, loadConfig, saveConfig, type SedgePaths } from '@sedge-hq/core';
+import { type AccountEntry, loadConfig, type SedgePaths, updateConfig } from '@sedge-hq/core';
 import { type Client, refresh, type SignIn, SignInNeeded, startSignIn } from '@sedge-hq/oauth';
 import type { ProviderInfo } from '@sedge-hq/protocol';
 import { randomUUID } from 'node:crypto';
@@ -218,8 +218,10 @@ export const makeAccounts = (
                 ...(client.clientSecret ? { clientSecret: client.clientSecret } : {}),
             } satisfies Stored),
         );
-        const config = await loadConfig(paths);
-        await saveConfig(paths, { ...config, accounts: { ...config.accounts, [name]: entry } });
+        await updateConfig(paths, (config) => ({
+            ...config,
+            accounts: { ...config.accounts, [name]: entry },
+        }));
         forget(name);
         // The token it just got is good for what was asked: no refresh needed right away.
         cache.set(`${name}\n${[...entry.scopes].sort().join(' ')}`, {
@@ -245,10 +247,11 @@ export const makeAccounts = (
     };
 
     const remove = async (name: string) => {
-        const config = await loadConfig(paths);
-        if (!config.accounts?.[name]) throw new Error(`There's no account "${name}".`);
-        const { [name]: _, ...rest } = config.accounts;
-        await saveConfig(paths, { ...config, accounts: rest });
+        await updateConfig(paths, (config) => {
+            if (!config.accounts?.[name]) throw new Error(`There's no account "${name}".`);
+            const { [name]: _, ...rest } = config.accounts;
+            return { ...config, accounts: rest };
+        });
         await secrets.delete(key(name)).catch(() => undefined);
         forget(name);
         problems.delete(name);

@@ -34,41 +34,52 @@ export const DispatcherLive = Layer.effect(
 
         /** Into an app: the record it carries, or its text as one. */
         const intoApp = (app: string, message: OutboxMessage) =>
-            records
-                .put(
+            Effect.gen(function* () {
+                const record = message.extra?.record;
+                const before = record?.id ? yield* records.get(app, record.id) : undefined;
+                const row = yield* records.put(
                     app,
-                    message.extra?.record
-                        ? { id: message.extra.record.id, data: message.extra.record.data }
+                    record
+                        ? { id: record.id, data: record.data }
                         : { data: { type: 'message', text: message.text, at: message.createdAt } },
-                    message.extra?.record?.merge ?? true,
-                )
-                .pipe(
-                    Effect.tap(() =>
-                        Option.isSome(appChanges) ? appChanges.value.changed(app) : Effect.void,
-                    ),
-                    Effect.tap(() =>
-                        Option.isSome(workflowWake) ? workflowWake.value.wake : Effect.void,
-                    ),
-                    Effect.map((row) => [`app:${app}\n${row.id}`]),
+                    record?.merge ?? true,
                 );
+                if (Option.isSome(appChanges)) {
+                    yield* appChanges.value.changed(app);
+                    // Its change event, like one made on the page (a card moved to Doing from
+                    // Telegram starts what a drag would).
+                    yield* appChanges.value.written({
+                        app,
+                        row,
+                        before: before?.data,
+                        by: record?.by ?? { kind: 'sedge' },
+                    });
+                }
+                if (Option.isSome(workflowWake)) yield* workflowWake.value.wake;
+                return [`app:${app}\n${row.id}`];
+            });
 
         const deliver = (message: OutboxMessage) => {
             const app = appOf(message.thread);
             if (app !== undefined) return intoApp(app, message);
-            return connections.send(message.thread, {
-                text: message.text,
-                ...(message.extra?.files ? { files: message.extra.files } : {}),
-                ...(message.kind === 'approval' && message.approvalId
-                    ? {
-                          choices: [
-                              { label: '✅ Approve', value: `approve:${message.approvalId}` },
-                              { label: '❌ Deny', value: `deny:${message.approvalId}` },
-                          ],
-                      }
-                    : message.extra?.choices
-                      ? { choices: message.extra.choices }
-                      : {}),
-            });
+            return connections.send(
+                message.thread,
+                {
+                    text: message.text,
+                    ...(message.extra?.files ? { files: message.extra.files } : {}),
+                    ...(message.kind === 'approval' && message.approvalId
+                        ? {
+                              choices: [
+                                  { label: '✅ Approve', value: `approve:${message.approvalId}` },
+                                  { label: '❌ Deny', value: `deny:${message.approvalId}` },
+                              ],
+                          }
+                        : message.extra?.choices
+                          ? { choices: message.extra.choices }
+                          : {}),
+                },
+                message.extra?.channel,
+            );
         };
 
         /**

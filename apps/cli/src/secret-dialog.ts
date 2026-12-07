@@ -1,5 +1,6 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { matchesKey, truncateToWidth } from '@earendil-works/pi-tui';
+import { secretInputTitle } from '@sedge-hq/core';
 
 /** Bracketed paste wraps pasted text in these markers. */
 const PASTE_MARKERS = ['\u001b[200~', '\u001b[201~'];
@@ -75,10 +76,15 @@ export const askSecret = async (
     detail?: string,
     optional = false,
 ) =>
-    (
-        await askHidden(ctx, title, {
-            detail,
-            keys: 'enter save · esc cancel · hidden, and never sent to the model',
-            empty: optional,
-        })
+    (ctx.mode === 'rpc'
+        ? // The desktop app (it sets SEDGE_SECRET_INPUT) shows a hidden field of its own; another
+          // program driving sedge couldn't, and a custom dialog there is always cancelled.
+          process.env.SEDGE_SECRET_INPUT
+            ? await ctx.ui.input(secretInputTitle({ title, detail, optional }))
+            : undefined
+        : await askHidden(ctx, title, {
+              detail,
+              keys: 'enter save · esc cancel · hidden, and never sent to the model',
+              empty: optional,
+          })
     )?.trim() || undefined;

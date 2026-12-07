@@ -1,0 +1,31 @@
+{
+    "about": "An instrument cluster of sedge itself: a tachometer of events an hour, a speedometer of messages sent today, warning lamps for failed runs and a backed-up queue, and the last event scrolling on the display. Gauges drawn in SVG, needles on a spring. Its own look.",
+    "entry": {
+        "title": "Cockpit",
+        "description": "How busy sedge is, as an instrument cluster",
+        "theme": "own",
+        "size": {
+            "w": 12,
+            "h": 6
+        },
+        "icon": "gauge",
+        "sources": [
+            {
+                "id": "inbox",
+                "kind": "inbox",
+                "keep": 200
+            },
+            {
+                "id": "sent",
+                "kind": "outbox",
+                "keep": 200
+            },
+            {
+                "id": "runs",
+                "kind": "runs",
+                "keep": 50
+            }
+        ]
+    },
+    "records": []
+}

@@ -102,14 +102,19 @@ write(
         {
             model: 'ollama/qwen3-coder:30b',
             notifications: { system: 'never' },
+            look: { icon: '🌿', color: '#3fb950' },
             agents: {
                 ci: {
+                    icon: '🚦',
+                    color: '#d29922',
                     purpose:
                         'Watches CI and the release branch of garden-app, and fixes what it can.',
                     permissions: { bash: 'ask' },
                     limits: { dailyTokens: 400000, dailyCost: 5 },
                 },
                 research: {
+                    icon: '🔎',
+                    color: '#58a6ff',
                     purpose: 'Reads up on a question and writes a short brief with its sources.',
                     permissions: { bash: 'deny' },
                 },
@@ -240,6 +245,9 @@ log('a shell command is waiting for approval');
 // After the failure above reached the ci agent: from here on the workflow takes ci's events.
 // A workflow on the ci signal: decide how bad a failure is, ask before paging, or note it.
 await sedge.saveWorkflow('ci-triage', {
+    title: 'CI triage',
+    icon: '🚨',
+    color: '#f85149',
     description: 'Failed CI runs: decide how bad, ask before paging on-call.',
     nodes: {
         start: { type: 'start', signal: 'ci', title: "ci's events", x: 20, y: 110 },

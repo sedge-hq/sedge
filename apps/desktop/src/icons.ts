@@ -4,6 +4,8 @@
 import { colorScheme, effect, signal } from 'nsh';
 import { Dock } from 'sedge-native';
 import iconColour from '../assets/icon-colour.png';
+import iconDev from '../assets/icon-dev.png';
+import { config } from './config';
 import iconDark from '../assets/icon-dark.png';
 import iconLight from '../assets/icon-light.png';
 import iconMono from '../assets/icon-mono.png';
@@ -30,6 +32,8 @@ export function trayIcon() {
 
 function appIcon() {
     const dark = colorScheme() === 'dark';
+    // A dev build is amber, whichever style: never taken for the real app in the Dock.
+    if (config.dev) return iconDev;
     switch (iconStyle()) {
         case 'colour':
             return iconColour;

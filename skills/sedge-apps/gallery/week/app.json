@@ -1,0 +1,19 @@
+{
+    "about": "A week planner: blocks you drag to move and stretch from their bottom edge, snapping to quarter hours, with arrow keys for the same. Meetings, focus time and time away (hatched), and the hours booked in large type. Records are the blocks; sedge can plan your week by writing them.",
+    "entry": {
+        "title": "Week",
+        "description": "Your week, as blocks you move around",
+        "size": { "w": 16, "h": 10 },
+        "icon": "calendar",
+        "signal": {}
+    },
+    "records": [
+        { "title": "Standup", "day": 0, "start": 9, "end": 9.5, "kind": "meeting" },
+        { "title": "Focus time", "day": 0, "start": 10, "end": 12, "kind": "focus" },
+        { "title": "Review", "day": 1, "start": 11, "end": 12, "kind": "meeting" },
+        { "title": "Planning", "day": 1, "start": 14, "end": 15.5, "kind": "meeting" },
+        { "title": "1:1 Sam", "day": 2, "start": 14.5, "end": 15, "kind": "meeting" },
+        { "title": "Deep work", "day": 3, "start": 9, "end": 12.5, "kind": "focus" },
+        { "title": "Flight to Berlin", "day": 4, "start": 14, "end": 17, "kind": "away" }
+    ]
+}

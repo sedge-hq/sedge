@@ -119,5 +119,20 @@ export const migrations: Array<MigrationMeta> = [
         "folderMillis": 1796574139000,
         "hash": "d3c1ec5f40d19166af5452fbc50f68becee6ed2c15cd52f3258eb7069deec1f0",
         "name": "20261206162219_approval-input"
+    },
+    {
+        "sql": [
+            "PRAGMA foreign_keys=OFF;",
+            "\nCREATE TABLE `__new_app_records` (\n\t`id` text NOT NULL,\n\t`app` text NOT NULL,\n\t`data` text NOT NULL,\n\t`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL,\n\t`updated_at` integer NOT NULL,\n\tCONSTRAINT `app_records_pk` PRIMARY KEY(`app`, `id`)\n);\n",
+            "\nINSERT INTO `__new_app_records`(`id`, `app`, `data`, `created_at`, `updated_at`) SELECT `id`, `app`, `data`, `created_at`, `updated_at` FROM `app_records`;",
+            "\nDROP TABLE `app_records`;",
+            "\nALTER TABLE `__new_app_records` RENAME TO `app_records`;",
+            "\nPRAGMA foreign_keys=ON;",
+            "\nCREATE INDEX `app_records_app_idx` ON `app_records` (`app`,`created_at`);"
+        ],
+        "bps": true,
+        "folderMillis": 1796645052000,
+        "hash": "262a95b6970eaf9aa265e8546606e9df6a8f76ffafa78af79c2ebfeec9c7680f",
+        "name": "20261207120412_app-record-ids"
     }
 ];

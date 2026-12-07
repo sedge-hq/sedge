@@ -42,6 +42,17 @@ export async function setArchived(chat: Chat, on: boolean, quiet = false) {
         showToast(`Archived “${chat.title}”`, () => void setArchived(chat, false, true));
 }
 
+/** Archives or brings back several chats at once; archiving them says how many, with Undo. */
+export async function setChatsArchived(list: Chat[], on: boolean, toastLabel?: string) {
+    if (!list.length) return;
+    let archived = meta().archived;
+    for (const c of list) archived = toggle(archived, c.path, on);
+    meta.set({ ...meta(), archived });
+    await save();
+    if (on) closeChats(list.map((c) => c.path));
+    if (on && toastLabel) showToast(toastLabel, () => void setChatsArchived(list, false));
+}
+
 /** Deletes a chat for good, after asking: its session file and what the app kept about it. */
 export async function deleteChat(chat: Chat) {
     const { action } = await AlertDialog.show({

@@ -102,3 +102,107 @@ export const readMcpSecret = async (paths: SedgePaths, name: string) => {
         throw new Error(`No secret ${name}: add the server again (add_mcp_server).`);
     return value;
 };
+
+type AuthServerMetadata = {
+    readonly registration_endpoint?: string;
+    readonly client_id_metadata_document_supported?: boolean;
+};
+
+/**
+ * How sedge's MCP client should identify itself to an authorization server: `cimd` (a Client ID
+ * Metadata Document) for one that can't register clients but takes documents (ElevenLabs), else
+ * pi's own choice. pi registers when it runs under another name, which such a server refuses.
+ */
+export const clientRegistrationFor = (metadata: AuthServerMetadata | undefined) =>
+    metadata && !metadata.registration_endpoint && metadata.client_id_metadata_document_supported
+        ? ('cimd' as const)
+        : undefined;
+
+/** A well-known document for `url` (RFC 8414 and RFC 9728 put the path after it), or undefined. */
+const wellKnown = async (
+    url: string,
+    name: string,
+    get: (url: string) => Promise<unknown>,
+): Promise<Record<string, unknown> | undefined> => {
+    const { origin, pathname } = new URL(url);
+    const path = pathname === '/' ? '' : pathname.replace(/\/$/, '');
+    for (const candidate of [
+        `${origin}/.well-known/${name}${path}`,
+        `${origin}/.well-known/${name}`,
+    ]) {
+        const found = await get(candidate).catch(() => undefined);
+        if (found && typeof found === 'object') return found as Record<string, unknown>;
+    }
+    return undefined;
+};
+
+const getJson = async (url: string) => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    return response.ok ? ((await response.json()) as unknown) : undefined;
+};
+
+/**
+ * Gets a remote server ready to sign in to: when its authorization server takes only Client ID
+ * Metadata Documents, its entry says so (`oauth.clientRegistration: "cimd"`). True when it changed.
+ * A server with a token, a registered client or a choice of its own is left as it is.
+ */
+export const prepareMcpSignIn = async (
+    name: string,
+    file = mcpFile(),
+    get: (url: string) => Promise<unknown> = getJson,
+) => {
+    const json = await readMcp(file);
+    const entry = json.mcpServers?.[name] as
+        | {
+              url?: string;
+              headers?: Record<string, string>;
+              auth?: unknown;
+              oauth?: { clientId?: string; clientRegistration?: string };
+          }
+        | undefined;
+    if (!entry) throw new Error(`There's no MCP server called ${name}.`);
+    if (
+        !entry.url ||
+        entry.auth ||
+        Object.keys(entry.headers ?? {}).some((h) => h.toLowerCase() === 'authorization') ||
+        entry.oauth?.clientId ||
+        entry.oauth?.clientRegistration
+    )
+        return false;
+    const resource = await wellKnown(entry.url, 'oauth-protected-resource', get);
+    const issuer =
+        (resource?.authorization_servers as ReadonlyArray<string> | undefined)?.[0] ??
+        new URL(entry.url).origin;
+    const metadata =
+        (await wellKnown(issuer, 'oauth-authorization-server', get)) ??
+        (await wellKnown(issuer, 'openid-configuration', get));
+    const registration = clientRegistrationFor(metadata as AuthServerMetadata | undefined);
+    if (!registration) return false;
+    await writeMcp(file, {
+        ...json,
+        mcpServers: {
+            ...json.mcpServers,
+            [name]: { ...entry, oauth: { ...entry.oauth, clientRegistration: registration } },
+        },
+    });
+    return true;
+};
+
+/**
+ * Replaces a server's entry in mcp.json as the user edited it: a remote one (`url`, http or https)
+ * or one that runs here (`command`). Its secrets stay in the keychain, named as before.
+ */
+export const saveMcpServer = async (name: string, entry: unknown, file = mcpFile()) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+        throw new Error('A server is a JSON object: {"url": …} or {"command": …}.');
+    const { url, command } = entry as { url?: unknown; command?: unknown };
+    if (url === undefined && command === undefined)
+        throw new Error('A server has a "url" (remote) or a "command" (runs here).');
+    if (url !== undefined && (typeof url !== 'string' || !/^https?:\/\//.test(url)))
+        throw new Error('Its "url" starts with https:// (or http://).');
+    if (command !== undefined && (typeof command !== 'string' || !command.trim()))
+        throw new Error('Its "command" is the program to run, with "args" beside it.');
+    const json = await readMcp(file);
+    if (!json.mcpServers?.[name]) throw new Error(`There's no MCP server called ${name}.`);
+    await writeMcp(file, { ...json, mcpServers: { ...json.mcpServers, [name]: entry } });
+};

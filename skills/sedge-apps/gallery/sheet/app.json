@@ -1,0 +1,18 @@
+{
+    "about": "A spreadsheet that sedge fills in: rows of customer feedback, and you select cells under Feeling or Next step (click, Shift-click for a range, arrow keys to move) and press Fill. Each row's cells shimmer while sedge answers for that row (sedge.ask), then land. Cells edit on Enter or a double-click. Undo puts back the last change.",
+    "entry": {
+        "title": "Feedback",
+        "description": "Customer feedback, triaged with sedge",
+        "size": { "w": 20, "h": 10 },
+        "icon": "table",
+        "allow": { "ask": true }
+    },
+    "records": [
+        { "title": "Acme", "feedback": "Checkout keeps timing out on my phone." },
+        { "title": "Globex", "feedback": "Love the new dashboard, it's so much faster." },
+        { "title": "Initech", "feedback": "We can't roll this out until you support SSO." },
+        { "title": "Umbrella", "feedback": "The pricing page is confusing for teams." },
+        { "title": "Hooli", "feedback": "Exports are great, but the dates in the CSV are wrong." },
+        { "title": "Stark", "feedback": "Support answered in minutes. Thank you!" }
+    ]
+}

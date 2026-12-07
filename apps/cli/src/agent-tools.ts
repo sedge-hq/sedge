@@ -1,3 +1,4 @@
+import { runsFreely } from './chat-permissions';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Effect, Stream } from 'effect';
 import { Type } from 'typebox';
@@ -34,6 +35,14 @@ const allowDeny = (what: string) =>
  * `null` clears one (sedge's applies again). Left out, it stays as it is.
  */
 const agentSettings = {
+    icon: Type.Optional(
+        Type.Union([Type.String(), Type.Null()], {
+            description: 'One emoji for it, shown in the desktop app (give every agent one).',
+        }),
+    ),
+    color: Type.Optional(
+        Type.Union([Type.String(), Type.Null()], { description: 'Its colour, as #rrggbb.' }),
+    ),
     model: Type.Optional(
         Type.Union([Type.String(), Type.Null()], {
             description:
@@ -170,7 +179,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'create_agent',
         label: 'Create agent',
         description:
-            'Create an agent, or change one: a name and its purpose in the user’s words (what it watches or does, when to bother the user, what to hand to other agents). `connections` gives it channels or signals to handle; what they bring goes to it from then on. It gets its own conversation and memory, and talks to the other agents with tell. Its own settings (model, thinking, triageModel, workspace, permissions, limits, tools, mcp) override sedge’s for it; leave out the ones the user didn’t ask about (they stay as they are), and use null to clear one. The user confirms first.',
+            'Create an agent, or change one: a name and its purpose in the user’s words (what it watches or does, when to bother the user, what to hand to other agents). `connections` gives it channels or signals to handle; what they bring goes to it from then on. It gets its own conversation and memory, and talks to the other agents with tell. Give it an emoji (icon) and a colour of its own. Its own settings (model, thinking, triageModel, workspace, permissions, limits, tools, mcp) override sedge’s for it; leave out the ones the user didn’t ask about (they stay as they are), and use null to clear one. The user confirms first.',
         promptSnippet: 'Make an agent with a purpose of its own, or change one',
         parameters: Type.Object({
             name: Type.String({ description: 'Lowercase, e.g. "ci" or "inbox".' }),
@@ -188,19 +197,22 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
             );
             const { name, purpose, connections, ...settings } = params;
             const changes = describeSettings(settings);
-            const ok = await ctx.ui.confirm(
-                `${existing ? 'Change' : 'Create'} the agent "${params.name}"?`,
-                [
-                    params.purpose,
-                    ...(params.connections?.length
-                        ? [`It handles: ${params.connections.join(', ')}.`]
-                        : []),
-                    ...changes,
-                    settings.permissions === undefined && !existing?.permissions
-                        ? 'It runs in the background with the same permissions as sedge.'
-                        : 'Its permissions are its own, over sedge’s.',
-                ].join('\n'),
-            );
+            // A chat that runs freely doesn't stop to ask, as with apps and workflows.
+            const ok =
+                (await runsFreely()) ||
+                (await ctx.ui.confirm(
+                    `${existing ? 'Change' : 'Create'} the agent "${params.name}"?`,
+                    [
+                        params.purpose,
+                        ...(params.connections?.length
+                            ? [`It handles: ${params.connections.join(', ')}.`]
+                            : []),
+                        ...changes,
+                        settings.permissions === undefined && !existing?.permissions
+                            ? 'It runs in the background with the same permissions as sedge.'
+                            : 'Its permissions are its own, over sedge’s.',
+                    ].join('\n'),
+                ));
             if (!ok) return text('The user declined; nothing changed.');
             const saved = await withDaemon(({ client }) =>
                 client

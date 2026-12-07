@@ -22,8 +22,14 @@ export const makeChat = () => {
         // The chat never starts the daemon itself (SEDGE_NO_AUTOSTART): the app does that once, at
         // start (lifecycle.ts). A chat process restarted after sedge was stopped on purpose (by
         // `sedge stop`, or an uninstaller) must not bring it back.
-        // SEDGE_SHELL_INPUT: this app can type into a `!` command (packages/core shell-input.ts).
-        { ...config.env, SEDGE_NO_AUTOSTART: '1', SEDGE_SHELL_INPUT: '1' },
+        // SEDGE_SHELL_INPUT: this app can type into a `!` command (packages/core shell-input.ts);
+        // SEDGE_SECRET_INPUT: it shows a hidden field for a secret a tool asks for (secret-input.ts).
+        {
+            ...config.env,
+            SEDGE_NO_AUTOSTART: '1',
+            SEDGE_SHELL_INPUT: '1',
+            SEDGE_SECRET_INPUT: '1',
+        },
     );
     sessions.set([...sessions(), chat]);
     return chat;

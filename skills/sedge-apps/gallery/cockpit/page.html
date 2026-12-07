@@ -1,0 +1,329 @@
+<style>
+    :root {
+        --bezel: #0b0c0f;
+        --face: radial-gradient(circle at 50% 38%, #1d2027 0%, #121418 62%, #0b0c0f 100%);
+        --ink: #e8eaf0;
+        --ink-dim: #7b8191;
+        --tick: #3a3f4b;
+        --red: #ff3b30;
+        --amber: #ffb020;
+        --glow: 0 0 18px rgba(255, 59, 48, 0.55);
+        --lcd: #0e1a14;
+        --lcd-ink: #7dffb2;
+        color-scheme: dark;
+    }
+    :root[data-theme='light'] {
+        --bezel: #d9dbe1;
+        --face: radial-gradient(circle at 50% 38%, #ffffff 0%, #f1f2f5 62%, #e3e5ea 100%);
+        --ink: #14161b;
+        --ink-dim: #6a7080;
+        --tick: #c4c8d2;
+        --glow: 0 0 14px rgba(255, 59, 48, 0.35);
+        --lcd: #e4efe8;
+        --lcd-ink: #10663a;
+        color-scheme: light;
+    }
+    html,
+    body {
+        margin: 0;
+        height: 100%;
+        background: var(--bezel);
+        color: var(--ink);
+        font:
+            500 12px/1.2 ui-sans-serif,
+            -apple-system,
+            'Segoe UI',
+            system-ui,
+            sans-serif;
+    }
+    .cluster {
+        height: 100%;
+        display: grid;
+        grid-template-columns: 1fr minmax(150px, 0.8fr) 1fr;
+        align-items: center;
+        gap: 2%;
+        padding: 3% 4%;
+        box-sizing: border-box;
+    }
+    .dial {
+        position: relative;
+        aspect-ratio: 1;
+        width: 100%;
+        max-height: 100%;
+        border-radius: 50%;
+        background: var(--face);
+        box-shadow:
+            inset 0 0 0 2px var(--tick),
+            inset 0 -12px 30px rgba(0, 0, 0, 0.35),
+            0 8px 28px rgba(0, 0, 0, 0.45);
+    }
+    .dial svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+    .needle {
+        transform-origin: 100px 100px;
+        transition: transform 900ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .readout {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 22%;
+        text-align: center;
+    }
+    .readout b {
+        display: block;
+        font:
+            700 clamp(18px, 7cqw, 40px) / 1 ui-monospace,
+            'SF Mono',
+            Menlo,
+            monospace;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+    }
+    .dial {
+        container-type: inline-size;
+    }
+    .readout span {
+        color: var(--ink-dim);
+        font-size: clamp(8px, 3.2cqw, 12px);
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+    }
+    .center {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: stretch;
+    }
+    .lamps {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+    }
+    .lamp {
+        width: 26px;
+        height: 26px;
+        display: grid;
+        place-items: center;
+        border-radius: 7px;
+        color: var(--tick);
+        transition:
+            color 300ms,
+            filter 300ms;
+    }
+    .lamp svg {
+        width: 20px;
+        height: 20px;
+    }
+    .lamp.on {
+        color: var(--red);
+        filter: drop-shadow(0 0 6px var(--red));
+    }
+    .lamp.warn.on {
+        color: var(--amber);
+        filter: drop-shadow(0 0 6px var(--amber));
+    }
+    .lcd {
+        background: var(--lcd);
+        color: var(--lcd-ink);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font:
+            600 11px/1.35 ui-monospace,
+            'SF Mono',
+            Menlo,
+            monospace;
+        box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
+        overflow: hidden;
+        text-shadow: 0 0 6px currentColor;
+    }
+    .lcd .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .lcd .ticker {
+        margin-top: 6px;
+        white-space: nowrap;
+        overflow: hidden;
+        opacity: 0.85;
+    }
+    .lcd .ticker span {
+        display: inline-block;
+        padding-left: 100%;
+        animation: tick 14s linear infinite;
+    }
+    @keyframes tick {
+        to {
+            transform: translateX(-100%);
+        }
+    }
+    :root[data-view='tile'] .center {
+        gap: 6px;
+    }
+    :root[data-view='tile'] .lcd .ticker {
+        display: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .needle {
+            transition: none;
+        }
+        .lcd .ticker span {
+            animation: none;
+            padding-left: 0;
+        }
+    }
+</style>
+<div class="cluster">
+    <div class="dial" id="tach" role="meter" aria-label="Events in the last hour"></div>
+    <div class="center">
+        <div class="lamps">
+            <div class="lamp" id="failed" role="img" aria-label="Failed runs">
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                >
+                    <path d="M12 3 2 20h20Z" />
+                    <path d="M12 9v5M12 17h.01" />
+                </svg>
+            </div>
+            <div class="lamp warn" id="queue" role="img" aria-label="Queue backing up">
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                </svg>
+            </div>
+            <div class="lamp warn" id="undelivered" role="img" aria-label="Messages not delivered">
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                >
+                    <path d="M4 6h16v12H4z" />
+                    <path d="m4 7 8 6 8-6" />
+                </svg>
+            </div>
+        </div>
+        <div class="lcd" aria-live="polite">
+            <div class="row"><span>QUEUE</span><span id="q">0</span></div>
+            <div class="row"><span>RUNS</span><span id="r">0</span></div>
+            <div class="row"><span>ODO</span><span id="odo">000000</span></div>
+            <div class="ticker"><span id="last">waiting for the first event</span></div>
+        </div>
+    </div>
+    <div class="dial" id="speed" role="meter" aria-label="Messages sent today"></div>
+</div>
+<script type="module">
+    // Gauges: a 270° sweep from the lower left, ticks every step, a red zone at the top end.
+    const START = -225;
+    const SWEEP = 270;
+    const polar = (r, deg) => {
+        const a = (deg * Math.PI) / 180;
+        return [100 + r * Math.cos(a), 100 + r * Math.sin(a)];
+    };
+    const arc = (r, from, to) => {
+        const [x1, y1] = polar(r, from);
+        const [x2, y2] = polar(r, to);
+        return `M${x1} ${y1} A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2} ${y2}`;
+    };
+    function gauge(el, { max, step, red, label, unit }) {
+        const ticks = [];
+        for (let v = 0; v <= max; v += step / 2) {
+            const deg = START + (v / max) * SWEEP;
+            const major = v % step === 0;
+            const [x1, y1] = polar(major ? 74 : 79, deg);
+            const [x2, y2] = polar(86, deg);
+            ticks.push(
+                `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${v >= red ? 'var(--red)' : 'var(--ink)'}" stroke-width="${major ? 2.2 : 1}" opacity="${major ? 1 : 0.55}" stroke-linecap="round"/>`,
+            );
+            if (major) {
+                const [tx, ty] = polar(62, deg);
+                ticks.push(
+                    `<text x="${tx}" y="${ty}" fill="${v >= red ? 'var(--red)' : 'var(--ink-dim)'}" font-size="9" font-weight="600" text-anchor="middle" dominant-baseline="central">${v}</text>`,
+                );
+            }
+        }
+        const redFrom = START + (red / max) * SWEEP;
+        el.innerHTML = `
+            <svg viewBox="0 0 200 200" aria-hidden="true">
+                <path d="${arc(90, START, START + SWEEP)}" stroke="var(--tick)" stroke-width="3" fill="none"/>
+                <path d="${arc(90, redFrom, START + SWEEP)}" stroke="var(--red)" stroke-width="5" fill="none" style="filter: drop-shadow(var(--glow))"/>
+                ${ticks.join('')}
+                <g class="needle" style="transform: rotate(${START + 90}deg)">
+                    <path d="M100 26 L103 100 L97 100 Z" fill="var(--red)" style="filter: drop-shadow(0 0 4px rgba(255,59,48,.8))"/>
+                    <path d="M97 100 L103 100 L101 118 L99 118 Z" fill="var(--ink-dim)"/>
+                </g>
+                <circle cx="100" cy="100" r="9" fill="var(--bezel)" stroke="var(--tick)" stroke-width="2"/>
+            </svg>
+            <div class="readout"><b>0</b><span>${label}</span></div>`;
+        const needle = el.querySelector('.needle');
+        const number = el.querySelector('b');
+        return (value) => {
+            const v = Math.max(0, Math.min(max, value));
+            needle.style.transform = `rotate(${START + 90 + (v / max) * SWEEP}deg)`;
+            number.textContent = `${Math.round(value)}${unit}`;
+            el.setAttribute('aria-valuenow', String(Math.round(value)));
+            el.setAttribute('aria-valuemax', String(max));
+        };
+    }
+
+    const tach = gauge(document.getElementById('tach'), {
+        max: 60,
+        step: 10,
+        red: 45,
+        label: 'events / h',
+        unit: '',
+    });
+    const speed = gauge(document.getElementById('speed'), {
+        max: 120,
+        step: 20,
+        red: 100,
+        label: 'sent today',
+        unit: '',
+    });
+    const $ = (id) => document.getElementById(id);
+
+    function render({ sources }) {
+        const now = Date.now();
+        const inbox = sources.inbox?.value ?? [];
+        const sent = sources.sent?.value ?? [];
+        const runs = sources.runs?.value ?? [];
+        const midnight = new Date().setHours(0, 0, 0, 0);
+        tach(inbox.filter((e) => now - e.at < 3_600_000).length);
+        speed(sent.filter((m) => m.at >= midnight).length);
+        const queued = inbox.filter((e) => e.status === 'pending' || e.status === 'running').length;
+        $('q').textContent = String(queued);
+        $('r').textContent = String(runs.filter((r) => now - r.at < 86_400_000).length);
+        $('odo').textContent = String(inbox.length + sent.length).padStart(6, '0');
+        $('failed').classList.toggle(
+            'on',
+            runs.some((r) => r.status === 'failed'),
+        );
+        $('queue').classList.toggle('on', queued > 5);
+        $('undelivered').classList.toggle(
+            'on',
+            sent.some((m) => m.status === 'failed'),
+        );
+        const last = inbox[0];
+        if (last) $('last').textContent = `${last.source.toUpperCase()} · ${last.text}`;
+    }
+
+    sedge.on('change', render);
+    render(await sedge.ready);
+</script>

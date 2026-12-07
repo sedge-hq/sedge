@@ -30,6 +30,10 @@ export const SEDGE_HELP = {
                     `Open the dashboard on a tab (${SEDGE_TABS.join(', ')}), for one agent if you name it`,
                 ],
                 ['/sedge status', "Show sedge's version and what it's working on"],
+                [
+                    '/sedge starters',
+                    'Pick an app, dashboard or workflow to make; its prompt goes in the box',
+                ],
             ],
         },
         {

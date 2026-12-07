@@ -30,7 +30,7 @@ model button by the message box in the app.
 Models you run yourself are free, work without a connection, and what you say to them stays on your
 computer. They're slower than the big ones and know less, so they suit simple work best.
 
-- **In the app**: Models › Find a model…, or **Run a model on this Mac…** in the welcome.
+- **In the app**: Models › Find a model, or **Run a model on this Mac** in the welcome.
 - **In the TUI**: `/local-models`, or `/local-models coder` to search at once.
 
 ![Models: the ones that suit this computer, with their size, speed and what they can do](./screenshots/desktop-local-models.png)
@@ -50,7 +50,7 @@ The tokens a second are an estimate from your computer's memory until a model is
 what was measured. A token is about three quarters of a word. "can't use tools" means it can talk
 but not do anything for you: sedge mostly needs one that can.
 
-Most models come in several sizes. sedge picks the usual one; **Size…** has the others. Smaller ones
+Most models come in several sizes. sedge picks the usual one; **Size** has the others. Smaller ones
 take less memory and know a little less.
 
 ### The download
@@ -84,7 +84,7 @@ card's driver has it, else the processor. To use your own build of llama.cpp (fo
 Any server that speaks OpenAI's API can be used: your company's gateway, Azure OpenAI and Microsoft
 Foundry, or Ollama, LM Studio, llama.cpp, Unsloth and vLLM on your computer or network.
 
-- **In the app**: Models › Add an endpoint…, or **Another endpoint…** in the welcome.
+- **In the app**: Models › Add an endpoint, or **Another endpoint** in the welcome.
 - **In the TUI**: `/endpoints`, or `/endpoints https://api.example.com/v1` to add one at once.
 
 ![Add an endpoint: Azure OpenAI, Microsoft Foundry, Ollama, LM Studio, llama.cpp, Unsloth and vLLM to start from, and the name, address, key and models](./screenshots/desktop-endpoints.png)

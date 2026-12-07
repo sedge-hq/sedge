@@ -2,12 +2,14 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { StoresLive } from './index';
 import { Approvals } from './approvals';
+import { AppRecords } from './app-records';
 import { Inbox } from './inbox';
 import { Outbox } from './outbox';
 import { Timers } from './timers';
 
-const fresh = <A, E>(effect: Effect.Effect<A, E, Inbox | Timers | Outbox | Approvals>) =>
-    effect.pipe(Effect.provide(StoresLive(':memory:')));
+const fresh = <A, E>(
+    effect: Effect.Effect<A, E, Inbox | Timers | Outbox | Approvals | AppRecords>,
+) => effect.pipe(Effect.provide(StoresLive(':memory:')));
 
 const event = (thread: string, prompt: string, externalId?: string) => ({
     source: 'telegram',
@@ -272,6 +274,23 @@ describe('Outbox', () => {
 
                 yield* outbox.markFailed(retry!, 'still down', undefined);
                 expect(yield* outbox.due(now + 60_000, 10)).toEqual([]);
+            }),
+        ),
+    );
+});
+
+describe('AppRecords', () => {
+    it.effect("keep each app's ids its own: two apps may both have a plant-1", () =>
+        fresh(
+            Effect.gen(function* () {
+                const records = yield* AppRecords;
+                yield* records.put('kitchen', { id: 'plant-1', data: { name: 'Fern' } });
+                yield* records.put('garden', { id: 'plant-1', data: { name: 'Rose' } });
+                expect((yield* records.get('kitchen', 'plant-1'))?.data).toEqual({ name: 'Fern' });
+                expect((yield* records.get('garden', 'plant-1'))?.data).toEqual({ name: 'Rose' });
+                // And a change to one leaves the other alone.
+                yield* records.put('garden', { id: 'plant-1', data: { name: 'Tulip' } });
+                expect((yield* records.get('kitchen', 'plant-1'))?.data).toEqual({ name: 'Fern' });
             }),
         ),
     );

@@ -328,6 +328,10 @@ export const AgentNotifications = Schema.Struct({
 });
 
 const agentSettings = {
+    /** One emoji for it. */
+    icon: Schema.optional(Schema.NullOr(Schema.String)),
+    /** Its colour, as #rrggbb. */
+    color: Schema.optional(Schema.NullOr(Schema.String)),
     /** Its model, as `provider/model`. */
     model: Schema.optional(Schema.NullOr(Schema.String)),
     /** How hard its runs think. */
@@ -1026,8 +1030,26 @@ export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('RemoveWorkflow', { payload: { name: Schema.String }, error: AgentError }),
     /** Starts runs by hand, at each of its starts, with `text` as the event. */
     Rpc.make('RunWorkflow', {
-        payload: { name: Schema.String, text: Schema.optional(Schema.String) },
+        payload: {
+            name: Schema.String,
+            text: Schema.optional(Schema.String),
+            /** The event's fields, for a test run (what a signal's event would carry). */
+            details: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+        },
         success: Schema.Array(Schema.String),
+        error: AgentError,
+    }),
+    /**
+     * An event to test a workflow with, written by a model from its outline, its signal and the
+     * events that signal sent lately: the text, and the fields it carries.
+     */
+    Rpc.make('SampleWorkflowEvent', {
+        payload: { name: Schema.String },
+        success: Schema.Struct({
+            text: Schema.String,
+            details: Schema.Record(Schema.String, Schema.Unknown),
+            model: Schema.String,
+        }),
         error: AgentError,
     }),
     /** A workflow's latest runs, newest first, with what each step did. */
@@ -1078,6 +1100,8 @@ export class SedgeRpcs extends RpcGroup.make(
             id: Schema.String,
             value: Schema.optional(Schema.Unknown),
             error: Schema.optional(Schema.String),
+            /** This viewer doesn't have the app open: another viewer may answer. */
+            missing: Schema.optional(Schema.Boolean),
         },
         success: Schema.Boolean,
     }),
@@ -1123,6 +1147,25 @@ export class SedgeRpcs extends RpcGroup.make(
         error: AgentError,
     }),
     Rpc.make('RemoveMcpServer', { payload: { name: Schema.String }, error: AgentError }),
+    /**
+     * Replaces a server's entry in mcp.json as the user edited it (a `url` or a `command`), and
+     * connects the daemon's servers again; how the server is doing.
+     */
+    Rpc.make('SaveMcpServer', {
+        payload: { name: Schema.String, server: Schema.Unknown },
+        success: Schema.String,
+        error: AgentError,
+    }),
+    /**
+     * Gets a remote server ready to sign in to (`pi mcp login`, which the client runs): one whose
+     * authorization server takes only Client ID Metadata Documents is set to use one. True when
+     * its entry changed.
+     */
+    Rpc.make('PrepareMcpSignIn', {
+        payload: { name: Schema.String },
+        success: Schema.Boolean,
+        error: AgentError,
+    }),
     /**
      * One agent-browser command in sedge's browser session (`open example.com`, `snapshot -i`,
      * `click @e2`): what it said. The first one fetches what the browser needs.

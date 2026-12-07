@@ -22,6 +22,7 @@ export {
     type NotificationSettings,
     type Reaction,
     saveConfig,
+    updateConfig,
     SedgeConfig,
     type Policy,
 } from './config';
@@ -47,6 +48,7 @@ export {
     type SedgeHelpGroup,
     type SedgeHelpRow,
 } from './sedge-help';
+export * from './secret-input';
 export * from './shell-input';
 export { AZURE_TOKEN, azureKey, findAz, isAzure } from './azure';
 export {
@@ -75,3 +77,4 @@ export * from './apps';
 export * from './mcp-spec';
 export * from './pins';
 export { builtinSkills } from './builtin-skills';
+export * from './starters';

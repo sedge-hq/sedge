@@ -10,7 +10,7 @@
         "deploy": "bun run build && wrangler deploy",
         "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
         "test": "bun --bun vitest run --passWithNoTests",
-        "assets": "rm -rf content && mkdir -p content public/docs && cp -R ../../docs content/docs && cp ../../docs/*.svg public/docs/ && cp ../../docs/*.svg public/"
+        "assets": "rm -rf content public/apps && mkdir -p content public/docs public/apps && cp -R ../../docs content/docs && cp ../../docs/*.svg public/docs/ && cp ../../docs/*.svg public/ && cp ../../docs/screenshots/app-*.png public/apps/"
     },
     "dependencies": {
         "fumadocs-core": "16.19.11",

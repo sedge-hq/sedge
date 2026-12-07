@@ -351,7 +351,7 @@ export function Skills() {
                                             <Muted>Installed</Muted>
                                         ) : (
                                             <Button
-                                                label="Install…"
+                                                label="Install"
                                                 onPress={() => void preview(h().id)}
                                             />
                                         )

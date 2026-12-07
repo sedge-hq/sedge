@@ -16,6 +16,7 @@ import {
     type SedgePaths,
     splitModel,
     VERSION,
+    updateConfig,
 } from '@sedge-hq/core';
 import { Approvals, Inbox, Outbox, Timers, WorkflowRuns } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
@@ -53,9 +54,23 @@ import {
 import { Apps } from './apps';
 import { Browser } from './browser';
 import { DispatcherWake } from './host';
-import { addMcpServer, mcpFile, mcpServers, removeMcpServer } from './mcp-config';
+import {
+    addMcpServer,
+    mcpFile,
+    mcpServers,
+    prepareMcpSignIn,
+    removeMcpServer,
+    saveMcpServer,
+} from './mcp-config';
 import { PageBridge } from './app-changes';
-import { checkWorkflow, removeWorkflow, saveWorkflow, workflowInfo, Workflows } from './workflows';
+import {
+    checkWorkflow,
+    removeWorkflow,
+    sampleBrief,
+    saveWorkflow,
+    workflowInfo,
+    Workflows,
+} from './workflows';
 import { type AgentView, Agents } from './agents';
 import { workspaceFor } from './agent-settings';
 import { Connections } from './connections';
@@ -189,6 +204,8 @@ const HandlersLive = SedgeRpcs.toLayer(
                     connections: [...view.connections],
                     memory: view.memory,
                     ...state,
+                    icon: own.icon ?? null,
+                    color: own.color ?? null,
                     model: own.model ?? null,
                     thinking: own.thinking ?? null,
                     triageModel: own.triageModel ?? null,
@@ -505,32 +522,35 @@ const HandlersLive = SedgeRpcs.toLayer(
                     Effect.andThen(
                         Effect.tryPromise({
                             try: async () => {
-                                const config = await loadConfig(paths);
                                 const set = <T extends object>(entry: T) => {
                                     const { model: _, ...rest } = entry as T & { model?: string };
                                     return model ? { ...rest, model } : rest;
                                 };
-                                if (connection) {
-                                    const entry = config.connections?.[connection];
-                                    if (!entry)
-                                        throw new Error(`Nothing is connected as "${connection}".`);
-                                    await saveConfig(paths, {
-                                        ...config,
-                                        connections: {
-                                            ...config.connections,
-                                            [connection]: set(entry),
-                                        },
-                                    });
-                                } else if (name && name !== 'main') {
-                                    const entry = config.agents?.[name];
-                                    if (!entry) throw new Error(`There is no agent "${name}".`);
-                                    await saveConfig(paths, {
-                                        ...config,
-                                        agents: { ...config.agents, [name]: set(entry) },
-                                    });
-                                } else {
-                                    await saveConfig(paths, set(config));
-                                }
+                                await updateConfig(paths, (config) => {
+                                    if (connection) {
+                                        const entry = config.connections?.[connection];
+                                        if (!entry)
+                                            throw new Error(
+                                                `Nothing is connected as "${connection}".`,
+                                            );
+                                        return {
+                                            ...config,
+                                            connections: {
+                                                ...config.connections,
+                                                [connection]: set(entry),
+                                            },
+                                        };
+                                    }
+                                    if (name && name !== 'main') {
+                                        const entry = config.agents?.[name];
+                                        if (!entry) throw new Error(`There is no agent "${name}".`);
+                                        return {
+                                            ...config,
+                                            agents: { ...config.agents, [name]: set(entry) },
+                                        };
+                                    }
+                                    return set(config);
+                                });
                             },
                             catch: (error) =>
                                 new AgentError({
@@ -638,9 +658,29 @@ const HandlersLive = SedgeRpcs.toLayer(
                         problems: 'problem' in checked ? [checked.problem] : [],
                     };
                 }),
-            RunWorkflow: ({ name, text }) =>
+            SampleWorkflowEvent: ({ name }) =>
+                Effect.gen(function* () {
+                    const config = yield* live.current;
+                    const workflow = config.workflows?.[name];
+                    if (!workflow)
+                        return yield* Effect.fail(
+                            new AgentError({ message: `There's no workflow called ${name}.` }),
+                        );
+                    const recent: Record<string, ReadonlyArray<string>> = {};
+                    for (const node of Object.values(workflow.nodes))
+                        if (node.type === 'start' && node.signal)
+                            recent[node.signal] = (yield* connections
+                                .recent(node.signal)
+                                .pipe(Effect.orElseSucceed(() => []))).map((v) => v.text);
+                    return yield* agent
+                        .sample(sampleBrief(config, name, workflow, recent))
+                        .pipe(
+                            Effect.mapError((error) => new AgentError({ message: error.message })),
+                        );
+                }),
+            RunWorkflow: ({ name, text, details }) =>
                 workflows
-                    .runNow(name, text ?? '')
+                    .runNow(name, text ?? '', details)
                     .pipe(Effect.mapError((error) => new AgentError({ message: error.message }))),
             WorkflowRuns: ({ name, limit }) =>
                 workflowRuns.recent(name, Math.min(limit ?? 20, 100)).pipe(
@@ -674,8 +714,11 @@ const HandlersLive = SedgeRpcs.toLayer(
             AppCall: ({ app, method, args }) =>
                 apps.call(app, method, args).pipe(Effect.mapError(appError)),
             WatchPages: () => pages.requests,
-            AnswerPage: ({ id, value, error }) =>
-                pages.answer(id, error === undefined ? { value } : { error }),
+            AnswerPage: ({ id, value, error, missing }) =>
+                pages.answer(id, {
+                    ...(error === undefined ? { value } : { error }),
+                    ...(missing ? { missing } : {}),
+                }),
             WriteApp: ({ app, id, data, merge }) =>
                 Effect.gen(function* () {
                     const config = yield* live.current;
@@ -692,6 +735,8 @@ const HandlersLive = SedgeRpcs.toLayer(
                                 ...(id ? { id } : {}),
                                 data,
                                 ...(merge === undefined ? {} : { merge }),
+                                // From sedge in a chat (the terminal's or the desktop app's).
+                                by: { kind: 'sedge', from: ['chat'] },
                             },
                         },
                     });
@@ -728,6 +773,24 @@ const HandlersLive = SedgeRpcs.toLayer(
                             message: `There's no MCP server called ${name}.`,
                         });
                     yield* agent.mcp.reload.pipe(Effect.ignore);
+                }),
+            SaveMcpServer: ({ name, server }) =>
+                Effect.gen(function* () {
+                    yield* Effect.tryPromise({
+                        try: () => saveMcpServer(name, server),
+                        catch: (e) =>
+                            new AgentError({ message: e instanceof Error ? e.message : String(e) }),
+                    });
+                    const states = yield* agent.mcp.reload.pipe(
+                        Effect.mapError((e) => new AgentError({ message: e.message })),
+                    );
+                    return states.find((s) => s.name === name)?.status ?? 'saved';
+                }),
+            PrepareMcpSignIn: ({ name }) =>
+                Effect.tryPromise({
+                    try: () => prepareMcpSignIn(name),
+                    catch: (e) =>
+                        new AgentError({ message: e instanceof Error ? e.message : String(e) }),
                 }),
             Browser: ({ args }) => browser.run(args).pipe(Effect.mapError(appError)),
             BrowserStatus: () => browser.status,
@@ -828,10 +891,14 @@ const HandlersLive = SedgeRpcs.toLayer(
                         });
                     return yield* Effect.tryPromise({
                         try: async () => {
-                            const applied = applyChanges(await loadConfig(paths), changes);
-                            if ('error' in applied) throw new Error(applied.error);
-                            await saveConfig(paths, applied.next);
-                            return { restart: [...applied.restart] };
+                            let restart: string[] = [];
+                            await updateConfig(paths, (config) => {
+                                const applied = applyChanges(config, changes);
+                                if ('error' in applied) throw new Error(applied.error);
+                                restart = [...applied.restart];
+                                return applied.next;
+                            });
+                            return { restart };
                         },
                         catch: (error) =>
                             new AgentError({

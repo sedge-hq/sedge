@@ -666,7 +666,7 @@ export function BackgroundPopup(props: {
                     <Muted>Picture</Muted>
                     <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
                         <Button
-                            label={current().picture ? 'Choose another…' : 'Choose a picture…'}
+                            label={current().picture ? 'Choose another' : 'Choose a picture'}
                             icon="image"
                             onPress={() =>
                                 void choosePicture(props.dashboard)

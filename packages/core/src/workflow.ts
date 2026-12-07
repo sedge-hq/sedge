@@ -76,6 +76,16 @@ export const ToolNode = Schema.Struct({
     ...Title,
     ...At,
 });
+export const ActNode = Schema.Struct({
+    type: Schema.Literal('act'),
+    /** A channel or signal (a connection's name), and one of the actions its kind offers. */
+    connection: Schema.String,
+    action: Schema.String,
+    /** The action's fields, as a JSON object, with `{{…}}` filled in. */
+    input: Schema.optional(Schema.String),
+    ...Title,
+    ...At,
+});
 export const ApproveNode = Schema.Struct({
     type: Schema.Literal('approve'),
     /** What to ask you, with `{{…}}` filled in; you answer yes or no on your channels. */
@@ -90,6 +100,8 @@ export const NotifyNode = Schema.Struct({
     type: Schema.Literal('notify'),
     /** What to tell you, with `{{…}}` filled in. */
     text: Schema.String,
+    /** The channel to tell you on (a connection's name); where sedge reaches you, without. */
+    channel: Schema.optional(Schema.String),
     ...Title,
     ...At,
 });
@@ -104,6 +116,17 @@ export const ThrottleNode = Schema.Struct({
     type: Schema.Literal('throttle'),
     /** At most one run gets through this often (`10m`); the others stop here. */
     every: Schema.String,
+    ...Title,
+    ...At,
+});
+export const RepeatNode = Schema.Struct({
+    type: Schema.Literal('repeat'),
+    /** How many rounds at most (1 to 100): `again` goes back round, then `done` goes on. */
+    times: Schema.Number,
+    /** A pause before each next round (`3m`). */
+    every: Schema.optional(Schema.String),
+    /** Stops repeating as soon as this holds, as an If's condition. */
+    until: Schema.optional(Schema.String),
     ...Title,
     ...At,
 });
@@ -137,10 +160,12 @@ export const WorkflowNodeSchema = Schema.Union([
     IfNode,
     AgentNode,
     ToolNode,
+    ActNode,
     ApproveNode,
     NotifyNode,
     WaitNode,
     ThrottleNode,
+    RepeatNode,
     RememberNode,
     AppNode,
 ]);
@@ -153,6 +178,12 @@ export const WorkflowEdgeSchema = Schema.Struct({
 });
 
 export const WorkflowSchema = Schema.Struct({
+    /** Its name as people read it ("Morning brief"); without one, its key. */
+    title: Schema.optional(Schema.String),
+    /** One emoji for it, as apps have. */
+    icon: Schema.optional(Schema.String),
+    /** Its colour, as #rrggbb. */
+    color: Schema.optional(Schema.String),
     /** What it's for, in a line. */
     description: Schema.optional(Schema.String),
     /** Off: no new runs start. */

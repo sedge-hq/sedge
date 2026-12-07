@@ -1,0 +1,41 @@
+{
+    "about": "A canvas of shapes: rectangles, ellipses and text you select, drag and resize from the corner (arrow keys nudge, Shift by ten), a layers list (ui-listbox), fills (solid, outline, hatched) and opacity (ui-slider), and the position and size as numbers you can type. Each shape is a record, so sedge can sketch for you.",
+    "entry": {
+        "title": "Canvas",
+        "description": "Shapes on a canvas; ask sedge to sketch",
+        "size": { "w": 20, "h": 12 },
+        "icon": "shapes"
+    },
+    "records": [
+        {
+            "title": "Rectangle",
+            "shape": "rect",
+            "x": 40,
+            "y": 40,
+            "w": 280,
+            "h": 170,
+            "fill": "hatch",
+            "opacity": 100
+        },
+        {
+            "title": "Ellipse",
+            "shape": "ellipse",
+            "x": 360,
+            "y": 36,
+            "w": 170,
+            "h": 170,
+            "fill": "solid",
+            "opacity": 100
+        },
+        {
+            "title": "Behaviors.",
+            "shape": "text",
+            "x": 160,
+            "y": 250,
+            "w": 300,
+            "h": 64,
+            "fill": "solid",
+            "opacity": 100
+        }
+    ]
+}

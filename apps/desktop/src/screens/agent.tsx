@@ -26,10 +26,26 @@ import {
     type Policy,
 } from '../agent-words';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
-import { agents, daemon, failure, models, refresh, type AgentInfo } from '../store';
+import {
+    agents,
+    daemon,
+    failure,
+    models,
+    ownerOf,
+    refresh,
+    threadLabel,
+    threads,
+    inbox,
+    type AgentInfo,
+} from '../store';
 import { screen } from '../shell';
 import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from '../theme';
 import { Button, Header, Muted } from '../ui';
+import { emojiOf } from '../apps';
+import { chooseLook } from '../look-sheet';
+import { selected } from './conversations';
+import { agentStatus } from './agents-page';
+import { Icon } from '../glyphs';
 import { loadCli } from './connectors';
 import { mcpList } from './mcp';
 import { longPath, shortPaths } from '../config';
@@ -539,10 +555,25 @@ export function AgentPage() {
     return (
         <View style={{ flex: 1 }}>
             <Header
-                title={agentPage() ?? 'Agent'}
-                summary={current()?.running ? 'working' : 'idle'}
+                back={{ label: 'All agents', onPress: () => screen.set('agents') }}
+                title={agentPage() === 'main' ? 'sedge' : (agentPage() ?? 'Agent')}
+                summary={
+                    current() ? `${agentStatus(current()!)} · ${current()!.purpose}` : undefined
+                }
+                glyph={emojiOf(current()?.icon ?? undefined)}
+                glyphColor={current()?.color ?? undefined}
+                icon="agent"
+                onGlyph={() => agentPage() && chooseLook('agent', agentPage()!)}
             >
-                <Button label="Back" onPress={() => screen.set('conversations')} />
+                <Button
+                    label="Open conversation"
+                    onPress={() => {
+                        const name = agentPage();
+                        if (!name) return;
+                        selected.set(name === 'main' ? 'main' : `agent:${name}`);
+                        screen.set('conversations');
+                    }}
+                />
             </Header>
             <If
                 when={current()}
@@ -569,6 +600,7 @@ export function AgentPage() {
                                     alignSelf: 'center',
                                 }}
                             >
+                                <AgentConversations name={a.name} />
                                 <View style={{ gap: S.sm }}>
                                     <Text
                                         style={{
@@ -750,5 +782,151 @@ export function AgentPage() {
                 </Scroll>
             </If>
         </View>
+    );
+}
+
+/** When a conversation last had something: its newest inbox item. */
+const lastAt = (thread: string) =>
+    Math.max(
+        0,
+        ...inbox()
+            .filter((e) => e.thread === thread)
+            .map((e) => e.createdAt),
+    );
+const when = (at: number) =>
+    at
+        ? new Date(at).toLocaleString([], {
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+          })
+        : '';
+
+/**
+ * Its other conversations (its own is Open conversation, above): one row per signal, workflow or
+ * subagent, the newest first, with how many runs it had. A row opens the newest; its chevron lists
+ * each run, with when it was.
+ */
+function AgentConversations(props: { name: string }) {
+    const base = () => (props.name === 'main' ? 'main' : `agent:${props.name}`);
+    const opened = signal<string | null>(null);
+    const groups = () => {
+        const by = new Map<string, string[]>();
+        for (const t of threads()) {
+            if (t === base() || !t.includes('#') || ownerOf(t) !== props.name) continue;
+            const label = threadLabel(t);
+            by.set(label, [...(by.get(label) ?? []), t]);
+        }
+        return [...by.entries()]
+            .map(([label, list]) => {
+                const runs = list
+                    .map((t) => ({ thread: t, at: lastAt(t) }))
+                    .sort((a, b) => b.at - a.at);
+                return { label, runs, sub: list[0]!.includes('#sub:') };
+            })
+            .sort((a, b) => b.runs[0]!.at - a.runs[0]!.at);
+    };
+    const go = (thread: string) => (selected.set(thread), screen.set('conversations'));
+    const row = { flexDirection: 'row', alignItems: 'center', gap: S.sm, height: z(34) } as const;
+    return (
+        <If when={groups().length}>
+            <View style={{ gap: S.xs }}>
+                <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>
+                    Its signals' and subagents' conversations
+                </Text>
+                <View
+                    style={{
+                        borderWidth: 1,
+                        borderColor: C().border,
+                        borderRadius: R.md,
+                        overflow: 'hidden',
+                    }}
+                >
+                    <Each of={groups()} key={(g: ReturnType<typeof groups>[number]) => g.label}>
+                        {(g, i) => (
+                            <View style={{ borderTopWidth: i() ? 1 : 0, borderColor: C().border }}>
+                                <View
+                                    role="button"
+                                    onPress={() => go(g().runs[0]!.thread)}
+                                    hoverStyle={{ backgroundColor: C().hover }}
+                                    style={{ ...row, paddingHorizontal: S.md }}
+                                >
+                                    <Icon
+                                        name={g().sub ? 'thread' : 'signal'}
+                                        size={13}
+                                        color={C().fg2}
+                                    />
+                                    <Text
+                                        style={{
+                                            flex: 1,
+                                            fontSize: T.ui,
+                                            color: C().fg,
+                                            numberOfLines: 1,
+                                            textOverflow: 'ellipsis',
+                                        }}
+                                    >
+                                        {g().label}
+                                    </Text>
+                                    <Text style={{ fontSize: T.meta, color: C().fg3 }}>
+                                        {g().runs.length > 1
+                                            ? `${g().runs.length} runs · ${when(g().runs[0]!.at)}`
+                                            : when(g().runs[0]!.at)}
+                                    </Text>
+                                    <If when={g().runs.length > 1}>
+                                        <View
+                                            role="button"
+                                            accessibilityLabel="Each run"
+                                            onPress={() =>
+                                                opened.set(
+                                                    opened() === g().label ? null : g().label,
+                                                )
+                                            }
+                                            style={{ padding: z(4) }}
+                                        >
+                                            <Icon
+                                                name={
+                                                    opened() === g().label
+                                                        ? 'chevronDown'
+                                                        : 'chevronRight'
+                                                }
+                                                size={11}
+                                                color={C().fg3}
+                                            />
+                                        </View>
+                                    </If>
+                                </View>
+                                <If when={opened() === g().label}>
+                                    <Each of={g().runs}>
+                                        {(r) => (
+                                            <View
+                                                role="button"
+                                                onPress={() => go(r().thread)}
+                                                hoverStyle={{ backgroundColor: C().hover }}
+                                                style={{
+                                                    ...row,
+                                                    height: z(28),
+                                                    paddingLeft: S.md + z(21),
+                                                    paddingRight: S.md,
+                                                }}
+                                            >
+                                                <Text
+                                                    style={{
+                                                        fontSize: T.meta,
+                                                        color: C().fg2,
+                                                    }}
+                                                >
+                                                    {when(r().at) || 'Run'}
+                                                </Text>
+                                            </View>
+                                        )}
+                                    </Each>
+                                </If>
+                            </View>
+                        )}
+                    </Each>
+                </View>
+            </View>
+        </If>
     );
 }

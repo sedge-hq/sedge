@@ -3,7 +3,7 @@
 // when you let go. Each tile is its app's page in the tile view (app-view.tsx), live. Add a tile from
 // your apps, or ask sedge beside it for one it makes ("a tile with my open PRs, every 5 minutes").
 import { Scroll, signal, Text, View, type Signal } from 'nsh';
-import { Input } from 'nsh/base';
+import { AlertDialog, Input } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { AppView, reloadApp } from '../app-view';
 import {
@@ -17,6 +17,7 @@ import {
     saveDashboard,
     type AppEntry,
     type Dashboard,
+    emojiOf,
 } from '../apps';
 import { showToast } from '../chatmeta';
 import {
@@ -36,6 +37,7 @@ import { Popup } from '../popup';
 import { screen } from '../shell';
 import { daemon, failure } from '../store';
 import { C, R, S, T, z, SEDGE_DIM, SEDGE_EDGE } from '../theme';
+import { chooseLook } from '../look-sheet';
 import { Button, Header, IconButton, Muted, tip } from '../ui';
 import { SidePanel } from '../side-panel';
 import { AskPanel, draftIn } from './workflow-chat';
@@ -59,9 +61,19 @@ export function chooseBackground(name: string) {
 
 /** Takes a dashboard away; its apps stay. */
 export const removeDashboard = (name: string) =>
-    void daemon
-        .call('RemoveDashboard', { name })
-        .then(async () => {
+    void AlertDialog.show({
+        title: `Delete “${dashboards()[name]?.title ?? name}”?`,
+        description: "Its apps stay, in Apps. This can't be undone.",
+        actions: [
+            { id: 'cancel', label: 'Cancel', role: 'cancel' },
+            { id: 'delete', label: 'Delete', role: 'destructive' },
+        ],
+    })
+        .then(({ action }) =>
+            action === 'delete' ? daemon.call('RemoveDashboard', { name }) : null,
+        )
+        .then(async (done) => {
+            if (done === null) return;
             await loadApps();
             if (screen() === dashboardPage(name)) screen.set('overview');
         })
@@ -154,7 +166,7 @@ export function DashboardScreen(props: { name: string }) {
                 })),
                 {
                     value: '\u0000ask',
-                    label: 'Ask sedge for a new one…',
+                    label: 'Ask sedge for a new one',
                     detail: 'Say what it should show',
                 },
             ],
@@ -206,7 +218,7 @@ export function DashboardScreen(props: { name: string }) {
                           },
                       },
                       {
-                          label: 'Refresh every…',
+                          label: 'Refresh every',
                           onSelect: () => {
                               const now = app!.entry.sources!.find((s) => s.kind === 'mcp') as
                                   | { every: string }
@@ -225,7 +237,7 @@ export function DashboardScreen(props: { name: string }) {
                   ]
                 : []),
             {
-                label: 'Change it with sedge…',
+                label: 'Change it with sedge',
                 onSelect: () => {
                     draftIn(place, `Change the ${app?.entry.title ?? tile.app} tile: `);
                     asking.set(true);
@@ -239,8 +251,19 @@ export function DashboardScreen(props: { name: string }) {
     return (
         <View style={{ flex: 1 }}>
             <Header
+                back={{ label: 'All apps and dashboards', onPress: () => screen.set('apps') }}
                 title={board()?.title ?? props.name}
-                summary="A dashboard: apps as tiles. Drag a tile by its top to move it, by its corner to resize it."
+                glyph={emojiOf(board()?.icon)}
+                glyphColor={board()?.color}
+                icon="gauge"
+                onGlyph={() => chooseLook('dashboard', props.name)}
+                onRename={(title) => renameDashboard(props.name, title)}
+                summary={board()?.description}
+                onSummary={(description) =>
+                    void saveDashboard(props.name, { ...board()!, description }).catch((e) =>
+                        showToast(failure(e)),
+                    )
+                }
             >
                 <View tooltip={tip('Reload the dashboard and its tiles')}>
                     <IconButton
@@ -262,11 +285,11 @@ export function DashboardScreen(props: { name: string }) {
                     onPress={() =>
                         void Menu.popup([
                             {
-                                label: 'Background…',
+                                label: 'Background',
                                 onSelect: () => backgroundFor.set(props.name),
                             },
                             {
-                                label: 'Rename…',
+                                label: 'Rename',
                                 onSelect: () => (
                                     title.set(board()?.title ?? ''),
                                     renaming.set(true)

@@ -43,6 +43,7 @@ import { type Sandbox, sandboxedEnv } from './sandbox';
 import {
     decideAnswer,
     fallbackTitle,
+    sampleEvent,
     title,
     type Triage,
     type TriageEvent,
@@ -553,6 +554,17 @@ export const openDurable = async (options: DurableOptions) => {
         return title(options.models, model, text);
     };
 
+    /** A sample event to test a workflow with, from your model (`override`, else the cheap one). */
+    const sampleFor = async (about: string, override?: string) => {
+        const model = await triageModel(
+            options.models,
+            await options.model(options.workspace),
+            override,
+        );
+        if (!model) throw new Error('No model to write one with: sign in to one in Models.');
+        return sampleEvent(options.models, model, about);
+    };
+
     /** The models you're logged in to, as `provider/model` with their names. */
     const listModels = async () =>
         (await options.models.getAvailable()).map((model) => ({
@@ -588,6 +600,7 @@ export const openDurable = async (options: DurableOptions) => {
         },
         triage: triageEvents,
         title: titleFor,
+        sample: sampleFor,
         /** Auto mode's judge, for a chat's call: `model` (`provider/model`), or the cheap one. */
         judge: async (call: CallToJudge, override?: string): Promise<Verdict> => {
             const cheap = await triageModel(options.models, await options.model(options.workspace));

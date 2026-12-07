@@ -59,7 +59,8 @@ the display's scale and the window's size (in points and pixels, with its DPI), 
 opening the window again: send it with a report.
 
 `sedge-desktop-<version>-windows-x64.zip` is the portable version: unpack it anywhere and run
-`Sedge.exe`.
+`Sedge\Sedge.exe`. If an update stopped with "the archive must hold one directory", your app is
+from before the fix: install the latest release over it once, and it updates itself from then on.
 
 ## One sedge
 
@@ -96,8 +97,8 @@ offers a channel to reach you on.
 - **Apps and dashboards**: the [apps](./apps.md) sedge makes for you, each in a tab, and
   dashboards of them as tiles you drag and resize on a grid of square cells. **Ask sedge** beside one
   changes it, or adds a tile.
-- **Browser**: sedge's [browser](./browser.md), live: watch it work, and click and type in it to
-  take over.
+- **Browser**: sedge's [browser](./browser.md), live and as big as the pane: watch it work, click
+  and type in it to take over, or **Pick** elements of the page to send to sedge with comments.
 - **Signals**: what wakes sedge when something happens. New signal… opens the same kind of form,
   with a folder chooser for a path (for an MCP server signal, your servers and the chosen server's
   tools to pick from) and the signal's instruction and filters (match, ignore, when,
@@ -107,16 +108,17 @@ offers a channel to reach you on.
   have the same options as the agent's connect, update_signal, disconnect and set_value tools.
 - **Workflows**: what happens to an event, drawn as a graph you edit, with a chat beside it where
   sedge drafts and changes workflows for you ([Workflows](./workflows.md)).
-- **New channel… and New signal…** list every kind there is, sedge's own and the ones you added: type
+- **New channel and New signal** list every kind there is, sedge's own and the ones you added: type
   to search, ↑ and ↓ to move, Return to pick. One that isn't installed yet is installed first, and its
-  form opens. When none fits, **Something else…** opens a chat that asks sedge to
+  form opens. When none fits, **Something else** opens a chat that asks sedge to
   [make one](./channels-and-signals.md#your-own), starting from what you searched for; you finish the
   message and send it. In the terminal, ask sedge the same way: "make a signal for …".
-- **Agents**: each agent's page shows today's use against its budget, and its own model, workspace,
-  permissions, limits, tools, MCP servers and notifications, each with sedge's value when it has
-  none of its own ([Agents](./agents.md#per-agent-settings)). Make one with the + beside Agents in
-  the sidebar, or with New agent… in a channel's or signal's Handled by, which hands it that
-  channel or signal: a name and what it's for.
+- **Agents**: every agent as a tile with its emoji and colour, the ones working first. Each agent's
+  page lists its conversations, and shows today's use against its budget, and its own model,
+  workspace, permissions, limits, tools, MCP servers and notifications, each with sedge's value
+  when it has none of its own ([Agents](./agents.md#per-agent-settings)). Make one with New agent
+  there (or the + beside Pinned), or with New agent… in a channel's or signal's Handled by, which
+  hands it that channel or signal: a name and what it's for.
 - **Activity**, MCP servers and extensions, each on its own page.
 - **Connectors**: the channels and signals you can add, your MCP servers, extensions, skills
   ([add skills](./mcp-and-skills.md#add-skills)) and accounts.
@@ -155,7 +157,36 @@ everything open.
 
 A chat's tab shows how it's doing: green while it works, yellow when it waits for your answer, blue
 when it has an answer you haven't seen. Drag tabs to rearrange them; right-click one to pin it (it stays
-in front, as an icon) or to close the others.
+in front, as an icon), to pin its chat, app or dashboard in the sidebar, or to close the others.
+
+The sidebar starts with New chat, Search and the Filter, then a row of places: **Home** (Overview),
+**Apps**, **Flows** (Workflows), **Agents** and **Inbox** (Activity, with the approvals waiting).
+Under them, **Pinned** holds what you keep at hand, of every kind: apps, dashboards, workflows,
+agents (each with its conversations folded under it; sedge is pinned until you unpin it) and chats.
+Its **+** makes a new app, dashboard, workflow or agent. While you filter, Pinned shows everything
+that matches, pinned or not. Then your projects and the days of chats. At the foot, a row of icons opens the other pages
+(Channels, Signals, Browser, Memory, Models, Connectors, the Manual), each named when you point at
+it; Advanced (all of `config.json`, one field each) is a section of Settings, and sedge in the
+background is its last. Every page is in ⌘K too.
+
+Every item's menu (right-click, or its **⋯**) has the same shape: **Open** and what's particular to
+it, then **Rename** and **Icon and colour**, then **Pin** and **Pin as a tab**, then **Archive** and
+**Delete**, which asks first. Closing a tab goes back to the tab you were on before it.
+
+Right-click a chat, an app, a dashboard, a workflow or an agent and choose **Pin** to keep it under
+Pinned (a project stays at the top of Projects), with a small pin. **Pin as a tab** opens it and
+pins its tab.
+
+**Archive** takes a chat, an app or a dashboard out of the sidebar, the Apps page and ⌘K without
+losing it (an archived app still runs on its dashboards); archiving a project archives its chats with
+it. Right-click a day's header to archive that day's chats, or choose **Archive all chats** in ⌘K or
+the Filter's options. **Archived** (the Filter's options, ⌘K, or the menu bar) lists everything
+archived to bring back, and deletes chats for good.
+
+A page's title renames it where it is: click the name of a chat, an app, a dashboard, a workflow or a
+conversation at the top of its page, type, and press Return (Escape leaves it). Click an app's or a
+dashboard's icon beside it for **Icon and colour**. A conversation's name is kept by the app (sedge
+keeps calling it by its own); a workflow renamed keeps its past runs under its old name.
 
 Closing a tab closes only the tab: the chat stays in the sidebar, with what you typed and didn't send,
 and one that's working goes on until it's done. The tabs you had open are there again the next time you
@@ -169,8 +200,15 @@ open the app.
 | ⇧⌘T         | Ctrl+Shift+T             | Open the last closed tab                          |
 | ⌃Tab, ⌃⇧Tab | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous tab                          |
 | ⌘1 to ⌘9    | Ctrl+1 to Ctrl+9         | A tab by its place                                |
-| ⌘K          | Ctrl+K                   | Search tabs, pages and chats                      |
+| ⌘K          | Ctrl+K                   | Search everything, or start something             |
 | ⇧⌘W         | Ctrl+Shift+W             | Close the window                                  |
+
+⌘K finds open tabs, apps and dashboards (by their emoji too), chats, pages, projects (a new chat
+in one), agents, workflows and conversations, and starts things: a new chat, app (from scratch or a
+starter), dashboard or agent. The sidebar's Filter is for the other job: it narrows the sidebar's
+lists in place (drafts, pinned, chats without a project, chats asked beside an app) and opens the
+sections that have a match. An agent's signal and subagent conversations stay folded under it until
+you open them, and it remembers which you opened.
 
 Every list you pick one thing from (an agent, a model, an account, an MCP server or tool, a step to
 add) opens the same chooser: type to search, ↑ and ↓ to move, Return to pick, Esc to close.

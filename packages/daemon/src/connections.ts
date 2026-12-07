@@ -9,8 +9,8 @@ import {
     valueAt,
     parseMoment,
     type Reaction,
-    saveConfig,
     stoppedBy,
+    updateConfig,
 } from '@sedge-hq/core';
 import { Approvals, Inbox, Kv, Outbox, WorkflowRuns } from '@sedge-hq/db';
 import {
@@ -251,9 +251,11 @@ export class Connections extends Context.Service<
         readonly reloadKinds: Effect.Effect<void>;
         /** Delivers to the user. Threads no channel reaches (a terminal task) need no delivery. */
         /** Gives back the messages it became, for `Outbox.markSent`. */
+        /** Sends to where `thread` is reached; on `via` (a channel's name) when that one runs. */
         readonly send: (
             thread: string,
             message: Outgoing,
+            via?: string,
         ) => Effect.Effect<ReadonlyArray<string>, Error>;
         readonly canReach: (thread: string) => Effect.Effect<boolean>;
         /** Whether every one of these sources is a signal with `triage` (or `labels`) on. */
@@ -512,10 +514,10 @@ export class Connections extends Context.Service<
                 const entry = config.connections?.[name];
                 if (entry) {
                     const next = { ...entry, enabled: false };
-                    await saveConfig(paths, {
-                        ...config,
-                        connections: { ...config.connections, [name]: next },
-                    });
+                    await updateConfig(paths, (latest) => ({
+                        ...latest,
+                        connections: { ...latest.connections, [name]: next },
+                    }));
                     state.entry = next;
                 }
                 report(`${name} ended: ${why}`, 'info');
@@ -950,7 +952,13 @@ export class Connections extends Context.Service<
              * other goes where the user last wrote (else any channel), its name in front unless it
              * is `main`.
              */
-            const route = async (thread: string) => {
+            const route = async (thread: string, via?: string) => {
+                // Named (a workflow's Tell me on a channel): there, to the chat paired on it.
+                const named = via ? live.get(via) : undefined;
+                if (named?.running?.deliver) {
+                    const to = await run(kv.get(chatKey(via!)));
+                    return { state: named, to: to ?? undefined, label: undefined };
+                }
                 const agent = agentOf(thread);
                 const own = [...live.entries()].find(
                     ([, state]) => (state.entry.agent ?? MAIN) === agent && state.running?.deliver,
@@ -1131,11 +1139,10 @@ export class Connections extends Context.Service<
                         for (const [field, value] of Object.entries(input.secrets)) {
                             await secrets.set(`${input.name}.${field}`, value);
                         }
-                        const config = await loadConfig(paths);
-                        await saveConfig(paths, {
-                            ...config,
-                            connections: { ...config.connections, [input.name]: entry },
-                        });
+                        await updateConfig(paths, (latest) => ({
+                            ...latest,
+                            connections: { ...latest.connections, [input.name]: entry },
+                        }));
                         await start(input.name, entry);
                         return kind.plugin.kind === 'channel' ? await newInvite(input.name) : null;
                     },
@@ -1155,8 +1162,10 @@ export class Connections extends Context.Service<
                         for (const field of entry?.secrets ?? []) {
                             await secrets.delete(`${name}.${field}`).catch(() => undefined);
                         }
-                        const { [name]: _, ...rest } = config.connections ?? {};
-                        await saveConfig(paths, { ...config, connections: rest });
+                        await updateConfig(paths, (latest) => {
+                            const { [name]: _gone, ...others } = latest.connections ?? {};
+                            return { ...latest, connections: others };
+                        });
                     },
                     catch: (error) => new ConnectionError({ message: describe(error) }),
                 });
@@ -1230,10 +1239,10 @@ export class Connections extends Context.Service<
                                 `Its until (${updated.until}) has passed: give a new one, or clear it.`,
                             );
                         }
-                        await saveConfig(paths, {
-                            ...config,
-                            connections: { ...config.connections, [name]: updated },
-                        });
+                        await updateConfig(paths, (latest) => ({
+                            ...latest,
+                            connections: { ...latest.connections, [name]: updated },
+                        }));
                         const state = live.get(name);
                         if ((entry.enabled !== false) !== on) {
                             // Turned off or back on: start again from the new entry.
@@ -1415,11 +1424,11 @@ export class Connections extends Context.Service<
                 test,
                 actions,
                 act,
-                send: (thread, message) =>
+                send: (thread, message, via) =>
                     Effect.tryPromise({
                         try: async () => {
                             // A terminal task's message goes where main's would.
-                            const target = await route(thread);
+                            const target = await route(thread, via);
                             if (!target)
                                 throw new Error('No channel is connected to reach the user.');
                             const labelled = target.label
@@ -1516,10 +1525,10 @@ export class Connections extends Context.Service<
                                 throw new Error(`There's no agent "${agent}".`);
                             const { agent: _, ...rest } = entry;
                             const next = agent === MAIN ? rest : { ...rest, agent };
-                            await saveConfig(paths, {
-                                ...config,
-                                connections: { ...config.connections, [connection]: next },
-                            });
+                            await updateConfig(paths, (latest) => ({
+                                ...latest,
+                                connections: { ...latest.connections, [connection]: next },
+                            }));
                             const state = live.get(connection);
                             if (state) state.entry = next;
                         },

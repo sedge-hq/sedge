@@ -105,7 +105,7 @@ export function RewindSheets(props: { setDraft: (text: string) => void }) {
         <>
             <If when={rewindPicker()}>
                 <Popup
-                    label="Rewind to before…"
+                    label="Rewind to before"
                     onClose={() => rewindPicker.set(false)}
                     width={520}
                     top={90}

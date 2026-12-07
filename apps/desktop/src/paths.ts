@@ -91,6 +91,8 @@ export function writtenPaths(paths: AppPaths, project: string): string[] {
         files.titles,
         files.chats,
         files.tabs,
+        // json-file.ts writes beside the file, then moves it over.
+        `${files.tabs}.1.tmp`,
         join(files.snapshots, 'index.json'),
         join(files.snapshots, 'project.git'),
         files.pdf(1),

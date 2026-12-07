@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { Agent, type AgentConfig, defaultAgentConfig } from '@sedge-hq/agent';
 import { isDevBuild, loadConfig, selfCommand, type SedgePaths, VERSION } from '@sedge-hq/core';
 import { Inbox, StoresLive } from '@sedge-hq/db';
@@ -30,6 +31,8 @@ import { ensureMemory } from './memory';
 import { ownProgram, type Program, untilReplaced } from './program';
 import { Runtime, WorkerWake } from './runtime';
 import { McpBridge } from './mcp-bridge';
+import { mcpFile } from './mcp-config';
+import { watchMcpFiles } from './mcp-watch';
 import { Workflows, WorkflowWake } from './workflows';
 import { DaemonControl, ServerLive, type ShutdownRequest } from './server';
 import { daemonLog, startLoginService, startOnce } from './service';
@@ -204,6 +207,12 @@ export const runDaemon = (
                 Effect.gen(function* () {
                     const bridge = yield* McpBridge;
                     yield* bridge.attach((yield* Agent).mcp);
+                    // A server added or a sign-in finished (in a chat, the desktop app or a
+                    // terminal): its tools come up without restarting sedge.
+                    yield* Effect.acquireRelease(
+                        Effect.sync(() => watchMcpFiles(dirname(mcpFile()), () => bridge.reload())),
+                        (stop) => Effect.sync(stop),
+                    );
                 }),
             ),
         ).pipe(

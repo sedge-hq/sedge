@@ -1,5 +1,6 @@
 // Workflows as plain data, and what to do with them: shared by the daemon, the TUI and the desktop
-// app (which can't load Effect, so this file has no imports). The schema is workflow.ts.
+// app (which can't load Effect, so this file imports only what has no imports itself). The schema is workflow.ts.
+import { isEmoji } from './emoji';
 
 /** Where a node sits on the canvas, and a name of your own for it. */
 interface Placed {
@@ -43,15 +44,32 @@ export type WorkflowNode = Placed &
               readonly arguments?: string | undefined;
           }
         | {
+              /** One of a channel's or signal's actions: post in a Slack channel, send an email. */
+              readonly type: 'act';
+              readonly connection: string;
+              readonly action: string;
+              readonly input?: string | undefined;
+          }
+        | {
               readonly type: 'approve';
               readonly question: string;
               /** `model`: a model answers for you (unsure, it asks you after all). Default: you. */
               readonly answeredBy?: 'me' | 'model' | undefined;
               readonly model?: string | undefined;
           }
-        | { readonly type: 'notify'; readonly text: string }
+        | { readonly type: 'notify'; readonly text: string; readonly channel?: string }
         | { readonly type: 'wait'; readonly for: string }
         | { readonly type: 'throttle'; readonly every: string }
+        | {
+              /** A loop: `again` goes back round (wire it to the steps to repeat), `done` on. */
+              readonly type: 'repeat';
+              /** How many rounds at most (1 to 100). */
+              readonly times: number;
+              /** A pause before each next round (`3m`), like Wait. */
+              readonly every?: string | undefined;
+              /** Stops repeating as soon as this holds, as an If's condition. */
+              readonly until?: string | undefined;
+          }
         | { readonly type: 'remember'; readonly name: string; readonly value: string }
         | {
               readonly type: 'app';
@@ -75,6 +93,12 @@ export interface WorkflowEdge {
 }
 
 export interface Workflow {
+    /** Its name as people read it ("Morning brief"); without one, its key. */
+    readonly title?: string | undefined;
+    /** One emoji for it, as apps have. */
+    readonly icon?: string | undefined;
+    /** Its colour, as #rrggbb. */
+    readonly color?: string | undefined;
     readonly description?: string | undefined;
     readonly enabled?: boolean | undefined;
     /** Fully automatic: a model answers every Ask me (unsure, it asks you after all). */
@@ -94,8 +118,11 @@ export const outputsOf = (node: WorkflowNode): ReadonlyArray<string> => {
             return ['yes', 'no'];
         case 'agent':
         case 'tool':
+        case 'act':
         case 'app':
             return ['next', 'failed'];
+        case 'repeat':
+            return ['again', 'done'];
         default:
             return ['next'];
     }
@@ -109,10 +136,15 @@ export const NODE_WORDS: Record<NodeType, { readonly name: string; readonly does
     if: { name: 'If', does: 'a condition: yes or no' },
     agent: { name: 'Agent', does: 'an agent does something; its answer goes on' },
     tool: { name: 'Tool', does: "calls an MCP server's tool" },
+    act: {
+        name: 'Action',
+        does: 'a channel or signal does something: posts in Slack, sends an email',
+    },
     approve: { name: 'Ask me', does: 'asks you yes or no' },
     notify: { name: 'Tell me', does: 'sends you a message' },
     wait: { name: 'Wait', does: 'goes on after a while' },
     throttle: { name: 'Throttle', does: 'one run per time window; the rest stop' },
+    repeat: { name: 'Repeat', does: 'goes back round a number of times, or until a condition' },
     remember: { name: 'Remember', does: 'sets a named value' },
     app: { name: 'App', does: 'puts records in an app, or waits until they are done' },
 };
@@ -133,6 +165,10 @@ export const startsFor = (workflow: Workflow, signal: string) =>
 /** What's wrong with a workflow, so it can't be saved as it is; empty when nothing. */
 export const problemsOf = (workflow: Workflow): ReadonlyArray<string> => {
     const problems: Array<string> = [];
+    if (workflow.icon !== undefined && !isEmoji(workflow.icon))
+        problems.push(`"${workflow.icon}" isn't an icon: give one emoji (☀️, 📬, 🚀).`);
+    if (workflow.color !== undefined && !/^#[0-9a-f]{6}$/i.test(workflow.color))
+        problems.push(`"${workflow.color}" isn't a colour: write #rrggbb.`);
     const ids = Object.keys(workflow.nodes);
     if (!ids.some((id) => workflow.nodes[id]!.type === 'start'))
         problems.push('It needs a Start: a signal, or a schedule.');
@@ -232,14 +268,18 @@ export const summaryOf = (node: WorkflowNode): string => {
             return `${node.agent ?? 'sedge'}${node.model ? ` (${node.model})` : ''}: ${node.instruction}`;
         case 'tool':
             return `${node.server}/${node.tool}${node.arguments ? ` ${node.arguments}` : ''}`;
+        case 'act':
+            return `${node.connection} ${node.action}${node.input ? ` ${node.input}` : ''}`;
         case 'approve':
             return `${node.answeredBy === 'model' ? `a model answers${node.model ? ` (${node.model})` : ''}: ` : ''}${node.question}`;
         case 'notify':
-            return node.text;
+            return node.channel ? `on ${node.channel}: ${node.text}` : node.text;
         case 'wait':
             return node.for;
         case 'throttle':
             return `one per ${node.every}`;
+        case 'repeat':
+            return `${node.times} time${node.times === 1 ? '' : 's'}${node.every ? `, every ${node.every}` : ''}${node.until ? `, until ${node.until}` : ''}`;
         case 'remember':
             return `state.${node.name} = ${node.value}`;
         case 'app':
@@ -258,10 +298,12 @@ export const describeNode = (node: WorkflowNode): string => {
         if: 'If',
         agent: 'Agent',
         tool: 'Tool',
+        act: 'Action',
         approve: 'Ask me',
         notify: 'Tell me',
         wait: 'Wait',
         throttle: 'Throttle',
+        repeat: 'Repeat',
         remember: 'Remember',
         app: 'App',
     };
@@ -439,7 +481,7 @@ export const valuesFor = (
         ...before.map((step) => ({
             value: `{{${step}}}`,
             label: `${workflow.nodes[step]!.title ?? step}'s output`,
-            detail: `${describeNode(workflow.nodes[step]!)}${workflow.nodes[step]!.type === 'tool' ? ' (a field of its JSON: {{' + step + '.name}})' : ''}`,
+            detail: `${describeNode(workflow.nodes[step]!)}${['tool', 'act'].includes(workflow.nodes[step]!.type) ? ' (a field of its JSON: {{' + step + '.name}})' : ''}`,
         })),
         ...state.map((name) => ({
             value: `{{state.${name}}}`,

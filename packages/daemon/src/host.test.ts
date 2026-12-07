@@ -128,11 +128,13 @@ describe('a start-up timer', () => {
 /** The daemon's host over real stores and config.json in a temp home, with a channel to ask on. */
 const hostWith = async (config: SedgeConfig) => {
     const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-host-')));
+    // Each write a second after the one before, even on a coarse clock: sedge reads config.json
+    // again when its modification time changes, and two stamps drawn at random could meet.
+    let stamp = Date.now() + 2000;
     const write = async (next: SedgeConfig) => {
         await saveConfig(paths, next);
-        // A new modification time, even on a coarse clock.
-        const later = new Date(Date.now() + 2000 + Math.random() * 1000);
-        await utimes(paths.config, later, later);
+        stamp += 1000;
+        await utimes(paths.config, new Date(stamp), new Date(stamp));
     };
     await write(config);
     const deps = Layer.mergeAll(

@@ -22,7 +22,8 @@ A chat runs its tools freely until you say otherwise. `/permissions ask` makes i
 command, file change, MCP tool or anything else that does something, it shows you the whole call
 and waits for **Allow**, **Allow … in this chat** (that kind of call, from then on) or **Deny**.
 Reading and searching never ask, and sedge's own tools that change something (`connect`,
-`install`, `create_agent`, …) always do, in every chat. `/permissions free` goes back. In the
+`install`, `create_agent`, removing an app, …) always do, in every chat. Saving an app, a dashboard
+or a workflow asks only in a chat that asks first: running freely, the chat makes them as it goes. `/permissions free` goes back. In the
 desktop app it's the **Runs freely / Asks first** button below the message box.
 
 The choice stays with the chat, its forks and when you open it again. For every chat that has none

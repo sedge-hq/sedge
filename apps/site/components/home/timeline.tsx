@@ -6,17 +6,18 @@ const TICK = 100;
 
 /**
  * Plays a short scene: `at` is when each step begins, in milliseconds, and `step` is how many have.
- * The clock runs only while the scene is on screen and not paused, and stops at the last step. With
- * reduced motion it shows the finished scene at once.
+ * The clock runs only while the scene is on screen and not paused, and stops at the last step, or,
+ * with `loop` (the length of one round, in milliseconds), starts again from the first. With reduced
+ * motion it shows the finished scene at once.
  */
-export function useTimeline(at: ReadonlyArray<number>) {
+export function useTimeline(at: ReadonlyArray<number>, loop?: number) {
     const ref = useRef<HTMLDivElement>(null);
     const elapsed = useRef(0);
     const [step, setStep] = useState(0);
     const [playing, setPlaying] = useState(true);
     const [visible, setVisible] = useState(false);
     const [still, setStill] = useState(false);
-    const done = step === at.length;
+    const done = !loop && step === at.length;
 
     useEffect(() => {
         const query = matchMedia('(prefers-reduced-motion: reduce)');
@@ -48,10 +49,11 @@ export function useTimeline(at: ReadonlyArray<number>) {
         const timer = setInterval(() => {
             if (document.hidden) return;
             elapsed.current += TICK;
+            if (loop && elapsed.current >= loop) elapsed.current = 0;
             setStep(at.filter((time) => time <= elapsed.current).length);
         }, TICK);
         return () => clearInterval(timer);
-    }, [at, still, done, playing, visible]);
+    }, [at, loop, still, done, playing, visible]);
 
     const replay = useCallback(() => {
         elapsed.current = 0;

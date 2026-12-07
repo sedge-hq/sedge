@@ -38,7 +38,17 @@ const infoPlist = (id: string, version: string) => `<?xml version="1.0" encoding
 `;
 
 /** Builds the app, for both Mac architectures, into `dir`. It still needs signing. */
-export const buildHelper = async (dir: string, version: string, id = 'sh.sedge.helper') => {
+/**
+ * Builds the helper app. `icon` is the app icon it shows (notifications, the Dock): a dev build's
+ * is amber (apps/desktop/assets/icon-dev.png, icon-colour.png recoloured), so it's never taken for
+ * the real one.
+ */
+export const buildHelper = async (
+    dir: string,
+    version: string,
+    id = 'sh.sedge.helper',
+    icon = join(root, 'apps/desktop/assets/icon-colour.png'),
+) => {
     const app = join(dir, HELPER);
     await rm(app, { recursive: true, force: true });
     await mkdir(join(app, 'Contents/MacOS'), { recursive: true });
@@ -68,7 +78,6 @@ export const buildHelper = async (dir: string, version: string, id = 'sh.sedge.h
     try {
         const icons = join(work, 'AppIcon.iconset');
         await mkdir(icons);
-        const icon = join(root, 'apps/desktop/assets/icon-colour.png');
         for (const size of [16, 32, 128, 256, 512])
             for (const scale of [1, 2])
                 await sh([
@@ -100,7 +109,12 @@ export const signAdHoc = (path: string, identifier?: string) =>
     ]);
 
 if (import.meta.main) {
-    const app = await buildHelper(join(root, 'dist/helper'), '0.0.0', 'sh.sedge.helper.dev');
+    const app = await buildHelper(
+        join(root, 'dist/helper'),
+        '0.0.0',
+        'sh.sedge.helper.dev',
+        join(root, 'apps/desktop/assets/icon-dev.png'),
+    );
     await signAdHoc(app);
     console.log(app);
 }

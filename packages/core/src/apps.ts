@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import { isEmoji } from './emoji';
 import { parseDuration } from './events';
 
 /**
@@ -106,8 +107,10 @@ export const AppEntry = Schema.Struct({
     theme: Schema.optional(Schema.Literals(['sedge', 'own'])),
     /** Its size when it's put on a dashboard, in square grid cells (24 columns wide); 8 × 6 by default. */
     size: Schema.optional(Schema.Struct({ w: Schema.Number, h: Schema.Number })),
-    /** An icon name for the sidebar (`layout-grid`, `check-square`, `chart`…). */
+    /** An emoji that stands for it in the sidebar, its tab and the Apps page (🎹, 📊, ♟️). */
     icon: Schema.optional(Schema.String),
+    /** The colour of its tile on the Apps page, as `#rrggbb`. */
+    color: Schema.optional(Schema.String),
 });
 export type AppEntry = typeof AppEntry.Type;
 
@@ -181,8 +184,14 @@ export type DashboardBackground = typeof DashboardBackground.Type;
 
 export const DashboardEntry = Schema.Struct({
     title: Schema.String,
+    /** What it's for, in a line: under its title. */
+    description: Schema.optional(Schema.String),
     tiles: Schema.Array(DashboardTile),
     background: Schema.optional(DashboardBackground),
+    /** An emoji that stands for it, as an app's `icon`. */
+    icon: Schema.optional(Schema.String),
+    /** Its tile's colour on the Apps page, `#rrggbb`. */
+    color: Schema.optional(Schema.String),
 });
 export type DashboardEntry = typeof DashboardEntry.Type;
 
@@ -241,6 +250,8 @@ export const appProblems = (
             problems.push(`It may start "${workflow}", but there's no such workflow.`);
     for (const tool of entry.allow?.tools ?? [])
         if (!/^[^/]+\/[^/]+$/.test(tool)) problems.push(`"${tool}" isn't server/tool.`);
+    problems.push(...lookProblems(entry));
+
     if (
         entry.size &&
         (entry.size.w < 1 ||
@@ -286,6 +297,26 @@ const BRIDGE_HELP =
     "On the page, `await sedge.ready` gives { records, sources }, sedge.on('change', state => …) gives it again after every change, `sedge.put({ title, status, … }, { id })` adds or changes a record (resolving with it, id and all) and `sedge.remove(id)` deletes one; render from those.";
 
 /** Pages that can't work: refused before the user is asked, with what to do instead. */
+/** What's wrong with an app's or a dashboard's `icon` (one emoji) and `color` (`#rrggbb`). */
+export const lookProblems = (entry: { readonly icon?: string; readonly color?: string }) => [
+    ...(entry.icon !== undefined && !isEmoji(entry.icon)
+        ? [`"${entry.icon}" isn't an icon: give one emoji (🎹, 📊, ♟️).`]
+        : []),
+    ...(entry.color !== undefined && !/^#[0-9a-f]{6}$/i.test(entry.color)
+        ? [`"${entry.color}" isn't a colour: write #rrggbb.`]
+        : []),
+];
+
+/** The absolute URLs a page loads: script and link sources, imports, fetches and workers it spells out. */
+export const loadedUrls = (html: string) =>
+    [
+        ...html.matchAll(
+            /<script[^>]+\bsrc\s*=\s*["']([^"']+)["']|<link[^>]+\bhref\s*=\s*["']([^"']+)["']|\bfrom\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']|\bfetch\(\s*["']([^"']+)["']|\bnew\s+Worker\(\s*["']([^"']+)["']/gi,
+        ),
+    ]
+        .map((m) => m.slice(1).find(Boolean) as string)
+        .filter((url) => /^(https?:)?\/\//i.test(url));
+
 export const pageProblems = (html: string, entry: AppEntry): string[] => {
     const problems: string[] = [];
     const script = /<script\b/i.test(html);
@@ -363,14 +394,6 @@ export const pageProblems = (html: string, entry: AppEntry): string[] => {
         );
     if (script && !reads && (entry.sources?.length || writes))
         problems.push(`The page never reads what it shows. ${BRIDGE_HELP}`);
-    if (
-        /<script[^>]+\bsrc=/i.test(html) ||
-        /\bimport\s[^;]*from\s*['"]https?:/i.test(html) ||
-        /\bfetch\(/.test(html)
-    )
-        problems.push(
-            'The page loads from the network, which it has none of: no <script src>, no imports of URLs, no fetch. ui-sdk is already there, and data comes through `sedge`.',
-        );
     return problems;
 };
 
@@ -409,6 +432,13 @@ export const describeApp = (name: string, entry: AppEntry, html: string) =>
             ? [`It may start ${entry.allow.workflows.join(', ')}.`]
             : []),
         ...(entry.allow?.tools?.length ? [`It may call ${entry.allow.tools.join(', ')}.`] : []),
+        ...(() => {
+            const hosts = [
+                ...new Set(loadedUrls(html).map((url) => new URL(url, 'https://x').host)),
+            ];
+            return hosts.length ? [`It loads code from the web: ${hosts.join(', ')}.`] : [];
+        })(),
+
         entry.theme === 'own' ? 'Its own look, not sedge’s.' : 'Sedge’s look, light and dark.',
         `Its page: ${Math.max(1, Math.round(html.length / 1024))} KB.`,
     ].join('\n');

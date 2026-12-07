@@ -6,12 +6,14 @@
 // new_session, get_messages (rebuilds the transcript), get_fork_messages (user entry ids), fork,
 // clone, bash, and the extension UI responses. Events: message_*, tool_execution_*, queue_update,
 // agent_start / agent_settled, bash_execution_update, extension_ui_request.
+import { madeBy, type Made } from './made';
 import { signal } from 'nsh';
 import {
     readShellInputStatus,
     readShellInputTitle,
     type ShellWaiting,
 } from '../../../packages/core/src/shell-input';
+import { readSecretInputTitle } from '../../../packages/core/src/secret-input';
 import { type McpProblem, readAnswer, readProblems } from './mcp-words';
 import { splitSent } from './attachments';
 import { Child } from './run';
@@ -69,6 +71,8 @@ export type Item =
           answered?: string;
           /** The tool call that asked (a confirm-then-run tool): its live status shows here. */
           toolId?: string;
+          /** `secret`: saving it empty is an answer. */
+          optional?: boolean;
           at: number;
       };
 
@@ -168,11 +172,18 @@ const nextId = () => `i${++seq}`;
 
 let sessions = 0;
 
+/** Bumped when a chat added or removed an MCP server: Connectors › MCP reads its list again. */
+export const mcpServersChanged = signal(0);
+
 export class PiSession {
+    /** An MCP server was added or removed this turn: reload once it ends. */
+    private mcpChanged = false;
     readonly id = ++sessions;
     /** The project it's in: the folder it runs in; null for sedge's workspace (projects.ts). */
     readonly folder = signal<string | null>(null);
     readonly items = signal<Item[]>([]);
+    /** The app open beside this chat (one it made, or one you opened from its card). */
+    readonly beside = signal<Made | null>(null);
     readonly busy = signal(false);
     /** What's queued while a run goes (queue_update): steering first, then follow-ups. */
     readonly queue = signal<{ steering: string[]; followUp: string[] }>({
@@ -789,7 +800,9 @@ export class PiSession {
         this.child?.write(
             `${JSON.stringify({ type: 'extension_ui_response', id: item.id, ...response })}`,
         );
-        this.update(item.id, (i) => ({ ...i, answered: value ?? 'cancelled' }) as Item);
+        // A secret is kept nowhere here: the card only says it was given.
+        const answered = value === null ? 'cancelled' : item.method === 'secret' ? 'saved' : value;
+        this.update(item.id, (i) => ({ ...i, answered }) as Item);
     }
 
     private push(item: Item) {
@@ -923,6 +936,21 @@ export class PiSession {
                             state: r.isError ? 'error' : 'ok',
                         }) as Item,
                 );
+                {
+                    // An app sedge just saved here opens beside the chat, as it's made and changed.
+                    const call = this.items().find((i) => i.id === r.toolCallId);
+                    const made = call?.kind === 'tool' ? madeBy(call) : null;
+                    if (made?.kind === 'app') this.beside.set(made);
+                    // An MCP server added or removed here: this chat reads mcp.json again once
+                    // the turn ends, so /mcp (and its sign-in) knows it.
+                    if (
+                        call?.kind === 'tool' &&
+                        !r.isError &&
+                        /^(add|remove)_mcp_server$/.test(call.name) &&
+                        /^(Added|Removed) /.test(textOf(r.result?.content))
+                    )
+                        this.mcpChanged = true;
+                }
                 return;
             case 'queue_update':
                 this.queue.set({ steering: r.steering ?? [], followUp: r.followUp ?? [] });
@@ -944,6 +972,15 @@ export class PiSession {
                 this.shownUser = null;
                 void this.syncEntryIds().catch(() => undefined);
                 void this.refreshSession().catch(() => undefined);
+                if (this.mcpChanged) {
+                    this.mcpChanged = false;
+                    void this.restart()
+                        .then(() => {
+                            this.note('Reloaded MCP servers: /mcp has the new one.');
+                            mcpServersChanged.set(mcpServersChanged() + 1);
+                        })
+                        .catch(() => undefined);
+                }
                 return;
             case 'extension_ui_request':
                 if (r.method === 'notify') {
@@ -991,6 +1028,22 @@ export class PiSession {
                     this.firstModels.set(JSON.parse(r.statusText ?? '[]') as string[]);
                 if (r.method === 'setStatus') this.shellWaiting(r.statusKey ?? '', r.statusText);
                 if (r.method === 'input' && this.shellInput(r.id!, r.title ?? '')) return;
+                const secret =
+                    r.method === 'input' ? readSecretInputTitle(r.title ?? '') : undefined;
+                if (secret) {
+                    // A tool asks for a token or a password: a hidden field, answered to the tool.
+                    this.push({
+                        kind: 'dialog',
+                        id: r.id!,
+                        method: 'secret',
+                        title: secret.title,
+                        detail: secret.detail,
+                        options: [],
+                        ...(secret.optional ? { optional: true } : {}),
+                        at: Date.now(),
+                    });
+                    return;
+                }
                 // pi takes the browser's answer itself; a "no" here would cancel the sign-in.
                 if (r.method === 'input' && r.title?.startsWith('Waiting for sign-in to "')) {
                     this.mcpSignIn = r.id!;

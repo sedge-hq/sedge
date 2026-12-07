@@ -9,6 +9,8 @@ export const SEDGE_EDGE = 'rgba(63,185,80,0.6)';
 export const DANGER = '#e5534b';
 export const DANGER_DIM = 'rgba(229,83,75,0.12)';
 export const DANGER_EDGE = 'rgba(229,83,75,0.5)';
+/** Waiting on you, not broken: a server to sign in to, outside content. */
+export const WARN = '#d29922';
 
 /** The 4-point grid, in points at 100 %. */
 export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;

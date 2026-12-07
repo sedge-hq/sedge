@@ -18,7 +18,7 @@ import {
     type Policy,
 } from '@sedge-hq/core';
 import { answerManual, manualParts } from '@sedge-hq/core/manual';
-import { AppRecords, Approvals, Inbox, Kv, Outbox, Timers } from '@sedge-hq/db';
+import { AppRecords, Approvals, Inbox, Kv, Outbox, Timers, type ChangedBy } from '@sedge-hq/db';
 import { readFile } from 'node:fs/promises';
 import { PageBridge } from './app-changes';
 import { Browser } from './browser';
@@ -156,6 +156,17 @@ const when = (ms: number) => new Date(ms).toLocaleString();
  * The daemon's side of the agent: memory goes into the system prompt, `send_message` goes to the
  * outbox, timers go to their store, and every other tool call passes the permission policy first.
  */
+/**
+ * Who a run that writes into an app is: a workflow's step (its source is `workflow:<name>:<step>`),
+ * else sedge (or another agent), with what woke it (`telegram`, `cli`, a signal).
+ */
+export const changedBy = (current: RunContext): ChangedBy => {
+    const step = current.sources.find((s) => s.startsWith('workflow:'));
+    if (step) return { kind: 'workflow', workflow: step.split(':')[1] ?? '' };
+    const from = [...new Set(current.sources)];
+    return { kind: 'sedge', agent: agentOf(current.thread), ...(from.length ? { from } : {}) };
+};
+
 export const makeHost = Effect.gen(function* () {
     const settings = yield* Settings;
     const outbox = yield* Outbox;
@@ -743,7 +754,7 @@ ${memory.head || '(empty)'}${memory.cut ? `\n\n(${MEMORY_INDEX} goes on; only it
                             ? record.data.title
                             : JSON.stringify(record.data).slice(0, 200),
                     extra: {
-                        record,
+                        record: { ...record, by: changedBy(current) },
                         ...(current.untrusted ? { untrusted: true } : {}),
                     },
                 }),

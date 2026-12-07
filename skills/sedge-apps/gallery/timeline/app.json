@@ -1,0 +1,18 @@
+{
+    "about": "An editing timeline: title and video tracks and audio tracks with waveforms drawn on canvas, clips you drag along their track (snapping to whole seconds; arrow keys too), a playhead you scrub or play, and a preview that shows whatever is under it in large type. Each clip is a record (`track`, `start` and `length` in seconds), so sedge or a workflow can lay out an edit.",
+    "entry": {
+        "title": "Cut",
+        "description": "A launch video's edit, on a timeline",
+        "size": { "w": 20, "h": 12 },
+        "icon": "film"
+    },
+    "records": [
+        { "title": "Title card", "track": "V2", "start": 1, "length": 3 },
+        { "title": "Lower third", "track": "V2", "start": 9, "length": 3 },
+        { "title": "Open", "track": "V1", "start": 0, "length": 5 },
+        { "title": "Street", "track": "V1", "start": 5, "length": 8 },
+        { "title": "Close", "track": "V1", "start": 14, "length": 5 },
+        { "title": "Score", "track": "A1", "start": 0, "length": 16 },
+        { "title": "Voice", "track": "A2", "start": 3, "length": 5 }
+    ]
+}

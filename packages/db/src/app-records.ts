@@ -94,7 +94,16 @@ export class AppRecords extends Context.Service<
                             createdAt: now,
                             updatedAt: now,
                         };
-                        yield* db.insert(appRecords).values(row).pipe(Effect.orDie);
+                        // An error, not a defect: whoever writes it (the outbox) fails only this one.
+                        yield* db
+                            .insert(appRecords)
+                            .values(row)
+                            .pipe(
+                                Effect.mapError(
+                                    (e) =>
+                                        new Error(`${app} couldn't keep that record: ${String(e)}`),
+                                ),
+                            );
                         return row;
                     }),
                 remove: (app, id) =>

@@ -18,6 +18,7 @@ import { ApprovalWatch } from './approval-answers';
 import { Apps } from './apps';
 import { Connections } from './connections';
 import { DispatcherLive } from './dispatcher';
+import { DispatcherWake } from './host';
 import { LiveConfig } from './live-config';
 import { Notices } from './notices';
 import { WorkerWake } from './runtime';
@@ -138,11 +139,18 @@ describe('apps', () => {
         const stub =
             '<form><input id="title" placeholder="Book title"><button type="submit">Add</button></form><ul id="list"></ul>';
         await expect(t.apps((a) => a.save('stub', todo, stub))).rejects.toThrow(/no <script>/);
-        await expect(
-            t.apps((a) =>
-                a.save('online', todo, `${PAGE}<script src="https://cdn.example/x.js"></script>`),
-            ),
-        ).rejects.toThrow(/network/);
+        // A page may load from the web (a library from a CDN).
+        expect(
+            (
+                await t.apps((a) =>
+                    a.save(
+                        'online',
+                        todo,
+                        `${PAGE}<script src="https://cdn.example/x.js"></script>`,
+                    ),
+                )
+            ).name,
+        ).toBe('online');
         // A method the bridge doesn't have is named, with the ones it does have.
         const madeUp = `<ui-button><button>Add</button></ui-button>
 <script type="module">await sedge.ready; sedge.save('books', { title: 'x' });</script>`;
@@ -209,6 +217,81 @@ describe('apps', () => {
         expect((await t.records('todo'))[0]!.data).toEqual({ title: 'Buy milk', status: 'done' });
         await t.runtime.dispose();
     });
+
+    it('starts what a drag to Doing starts when sedge moves the card instead, and says who moved it', async () => {
+        const flow: Workflow = {
+            nodes: {
+                start: { type: 'start', signal: 'app:todo' },
+                entered: {
+                    type: 'filter',
+                    when: 'change = changed and record.status = doing and before.status != doing',
+                },
+                tell: {
+                    type: 'notify',
+                    text: 'Working on {{event.details.record.title}}, moved by {{event.details.by.kind}}',
+                },
+            },
+            edges: [
+                { from: 'start', to: 'entered' },
+                { from: 'entered', to: 'tell' },
+            ],
+        };
+        const t = await setup({ apps: { todo }, workflows: { doing: flow } });
+        await t.apps((a) => a.save('todo', todo, PAGE));
+        await t.apps((a) =>
+            a.call('todo', 'put', { data: { title: 'Login bug', status: 'todo' } }),
+        );
+        const [card] = await t.records('todo');
+        // What post_to_app does when you ask sedge on Telegram to move it.
+        await t.run(
+            Effect.gen(function* () {
+                yield* (yield* Outbox).enqueue({
+                    thread: 'app:todo',
+                    text: 'Login bug',
+                    extra: {
+                        record: {
+                            id: card!.id,
+                            data: { status: 'doing' },
+                            merge: true,
+                            by: { kind: 'sedge', agent: 'main', from: ['telegram'] },
+                        },
+                    },
+                });
+                yield* yield* DispatcherWake;
+            }),
+        );
+        await t.until(async () =>
+            (await t.told()).includes('Working on Login bug, moved by sedge'),
+        );
+        expect((await t.records('todo'))[0]!.data).toEqual({ title: 'Login bug', status: 'doing' });
+        expect((await t.latest('doing'))!.event.text).toBe(
+            'changed "Login bug" (by sedge, from telegram)',
+        );
+        await t.runtime.dispose();
+    });
+
+    it('stops a workflow that keeps adding to the app it starts from', async () => {
+        const flow: Workflow = {
+            nodes: {
+                start: { type: 'start', signal: 'app:todo' },
+                again: {
+                    type: 'app',
+                    app: 'todo',
+                    action: 'add',
+                    record: '{"title": "Again", "status": "todo"}',
+                },
+            },
+            edges: [{ from: 'start', to: 'again' }],
+        };
+        const t = await setup({ apps: { todo }, workflows: { echo: flow } });
+        await t.apps((a) => a.save('todo', todo, PAGE));
+        await t.apps((a) => a.call('todo', 'put', { data: { title: 'First', status: 'todo' } }));
+        // Your card starts it once, and its own cards five more times; then it's stopped.
+        await t.until(async () => (await t.records('todo')).length === 7, 1200);
+        await Bun.sleep(3000);
+        expect((await t.records('todo')).length).toBe(7);
+        await t.runtime.dispose();
+    }, 60_000);
 
     it('puts what a workflow writes into the app, through the outbox, without telling you', async () => {
         const flow: Workflow = {

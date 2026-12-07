@@ -24,7 +24,12 @@ import { isAligned } from '../sedge-pages';
 import { SEDGE_HELP } from '../../../../packages/core/src/sedge-help';
 import { Button as Press, Dialog, TextView } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
-import { clock, relative } from '../chats';
+import { chats, clock, relative } from '../chats';
+import { AppView, reloadApp } from '../app-view';
+import { appOf, dashboards, loadApps, openApp, openDashboard } from '../apps';
+import { madeBy, type Made } from '../made';
+import { SidePanel as AppPanel } from '../side-panel';
+import { loadWorkflows, openWorkflow } from './workflows';
 import { CommandBlock } from '../command-block';
 import { Icon, type IconName } from '../glyphs';
 import { McpProblems } from '../mcp-problems';
@@ -71,9 +76,11 @@ import { bindDraft, drafts, saveDraft } from '../drafts';
 import { onboardingOpen } from '../onboarding';
 import { draftKey, front } from '../sessions';
 import { pi } from '../store';
-import { chatMoved } from '../tabs';
+import { withoutContext } from '../ask-places';
+import { besideFor, chatMoved } from '../tabs';
 import { switcherOpen } from '../sidebar';
 import { C, R, S, SEDGE, T, z, DANGER, DANGER_EDGE } from '../theme';
+import { SecretField } from '../secret-field';
 import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
 
 /** The readable column. */
@@ -357,6 +364,218 @@ const toolLine = (name: string, args: string) =>
 /** Whether the one line can't hold it, so opening it shows it whole. */
 const isLong = (subject: string) => subject.length > 80 || subject.trim().includes('\n');
 
+/** A tool call, folded to one line; open, it shows what it was given and what it said. */
+function ToolLine(props: { item: () => Item }) {
+    const it = () => props.item() as Item & Record<string, any>;
+    const call = () => it() as Extract<Item, { kind: 'tool' }>;
+    return (
+        <Disclosure
+            id={it().id}
+            icon="terminal"
+            label={() => toolLine(String(it().name), String(it().args))}
+
+            tone={() =>
+                it().state === 'error' ? DANGER : it().state === 'running' ? SEDGE : C().fg3
+            }
+        >
+            <If
+                when={call().name === 'bash'}
+                else={
+                    <>
+                        <If when={isLong(toolSubject(String(it().args)))}>
+                            <Text
+                                style={{
+                                    fontSize: z(12),
+                                    lineHeight: z(18),
+                                    fontFamily: 'monospace',
+                                    color: C().fg,
+                                    userSelect: 'text',
+                                    marginBottom: S.sm,
+                                }}
+                            >
+                                {toolSubject(String(it().args)).trim()}
+                            </Text>
+                        </If>
+                        <Text
+                            style={{
+                                fontSize: z(12),
+                                lineHeight: z(18),
+                                fontFamily: 'monospace',
+                                color: C().fg2,
+                                userSelect: 'text',
+                            }}
+                        >
+                            {String(
+                                it().output ||
+                                    (it().state === 'running' ? 'running…' : '(no output)'),
+                            ).slice(-2000)}
+                        </Text>
+                    </>
+                }
+            >
+                <CommandBlock
+                    id={call().id}
+                    command={() => toolSubject(call().args).trim()}
+                    output={() => call().output}
+                    state={() => call().state}
+                />
+            </If>
+        </Disclosure>
+    );
+}
+
+const MADE: Record<Made['kind'], { icon: IconName; label: string }> = {
+    app: { icon: 'panel', label: 'App' },
+    dashboard: { icon: 'gauge', label: 'Dashboard' },
+    workflow: { icon: 'workflow', label: 'Workflow' },
+};
+
+/** Shows an app beside this chat (the same one stays as it is, so its page isn't reloaded). */
+const showBeside = (made: Made) => {
+    if (pi.beside()?.name !== made.name || pi.beside()?.kind !== made.kind) pi.beside.set(made);
+};
+
+/**
+ * What sedge saved in this chat, as a card: an app opens beside the chat (and in a tab of its own
+ * from its second button), a dashboard or a workflow in its own tab.
+ */
+function MadeCard(props: { made: () => Made; about?: boolean }) {
+    const m = props.made;
+    const title = () =>
+        m().kind === 'app'
+            ? (appOf(m().name)?.entry.title ?? m().name)
+            : m().kind === 'dashboard'
+              ? (dashboards()[m().name]?.title ?? m().name)
+              : m().name || 'Workflows';
+    const beside = () => m().kind === 'app' && pi.beside()?.name === m().name;
+    const open = () => {
+        const { kind, name } = m();
+        if (kind === 'app') return showBeside(m());
+        if (kind === 'dashboard') return openDashboard(name);
+        screen.set('workflows');
+        // It may be newer than the list the page has: read the list, then open it.
+        if (name) void loadWorkflows().then(() => openWorkflow(name));
+    };
+    return (
+        <View
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.sm,
+                alignSelf: 'flex-start',
+                minWidth: z(300),
+                maxWidth: '100%',
+                paddingVertical: S.sm,
+                paddingLeft: S.md,
+                paddingRight: S.sm,
+                borderWidth: 1,
+                borderColor: beside() ? SEDGE : C().border,
+                borderRadius: R.md,
+                backgroundColor: C().raised,
+            }}
+        >
+            <Icon name={MADE[m().kind].icon} size={18} color={C().fg2} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+                <Text
+                    style={{ numberOfLines: 1, fontSize: T.ui, fontWeight: '600', color: C().fg }}
+                >
+                    {title()}
+                </Text>
+                <Text style={{ fontSize: T.meta, color: C().fg3 }}>
+                    {[
+                        props.about
+                            ? `Asked about this ${MADE[m().kind].label.toLowerCase()}`
+                            : MADE[m().kind].label,
+                        beside() ? 'open beside' : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </Text>
+            </View>
+            <Button
+                label={beside() ? 'Shown' : 'Open'}
+                tone={beside() ? 'plain' : 'primary'}
+                onPress={open}
+            />
+            <If when={m().kind === 'app'}>
+                <View tooltip={tip('Open in its own tab')}>
+                    <IconButton
+                        name="output"
+                        label="Open in its own tab"
+                        onPress={() => openApp(m().name)}
+                    />
+                </View>
+            </If>
+        </View>
+    );
+}
+
+/** The app open beside the chat: live, so each change sedge saves shows as it's made. */
+function BesideApp(props: { name: string }) {
+    const app = () => appOf(props.name);
+    // Just made: the list of apps may not have it yet.
+    if (!app()) void loadApps();
+    return (
+        <AppPanel id="chat-app" width={560}>
+            <View style={{ flex: 1 }}>
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: S.xs,
+                        height: z(44),
+                        paddingLeft: S.md,
+                        paddingRight: S.sm,
+                        borderBottomWidth: 1,
+                        borderColor: C().border,
+                        flexShrink: 0,
+                    }}
+                >
+                    <Icon name="panel" size={16} color={C().fg2} />
+                    <Text
+                        style={{
+                            numberOfLines: 1,
+                            flex: 1,
+                            fontSize: T.ui,
+                            fontWeight: '600',
+                            color: C().fg,
+                        }}
+                    >
+                        {app()?.entry.title ?? props.name}
+                    </Text>
+                    <View tooltip={tip('Reload the app')}>
+                        <IconButton
+                            name="retry"
+                            label="Reload the app"
+                            onPress={() => reloadApp(props.name)}
+                        />
+                    </View>
+                    <View tooltip={tip('Open in its own tab')}>
+                        <IconButton
+                            name="output"
+                            label="Open in its own tab"
+                            onPress={() => openApp(props.name)}
+                        />
+                    </View>
+                    <View tooltip={tip('Close')}>
+                        <IconButton name="x" label="Close" onPress={() => pi.beside.set(null)} />
+                    </View>
+                </View>
+                <If when={app()}>
+                    <AppView
+                        name={props.name}
+                        view="page"
+                        onOpen={() => openApp(props.name)}
+                        onFix={(error) =>
+                            chatDraft.set(`The app's page shows this error: ${error}\nFix it.`)
+                        }
+                    />
+                </If>
+            </View>
+        </AppPanel>
+    );
+}
+
 function ChatItem(props: { item: () => Item }) {
     // A row is kept while its item streams: read the item through the accessor so only the
     // expressions that show it run again.
@@ -430,7 +649,7 @@ function ChatItem(props: { item: () => Item }) {
                             </Each>
                         </View>
                     </If>
-                    <If when={it().text}>
+                    <If when={withoutContext(it().text)}>
                         <View
                             style={{
                                 maxWidth: '82%',
@@ -448,7 +667,7 @@ function ChatItem(props: { item: () => Item }) {
                                     userSelect: 'text',
                                 }}
                             >
-                                {it().text}
+                                {withoutContext(it().text)}
                             </Text>
                         </View>
                     </If>
@@ -527,57 +746,9 @@ function ChatItem(props: { item: () => Item }) {
                     />
                 );
             return (
-                <Disclosure
-                    id={it().id}
-                    icon="terminal"
-                    label={() => toolLine(String(it().name), String(it().args))}
-                    tone={() =>
-                        it().state === 'error' ? DANGER : it().state === 'running' ? SEDGE : C().fg3
-                    }
-                >
-                    <If
-                        when={call().name === 'bash'}
-                        else={
-                            <>
-                                <If when={isLong(toolSubject(String(it().args)))}>
-                                    <Text
-                                        style={{
-                                            fontSize: z(12),
-                                            lineHeight: z(18),
-                                            fontFamily: 'monospace',
-                                            color: C().fg,
-                                            userSelect: 'text',
-                                            marginBottom: S.sm,
-                                        }}
-                                    >
-                                        {toolSubject(String(it().args)).trim()}
-                                    </Text>
-                                </If>
-                                <Text
-                                    style={{
-                                        fontSize: z(12),
-                                        lineHeight: z(18),
-                                        fontFamily: 'monospace',
-                                        color: C().fg2,
-                                        userSelect: 'text',
-                                    }}
-                                >
-                                    {String(
-                                        it().output ||
-                                            (it().state === 'running' ? 'running…' : '(no output)'),
-                                    ).slice(-2000)}
-                                </Text>
-                            </>
-                        }
-                    >
-                        <CommandBlock
-                            id={call().id}
-                            command={() => toolSubject(call().args).trim()}
-                            output={() => call().output}
-                            state={() => call().state}
-                        />
-                    </If>
-                </Disclosure>
+                <If when={madeBy(call())} else={<ToolLine item={props.item} />}>
+                    <MadeCard made={() => madeBy(call())!} />
+                </If>
             );
         }
         case 'notice':
@@ -630,29 +801,52 @@ function ChatItem(props: { item: () => Item }) {
                     <If
                         when={it().answered}
                         else={
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-                                <Each of={it().options as string[]}>
-                                    {(o, i) => (
-                                        <Button
-                                            label={o()}
-                                            tone={i() === 0 ? 'primary' : 'plain'}
-                                            onPress={() =>
-                                                pi.answer(
-                                                    props.item() as Extract<
-                                                        Item,
-                                                        { kind: 'dialog' }
-                                                    >,
-                                                    o(),
-                                                )
-                                            }
-                                        />
-                                    )}
-                                </Each>
-                            </View>
+                            <If
+                                when={it().method === 'secret'}
+                                else={
+                                    <View
+                                        style={{
+                                            flexDirection: 'row',
+                                            flexWrap: 'wrap',
+                                            gap: S.sm,
+                                        }}
+                                    >
+                                        <Each of={it().options as string[]}>
+                                            {(o, i) => (
+                                                <Button
+                                                    label={o()}
+                                                    tone={i() === 0 ? 'primary' : 'plain'}
+                                                    onPress={() =>
+                                                        pi.answer(
+                                                            props.item() as Extract<
+                                                                Item,
+                                                                { kind: 'dialog' }
+                                                            >,
+                                                            o(),
+                                                        )
+                                                    }
+                                                />
+                                            )}
+                                        </Each>
+                                    </View>
+                                }
+                            >
+                                <SecretField
+                                    optional={(it() as { optional?: boolean }).optional}
+                                    onAnswer={(value) =>
+                                        pi.answer(
+                                            props.item() as Extract<Item, { kind: 'dialog' }>,
+                                            value,
+                                        )
+                                    }
+                                />
+                            </If>
                         }
                     >
                         <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                            {answerWords(it().title, it().answered!)}
+                            {it().method === 'secret' && it().answered === 'saved'
+                                ? 'Saved. It went to the tool, not to the chat.'
+                                : answerWords(it().title, it().answered!)}
                         </Text>
                         <If when={it().answered === 'Yes' && it().toolId}>
                             <ToolStatus id={it().toolId!} since={it().at} />
@@ -1007,9 +1201,33 @@ export async function sendComposer(text: string, other = false) {
     void submit(chat, trimmed, ui, modeFor(other));
 }
 
+/**
+ * The chat's items as rows: a finished turn that only called tools has nothing of its own to show,
+ * and as a row it would leave an empty gap between the tool lines.
+ */
+const shownItems = () =>
+    pi
+        .items()
+        .filter(
+            (i) =>
+                i.kind !== 'assistant' ||
+                !i.done ||
+                !!i.text ||
+                !!i.thinking ||
+                i.stop === 'aborted',
+        );
+
 const titleOf = () => {
     const first = pi.items().find((i) => i.kind === 'user') as { text: string } | undefined;
-    const t = pi.sessionName() ?? first?.text ?? 'New chat';
+    // The title the sidebar and its tab show (a name sedge gave it), else its own, else its start.
+    // An Ask sedge chat's messages start with what it was told about the place: not shown.
+    const file = pi.sessionFile();
+    const listed = file
+        ? chats()
+              .flatMap((c) => [c, ...c.branches])
+              .find((c) => c.path === file)?.title
+        : undefined;
+    const t = listed ?? pi.sessionName() ?? (first ? withoutContext(first.text) : 'New chat');
     return t.length > 60 ? `${t.slice(0, 60)}…` : t;
 };
 
@@ -1038,7 +1256,7 @@ export function chooseProject() {
             })),
             {
                 value: '\0open',
-                label: 'Open folder…',
+                label: 'Open folder',
                 detail: 'Choose a folder; it becomes a project in the sidebar.',
             },
         ],
@@ -1087,6 +1305,61 @@ export function Chat() {
     });
     /** A new chat, with nothing in it yet: the composer sits in the middle, under a greeting. */
     const fresh = computed(() => pi.items().length === 0 && !pi.opening() && !pi.busy());
+    /** What this chat is about, when it was asked beside an app, a dashboard or a workflow. */
+    const about = computed((): Made | null => {
+        const place = chats().find((c) => c.path === pi.sessionFile())?.place;
+        if (!place) return null;
+        return place.kind === 'workflows'
+            ? { kind: 'workflow', name: place.name ?? '' }
+            : { kind: place.kind, name: place.name };
+    });
+    /**
+     * The app this chat has to show beside it: the one it was asked about, else the last one it made.
+     * The header's button shows and hides it, since a card far up a long chat is out of sight.
+     */
+    const chatApps = computed((): Made[] => {
+        const names = [
+            ...(about()?.kind === 'app' ? [about()!.name] : []),
+            ...pi.items().flatMap((item) => {
+                const made = item.kind === 'tool' ? madeBy(item) : null;
+                return made?.kind === 'app' ? [made.name] : [];
+            }),
+        ];
+        return [...new Set(names)].map((name) => ({ kind: 'app', name }));
+    });
+    const appShown = () => pi.beside()?.kind === 'app';
+    /** The one the button names: the app shown beside the chat, else the latest. */
+    const chatApp = () =>
+        (appShown() && chatApps().find((a) => a.name === pi.beside()!.name)) ||
+        chatApps().at(-1) ||
+        null;
+    const appTitle = (name: string) => appOf(name)?.entry.title ?? name;
+    /** One app: shows or hides it. Several: a menu of them, in the order the chat met them. */
+    const pickApp = () => {
+        if (chatApps().length < 2) return appShown() ? pi.beside.set(null) : showBeside(chatApp()!);
+        void Menu.popup([
+            ...chatApps().map((app) => ({
+                label: appTitle(app.name),
+                checked: appShown() && pi.beside()!.name === app.name,
+                onSelect: () => showBeside(app),
+            })),
+            ...(appShown()
+                ? [
+                      { type: 'separator' as const },
+                      { label: 'Hide', onSelect: () => pi.beside.set(null) },
+                  ]
+                : []),
+        ]);
+    };
+    // Opened from history with its app to show beside it: once this chat is the one open here.
+    effect(() => {
+        const file = pi.sessionFile();
+        const want = file ? besideFor()[file] : undefined;
+        if (!file || !want) return;
+        const { [file]: _taken, ...rest } = besideFor();
+        besideFor.set(rest);
+        showBeside(want);
+    });
     // You start a chat to type in it, so the cursor is there. Not under the welcome steps.
     effect(() => {
         newChats();
@@ -1133,7 +1406,7 @@ export function Chat() {
                 })),
             {
                 key: '\0choose',
-                label: 'Choose a file…',
+                label: 'Choose a file',
                 detail: 'This chat has no project, so pick any file',
                 icon: 'folder' as IconName,
                 choose: true,
@@ -1235,7 +1508,7 @@ export function Chat() {
     const plusMenu = () =>
         void Menu.popup([
             {
-                label: 'Attach files or images…',
+                label: 'Attach files or images',
                 onSelect: () =>
                     void Picker.pickFiles({ multiple: true, limit: LIMITS.images })
                         .then(async (picked) =>
@@ -1262,7 +1535,7 @@ export function Chat() {
                 ? [{ label: 'Mention a project file (@)', onSelect: () => insertAtCaret('@') }]
                 : [
                       {
-                          label: 'Mention a file by path…',
+                          label: 'Mention a file by path',
                           onSelect: () =>
                               pickMention({
                                   key: '',
@@ -1280,8 +1553,35 @@ export function Chat() {
             <View style={{ flex: 1 }} onFileDrop={(e) => void attachFrom(e)}>
                 <Header
                     title={titleOf()}
+                    onRename={
+                        pi.items().length
+                            ? (name) =>
+                                  void pi
+                                      .request('set_session_name', { name })
+                                      .then(() => pi.refreshSession())
+                            : undefined
+                    }
                     summary={`${pi.modelName()} · ${THINKING_WORDS[pi.thinking()] ?? pi.thinking()} · works in ${whereWords()}`}
                 >
+                    <If when={chatApp()}>
+                        <View
+                            tooltip={tip(
+                                chatApps().length > 1
+                                    ? `The ${chatApps().length} apps this chat made or asked about`
+                                    : appShown()
+                                      ? 'Hide the app'
+                                      : 'Show the app beside the chat',
+                            )}
+                        >
+                            <Button
+                                label={appTitle(chatApp()!.name)}
+                                menu={chatApps().length > 1}
+                                icon="panel"
+                                tone={appShown() ? 'primary' : 'plain'}
+                                onPress={pickApp}
+                            />
+                        </View>
+                    </If>
                     <If when={project()}>
                         <View
                             tooltip={tip('Files, changes, output and a terminal for this project')}
@@ -1316,7 +1616,7 @@ export function Chat() {
                             // Only the rows near the window exist, so a long chat scrolls as a short one
                             // does. At the end it follows a reply as it streams; scrolled up, it stays put.
                             ref={(r) => (list = r)}
-                            each={pi.items()}
+                            each={shownItems()}
                             keyExtractor={(i) => i.id}
                             estimatedItemSize={90}
                             initialScrollAtEnd
@@ -1329,6 +1629,19 @@ export function Chat() {
                             }}
                             onFileDrop={(e) => void attachFrom(e)}
                             style={{ flex: 1 }}
+                            header={
+                                <If when={about()}>
+                                    <View
+                                        style={{
+                                            width: '100%',
+                                            maxWidth: COLUMN,
+                                            alignSelf: 'center',
+                                        }}
+                                    >
+                                        <MadeCard made={() => about()!} about />
+                                    </View>
+                                </If>
+                            }
                             footer={
                                 <If when={working()}>
                                     <View
@@ -1840,9 +2153,16 @@ export function Chat() {
                     </View>
                 </If>
             </View>
-            <If when={project() && panelOpen()}>
-                <SidePanel root={project()!} onMention={insertAtCaret} />
-            </If>
+            {() => {
+                // An app beside the chat takes the place of the project's files while it's open.
+                const name = pi.beside()?.kind === 'app' ? pi.beside()!.name : null;
+                if (name) return <BesideApp name={name} />;
+                return (
+                    <If when={project() && panelOpen()}>
+                        <SidePanel root={project()!} onMention={insertAtCaret} />
+                    </If>
+                );
+            }}
             <RewindSheets setDraft={(t) => draft.set(t)} />
             <If when={previewImage()}>
                 <Dialog

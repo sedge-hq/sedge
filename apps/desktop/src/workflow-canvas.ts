@@ -137,6 +137,8 @@ export const freshNode = (type: NodeType, at: Point): WorkflowNode => {
             };
         case 'tool':
             return { type, server: '', tool: '', ...place };
+        case 'act':
+            return { type, connection: '', action: '', ...place };
         case 'approve':
             return { type, question: 'Go ahead with {{event.text}}?', ...place };
         case 'notify':
@@ -145,6 +147,8 @@ export const freshNode = (type: NodeType, at: Point): WorkflowNode => {
             return { type, for: '5m', ...place };
         case 'throttle':
             return { type, every: '10m', ...place };
+        case 'repeat':
+            return { type, times: 3, ...place };
         case 'remember':
             return { type, name: 'last_event', value: '{{event.text}}', ...place };
         case 'app':

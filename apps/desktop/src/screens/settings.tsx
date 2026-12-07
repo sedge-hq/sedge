@@ -3,6 +3,7 @@
 // does, and its control on the right. Searching shows every match, under its section's name.
 // Reads come from the daemon (Status, Models, Stats, Accounts, ReadConfig); writes go through
 // SetModel and UpdateConfig, or the app's own prefs for what is the app's.
+import { Configuration } from './configuration';
 import { effect, Scroll, setColorScheme, setTheme, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { Icon, type IconName } from '../glyphs';
@@ -235,8 +236,13 @@ const SECTIONS: Array<[string, IconName]> = [
     ['Usage and limits', 'gauge'],
     ['Notifications', 'inbox'],
     ['Accounts', 'agent'],
+    // config.json, all of it: in Settings, not a page of its own (screens/configuration.tsx).
+    ['Advanced', 'sliders'],
     ['sedge in the background', 'terminal'],
 ];
+
+/** Settings, at Advanced: where config.json is edited, every setting of it. */
+export const openConfiguration = () => (settingsSection.set('Advanced'), screen.set('settings'));
 
 const pickPiModel = () =>
     pickModel(
@@ -422,7 +428,7 @@ function notificationSettings(): Setting[] {
             keywords: 'notify permission allow system settings',
             control:
                 permission() === 'default'
-                    ? () => <RowAction label="Allow…" onPress={() => void askPermission()} />
+                    ? () => <RowAction label="Allow" onPress={() => void askPermission()} />
                     : undefined,
         },
         ...agents()
@@ -433,7 +439,7 @@ function notificationSettings(): Setting[] {
                 title: a.name,
                 detail: 'Its own settings override these, key by key, on its page.',
                 keywords: `notify agent ${a.name}`,
-                control: () => <RowAction label="Open…" onPress={() => openAgent(a.name)} />,
+                control: () => <RowAction label="Open" onPress={() => openAgent(a.name)} />,
             })),
     ];
 }
@@ -503,7 +509,7 @@ export function addModelProvider() {
             })),
             {
                 value: 'endpoint:',
-                label: 'Another endpoint…',
+                label: 'Another endpoint',
                 detail: "Any server that speaks OpenAI's API",
             },
         ],
@@ -762,7 +768,7 @@ function settings(): Setting[] {
             title: 'The judge',
             detail: `${nameOfModel(config().judgeModel ?? config().triageModel) ?? 'The cheap model sedge triages with'} decides in auto mode, for sedge and for chats set to auto. A decision model (Jev, Microsoft Decision, Gemini Decision) answers fastest.`,
             keywords: 'judge auto decision model jev microsoft gemini classifier',
-            control: () => <RowAction label="Change…" onPress={chooseJudge} />,
+            control: () => <RowAction label="Change" onPress={chooseJudge} />,
         },
         {
             section: 'Permissions',
@@ -861,9 +867,7 @@ function settings(): Setting[] {
             title: 'Everything else',
             detail: "Sandbox, folders and the rest of sedge's settings file, one field each.",
             keywords: 'config sandbox workspace',
-            control: () => (
-                <RowAction label="Open Configuration" onPress={() => screen.set('configuration')} />
-            ),
+            control: () => <RowAction label="Open Advanced" onPress={openConfiguration} />,
         },
         // Usage
         {
@@ -881,9 +885,7 @@ function settings(): Setting[] {
             section: 'Usage and limits',
             title: 'Limits',
             detail: `${limits.runsPerHour ? `${limits.runsPerHour} runs an hour` : 'No hourly limit'} · ${limits.subagents ?? 'default'} subagents at once.`,
-            control: () => (
-                <RowAction label="Change…" onPress={() => screen.set('configuration')} />
-            ),
+            control: () => <RowAction label="Change" onPress={openConfiguration} />,
         },
         ...notificationSettings(),
         // Accounts: the model providers first (what sedge and the chats think with), then the
@@ -921,7 +923,7 @@ function settings(): Setting[] {
                 searchOnly: true,
                 control: () => (
                     <RowAction
-                        label={p.methods.some((m) => m.type === 'oauth') ? 'Sign in…' : 'API key…'}
+                        label={p.methods.some((m) => m.type === 'oauth') ? 'Sign in' : 'API key'}
                         onPress={() => signInTo(p)}
                     />
                 ),
@@ -934,7 +936,7 @@ function settings(): Setting[] {
             keywords: 'endpoint local server microsoft azure foundry openai compatible',
             searchOnly: true,
             control: () => (
-                <RowAction label="Add…" onPress={() => openEndpoint(name, chooseModelIfNone)} />
+                <RowAction label="Add" onPress={() => openEndpoint(name, chooseModelIfNone)} />
             ),
         })),
         {
@@ -946,7 +948,7 @@ function settings(): Setting[] {
             detail: 'sedge and your chats think with these. The same sign-ins as sedge in Terminal.',
             keywords: `model provider sign in login key subscription endpoint ${ENDPOINT_KINDS.join(' ')}`,
             control: () => (
-                <RowAction label="Add an AI model provider…" onPress={addModelProvider} />
+                <RowAction label="Add an AI model provider" onPress={addModelProvider} />
             ),
         },
         ...accounts().map((a) => ({
@@ -980,9 +982,7 @@ function settings(): Setting[] {
             title: accounts().length ? 'Add a service account' : 'No service accounts yet',
             detail: 'Google, Microsoft and any OAuth 2.0 service your mail, calendar and other features sign in to. Sign in once; everything that uses the service shares it.',
             keywords: 'add account service sign in google microsoft github slack oauth custom',
-            control: () => (
-                <RowAction label="Add a service account…" onPress={() => addAccount()} />
-            ),
+            control: () => <RowAction label="Add a service account" onPress={() => addAccount()} />,
         },
         {
             section: 'Accounts',
@@ -1009,7 +1009,7 @@ function settings(): Setting[] {
             keywords: 'update version upgrade',
             control: () => (
                 <RowAction
-                    label="Check for Updates…"
+                    label="Check for Updates"
                     disabled={!updatable() || updateState().at === 'checking'}
                     onPress={() => void checkForUpdates(false)}
                 />
@@ -1292,7 +1292,18 @@ export function Settings() {
                         </View>
                     ))}
                 </View>
-                <Scroll style={{ flex: 1 }}>
+                <If when={settingsSection() === 'Advanced' && !query().trim()}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <Configuration />
+                    </View>
+                </If>
+                <Scroll
+                    style={{
+                        flex: 1,
+                        display:
+                            settingsSection() === 'Advanced' && !query().trim() ? 'none' : 'flex',
+                    }}
+                >
                     <View style={{ alignItems: 'center', padding: S.xl }}>
                         <View style={{ width: '100%', maxWidth: z(680), gap: S.xl }}>
                             <If

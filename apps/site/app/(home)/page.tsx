@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { CopyCommand, CopyInline } from '@/components/copy-command';
 import { DesktopDownload } from '@/components/desktop-download';
 import { Diagram } from '@/components/diagram';
+import { AppsShowcase } from '@/components/home/apps-showcase';
 import { EventDemo } from '@/components/home/event-demo';
 import { Examples } from '@/components/home/examples';
 import { PairDemo } from '@/components/home/pair-demo';
@@ -55,6 +56,13 @@ export default function HomePage() {
                     <DesktopDownload />
                 </div>
                 <EventDemo />
+
+                <Section
+                    title="Ask for an interface, and use it"
+                    text="Ask sedge for an app and it builds one: a page you use, live from your data, in the desktop app or as a tile on a dashboard. These were each one sentence."
+                >
+                    <AppsShowcase />
+                </Section>
 
                 <Section
                     title="Ask for it in a sentence"

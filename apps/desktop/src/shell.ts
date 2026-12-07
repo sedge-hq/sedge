@@ -18,6 +18,10 @@ export type Screen =
     | 'manual'
     | 'overview'
     | 'browser'
+    // Every app and dashboard, as a grid (screens/apps-page.tsx).
+    | 'apps'
+    // Every agent, as tiles (screens/agents-page.tsx).
+    | 'agents'
     // An app in a tab of its own, and a dashboard (apps.ts).
     | `app:${string}`
     | `dashboard:${string}`;

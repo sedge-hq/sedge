@@ -34,8 +34,8 @@
   pane) are desktop-only: the TUI keeps the tools behind them and lists what they show, and the
   docs page that covers one says so. Native Shell stays; there is no Electron.
 - Apps and dashboards (`packages/core/src/apps.ts`, `packages/daemon/src/apps.ts`,
-  `apps/desktop/src/app-view.tsx`): an app's page runs in a web view with no network and reaches
-  sedge only through the bridge in `app-page.ts`, checked by the daemon against its entry. ui-sdk
+  `apps/desktop/src/app-view.tsx`): an app's page runs in a web view that loads anything from the web
+  but can't navigate away, and reaches sedge only through the bridge in `app-page.ts`, checked by the daemon against its entry. ui-sdk
   is bundled into `src/ui-sdk.gen.ts` by `bun apps/desktop/scripts/ui-sdk.ts`; the skills sedge
   ships are in `skills/` (`sedge-apps` is ours; `ui-sdk` and `agent-browser` come from
   `bun scripts/vendor-skills.ts`). Versions of what sedge ships from others are pinned in

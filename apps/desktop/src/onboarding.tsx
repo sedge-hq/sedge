@@ -361,7 +361,7 @@ function Providers() {
                     </Text>
                 </View>
                 <Button
-                    label="Choose…"
+                    label="Choose"
                     disabled={!models()?.available.length}
                     onPress={chooseSedgeModel}
                 />
@@ -370,12 +370,12 @@ function Providers() {
                 <View style={{ flexDirection: 'row', gap: S.sm }}>
                     <If when={!allProviders()}>
                         <Button
-                            label={`All ${providers().length} providers…`}
+                            label={`All ${providers().length} providers`}
                             onPress={() => allProviders.set(true)}
                         />
                     </If>
                     <Button
-                        label="Another endpoint…"
+                        label="Another endpoint"
                         tooltip="A server that speaks OpenAI's API: your company's, Azure, Ollama"
                         onPress={() => openEndpoint(undefined, chooseModelIfNone)}
                     />
@@ -428,7 +428,7 @@ function Reach() {
                             </Text>
                         </View>
                         <Button
-                            label="Connect…"
+                            label="Connect"
                             onPress={() => (
                                 finish(),
                                 screen.set('channels'),
@@ -439,7 +439,7 @@ function Reach() {
                 )}
             </Each>
             <Button
-                label="Browse channels in Connectors…"
+                label="Browse channels in Connectors"
                 onPress={() => (finish(), connectorsTab.set('Channels'), screen.set('connectors'))}
             />
         </View>

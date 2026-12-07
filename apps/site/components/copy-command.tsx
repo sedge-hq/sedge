@@ -19,11 +19,14 @@ function useCopy(text: string) {
 
 const LABEL = { idle: 'Copy', copied: 'Copied', failed: 'Press ⌘C' };
 
-/** The install command, with a button that copies it. */
+/**
+ * The install command, with a button that copies it. The button sits 6px in from the box on three
+ * sides, so its corners (6px) are concentric with the box's (12px).
+ */
 export function CopyCommand({ command }: { command: string }) {
     const { state, copy } = useCopy(command);
     return (
-        <div className="flex h-13 items-center gap-3 rounded-xl border bg-fd-card pr-2 pl-4 font-mono text-[15px] max-[374px]:text-[13px]">
+        <div className="flex h-13 items-center gap-3 rounded-xl border bg-fd-card pr-1.5 pl-4 font-mono text-[15px] max-[374px]:text-[13px]">
             <code className="flex-1 overflow-x-auto whitespace-nowrap">
                 <span className="text-fd-muted-foreground select-none max-[374px]:hidden">$ </span>
                 {command}
@@ -32,7 +35,7 @@ export function CopyCommand({ command }: { command: string }) {
                 type="button"
                 onClick={() => void copy()}
                 aria-label="Copy the install command"
-                className="min-w-16 rounded-md border px-2.5 py-1.5 font-sans text-[13px] hover:border-fd-muted-foreground focus-visible:outline-2 focus-visible:outline-fd-ring"
+                className="my-1.5 min-w-16 self-stretch rounded-md border px-2.5 font-sans text-[13px] hover:border-fd-muted-foreground focus-visible:outline-2 focus-visible:outline-fd-ring"
             >
                 {LABEL[state]}
             </button>

@@ -590,7 +590,7 @@ export function AccountSheet() {
                                                 onPress={() => accountSheet.set({ at: 'choose' })}
                                             />
                                             <Button
-                                                label="Sign in…"
+                                                label="Sign in"
                                                 tone="primary"
                                                 disabled={
                                                     !validName() || (own && !clientId().trim())
@@ -911,7 +911,7 @@ export function AccountSheet() {
                                                 onPress={() => accountSheet.set({ at: 'choose' })}
                                             />
                                             <Button
-                                                label="Sign in…"
+                                                label="Sign in"
                                                 tone="primary"
                                                 disabled={
                                                     !!problem || !clientId().trim() || !validName()
