@@ -1,0 +1,81 @@
+packages/protocol/src/index.ts
+  s_79607b76467848::t_0701adc14a9db6 1042-1054
+docs/workflows.md
+  s_79607b76467848::t_871706b62e0705 43-44,51-52,91,140-141
+apps/desktop/scripts/package.ts
+  s_79607b76467848::t_bebbdd92e286e6 230-231,236
+packages/agent/src/sample.test.ts
+  s_79607b76467848::t_3dfc8183f35ed6 1-21
+packages/agent/src/index.ts
+  s_79607b76467848::t_09c2cd47a1b344 487
+  s_79607b76467848::t_330de2d8223102 252-266,418-420
+  s_79607b76467848::t_0f4074429fc2c9 421-423
+packages/agent/src/tools.ts
+  s_79607b76467848::t_1f633be4d82b9d 571
+apps/desktop/src/screens/workflows.tsx
+  s_79607b76467848::t_4e1361d5e848c1 274-301,373,389-396
+  s_79607b76467848::t_5e9c7677ec2c1c 1071-1096,1364-1400,1402-1420
+  s_79607b76467848::t_cd4f494fbe55e0 1401
+  s_79607b76467848::t_76713fe4dbf45b 44
+  s_79607b76467848::t_1f633be4d82b9d 933
+  s_79607b76467848::t_39f10ae0efa202 1421
+packages/daemon/src/runtime.test.ts
+  s_79607b76467848::t_c8ba8761d63045 98-99
+apps/desktop/scripts/app-layout.ts
+  s_79607b76467848::t_bebbdd92e286e6 6-7
+.changeset/apps-go-further.md
+  s_79607b76467848::t_de01e59d3a5c91 16
+  s_79607b76467848::t_871706b62e0705 17
+packages/daemon/src/workflows.test.ts
+  s_79607b76467848::t_c3a02016ba9adc 1,129,482-510,512-515
+  s_79607b76467848::t_3dfc8183f35ed6 18,542-554,556-558
+  s_79607b76467848::t_fbc209dd3062ab 511
+  s_79607b76467848::t_30a4a2b6d9a956 35-45,86
+  s_79607b76467848::t_4f081d1cbdabf3 555
+  s_79607b76467848::t_6a867f220a7a50 516-517,559-560
+apps/desktop/src/glyphs.tsx
+  s_79607b76467848::t_1f633be4d82b9d 53
+apps/desktop/src/workflow-canvas.ts
+  s_79607b76467848::t_1f633be4d82b9d 140-141
+apps/desktop/src/store.ts
+  s_79607b76467848::t_5e9c7677ec2c1c 95
+packages/agent/src/triage.ts
+  s_79607b76467848::t_330de2d8223102 371-403,407-410
+  s_79607b76467848::t_7b4ea26b160b3a 404-406
+docs/desktop.md
+  s_79607b76467848::t_ff6e64cedcdf73 62-63
+packages/daemon/src/server.ts
+  s_79607b76467848::t_0701adc14a9db6 654-669,673
+  s_79607b76467848::t_7b4ea26b160b3a 59-66,670-672
+packages/agent/src/durable.ts
+  s_79607b76467848::t_09c2cd47a1b344 46
+  s_79607b76467848::t_330de2d8223102 557-567,603
+apps/cli/src/workflow-tools.ts
+  s_79607b76467848::t_1f633be4d82b9d 68
+packages/core/src/workflow.ts
+  s_79607b76467848::t_1f633be4d82b9d 79-88,163
+packages/core/src/workflow-graph.ts
+  s_79607b76467848::t_fbdf4e24781f6a 139-142
+  s_79607b76467848::t_1f633be4d82b9d 47-52,121,271-272,301,484
+  s_79607b76467848::t_aae331fe1c169d 46
+packages/daemon/src/workflows.ts
+  s_79607b76467848::t_0701adc14a9db6 6
+  s_79607b76467848::t_a7bd1812914e30 1018-1048
+  s_79607b76467848::t_fbdf4e24781f6a 22-23,191,323-353,889-895
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cc0d3a29d944d9eb0bff4c345007bc481b2c5beb",
+  "prompts": {},
+  "sessions": {
+    "s_79607b76467848": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59b3d2a5-1d0e-491d-82c7-8ac4c42e4459",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
