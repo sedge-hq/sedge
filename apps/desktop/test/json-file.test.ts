@@ -16,7 +16,8 @@ describe("the app's own files (tabs, prefs, drafts)", () => {
         }));
         await Promise.all(lists.map((list) => writeJson(file, list)));
         const text = await readFile(file, 'utf8');
-        expect(lists).toContainEqual(JSON.parse(text));
+        // The newest one: what the app has now is what it finds next time.
+        expect(JSON.parse(text)).toEqual(lists.at(-1));
         expect((await readdir(dir)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
     });
 
