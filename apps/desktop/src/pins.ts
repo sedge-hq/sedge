@@ -1,5 +1,5 @@
 // Projects, apps and dashboards pinned to the top of their sidebar sections, kept in the app's
-// preferences. (Chats are pinned in chatmeta.ts; tabs pin in the tab row, tabs.ts.)
+// preferences. (Chats are pinned in chatmeta.ts.) Pinning an open tab's item puts it in Pinned (open-tabs.tsx).
 import { togglePin } from './pin-order';
 import { prefs, setPref } from './prefs';
 

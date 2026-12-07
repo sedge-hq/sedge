@@ -1,4 +1,5 @@
-// The tabs along the top of the window. Everything opens in one: a chat, or a page (Models, Activity…).
+// The open tabs, which the sidebar lists (Pinned and Open). Everything opens in one: a chat, or a page
+// (Models, Activity…).
 // `screen` still says what's shown, and setting it goes to that page's tab, so whatever opens a page
 // needn't know about tabs. Closing a chat's tab closes nothing but the tab: the chat stays in the
 // sidebar with its unsent text, and one that's working finishes first.
@@ -280,20 +281,6 @@ export function reopenTab() {
     if (tab.page) return screen.set(tab.page as Screen);
     void openChatTab(tab.folder ?? null, tab.file ?? undefined);
 }
-
-export const stepTab = (by: number) => {
-    const to = list.beside(state(), by);
-    if (to) activate(to);
-};
-/** The tab at a place, counted from 1; 9 is always the last one. */
-export const tabAt = (place: number) => {
-    const tab = place === 9 ? tabs().at(-1) : tabs()[place - 1];
-    if (tab) activate(tab.id);
-};
-export const pinTab = (id: string, on: boolean) =>
-    state.set({ ...state(), tabs: list.pin(tabs(), id, on) });
-export const moveTab = (id: string, to: number) =>
-    state.set({ ...state(), tabs: list.move(tabs(), id, to) });
 
 /** How a chat's tab is doing: waiting for your answer, working, or with an answer you haven't seen. */
 export function tabStatus(tab: Tab): 'asks' | 'working' | 'new' | null {

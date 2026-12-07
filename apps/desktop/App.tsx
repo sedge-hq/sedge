@@ -183,11 +183,9 @@ import {
     openChatTab,
     reopenTab,
     startTabs,
-    stepTab,
-    tabAt,
     tabs,
 } from './src/tabs';
-import { PAGES, TabBar, tabEmoji, tabIcon, tabTitle } from './src/tabbar';
+import { orderedTabs, PAGES, stepTab, tabAt, tabEmoji, tabIcon, tabTitle } from './src/open-tabs';
 import { endpointForm, EndpointSheet, openEndpoint } from './src/screens/endpoints';
 import { finding, openFinder } from './src/screens/local-models';
 import { Popup } from './src/popup';
@@ -514,7 +512,7 @@ effect(() => {
                         onSelect: reopenTab,
                     },
                     { type: 'separator' },
-                    ...tabs()
+                    ...orderedTabs()
                         .slice(0, 9)
                         .map((tab, i) => ({
                             label: tabTitle(tab).slice(0, 60),
@@ -1169,7 +1167,6 @@ function App() {
                 <Sidebar onNewChat={newChat} onSettings={openSettings} />
             </If>
             <View style={{ flex: 1, backgroundColor: C().bg }}>
-                <TabBar />
                 {() => {
                     // Each chat has a screen of its own: nothing of one shows in the next.
                     if (screen() === 'chat') front();

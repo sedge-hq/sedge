@@ -150,32 +150,40 @@ offers a channel to reach you on.
 
 ## Tabs
 
-Chats and pages open in tabs along the top of the window, so you can ask in one chat while another
-works. What you open from the sidebar goes to its tab if it has one. + starts a new chat in a tab of its
-own, and ⌄ lists
-everything open.
+Chats and pages open in tabs, so you can ask in one chat while another works. There's no strip of
+tabs along the top: the sidebar lists them, the way a browser with a sidebar does, and each page gets
+the window's full height. What you open from the sidebar goes to its tab if it has one.
 
-A chat's tab shows how it's doing: green while it works, yellow when it waits for your answer, blue
-when it has an answer you haven't seen. Drag tabs to rearrange them; right-click one to pin it (it stays
-in front, as an icon), to pin its chat, app or dashboard in the sidebar, or to close the others.
+**Open**, under Pinned, is the open tabs, each beside the one it was opened from. A press goes to one,
+× closes it, and its **+** (or ⌘T) starts a new chat in a tab of its own. Pinning a tab's chat, app,
+dashboard, workflow or agent moves it up into **Pinned**, where its row stands for the tab: one row
+per thing, never the same one twice. Unpin it and it moves back down to Open while it's open. (A
+project's chat pins at the top of its project, so its tab stays in Open.) Right-click an open tab to
+close it or the others, pin what it shows, or bring back the last one closed. Fold Open by its header
+when it gets long: the tab you're in stays.
+
+A chat's row shows how it's doing, in Open, Pinned and its project or day alike: green while it works,
+yellow when it waits for your answer, blue when it has an answer you haven't seen.
+
+With the sidebar hidden (⌘\, or the button at the top left of each page), ⌃Tab and ⌘1 to ⌘9 go
+through the tabs in the sidebar's order (Pinned's open ones, then Open), and ⌘K finds them.
 
 The sidebar starts with New chat, Search and the Filter, then a row of places: **Home** (Overview),
 **Apps**, **Flows** (Workflows), **Agents** and **Inbox** (Activity, with the approvals waiting).
 Under them, **Pinned** holds what you keep at hand, of every kind: apps, dashboards, workflows,
 agents (each with its conversations folded under it; sedge is pinned until you unpin it) and chats.
 Its **+** makes a new app, dashboard, workflow or agent. While you filter, Pinned shows everything
-that matches, pinned or not. Then your projects and the days of chats. At the foot, a row of icons opens the other pages
+that matches, pinned or not. Then **Open** (the tabs), your projects and the days of chats. At the foot, a row of icons opens the other pages
 (Channels, Signals, Browser, Memory, Models, Connectors, the Manual), each named when you point at
 it; Advanced (all of `config.json`, one field each) is a section of Settings, and sedge in the
 background is its last. Every page is in ⌘K too.
 
 Every item's menu (right-click, or its **⋯**) has the same shape: **Open** and what's particular to
-it, then **Rename** and **Icon and colour**, then **Pin** and **Pin as a tab**, then **Archive** and
-**Delete**, which asks first. Closing a tab goes back to the tab you were on before it.
+it, then **Rename** and **Icon and colour**, then **Pin**, then **Archive** and **Delete**, which
+asks first. Closing a tab goes back to the tab you were on before it.
 
 Right-click a chat, an app, a dashboard, a workflow or an agent and choose **Pin** to keep it under
-Pinned (a project stays at the top of Projects), with a small pin. **Pin as a tab** opens it and
-pins its tab.
+Pinned (a project stays at the top of Projects), with a small pin.
 
 **Archive** takes a chat, an app or a dashboard out of the sidebar, the Apps page and ⌘K without
 losing it (an archived app still runs on its dashboards); archiving a project archives its chats with
@@ -198,8 +206,9 @@ open the app.
 | ⌘T          | Ctrl+T                   | A new tab, with a new chat in it                  |
 | ⌘W          | Ctrl+W                   | Close the tab (the last one leaves an empty chat) |
 | ⇧⌘T         | Ctrl+Shift+T             | Open the last closed tab                          |
-| ⌃Tab, ⌃⇧Tab | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous tab                          |
-| ⌘1 to ⌘9    | Ctrl+1 to Ctrl+9         | A tab by its place                                |
+| ⌃Tab, ⌃⇧Tab | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous tab, as the sidebar has them |
+| ⌘1 to ⌘9    | Ctrl+1 to Ctrl+9         | A tab by its place in the sidebar (⌘9: the last)  |
+| ⌘\          | Ctrl+\                   | Hide or show the sidebar                          |
 | ⌘K          | Ctrl+K                   | Search everything, or start something             |
 | ⇧⌘W         | Ctrl+Shift+W             | Close the window                                  |
 

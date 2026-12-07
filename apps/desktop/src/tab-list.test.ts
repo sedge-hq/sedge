@@ -3,10 +3,9 @@ import * as list from './tab-list';
 import {
     beside,
     insert,
-    move,
     type Open,
-    pin,
     restore,
+    sidebarOrder,
     type Tab,
     toKeep,
     without,
@@ -20,11 +19,9 @@ const chat = (id: string, more: Partial<Tab> = {}): Tab => ({
 const open = (active: string, ...tabs: Tab[]): Open => ({ tabs, active });
 const ids = (tabs: Tab[]) => tabs.map((t) => t.id).join('');
 
-test('a new tab opens beside the one you are in, but never among the pinned ones', () => {
+test('a new tab opens beside the one you are in', () => {
     const after = insert(open('a', chat('a'), chat('b')), chat('n'));
     expect([ids(after.tabs), after.active]).toEqual(['anb', 'n']);
-    const pinned = open('a', chat('a', { pinned: true }), chat('b', { pinned: true }), chat('c'));
-    expect(ids(insert(pinned, chat('n')).tabs)).toBe('abnc');
     expect(ids(insert({ tabs: [], active: null }, chat('n')).tabs)).toBe('n');
 });
 
@@ -37,14 +34,12 @@ test('closing the tab in front shows the next one, else the one before', () => {
     expect(without(open('a', chat('a')), ['a'])).toEqual({ tabs: [], active: null });
 });
 
-test('pinned tabs stay together in front', () => {
-    const tabs = [chat('a'), chat('b'), chat('c')];
-    const pinned = pin(tabs, 'c', true);
-    expect(ids(pinned)).toBe('cab');
-    expect(ids(move(pinned, 'b', 0))).toBe('cba');
-    expect(ids(move(pinned, 'c', 2))).toBe('cab');
-    expect(ids(pin(pinned, 'c', false))).toBe('cab');
-    expect(ids(move(tabs, 'a', 2))).toBe('bca');
+test('the keyboard goes through tabs as the sidebar lists them: Pinned, then Open', () => {
+    const tabs = [chat('a'), chat('b'), chat('c'), chat('d')];
+    const order = sidebarOrder(tabs, (t) => t.id === 'c' || t.id === 'd');
+    expect(ids(order)).toBe('cdab');
+    expect(beside({ tabs: order, active: 'd' }, 1)).toBe('a');
+    expect(ids(sidebarOrder(tabs, () => false))).toBe('abcd');
 });
 
 test('going along the tabs goes around the ends', () => {
