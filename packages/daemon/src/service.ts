@@ -162,7 +162,7 @@ const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 /**
  * Windows: the script the user's Run key starts at login. `sedge` is a console program, so the
  * Run key starts it through Windows Script Host, which runs it hidden: no console window at
- * sign-in. It starts the daemon (`sedge start`, which detaches it) with this sedge home.
+ * sign-in. It starts the daemon (`sedge start`, which runs it in the background) with this sedge home.
  */
 export const windowsLoginScript = (home: string, command: ReadonlyArray<string>) => {
     const line = command.map((arg) => `"${arg}"`).join(' ');
