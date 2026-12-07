@@ -882,6 +882,8 @@ type DemoCmd = {
     skillSearch?: string;
     skillPreview?: string;
     newTab?: boolean;
+    /** DEV ONLY: a new chat with this in its composer, as a starter puts it there. */
+    startChat?: string;
     workflow?: string;
     workflowNode?: string;
     workflowPane?: 'step' | 'runs' | 'chat';
@@ -1067,6 +1069,8 @@ async function devCommand() {
         cmd.skillPreview ? void previewSkill(cmd.skillPreview) : closeSkillPreview();
     if (cmd.newChat) newChat();
     if (cmd.newTab) newTab();
+    // A starter's prompt in a new chat, as New app, New dashboard and New workflow's starters do.
+    if (cmd.startChat) startChat(cmd.startChat);
     if (cmd.switcher !== undefined) switcherOpen.set(cmd.switcher);
     if (cmd.look !== undefined) lookFor.set(cmd.look);
     if (cmd.newAgent === true) askNewAgent();
