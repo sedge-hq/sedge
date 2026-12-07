@@ -37,6 +37,8 @@ export function watchPages() {
                               )
                             : Promise.resolve({
                                   error: `${request.app} isn't open: open it from Apps in the sidebar, or on a dashboard.`,
+                                  // Another window (or the app after a reload) may have it open.
+                                  missing: true,
                               });
                         void answer.then((result) =>
                             daemon
@@ -294,7 +296,11 @@ export function AppView(props: {
                         if (last) post({ kind: 'state', state: shaped(last) });
                     }}
                     onMessage={(e) => void onMessage(e.data)}
-                    onError={(e) => problem.set(e.message)}
+                    // A change of the page's own # isn't a problem: the page stays (its routing,
+                    // app-page.ts), though the web view reports it as a refused navigation.
+                    onError={(e) => {
+                        if (!/about:blank#/.test(e.message)) problem.set(e.message);
+                    }}
                 />
             </If>
             <If when={problem() || pageErrors()[props.name]}>

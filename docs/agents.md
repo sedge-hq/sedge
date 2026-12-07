@@ -25,11 +25,16 @@ Ask in the TUI:
 > make an agent that watches the CI signal and only tells me when main breaks
 
 sedge proposes a name and a purpose, shows you, and creates it when you say yes (`create_agent`).
-In the desktop app you can also make one yourself: the + beside Agents in the sidebar, or New
-agent… where a channel or signal picks who handles it.
+In the desktop app you can also make one yourself: **New agent** on the Agents page (or the **+**
+beside Pinned in the sidebar), or New agent where a channel or signal picks who handles it.
 Ask the same way to change its purpose, give it another channel or signal, or remove it. In the
-desktop app, right-click an agent in the sidebar to open its settings, what it did (Activity) or
-what it remembers (Memory), or to remove it.
+desktop app, **Agents** (in the row of places at the top of the sidebar) shows every agent as a
+tile with its emoji and colour, the ones working first, each with how it's doing (what's queued, its
+day's budget). Click one for its page: its signals' and subagents' conversations, grouped with how many runs each had,
+its settings and its use. Right-click one, or a pinned agent in the sidebar, to open its
+conversation, settings, what it did (Activity) or what it remembers (Memory), to change its icon
+and colour, to pin it, or to delete it. sedge is pinned until you unpin it. Ask sedge to give an agent
+an emoji and a colour, or set them yourself (`icon` and `color` in its entry).
 Removing an agent gives its channels and signals back to `main` and stops its timers; its memory
 folder stays.
 

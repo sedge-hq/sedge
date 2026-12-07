@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Context, Deferred, Effect, Layer, PubSub, Ref, Stream } from 'effect';
+import type { ChangedBy } from '@sedge-hq/db';
+import { Context, Deferred, Effect, Layer, PubSub, Queue, Ref, Stream } from 'effect';
 
 /**
  * What the parts that write into apps (the dispatcher, the workflow engine, the bridge) and the
@@ -20,12 +21,20 @@ export class AppChanges extends Context.Service<
         ) => Stream.Stream<A, E, R>;
         /** The apps open somewhere now. */
         readonly open: Effect.Effect<ReadonlySet<string>>;
+        /**
+         * A record sedge wrote (the dispatcher delivers them), handed to the apps service to raise
+         * its change event like one made on the page: what starts workflows doesn't depend on who.
+         */
+        readonly written: (record: WrittenRecord) => Effect.Effect<void>;
+        /** The records sedge wrote, in order, for the apps service alone. */
+        readonly writes: Queue.Dequeue<WrittenRecord>;
     }
 >()('sedge/daemon/AppChanges') {
     static readonly layer = Layer.effect(
         AppChanges,
         Effect.gen(function* () {
             const hub = yield* PubSub.unbounded<string>();
+            const writes = yield* Queue.unbounded<WrittenRecord>();
             const counts = yield* Ref.make(new Map<string, number>());
             const bump = (app: string, by: number) =>
                 Ref.update(counts, (now) => {
@@ -47,9 +56,19 @@ export class AppChanges extends Context.Service<
                         ),
                     ),
                 open: Ref.get(counts).pipe(Effect.map((now) => new Set(now.keys()))),
+                written: (record) => Queue.offer(writes, record).pipe(Effect.asVoid),
+                writes,
             });
         }),
     );
+}
+
+/** A record sedge wrote into an app, and what it was before (none when it's new). */
+export interface WrittenRecord {
+    readonly app: string;
+    readonly row: { readonly id: string; readonly data: Readonly<Record<string, unknown>> };
+    readonly before?: Readonly<Record<string, unknown>> | undefined;
+    readonly by: ChangedBy;
 }
 
 /** What sedge asks of an app's page: ui-sdk's agent bridge (`snapshot`, `query`, `act`). */
@@ -76,7 +95,12 @@ export class PageBridge extends Context.Service<
         readonly requests: Stream.Stream<PageRequest>;
         readonly answer: (
             id: string,
-            result: { readonly value?: unknown; readonly error?: string },
+            result: {
+                readonly value?: unknown;
+                readonly error?: string;
+                /** This viewer doesn't have the app open; another may. */
+                readonly missing?: boolean;
+            },
         ) => Effect.Effect<boolean>;
     }
 >()('sedge/daemon/PageBridge') {
@@ -85,11 +109,17 @@ export class PageBridge extends Context.Service<
         Effect.gen(function* () {
             const hub = yield* PubSub.unbounded<PageRequest>();
             const viewers = yield* Ref.make(0);
-            const pending = new Map<string, Deferred.Deferred<unknown, Error>>();
+            // Each request goes to every viewer (a window, a reloaded app); the one with the page open
+            // answers, the others say it isn't there. It fails only when none has it.
+            const pending = new Map<
+                string,
+                { done: Deferred.Deferred<unknown, Error>; viewers: number; missing: number }
+            >();
             return PageBridge.of({
                 ask: (app, op, input) =>
                     Effect.gen(function* () {
-                        if ((yield* Ref.get(viewers)) === 0)
+                        const count = yield* Ref.get(viewers);
+                        if (count === 0)
                             return yield* Effect.fail(
                                 new Error(
                                     `The desktop app isn't open, so ${app}'s page isn't either. Its records and sources are still there (app_records).`,
@@ -97,7 +127,7 @@ export class PageBridge extends Context.Service<
                             );
                         const id = randomUUID();
                         const done = yield* Deferred.make<unknown, Error>();
-                        pending.set(id, done);
+                        pending.set(id, { done, viewers: count, missing: 0 });
                         yield* PubSub.publish(hub, { id, app, op, input });
                         return yield* Deferred.await(done).pipe(
                             Effect.timeoutOrElse({
@@ -126,9 +156,10 @@ export class PageBridge extends Context.Service<
                     Effect.gen(function* () {
                         const waiting = pending.get(id);
                         if (!waiting) return false;
+                        if (result.missing && ++waiting.missing < waiting.viewers) return true;
                         yield* result.error === undefined
-                            ? Deferred.succeed(waiting, result.value)
-                            : Deferred.fail(waiting, new Error(result.error));
+                            ? Deferred.succeed(waiting.done, result.value)
+                            : Deferred.fail(waiting.done, new Error(result.error));
                         return true;
                     }),
             });

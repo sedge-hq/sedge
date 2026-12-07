@@ -2,7 +2,9 @@
 // `screen` still says what's shown, and setting it goes to that page's tab, so whatever opens a page
 // needn't know about tabs. Closing a chat's tab closes nothing but the tab: the chat stays in the
 // sidebar with its unsent text, and one that's working finishes first.
-import fs from 'fs/promises';
+import type { Made } from './made';
+import { readJson, writeJson } from './json-file';
+import { chats as chatList } from './chats';
 import { effect, signal, untracked } from 'nsh';
 import { Paths } from 'sedge-native';
 import { dropDraft, hasDraft } from './drafts';
@@ -28,6 +30,13 @@ export type { Tab } from './tab-list';
 const state = signal<Open>({ tabs: [], active: null });
 export const tabs = () => state().tabs;
 export const activeTab = () => state().active;
+
+/** The tabs you were on, most recent first: closing the one in front goes back to the one before. */
+let recent: string[] = [];
+effect(() => {
+    const id = state().active;
+    if (id) recent = [id, ...recent.filter((r) => r !== id)].slice(0, 50);
+});
 /** Chats that answered while another tab was in front. */
 const unread = signal<Record<string, boolean>>({});
 
@@ -48,6 +57,9 @@ const blankDraft = (tab: Tab) => {
     return chat ? draftKey(chat) : 'new';
 };
 const said = (chat: PiSession) => chat.items().some((i) => i.kind === 'user');
+/** Apps to show beside a chat once it has opened, by the chat's file (an Ask sedge chat from history). */
+export const besideFor = signal<Record<string, Made>>({});
+
 /** A chat tab with nothing said in it: the next new or opened chat takes its place. */
 const isBlank = (tab: Tab) => {
     if (!list.isChat(tab)) return false;
@@ -143,6 +155,15 @@ export const setOpener = (opener: typeof openInto) => (openInto = opener);
  * (no `file`) takes an empty tab's place, unless `fresh` asks for a tab of its own.
  */
 export async function openChatTab(folder: string | null, file?: string, fresh = false) {
+    // An Ask sedge conversation opens as a chat too, with its app beside it; only while its place's
+    // panel is still working in it does it open there instead.
+    const place = file ? chatList().find((c) => c.path === file)?.place : null;
+    if (file && place) {
+        const { releaseAsk } = await import('./screens/workflow-chat');
+        if (!(await releaseAsk(file))) return (await import('./open-ask')).openAsk(place, file);
+        if (place.kind === 'app')
+            besideFor.set({ ...besideFor(), [file]: { kind: 'app', name: place.name } });
+    }
     if (file) {
         const there = tabs().find((t) => list.isChat(t) && fileOf(t) === file);
         if (there) return activate(there.id);
@@ -210,7 +231,10 @@ export function closeTabs(which: string[], end = false) {
         wake(front(), null);
     }
     if (!wasActive) return;
-    if (state().active) activate(state().active!);
+    // Back to the tab you were on before, as a browser does; else the one beside it.
+    const back = list.previousTab(recent, which, tabs());
+    if (back) activate(back);
+    else if (state().active) activate(state().active!);
     else void openChatTab(null);
 }
 export const closeTab = (id: string) => closeTabs([id]);
@@ -301,14 +325,13 @@ const PAGES: Screen[] = [
     'manual',
     'overview',
     'browser',
+    'apps',
+    'agents',
 ];
 
 /** What was open last time, then the chat in front starts. After sedge is there, or couldn't be. */
 export async function startTabs() {
-    const saved = await fs.readFile(config.files.tabs, 'utf8').then(
-        (text) => JSON.parse(text as string) as unknown,
-        () => null,
-    );
+    const saved = await readJson(config.files.tabs);
     const kept = list.restore(
         saved,
         // Apps and dashboards too: one that's gone since shows that it is.
@@ -391,7 +414,7 @@ effect(() => {
     };
     clearTimeout(saving);
     saving = setTimeout(
-        () => void fs.writeFile(config.files.tabs, JSON.stringify(list.toKeep(now), null, 1)),
+        () => void writeJson(config.files.tabs, list.toKeep(now)).catch(() => undefined),
         500,
     );
 });

@@ -1,4 +1,10 @@
-import { type AgentEntry, loadConfig, saveConfig, SedgeConfig } from '@sedge-hq/core';
+import {
+    type AgentEntry,
+    loadConfig,
+    lookProblems,
+    SedgeConfig,
+    updateConfig,
+} from '@sedge-hq/core';
 import { Inbox, Timers } from '@sedge-hq/db';
 import { Cause, Context, Effect, Exit, Layer, Schema } from 'effect';
 import { checkAgentSettings, workspaceFor } from './agent-settings';
@@ -104,6 +110,7 @@ export class Agents extends Context.Service<
                 const main: AgentEntry = {
                     purpose:
                         'sedge itself: talks with the user, and handles whatever no other agent does.',
+                    ...current.look,
                 };
                 return [
                     view(MAIN, main, owned, current),
@@ -127,10 +134,36 @@ export class Agents extends Context.Service<
                 readonly connections?: ReadonlyArray<string> | undefined;
                 readonly settings?: AgentSettingsChange | undefined;
             }) {
+                const lookProblem = lookProblems({
+                    icon: input.settings?.icon ?? undefined,
+                    color: input.settings?.color ?? undefined,
+                })[0];
+                if (lookProblem) return yield* Effect.fail(new Error(lookProblem));
                 if (input.name === MAIN) {
-                    return yield* Effect.fail(
-                        new Error('main is sedge itself; its purpose is fixed.'),
-                    );
+                    // sedge's own: only its emoji and colour change; its purpose is fixed.
+                    const keys = Object.entries(input.settings ?? {})
+                        .filter(([, v]) => v !== undefined)
+                        .map(([k]) => k);
+                    if (!keys.length || keys.some((k) => k !== 'icon' && k !== 'color'))
+                        return yield* Effect.fail(
+                            new Error('main is sedge itself; its purpose is fixed.'),
+                        );
+                    yield* Effect.tryPromise({
+                        try: () =>
+                            updateConfig(paths, (latest) => {
+                                const look: Record<string, string | undefined> = {
+                                    ...latest.look,
+                                };
+                                for (const key of ['icon', 'color'] as const) {
+                                    const value = input.settings?.[key];
+                                    if (value === null) delete look[key];
+                                    else if (value !== undefined) look[key] = value;
+                                }
+                                return { ...latest, look };
+                            }),
+                        catch: (error) => new Error(describe(error)),
+                    });
+                    return (yield* get(MAIN))!;
                 }
                 if (!NAME.test(input.name)) {
                     return yield* Effect.fail(
@@ -177,10 +210,10 @@ export class Agents extends Context.Service<
                 if (problem) return yield* Effect.fail(new Error(problem));
                 yield* Effect.tryPromise({
                     try: () =>
-                        saveConfig(paths, {
-                            ...current,
-                            agents: { ...current.agents, [input.name]: saved },
-                        }),
+                        updateConfig(paths, (latest) => ({
+                            ...latest,
+                            agents: { ...latest.agents, [input.name]: saved },
+                        })),
                     catch: (error) => new Error(describe(error)),
                 });
                 for (const connection of input.connections ?? []) {
@@ -196,9 +229,12 @@ export class Agents extends Context.Service<
                 if (!current.agents?.[name]) {
                     return yield* Effect.fail(new Error(`There is no agent "${name}".`));
                 }
-                const { [name]: _, ...rest } = current.agents;
                 yield* Effect.tryPromise({
-                    try: () => saveConfig(paths, { ...current, agents: rest }),
+                    try: () =>
+                        updateConfig(paths, (latest) => {
+                            const { [name]: _gone, ...others } = latest.agents ?? {};
+                            return { ...latest, agents: others };
+                        }),
                     catch: (error) => new Error(describe(error)),
                 });
                 for (const [connection, entry] of Object.entries(current.connections ?? {})) {

@@ -1,0 +1,16 @@
+{
+    "about": "A drum machine: kick, snare, hat and clap synthesized with Web Audio (no samples, no network), 16 steps a bar, a tempo knob made with ui.definePrimitive-style drag and arrow keys (ui.number.stepFromKey), swing on a ui-slider, and a playhead that lights each step. Each voice's pattern is a record (`steps`: 16 characters of x and .), so sedge can write you a beat.",
+    "entry": {
+        "title": "Beats",
+        "description": "A drum machine; ask sedge for a groove",
+        "theme": "own",
+        "size": { "w": 16, "h": 8 },
+        "icon": "music"
+    },
+    "records": [
+        { "title": "Kick", "voice": "kick", "steps": "x...x...x...x..x" },
+        { "title": "Snare", "voice": "snare", "steps": "....x.......x..." },
+        { "title": "Hat", "voice": "hat", "steps": "x.x.x.x.x.x.xxx." },
+        { "title": "Clap", "voice": "clap", "steps": "............x..x" }
+    ]
+}

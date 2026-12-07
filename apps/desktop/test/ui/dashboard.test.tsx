@@ -23,16 +23,17 @@ describe('a dashboard', () => {
         expect(Math.abs(after.y - before.y)).toBeLessThan(4);
     });
 
-    test('drops a tile on another, which makes room', async () => {
+    test('drops a tile on the one beside it, and the two swap', async () => {
         const app = await open('../../dashboard-test-app.tsx', desktop);
         const todo = app.layout('id:tile:todo')!;
         const prs = app.layout('id:tile:prs')!;
         await app.drag('id:tile-head:prs', { x: todo.x - prs.x, y: 0 });
         const moved = app.layout('id:tile:prs')!;
-        const pushed = app.layout('id:tile:todo')!;
+        const swapped = app.layout('id:tile:todo')!;
         expect(Math.abs(moved.x - todo.x)).toBeLessThan(4);
-        // The board's first tile went down below the one dropped on it.
-        expect(pushed.y).toBeGreaterThanOrEqual(moved.y + moved.height - 2);
+        // The other one took its place beside it, in the same row, rather than going down.
+        expect(Math.abs(swapped.y - moved.y)).toBeLessThan(4);
+        expect(swapped.x).toBeGreaterThanOrEqual(moved.x + moved.width - 2);
     });
 
     test('resizes a tile from its corner, finely', async () => {

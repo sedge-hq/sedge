@@ -90,3 +90,10 @@ export const restore = (
         active: good.some((t) => t.id === active) ? active : ((active && good.at(-1)?.id) ?? null),
     };
 };
+
+/** Where you go when tabs close: the most recent tab you were on that's still open, if any. */
+export const previousTab = (
+    recent: ReadonlyArray<string>,
+    closing: ReadonlyArray<string>,
+    open: ReadonlyArray<{ id: string }>,
+) => recent.find((id) => !closing.includes(id) && open.some((t) => t.id === id));

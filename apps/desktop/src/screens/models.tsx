@@ -704,7 +704,7 @@ export function Models() {
                                     >{`${nameOf(daemonSetting().id)} · ${(THINKING_WORDS[daemonSetting().level ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. Agents, signals and channels use it unless they have their own.`}</Text>
                                 </View>
                                 <Button
-                                    label="Change…"
+                                    label="Change"
                                     onPress={() =>
                                         pickModel(
                                             (models()?.available ?? []).map((m) => m.id),
@@ -750,7 +750,7 @@ export function Models() {
                                     >{`${pi.modelName()}. Change it for one chat from the composer.`}</Text>
                                 </View>
                                 <Button
-                                    label="Change…"
+                                    label="Change"
                                     onPress={() =>
                                         pickModel(
                                             pi.models().map((m) => `${m.provider}/${m.id}`),
@@ -858,7 +858,7 @@ export function Models() {
                                     </Text>
                                     <If when={query().trim()}>
                                         <Button
-                                            label="Add an endpoint…"
+                                            label="Add an endpoint"
                                             onPress={() =>
                                                 openEndpoint(
                                                     endpointNamed(query()),

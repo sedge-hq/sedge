@@ -1,5 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+    index,
+    integer,
+    sqliteTable,
+    text,
+    uniqueIndex,
+    primaryKey,
+} from 'drizzle-orm/sqlite-core';
 
 const createdAt = integer('created_at', { mode: 'number' })
     .notNull()
@@ -101,7 +108,21 @@ export interface OutboxExtra {
         readonly id?: string;
         readonly data: Readonly<Record<string, unknown>>;
         readonly merge?: boolean;
+        /** Who wrote it, for the change event it raises (workflows start the same either way). */
+        readonly by?: ChangedBy;
     };
+}
+
+/**
+ * Who changed an app's record: on its page (`page`: you, or sedge using the page), sedge in a
+ * conversation (`sedge`: which agent, and what woke it, such as `telegram`), or a workflow's step.
+ */
+export interface ChangedBy {
+    readonly kind: 'page' | 'sedge' | 'workflow';
+    readonly agent?: string;
+    readonly from?: ReadonlyArray<string>;
+    readonly workflow?: string;
+    readonly run?: string;
 }
 
 export const outbox = sqliteTable(
@@ -260,13 +281,17 @@ export const workflowSteps = sqliteTable(
 export const appRecords = sqliteTable(
     'app_records',
     {
-        id: text('id').primaryKey(),
+        // An id is the app's own (a page's "plant-1"): two apps may each have one.
+        id: text('id').notNull(),
         app: text('app').notNull(),
         data: text('data', { mode: 'json' }).$type<Readonly<Record<string, unknown>>>().notNull(),
         createdAt,
         updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
     },
-    (table) => [index('app_records_app_idx').on(table.app, table.createdAt)],
+    (table) => [
+        primaryKey({ columns: [table.app, table.id] }),
+        index('app_records_app_idx').on(table.app, table.createdAt),
+    ],
 );
 
 /** Small bits of daemon state that must survive restarts, such as Telegram's update offset. */

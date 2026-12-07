@@ -7,6 +7,8 @@ export type Kinds = Partial<
 >;
 export type AllowDeny = { allow?: string[]; deny?: string[] };
 export type AgentSettings = {
+    icon?: string | null;
+    color?: string | null;
     model?: string | null;
     thinking?: string | null;
     triageModel?: string | null;

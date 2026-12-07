@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
+import * as list from './tab-list';
 import {
     beside,
     insert,
@@ -72,4 +73,15 @@ test('an empty chat is not kept, and what is gone does not come back', () => {
     expect([ids(back.tabs), back.active]).toEqual(['ap', 'p']);
     expect(restore(undefined, [], () => true)).toEqual({ tabs: [], active: null });
     expect(restore({ tabs: 'nonsense' }, [], () => true)).toEqual({ tabs: [], active: null });
+});
+
+describe('closing the tab in front', () => {
+    it('goes back to the tab you were on before it, not the one beside it', () => {
+        const open = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+        // On a, then c, then b: closing b goes back to c.
+        expect(list.previousTab(['b', 'c', 'a'], ['b'], open)).toBe('c');
+        // One you were on that's gone already is skipped.
+        expect(list.previousTab(['b', 'x', 'a'], ['b'], open)).toBe('a');
+        expect(list.previousTab(['b'], ['b'], open)).toBeUndefined();
+    });
 });

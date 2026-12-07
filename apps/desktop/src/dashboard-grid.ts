@@ -1,7 +1,8 @@
 // A dashboard's grid as plain data: tiles in square cells, 24 columns wide and as many rows as they
 // need.
 // Moving or resizing one keeps it where it's put and makes room: what it now overlaps moves down,
-// and everything then floats up into the gaps, so the board stays tight. No NSH imports: tested.
+// and everything then floats up into the gaps, so the board stays tight. Dropped onto another tile,
+// the two swap when they fit. No NSH imports: tested.
 
 export interface Cell {
     readonly app: string;
@@ -73,12 +74,57 @@ const settle = (tiles: ReadonlyArray<Cell>, at: number): Cell[] => {
     return out;
 };
 
-/** Moves tile `at` to cell (x, y). */
-export const moveTile = (tiles: ReadonlyArray<Cell>, at: number, x: number, y: number) =>
-    settle(
-        tiles.map((t, i) => (i === at ? clamp({ ...t, x, y }) : t)),
+/**
+ * Dropped onto one other tile (its middle over that tile), the two trade places when both fit
+ * there: side by side in a row they swap order along it, else each takes the other's spot. Null
+ * when they don't fit, and the drop makes room by moving tiles down instead.
+ */
+const swap = (tiles: ReadonlyArray<Cell>, at: number, moved: Cell): Cell[] | null => {
+    const a = tiles[at]!;
+    const hits = tiles
+        .map((t, i) => ({ t, i }))
+        .filter(({ t, i }) => i !== at && overlaps(moved, t));
+    if (hits.length !== 1) return null;
+    const { t: b, i: other } = hits[0]!;
+    const cx = moved.x + moved.w / 2;
+    const cy = moved.y + moved.h / 2;
+    if (cx < b.x || cx >= b.x + b.w || cy < b.y || cy >= b.y + b.h) return null;
+    const [na, nb] =
+        a.y === b.y
+            ? b.x > a.x
+                ? [
+                      { ...a, x: a.x + b.w },
+                      { ...b, x: a.x },
+                  ]
+                : [
+                      { ...a, x: b.x },
+                      { ...b, x: b.x + a.w },
+                  ]
+            : [
+                  { ...a, x: b.x, y: b.y },
+                  { ...b, x: a.x, y: a.y },
+              ];
+    const others = tiles.filter((_, i) => i !== at && i !== other);
+    const fits = (c: Cell) =>
+        c.x >= 0 && c.x + c.w <= COLUMNS && !others.some((o) => overlaps(o, c));
+    if (!fits(na) || !fits(nb) || overlaps(na, nb)) return null;
+    return settle(
+        tiles.map((t, i) => (i === at ? na : i === other ? nb : t)),
         at,
     );
+};
+
+/** Moves tile `at` to cell (x, y): onto another tile, they swap if they can (`swap`). */
+export const moveTile = (tiles: ReadonlyArray<Cell>, at: number, x: number, y: number) => {
+    const moved = clamp({ ...tiles[at]!, x, y });
+    return (
+        swap(tiles, at, moved) ??
+        settle(
+            tiles.map((t, i) => (i === at ? moved : t)),
+            at,
+        )
+    );
+};
 
 /** Resizes tile `at` to w × h cells, keeping its top left corner. */
 export const resizeTile = (tiles: ReadonlyArray<Cell>, at: number, w: number, h: number) =>

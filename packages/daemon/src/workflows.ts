@@ -8,8 +8,6 @@ import {
     startsFor,
     stoppedBy,
     type FillContext,
-    loadConfig,
-    saveConfig,
     type SedgeConfig,
     type SedgePaths,
     type Workflow,
@@ -17,6 +15,7 @@ import {
     WorkflowSchema,
     appOf,
     appSignal,
+    updateConfig,
 } from '@sedge-hq/core';
 import { AppChanges } from './app-changes';
 import { DispatcherWake } from './host';
@@ -101,12 +100,15 @@ export const startFromSignal = Effect.fn('startFromSignal')(function* (
     config: SedgeConfig,
     signal: string,
     event: { readonly text: string; readonly details?: unknown },
+    /** Whether this workflow may start now (an app's guard against a workflow looping). */
+    allow: (workflow: string) => boolean = () => true,
 ) {
     const runs = yield* WorkflowRuns;
     const wake = yield* WorkflowWake;
     let started = 0;
     for (const [name, workflow] of Object.entries(config.workflows ?? {})) {
         if (workflow.enabled === false) continue;
+        if (startsFor(workflow, signal).length > 0 && !allow(name)) continue;
         for (const start of startsFor(workflow, signal)) {
             yield* runs.start({
                 workflow: name,
@@ -120,6 +122,28 @@ export const startFromSignal = Effect.fn('startFromSignal')(function* (
     if (started > 0) yield* wake.wake;
     return started;
 });
+
+/**
+ * The workflows that use an app, as lines for whoever just changed it: those that start from its
+ * changes (with what they filter on) and those whose steps write into it or wait on it. Values they
+ * filter on (`record.status = doing`) break quietly when the page starts writing others.
+ */
+export const workflowsUsing = (config: SedgeConfig, app: string): Array<string> =>
+    Object.entries(config.workflows ?? {}).flatMap(([name, workflow]) => {
+        const nodes = Object.values(workflow.nodes);
+        const starts = nodes.some((n) => n.type === 'start' && n.signal === appSignal(app));
+        const steps = nodes.some((n) => n.type === 'app' && n.app === app);
+        if (!starts && !steps) return [];
+        const filters = nodes.flatMap((n) =>
+            n.type === 'filter' && (n.when || n.match) ? [n.when ?? n.match!] : [],
+        );
+        const uses = [starts ? 'starts from its changes' : '', steps ? 'writes into it' : '']
+            .filter(Boolean)
+            .join(' and ');
+        return [
+            `${name}: ${uses}${filters.length ? `; filters on ${filters.map((f) => `\`${f}\``).join(', ')}` : ''}`,
+        ];
+    });
 
 /** Whether a signal's events go to a workflow instead of waking its agent. */
 export const handledByWorkflow = (config: SedgeConfig, signal: string) =>
@@ -419,6 +443,7 @@ export class Workflows extends Context.Service<
                                                       step: id,
                                                   }
                                                 : item,
+                                            by: { kind: 'workflow', workflow: name, run: run.id },
                                         },
                                     },
                                 });
@@ -866,9 +891,12 @@ export const saveWorkflow = Effect.fn('saveWorkflow')(function* (
     workflow: Workflow,
 ) {
     const runs = yield* WorkflowRuns;
-    const config = yield* Effect.promise(() => loadConfig(paths));
-    const next = { ...config, workflows: { ...config.workflows, [name]: workflow } };
-    yield* Effect.promise(() => saveConfig(paths, next));
+    const next = yield* Effect.promise(() =>
+        updateConfig(paths, (config) => ({
+            ...config,
+            workflows: { ...config.workflows, [name]: workflow },
+        })),
+    );
     if (workflow.enabled === false) yield* runs.stopAll(name, 'the workflow was turned off');
     yield* Effect.logInfo(`Workflow ${name} saved`);
     return next;
@@ -880,11 +908,16 @@ export const removeWorkflow = Effect.fn('removeWorkflow')(function* (
     name: string,
 ) {
     const runs = yield* WorkflowRuns;
-    const config = yield* Effect.promise(() => loadConfig(paths));
-    if (!config.workflows?.[name])
-        return yield* Effect.fail(new Error(`There's no workflow called ${name}.`));
-    const { [name]: _gone, ...rest } = config.workflows;
-    yield* Effect.promise(() => saveConfig(paths, { ...config, workflows: rest }));
+    let had = false;
+    yield* Effect.promise(() =>
+        updateConfig(paths, (config) => {
+            if (!config.workflows?.[name]) return config;
+            had = true;
+            const { [name]: _gone, ...rest } = config.workflows;
+            return { ...config, workflows: rest };
+        }),
+    );
+    if (!had) return yield* Effect.fail(new Error(`There's no workflow called ${name}.`));
     yield* runs.stopAll(name, 'the workflow was removed');
     yield* Effect.logInfo(`Workflow ${name} removed`);
 });

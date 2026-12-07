@@ -5,10 +5,10 @@ import {
     appProblems,
     pageProblems,
     DashboardEntry,
-    loadConfig,
-    saveConfig,
+    updateConfig,
     type SedgeConfig,
     type SedgePaths,
+    lookProblems,
 } from '@sedge-hq/core';
 import { Result, Schema } from 'effect';
 
@@ -44,26 +44,28 @@ export const checkApp = (
 };
 
 export const writeApp = async (paths: SedgePaths, name: string, entry: AppEntry, html: string) => {
-    const config = await loadConfig(paths);
     await mkdir(paths.apps, { recursive: true });
     await writeFile(pageFile(paths, name), html);
-    await saveConfig(paths, { ...config, apps: { ...config.apps, [name]: entry } });
+    await updateConfig(paths, (config) => ({ ...config, apps: { ...config.apps, [name]: entry } }));
 };
 
 /** Removes an app's entry and page, and takes it off every dashboard; false when there's none. */
 export const deleteApp = async (paths: SedgePaths, name: string) => {
-    const config = await loadConfig(paths);
-    if (!config.apps?.[name]) return false;
-    const { [name]: _gone, ...apps } = config.apps;
-    const dashboards = Object.fromEntries(
-        Object.entries(config.dashboards ?? {}).map(([d, board]) => [
-            d,
-            { ...board, tiles: board.tiles.filter((t) => t.app !== name) },
-        ]),
-    );
-    await saveConfig(paths, { ...config, apps, dashboards });
-    await rm(pageFile(paths, name), { force: true });
-    return true;
+    let had = false;
+    await updateConfig(paths, (config) => {
+        if (!config.apps?.[name]) return config;
+        had = true;
+        const { [name]: _gone, ...apps } = config.apps;
+        const dashboards = Object.fromEntries(
+            Object.entries(config.dashboards ?? {}).map(([d, board]) => [
+                d,
+                { ...board, tiles: board.tiles.filter((t) => t.app !== name) },
+            ]),
+        );
+        return { ...config, apps, dashboards };
+    });
+    if (had) await rm(pageFile(paths, name), { force: true });
+    return had;
 };
 
 /** A dashboard checked against this sedge's apps. */
@@ -79,6 +81,8 @@ export const checkDashboard = (
         return { problem: `That isn't a dashboard: ${String(decoded.failure).slice(0, 300)}` };
     const missing = decoded.success.tiles.map((t) => t.app).filter((a) => !config.apps?.[a]);
     if (missing.length > 0) return { problem: `No app called ${missing.join(', ')}.` };
+    const look = lookProblems(decoded.success);
+    if (look.length > 0) return { problem: look.join(' ') };
     // Left out, the background stays as it is (sedge adding a tile keeps yours); `{}` is plain.
     const kept = config.dashboards?.[name]?.background;
     return {
@@ -94,14 +98,19 @@ export const writeDashboard = async (
     name: string,
     dashboard: DashboardEntry,
 ) => {
-    const config = await loadConfig(paths);
-    await saveConfig(paths, { ...config, dashboards: { ...config.dashboards, [name]: dashboard } });
+    await updateConfig(paths, (config) => ({
+        ...config,
+        dashboards: { ...config.dashboards, [name]: dashboard },
+    }));
 };
 
 export const deleteDashboard = async (paths: SedgePaths, name: string) => {
-    const config = await loadConfig(paths);
-    if (!config.dashboards?.[name]) return false;
-    const { [name]: _gone, ...rest } = config.dashboards;
-    await saveConfig(paths, { ...config, dashboards: rest });
-    return true;
+    let had = false;
+    await updateConfig(paths, (config) => {
+        if (!config.dashboards?.[name]) return config;
+        had = true;
+        const { [name]: _gone, ...rest } = config.dashboards;
+        return { ...config, dashboards: rest };
+    });
+    return had;
 };

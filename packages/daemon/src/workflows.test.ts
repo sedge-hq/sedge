@@ -392,4 +392,24 @@ describe('workflows', () => {
             'It needs a Start: a signal, or a schedule.',
         ]);
     });
+
+    it('takes a title, one emoji and a colour, and says when the icon is a word', () => {
+        const config: SedgeConfig = { connections: {} };
+        const start = { start: { type: 'start' as const, every: '1h' } };
+        expect(
+            workflowProblems(config, {
+                title: 'Morning brief',
+                icon: '☀️',
+                color: '#f0883e',
+                nodes: start,
+                edges: [],
+            }),
+        ).toEqual([]);
+        expect(
+            workflowProblems(config, { icon: 'sun', color: 'orange', nodes: start, edges: [] }),
+        ).toEqual([
+            '"sun" isn\'t an icon: give one emoji (☀️, 📬, 🚀).',
+            '"orange" isn\'t a colour: write #rrggbb.',
+        ]);
+    });
 });

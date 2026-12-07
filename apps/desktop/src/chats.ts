@@ -5,6 +5,7 @@
 // from the first message (cached), else the first line cut at a word boundary.
 import fs from 'fs/promises';
 import { effect, signal } from 'nsh';
+import { askPlace, type AskPlace, withoutContext } from './ask-places';
 import { config, sessionFolder } from './config';
 import { prefs } from './prefs';
 import { plainLine } from './plain';
@@ -30,6 +31,8 @@ export type Chat = {
     parent: string | null;
     branches: Chat[];
     project: string | null;
+    /** An Ask sedge conversation: the app, dashboard or workflow it was beside (ask-places.ts). */
+    place: AskPlace | null;
 };
 export const chats = signal<Chat[]>([]);
 
@@ -142,10 +145,21 @@ export async function loadChats() {
         // Empty chats, and ones that only ran a slash command, aren't worth a row.
         if (!name && (!first || first.trim().startsWith('/'))) continue;
         const stat = await fs.stat(path);
-        const full = name ?? first!.trim();
-        const title = name ?? titles[path] ?? shortTitle(first!);
-        if (!name && !titles[path] && !parent) unnamed.push({ path, first: first! });
-        all.push({ path, title, full, at: stat.mtimeMs, parent, branches: [], project });
+        // An Ask sedge message starts with its context: the title is what was asked.
+        const asked = first ? withoutContext(first) : first;
+        const full = name ?? asked!.trim();
+        const title = name ?? titles[path] ?? shortTitle(asked!);
+        if (!name && !titles[path] && !parent) unnamed.push({ path, first: asked! });
+        all.push({
+            path,
+            title,
+            full,
+            at: stat.mtimeMs,
+            parent,
+            branches: [],
+            project,
+            place: askPlace(first),
+        });
     }
     // A branch goes under its root chat (one level); the root's time is its newest branch's.
     const byPath = new Map(all.map((c) => [c.path, c]));

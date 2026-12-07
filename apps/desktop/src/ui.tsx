@@ -18,6 +18,8 @@ export function Button(props: {
     tone?: 'primary' | 'danger' | 'plain';
     disabled?: boolean;
     icon?: IconName;
+    /** It opens a menu: a drawn chevron after its label. */
+    menu?: boolean;
     /** Shown on hover: for a disabled button, why it can't run. */
     tooltip?: string;
 }) {
@@ -60,6 +62,13 @@ export function Button(props: {
             >
                 {props.label}
             </Text>
+            <If when={props.menu}>
+                <Icon
+                    name="chevronDown"
+                    size={11}
+                    color={primary() ? C().onAccent : danger() ? DANGER : C().fg2}
+                />
+            </If>
         </Press>
     );
 }
@@ -150,10 +159,113 @@ export function Dot(props: { on: boolean; label: string; small?: boolean; warn?:
  * system title bar (Windows, Linux): a plain header that always starts with the sidebar toggle (a
  * dev build says so in the window's title there, not in the header).
  */
+/**
+ * A title you can rename where it is: a press turns it into a field, Return or leaving it saves,
+ * Escape puts it back. Without `onRename` it's plain text.
+ */
+/** The box a renamable title has at rest and while edited, so the text doesn't move between them. */
+const sameBox = (height = 20) => ({
+    paddingHorizontal: z(4),
+    height: z(height),
+    borderWidth: 1,
+    borderRadius: R.xs,
+});
+
+export function EditableTitle(props: {
+    title: string;
+    onRename?: (title: string) => void;
+    /** Shown in place of an empty title. */
+    placeholder?: string;
+    /** Its line's height, for its text's size (a title's 20, a summary's 16). */
+    line?: number;
+    style: Record<string, unknown>;
+}) {
+    const editing = signal(false);
+    const text = signal('');
+    const finish = (keep: boolean) => {
+        if (!editing()) return;
+        editing.set(false);
+        const next = text().trim();
+        if (keep && next && next !== props.title) props.onRename?.(next);
+    };
+    return (
+        <If
+            when={editing()}
+            else={
+                <View
+                    role={props.onRename ? 'button' : undefined}
+                    accessibilityLabel={props.onRename ? `Rename ${props.title}` : undefined}
+                    tooltip={props.onRename ? tip('Click to rename') : undefined}
+                    onPress={
+                        props.onRename
+                            ? () => (text.set(props.title), editing.set(true))
+                            : undefined
+                    }
+                    hoverStyle={props.onRename ? { borderColor: C().border } : undefined}
+                    style={{
+                        // Plain text when it can't be renamed; the field's box when it can.
+                        ...(props.onRename ? sameBox(props.line) : {}),
+                        flexShrink: 1,
+                        minWidth: 0,
+                        justifyContent: 'center',
+                        borderColor: 'transparent',
+                        cursor: props.onRename ? 'text' : undefined,
+                    }}
+                >
+                    <Text
+                        style={{
+                            numberOfLines: 1,
+                            textOverflow: 'ellipsis',
+                            ...props.style,
+                            ...(props.title ? {} : { fontStyle: 'italic' as const }),
+                        }}
+                    >
+                        {props.title || props.placeholder || ''}
+                    </Text>
+                </View>
+            }
+        >
+            <Input
+                autoFocus
+                selectTextOnFocus
+                value={text()}
+                onChange={({ value }) => text.set(value)}
+                onSubmit={() => finish(true)}
+                onBlur={() => finish(true)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Escape') finish(false);
+                }}
+                submitBehavior="blurAndSubmit"
+                style={{
+                    ...props.style,
+                    ...sameBox(props.line),
+                    minWidth: z(160),
+                    flexShrink: 1,
+                    borderColor: SEDGE,
+                    backgroundColor: C().bg,
+                }}
+            />
+        </If>
+    );
+}
+
 export function Header(props: {
     title: string;
     subtitle?: string;
     summary?: string;
+    /** An app's or dashboard's emoji, on a tile of its colour, before the title. */
+    glyph?: string;
+    glyphColor?: string;
+    /** The tile's icon while there's no emoji. */
+    icon?: IconName;
+    /** A press on the tile: change the icon. */
+    onGlyph?: () => void;
+    /** A press on the title renames it there. */
+    onRename?: (title: string) => void;
+    /** A press on the summary edits it there (what it's for); shown, when empty, as a prompt to add one. */
+    onSummary?: (summary: string) => void;
+    /** A back button before everything: to the list this page was opened from. */
+    back?: { label: string; onPress: () => void };
     children?: any;
 }) {
     return (
@@ -170,21 +282,68 @@ export function Header(props: {
                 borderColor: C().border,
             }}
         >
-            {/* Title and subtitle stay inside their pane: one line each, truncated; a summary under them. */}
-            <View style={{ flexShrink: 1, minWidth: 0, gap: z(1), overflow: 'hidden' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.sm }}>
-                    <Text
-                        style={{
-                            fontSize: T.ui,
-                            fontWeight: '600',
-                            color: C().fg,
-                            numberOfLines: 1,
-                            textOverflow: 'ellipsis',
-                            flexShrink: 1,
-                        }}
+            <If when={props.back}>
+                <View style={{ marginLeft: -S.sm }} tooltip={tip(props.back!.label)}>
+                    <IconButton
+                        name="chevronLeft"
+                        label={props.back!.label}
+                        onPress={() => props.back!.onPress()}
+                    />
+                </View>
+            </If>
+            <If when={props.glyph || props.icon}>
+                <View
+                    role={props.onGlyph ? 'button' : undefined}
+                    accessibilityLabel={props.onGlyph ? 'Change the icon and colour' : undefined}
+                    tooltip={props.onGlyph ? tip('Change the icon and colour') : undefined}
+                    onPress={props.onGlyph}
+                    hoverStyle={props.onGlyph ? { borderColor: C().fg3 } : undefined}
+                    style={{
+                        width: z(28),
+                        height: z(28),
+                        borderRadius: R.sm,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        borderWidth: 1,
+                        borderColor: props.glyphColor ? 'transparent' : C().border,
+                        backgroundColor: props.glyphColor ?? C().raised,
+                    }}
+                >
+                    <If
+                        when={props.glyph}
+                        else={<Icon name={props.icon ?? 'panel'} size={14} color={C().fg2} />}
                     >
-                        {props.title}
-                    </Text>
+                        <Text
+                            style={{
+                                fontSize: z(16),
+                                lineHeight: z(26),
+                                textAlign: 'center',
+                            }}
+                        >
+                            {props.glyph!}
+                        </Text>
+                    </If>
+                </View>
+            </If>
+            {/* Title and subtitle stay inside their pane: one line each, truncated; a summary under them. */}
+            <View
+                style={{
+                    flexShrink: 1,
+                    minWidth: 0,
+                    gap: props.onRename ? 0 : z(1),
+                    overflow: 'hidden',
+                    // A renamable title's text sits inside its field's box: start the box that much
+                    // earlier, so the text keeps the icon's usual gap.
+                    marginLeft: props.onRename ? -(z(4) + 1) : 0,
+                }}
+            >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                    <EditableTitle
+                        title={props.title}
+                        onRename={props.onRename}
+                        style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}
+                    />
                     <If when={props.subtitle}>
                         <Text
                             style={{
@@ -199,17 +358,32 @@ export function Header(props: {
                         </Text>
                     </If>
                 </View>
-                <If when={props.summary}>
-                    <Text
-                        style={{
-                            fontSize: T.meta,
-                            color: C().fg3,
-                            numberOfLines: 1,
-                            textOverflow: 'ellipsis',
-                        }}
-                    >
-                        {props.summary!}
-                    </Text>
+                <If
+                    when={props.onSummary}
+                    else={
+                        <If when={props.summary}>
+                            <Text
+                                style={{
+                                    fontSize: T.meta,
+                                    color: C().fg3,
+                                    numberOfLines: 1,
+                                    textOverflow: 'ellipsis',
+                                    // Under a renamable title's text, which sits inside its field's box.
+                                    paddingLeft: props.onRename ? z(4) + 1 : 0,
+                                }}
+                            >
+                                {props.summary!}
+                            </Text>
+                        </If>
+                    }
+                >
+                    <EditableTitle
+                        title={props.summary ?? ''}
+                        placeholder="Add a description"
+                        line={16}
+                        onRename={(t) => props.onSummary!(t)}
+                        style={{ fontSize: T.meta, color: C().fg3 }}
+                    />
                 </If>
             </View>
             <View style={{ flex: 1 }} />

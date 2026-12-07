@@ -3,3 +3,4 @@
 /public/*.svg
 !/public/favicon.svg
 /content/
+/public/apps/

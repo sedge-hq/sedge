@@ -14,19 +14,41 @@ can be where a workflow hands you work and waits until it's done.
 
 ## Make one
 
-Say what you want, in any chat or in **Ask sedge** beside an app or a dashboard. Sedge works out
+Say what you want, in any chat or in **Ask sedge** beside an app or a dashboard. To start from
+something sedge has made well (a Cover Flow, a chord pad, a floor plan, a race car console…, or a
+dashboard: a money cockpit, a trip planner, mission control for your agents…), pick it under
+**New app** or **New dashboard** on the Apps page or in the **+** beside Pinned, in ⌘K, or with
+`/sedge starters` in the terminal: its prompt goes in a new chat's box to change before you send it. Sedge works out
 where the data comes from, sets up what's missing (it can install a package, connect a signal or
 [add an MCP server](./mcp-and-skills.md#add-mcp-servers)), builds the page and shows you what it
 will make: what the app reads, what it may do, and whether your changes become events. It's made
 when you say yes. A page that can't work (buttons with no script behind them, a call `sedge` doesn't
-have, something loaded from the network) goes back to sedge with what's wrong before you're asked.
+have) goes back to sedge with what's wrong before you're asked.
+
+In the desktop app, an app sedge makes in a chat opens beside the chat as soon as it's saved, and
+the chat shows a card for it: **Open** shows it beside the chat again, the other button opens it in
+a tab of its own. The button with the app's name at the top of the chat shows or hides it from
+anywhere in a long chat; when the chat has made or asked about several apps, it lists them to pick
+from. It stays live there, so each change sedge saves shows as it's made. Dashboards and
+workflows a chat saves get a card too, which opens them in their own tab. In the terminal you get a
+line naming what was saved; open it from the desktop app.
 
 To change an app, open it and use **Ask sedge** on the right ("add a due date to the cards",
-"make it denser"), or ask in any chat. If a page shows an error, **Ask sedge to fix it** puts the
+"make it denser"), or ask in any chat. Ask sedge carries on from the last conversation that worked
+on the app (one asked there, or the chat that made it); the button at its top lists the others and
+starts a new one. If a page shows an error, **Ask sedge to fix it** puts the
 error in the box for you. Drag the panel's left edge to make it wider or narrower; it keeps its
-width.
+width. What you ask there is a chat like any other: it's in your chat history, and opening it from
+there opens it as a chat, with the app beside it (a dashboard or a workflow gets a card at the top
+that opens it). Any chat can work on any app, so an app made
+in one chat, or in a [project](./desktop.md#what-it-does), can be changed from another.
 
-Apps are listed under **Apps** in the sidebar; each opens in a tab of its own. Right-click one (or a
+Apps can go a long way past lists and forms: instruments that make sound, practice rooms that keep
+your scores, boards you drag on. The [app gallery](./app-gallery.md) shows some, with the prompts
+that made them.
+
+Apps are on the **Apps** page (in the row of places at the top of the sidebar), and the ones you pin
+are under **Pinned** in the sidebar; each opens in a tab of its own. Right-click one (or a
 dashboard) to rename it in place, put it on a dashboard, ask sedge about it, reload it or remove it.
 
 ![An app in its tab: a release board with To do, Doing and Done, made by sedge](./screenshots/desktop-app.png)
@@ -34,27 +56,45 @@ dashboard) to rename it in place, put it on a dashboard, ask sedge about it, rel
 ## What an app is
 
 Each app is a page built with [ui-sdk](https://ui-sdk.dev)'s components, in sedge's look (light and
-dark) or a look of its own when you ask for one. It runs in a web view with no network: it reaches
-sedge only through a bridge, for what you allowed when it was made.
+dark) or a look of its own when you ask for one. It runs in a web view that can load anything from
+the web (a library from a CDN, fonts, a chess engine built for the web) but can't navigate away,
+and it reaches sedge only through a bridge, for what you allowed when it was made. The card you
+approve names the hosts a page loads code from. A page can send what it shows anywhere it can
+reach, so say no to one that loads from somewhere you don't trust.
 
 - **Records**: its own data, kept by sedge (the cards of a board, the rows of a table). You change
   them on the page; sedge changes them with `post_to_app`, workflows with the App step.
 - **Sources**: what it reads, kept current while it's open: a signal's latest events, what sedge
   sent you, what came in, workflow runs, named values, another app's records, or an MCP tool asked
   as often as it says (every 30 seconds, every hour…; never more than every 10 seconds).
-- **A signal**: when it says so, your changes are events of the signal `app:<name>`: a workflow
-  can start from it, or it wakes an agent. "When I move a card to Doing, ask sedge to draft it"
-  works this way.
+- **A signal**: when it says so, every change to its records is an event of the signal
+  `app:<name>`: a workflow can start from it, or it wakes an agent. "When I move a card to Doing,
+  ask sedge to draft it" works this way, and it doesn't matter who moved the card: you dragging
+  it, sedge asked on Telegram or in a chat, or another workflow. Each event says who (`by` in its
+  details: `page`, `sedge` with what it came from, or `workflow`), for a workflow to read or show.
+  A workflow that keeps changing the records it starts from is stopped after five starts in a
+  minute.
 - **What it may do**: ask sedge a question, start workflows, call MCP tools, each by name. You
   see all of it before it's made.
 
 Records the page and sedge both use have a `title` and a `status` (`todo`, `doing`, `done`); a
 workflow waiting on an app goes on once each of its records is `done`.
 
+## Finding them
+
+Each app and dashboard has an emoji and a colour of its own. Sedge picks them; **Icon and colour**
+in its menu takes any emoji (search them by name; the ones you used lately come first) and any
+colour (a few to start from, or the colour area, the hue, a hex or the eyedropper). Projects take
+the same.
+**Apps**, in the row of places at the top of the sidebar, opens the Apps page: every dashboard and
+app as a card, the ones that only live on dashboards after them, and a search field (with nothing
+there yet, the starters). Pinned ones are also under **Pinned** in the sidebar, and the sidebar's
+Filter finds the rest. Right-click a card for the same menu as in the sidebar.
+
 ## Dashboards
 
 A dashboard is a page of apps: your apps laid out as tiles. It has no data of its own; each tile is
-an app, so one app can be on several dashboards. Make one with **+** beside Apps in the sidebar
+an app, so one app can be on several dashboards. Make one with **New** on the Apps page
 (**New dashboard**), then **Add tile** (one of your apps, or ask sedge for a new one), or ask sedge
 for the whole thing ("a dashboard of my CI, my open PRs and today's calendar"). If you'd rather have
 one page that lays everything out its own way, ask for an app instead ("a dashboard page of my CI
@@ -71,7 +111,7 @@ changes. Apps made only for dashboards stay out of the sidebar.
 Each tile is the app itself, live, drawn smaller: a board shows its columns, a tile of a number
 shows the number. **Open in a tab** shows the whole app.
 
-**Background…** in a dashboard's menu sets what's behind its tiles: plain, a colour (sage, sky,
+**Background** in a dashboard's menu sets what's behind its tiles: plain, a colour (sage, sky,
 sand, rose, violet, slate), a gradient (dawn, dusk, aurora, ocean), your own (**Custom**: a
 solid colour, or a linear, radial or conic gradient of two to four colours, with its direction or
 its centre; pick each colour, type its hex or take it from anywhere on screen with the eyedropper), a picture of yours,

@@ -160,6 +160,10 @@ const AgentNotifications = Schema.Struct(NotifyFields);
 export const AgentEntry = Schema.Struct({
     /** What the agent is for, in the user's words; it reads this at the start of every run. */
     purpose: Schema.String,
+    /** One emoji for it, as apps have (the desktop app's Agents page and sidebar). */
+    icon: Schema.optional(Schema.String),
+    /** Its colour, as #rrggbb. */
+    color: Schema.optional(Schema.String),
     /** Its model, as `provider/model`; sedge's `model` (or pi's default) when unset. */
     model: Schema.optional(Schema.String),
     /** What its notices pop up, over the global `notifications` key by key. */
@@ -272,6 +276,13 @@ export const SedgeConfig = Schema.Struct({
      * channels and signals given to it, and talks to the others through the inbox.
      */
     agents: Schema.optional(Schema.Record(Schema.String, AgentEntry)),
+    /** sedge's own emoji and colour (the agent `main`), as the others' are in their entries. */
+    look: Schema.optional(
+        Schema.Struct({
+            icon: Schema.optional(Schema.String),
+            color: Schema.optional(Schema.String),
+        }),
+    ),
     /**
      * The model that triages signals with `triage` on, as `provider/model`. The cheapest model of
      * the provider you use when unset.
@@ -347,11 +358,47 @@ export const loadConfig = async (paths: SedgePaths): Promise<SedgeConfig> => {
     return Schema.decodeUnknownSync(SedgeConfig)(JSON.parse(text));
 };
 
-/** Written atomically and owner-only. */
-export const saveConfig = async (paths: SedgePaths, config: SedgeConfig): Promise<void> => {
+/**
+ * Changes to one config file, one at a time in this process: two saves at once (two apps approved
+ * together, say) would otherwise share a temporary file, or each write what it read before the other
+ * and lose a change.
+ */
+const queues = new Map<string, Promise<unknown>>();
+const serially = <A>(file: string, work: () => Promise<A>): Promise<A> => {
+    const run = (queues.get(file) ?? Promise.resolve()).then(work, work);
+    queues.set(
+        file,
+        run.catch(() => undefined),
+    );
+    return run;
+};
+let writes = 0;
+
+const write = async (paths: SedgePaths, config: SedgeConfig): Promise<void> => {
     await mkdir(dirname(paths.config), { recursive: true });
-    const temp = `${paths.config}.${process.pid}.tmp`;
+    const temp = `${paths.config}.${process.pid}.${++writes}.tmp`;
     await writeFile(temp, `${JSON.stringify(config, null, 4)}\n`, { mode: 0o600 });
     await chmod(temp, 0o600);
     await rename(temp, paths.config);
 };
+
+/**
+ * Written atomically and owner-only, after any change already on its way. To change part of the
+ * config, use `updateConfig`: reading it first and saving later can lose what changed between.
+ */
+export const saveConfig = (paths: SedgePaths, config: SedgeConfig): Promise<void> =>
+    serially(paths.config, () => write(paths, config));
+
+/**
+ * Reads the config, changes it with `change` and writes it, with no other change in between; the
+ * config as written. `change` mustn't save the config itself (it would wait on itself).
+ */
+export const updateConfig = (
+    paths: SedgePaths,
+    change: (config: SedgeConfig) => SedgeConfig | Promise<SedgeConfig>,
+): Promise<SedgeConfig> =>
+    serially(paths.config, async () => {
+        const next = await change(await loadConfig(paths));
+        await write(paths, next);
+        return next;
+    });

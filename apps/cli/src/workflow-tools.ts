@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { runsFreely } from './chat-permissions';
 import {
     fromSflow,
     outlineOf,
@@ -64,7 +65,7 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
     pi.registerTool({
         name: 'save_workflow',
         label: 'Save workflow',
-        description: `Create or replace a workflow. \`workflow\` is { description?, enabled?, nodes: { <id>: node }, edges: [{ from, out?, to }] }. Nodes: start { signal? | every? ("15m") }, filter { match?, ignore?, when? }, decide { question, answers: [...] } (outputs: each answer and "unsure"), if { when } (yes/no), agent { instruction, agent?, thread?: "own"|"each" } (next/failed), tool { server, tool, arguments? (JSON text) } (next/failed), approve { question } (asks the user: yes/no), notify { text }, wait { for: "5m" }, throttle { every }, remember { name, value }. Every node takes title?, x?, y? (its place on the desktop app's canvas). Text can use {{event.text}}, {{event.details.x}}, {{last}}, {{<node-id>}}, {{state.name}}. A signal a workflow starts from hands it its events instead of waking the agent. The user confirms first.`,
+        description: `Create or replace a workflow. \`workflow\` is { title? (its name as people read it, "Morning brief"), icon? (one emoji), color? (#rrggbb), description?, enabled?, nodes: { <id>: node }, edges: [{ from, out?, to }] }. Nodes: start { signal? | every? ("15m") }, filter { match?, ignore?, when? }, decide { question, answers: [...] } (outputs: each answer and "unsure"), if { when } (yes/no), agent { instruction, agent?, thread?: "own"|"each" } (next/failed), tool { server, tool, arguments? (JSON text) } (next/failed), approve { question } (asks the user: yes/no), notify { text }, wait { for: "5m" }, throttle { every }, remember { name, value }. Give every workflow a title, an emoji and a colour of its own. Every node takes title?, x?, y? (its place on the desktop app's canvas). Text can use {{event.text}}, {{event.details.x}}, {{last}}, {{<node-id>}}, {{state.name}}. A signal a workflow starts from hands it its events instead of waking the agent. The user confirms first.`,
         parameters: Type.Object({
             name: Type.String({ description: 'Lowercase letters, digits and dashes.' }),
             workflow: Type.Unknown(),
@@ -76,7 +77,10 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
             } catch {
                 return text('That isn\'t a workflow: it needs "nodes" and "edges".');
             }
-            const ok = await ctx.ui.confirm(`Save the workflow "${params.name}"?`, outline);
+            // Running freely, the chat makes it without asking (chat-permissions.ts).
+            const ok =
+                (await runsFreely()) ||
+                (await ctx.ui.confirm(`Save the workflow "${params.name}"?`, outline));
             if (!ok) return text('The user declined.');
             const saved = await withDaemon(({ client }) =>
                 client
@@ -210,10 +214,13 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
             if (built._tag === 'Failure') return text(`Can't build it: ${message(built.failure)}`);
             const workflow = built.success.workflow as Workflow;
             const outline = outlineOf(workflow);
-            const ok = await ctx.ui.confirm(
-                `Add the workflow "${params.name}" (${params.template})?`,
-                `${outline}${built.success.problems.length ? `\n\nWhat's wrong with it: ${built.success.problems.join(' ')}` : ''}`,
-            );
+            // Running freely, the chat makes it without asking (chat-permissions.ts).
+            const ok =
+                (await runsFreely()) ||
+                (await ctx.ui.confirm(
+                    `Add the workflow "${params.name}" (${params.template})?`,
+                    `${outline}${built.success.problems.length ? `\n\nWhat's wrong with it: ${built.success.problems.join(' ')}` : ''}`,
+                ));
             if (!ok) return text('The user declined.');
             const saved = await withDaemon(({ client }) =>
                 client.SaveWorkflow({ name: params.name, workflow }).pipe(Effect.result),

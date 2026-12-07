@@ -4,6 +4,7 @@ import { signal } from 'nsh';
 import type { AgentSettings } from './agent-words';
 import { AnswerGate } from './answer-gate';
 import { config, sessionFolder } from './config';
+import { prefs, setPref } from './prefs';
 import { Daemon } from './daemon';
 
 export const daemon = new Daemon(config.socket);
@@ -327,8 +328,18 @@ export function startAll() {
     // The chat starts once sedge runs (lifecycle.ts): its own start would launch a sedge first.
 }
 
+/** Gives a conversation a name of your own (kept by this app); an empty one puts its own back. */
+export function renameThread(thread: string, name: string) {
+    const names = { ...prefs().threadNames };
+    if (name.trim()) names[thread] = name.trim();
+    else delete names[thread];
+    setPref('threadNames', names);
+}
+
 /** A thread as people read it: "sedge", an agent's name, a signal's name, "Subagent · its task". */
 export function threadLabel(thread: string): string {
+    const own = prefs().threadNames?.[thread];
+    if (own) return own;
     const sub = thread.lastIndexOf('#sub:');
     if (sub >= 0) {
         const task =

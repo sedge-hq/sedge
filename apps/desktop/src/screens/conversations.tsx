@@ -29,7 +29,13 @@ import {
     refreshSettings,
     threadLabel,
     type InboxEntry,
+    renameThread,
 } from '../store';
+import { emojiOf } from '../apps';
+import { chooseLook } from '../look-sheet';
+
+/** The agent a conversation is with (sedge for its own), for its emoji and colour. */
+const agentOf = (thread: string) => agents().find((a) => a.name === ownerOf(thread));
 import { screen } from '../shell';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Chip, Composer, Header, IconButton, Suggestions, tip } from '../ui';
@@ -523,6 +529,17 @@ export function Conversations() {
         <View style={{ flex: 1 }}>
             <Header
                 title={threadLabel(selected())}
+                icon={
+                    selected().includes('#sub:')
+                        ? 'thread'
+                        : selected().includes('#')
+                          ? 'signal'
+                          : 'agent'
+                }
+                glyph={emojiOf(agentOf(selected())?.icon ?? undefined)}
+                glyphColor={agentOf(selected())?.color ?? undefined}
+                onGlyph={() => chooseLook('agent', ownerOf(selected()))}
+                onRename={(name) => renameThread(selected(), name)}
                 subtitle={
                     modelTarget(selected()).label === threadLabel(selected())
                         ? undefined

@@ -40,7 +40,7 @@ import { LiveConfig } from './live-config';
 import { privateGuard } from './private';
 import { Settings } from './settings';
 import { agentOf, MAIN, subagentOf } from './threads';
-import { checkWorkflow, removeWorkflow, saveWorkflow } from './workflows';
+import { checkWorkflow, removeWorkflow, saveWorkflow, workflowsUsing } from './workflows';
 import { describePreview, findSkills, installFrom, previewSource, removeInstalled } from './skills';
 
 /**
@@ -471,6 +471,13 @@ export const makeSetup = Effect.gen(function* () {
             }
 
             case 'save_app': {
+                // What uses it, so a renamed value (a status a workflow filters on) gets fixed too.
+                const usedBy = (app: string) => {
+                    const using = workflowsUsing(config, app);
+                    return using.length
+                        ? `\n\nWorkflows use it:\n${using.map((u) => `- ${u}`).join('\n')}\nIf the page now writes different values than these expect (a status renamed, a field moved), change the workflows too (save_workflow), and the records that have the old values.`
+                        : '';
+                };
                 const html = typeof input.html === 'string' ? input.html : '';
                 const checked = checkApp(config, name, input.entry, html);
                 if ('problem' in checked)
@@ -488,7 +495,7 @@ export const makeSetup = Effect.gen(function* () {
                         }).pipe(
                             Effect.andThen(appChanged(name)),
                             Effect.as(
-                                `${existing ? 'Changed' : 'Made'} the app ${name}. It's under Apps in the desktop app${checked.entry.sidebar === false ? ' (not in the sidebar: put it on a dashboard with save_dashboard)' : ''}.`,
+                                `${existing ? 'Changed' : 'Made'} the app ${name}. It's under Apps in the desktop app${checked.entry.sidebar === false ? ' (not in the sidebar: put it on a dashboard with save_dashboard)' : ''}.${usedBy(name)}`,
                             ),
                         ),
                 };

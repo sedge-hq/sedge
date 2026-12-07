@@ -2,7 +2,8 @@
  * Writes src/ui-sdk.gen.ts: ui-sdk (UI_SDK_VERSION in core's pins.ts) as one script and its
  * default stylesheet, for the pages of sedge's apps. A page runs in a web view with no network
  * and nothing to install, so every element is registered up front, and the helpers a page needs
- * (`createAgent`, `definePrimitive`, `createParts` and the behaviors) are on `window.ui`.
+ * (`createAgent`, `definePrimitive`, `createParts` and the behaviors) are on `window.ui`, with
+ * `ui.number`, `ui.gesture`, `ui.color` and `ui.date` for the helpers ui-sdk keeps in those areas.
  *
  *   bun scripts/ui-sdk.ts
  */
@@ -36,7 +37,12 @@ await writeFile(
         `import * as agent from '@ui-sdk/web/agent';`,
         `import * as observe from '@ui-sdk/web/observe';`,
         `import * as history from '@ui-sdk/web/history';`,
-        `(window as unknown as { ui: unknown }).ui = Object.freeze({ ...core, ...agent, ...observe, ...history, version: '${UI_SDK_VERSION}' });`,
+        // Areas of helpers by name (ui.number.stepFromKey, ui.gesture.solveSpring…): a page can't import them.
+        `import * as number from '@ui-sdk/core/number';`,
+        `import * as gesture from '@ui-sdk/core/gesture';`,
+        `import * as color from '@ui-sdk/core/color';`,
+        `import * as date from '@ui-sdk/core/date';`,
+        `(window as unknown as { ui: unknown }).ui = Object.freeze({ ...core, ...agent, ...observe, ...history, number, gesture, color, date, version: '${UI_SDK_VERSION}' });`,
     ].join('\n'),
 );
 const built = await Bun.build({

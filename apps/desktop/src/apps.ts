@@ -2,6 +2,7 @@
 // they are): listed in the sidebar, each opening in a tab of its own (`app:<name>`,
 // `dashboard:<name>`). The types are written out here: the app can't load Effect's schemas.
 import { signal } from 'nsh';
+import { isEmoji } from '../../../packages/core/src/emoji';
 import type { Background } from './dashboard-background';
 import { daemon, failure, onRefresh } from './store';
 import { screen, type Screen } from './shell';
@@ -24,7 +25,9 @@ export interface AppEntry {
     allow?: { ask?: boolean; workflows?: string[]; tools?: string[] };
     theme?: 'sedge' | 'own';
     size?: { w: number; h: number };
+    /** An emoji for it (sidebar, tab, Apps page), and its tile's colour there. */
     icon?: string;
+    color?: string;
 }
 
 export interface AppInfo {
@@ -43,9 +46,12 @@ export interface Tile {
 }
 export interface Dashboard {
     title: string;
+    description?: string;
     tiles: Tile[];
     /** What's behind its tiles (dashboard-background.tsx). */
     background?: Background;
+    icon?: string;
+    color?: string;
 }
 
 export interface AppSnapshot {
@@ -83,6 +89,9 @@ export async function loadApps() {
 onRefresh(loadApps);
 
 export const appOf = (name: string) => apps().find((a) => a.name === name);
+
+/** An entry's icon if it's an emoji (older entries name icons in words, which aren't drawn). */
+export const emojiOf = (icon: string | undefined) => (icon && isEmoji(icon) ? icon : undefined);
 
 /** The tab pages of apps and dashboards. */
 export const appPage = (name: string) => `app:${name}` as Screen;

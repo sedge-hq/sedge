@@ -177,8 +177,8 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     label="Open as workflow"
                     onPress={() => (openSignalAsWorkflow(c()), screen.set('workflows'))}
                 />
-                <Button label="Edit…" onPress={() => openEdit(c())} />
-                <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
+                <Button label="Edit" onPress={() => openEdit(c())} />
+                <Button label="Remove" tone="danger" onPress={() => void remove(c())} />
             </View>
             <Row label="status" value={c().status} />
             <Row
@@ -312,7 +312,7 @@ function NamedValues() {
                             />
                         </View>
                         <Button
-                            label="Edit…"
+                            label="Edit"
                             onPress={() =>
                                 editing.set({
                                     name: v().name,
@@ -321,7 +321,7 @@ function NamedValues() {
                                 })
                             }
                         />
-                        <Button label="Clear…" tone="danger" onPress={() => void clear(v().name)} />
+                        <Button label="Clear" tone="danger" onPress={() => void clear(v().name)} />
                     </View>
                 )}
             </Each>
@@ -330,7 +330,7 @@ function NamedValues() {
                 else={
                     <View style={{ flexDirection: 'row' }}>
                         <Button
-                            label="Set a value…"
+                            label="Set a value"
                             onPress={() => editing.set({ name: '', value: '', fixed: false })}
                         />
                     </View>
@@ -386,7 +386,7 @@ export function Signals() {
         <View style={{ flex: 1 }}>
             <Header title="Signals">
                 <ReloadKinds />
-                <Button label="New signal…" onPress={() => kindChooser.set('signal')} />
+                <Button label="New signal" onPress={() => kindChooser.set('signal')} />
             </Header>
             <Scroll ref={(r) => (page.ref = r)} style={{ flex: 1 }}>
                 <View style={{ padding: 12, gap: 12 }}>

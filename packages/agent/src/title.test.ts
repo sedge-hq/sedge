@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTitle, fallbackTitle } from './triage';
+import { cleanTitle, fallbackTitle, isShort } from './triage';
 
 describe('chat titles', () => {
     it("turn a small model's answer into a clean one-line title", () => {
@@ -19,5 +19,15 @@ describe('chat titles', () => {
             ),
         ).toBe('In two sentences, what is a sedge…');
         expect(fallbackTitle('   ')).toBe('New chat');
+    });
+});
+
+describe('a short first message', () => {
+    it('is its own title, so a word like "test" is never renamed in another language', () => {
+        expect(isShort('test')).toBe(true);
+        expect(isShort('fix the build')).toBe(true);
+        expect(isShort('please fix the build today')).toBe(false);
+        expect(isShort('two\nlines')).toBe(false);
+        expect(fallbackTitle('test')).toBe('test');
     });
 });

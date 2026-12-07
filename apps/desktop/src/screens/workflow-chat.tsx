@@ -3,7 +3,18 @@
 // or changes it. Each message tells it what you have open and what it looks like now (unsaved
 // changes included), so "add a step that…" or "add a tile with…" means this one. What it saves or
 // sets up asks you first, here; the screen then shows it, and you can go on by hand.
-import { effect, Picker, Scroll, signal, Text, View, type ScrollRef, type Signal } from 'nsh';
+import {
+    cleanup,
+    effect,
+    Picker,
+    Scroll,
+    signal,
+    Text,
+    View,
+    type ScrollRef,
+    type Signal,
+} from 'nsh';
+import { ASK_CONTEXT } from '../ask-places';
 import { outlineOf, type Workflow } from '../../../../packages/core/src/workflow-graph';
 import {
     fromFile,
@@ -24,9 +35,13 @@ import {
     pickPermissionsFor,
     pickThinkingFor,
 } from '../pickers';
-import { makeChat } from '../sessions';
+import { makeChat, sessions } from '../sessions';
+import { threadsFor } from '../ask-threads';
+import { relative, type Chat } from '../chats';
+import { Menu } from 'nsh/desktop';
 import { submit, type SlashUi } from '../slash';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
+import { SecretField } from '../secret-field';
 import { Button, Chip, Composer, Muted, Suggestions, tip } from '../ui';
 
 /** Each place's chat, with what's typed and attached in it: started the first time it opens. */
@@ -48,8 +63,40 @@ const placeOf = (key: string) => {
 /** Puts a message in a place's box, ready to send (an app's "Ask sedge to fix it"). */
 export const draftIn = (key: string, text: string) => placeOf(key).typed.set(text);
 
+/** Takes a saved Ask sedge conversation into its place's panel, to carry on from (from history). */
+export const adoptAsk = async (key: string, file: string) => {
+    const { session } = placeOf(key);
+    if (session.sessionFile() !== file) await session.openSession(file);
+};
+
+/**
+ * Lets go of a conversation a place's panel has open, so it can open as a chat of its own (from
+ * history) without two processes writing one file: the panel starts a new one. False while the panel
+ * is working in it.
+ */
+export const releaseAsk = async (file: string) => {
+    for (const place of places.values()) {
+        if (place.session.sessionFile() !== file) continue;
+        if (place.session.busy()) return false;
+        await place.session.newSession();
+    }
+    return true;
+};
+
+/** The places whose panel has carried on from its last conversation this run. */
+const resumed = new Set<string>();
+
+/** Each open panel's send, by place: for the dev build's `askApp` (App.tsx). */
+const senders = new Map<string, (text: string) => void>();
+/** Sends `text` from a place's panel as if typed there; false when that panel isn't open. */
+export const sendIn = (key: string, text: string) => {
+    const send = senders.get(key);
+    send?.(text);
+    return send !== undefined;
+};
+
 /** What each message says first: the context, which the panel doesn't show again. */
-const CONTEXT = /^\[(On the |Context: )[\s\S]*?\]\n\n/;
+const CONTEXT = ASK_CONTEXT;
 
 /** What sedge is told about the canvas with each message: the workflow open, as it is now. */
 const context = (name: string | null, workflow: Workflow | null, dirty: boolean) =>
@@ -57,9 +104,11 @@ const context = (name: string | null, workflow: Workflow | null, dirty: boolean)
         ? `[On the Workflows screen, "${name}" is open${dirty ? ' with changes not saved yet' : ''}. Its graph now:\n${JSON.stringify(workflow)}\nAs an outline:\n${outlineOf(workflow)}\nTo change it, save it with save_workflow under the same name, keeping each step's x and y.]`
         : '[On the Workflows screen, no workflow open. save_workflow makes one.]';
 
-function Line(props: { item: Item; session: PiSession }) {
-    const it = props.item;
-    switch (it.kind) {
+/** One item of the conversation, read live: a dialog's card turns into its answer once it's given. */
+function Line(props: { item: () => Item; session: PiSession }) {
+    // The kind stays; what's in it (an answer, streamed text, a tool's state) changes.
+    const it = () => props.item() as Item & Record<string, any>;
+    switch (props.item().kind) {
         case 'user':
             return (
                 <View
@@ -72,22 +121,24 @@ function Line(props: { item: Item; session: PiSession }) {
                     }}
                 >
                     <Text style={{ fontSize: T.ui, color: C().fg, userSelect: 'text' }}>
-                        {it.text.replace(CONTEXT, '')}
+                        {it().text.replace(CONTEXT, '')}
                     </Text>
                 </View>
             );
         case 'assistant':
-            return it.text.trim() ? (
+            return it().text.trim() ? (
                 <Text
                     style={{ fontSize: T.ui, lineHeight: z(19), color: C().fg, userSelect: 'text' }}
                 >
-                    {it.text}
+                    {it().text}
                 </Text>
             ) : null;
         case 'tool':
             return (
-                <Text style={{ fontSize: T.meta, color: it.state === 'error' ? DANGER : C().fg3 }}>
-                    {`${it.state === 'running' ? '…' : it.state === 'ok' ? '✓' : '✕'} ${it.name}`}
+                <Text
+                    style={{ fontSize: T.meta, color: it().state === 'error' ? DANGER : C().fg3 }}
+                >
+                    {`${it().state === 'running' ? '…' : it().state === 'ok' ? '✓' : '✕'} ${it().name}`}
                 </Text>
             );
         case 'dialog':
@@ -98,13 +149,13 @@ function Line(props: { item: Item; session: PiSession }) {
                         padding: S.sm,
                         borderRadius: R.md,
                         borderWidth: 1,
-                        borderColor: it.answered ? C().border : SEDGE,
+                        borderColor: it().answered ? C().border : SEDGE,
                     }}
                 >
                     <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                        {it.title}
+                        {it().title}
                     </Text>
-                    <If when={it.detail}>
+                    <If when={it().detail}>
                         <Text
                             style={{
                                 fontSize: T.meta,
@@ -113,17 +164,44 @@ function Line(props: { item: Item; session: PiSession }) {
                                 userSelect: 'text',
                             }}
                         >
-                            {it.detail!}
+                            {it().detail!}
                         </Text>
                     </If>
-                    <If when={!it.answered} else={<Muted>{`You said ${it.answered}.`}</Muted>}>
+                    <If
+                        when={!it().answered}
+                        else={
+                            <Muted>
+                                {it().method === 'secret'
+                                    ? it().answered === 'saved'
+                                        ? 'Saved. It went to the tool, not to the chat.'
+                                        : 'Cancelled.'
+                                    : `You said ${it().answered}.`}
+                            </Muted>
+                        }
+                    >
+                        <If when={it().method === 'secret'}>
+                            <SecretField
+                                optional={it().optional}
+                                onAnswer={(value) =>
+                                    props.session.answer(
+                                        it() as Extract<Item, { kind: 'dialog' }>,
+                                        value,
+                                    )
+                                }
+                            />
+                        </If>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-                            <Each of={it.options} key={(o: string) => o}>
+                            <Each of={it().options} key={(o: string) => o}>
                                 {(o, i) => (
                                     <Button
                                         label={o()}
                                         tone={i() === 0 ? 'primary' : 'plain'}
-                                        onPress={() => props.session.answer(it, o())}
+                                        onPress={() =>
+                                            props.session.answer(
+                                                it() as Extract<Item, { kind: 'dialog' }>,
+                                                o(),
+                                            )
+                                        }
                                     />
                                 )}
                             </Each>
@@ -132,7 +210,7 @@ function Line(props: { item: Item; session: PiSession }) {
                 </View>
             );
         case 'notice':
-            return <Muted>{it.text}</Muted>;
+            return <Muted>{it().text}</Muted>;
         default:
             return null;
     }
@@ -179,13 +257,46 @@ export function AskPanel(props: {
     const { session, typed, attached } = placeOf(props.place);
     let list: ScrollRef | undefined;
     let wasBusy = false;
+    /** The conversations that worked on this place, newest first (ask-threads.ts). */
+    const threads = signal<Chat[]>([]);
+    /** Open in a chat tab: not taken into the panel, so no two processes write one file. */
+    const elsewhere = (file: string) =>
+        sessions().some((s) => s !== session && s.sessionFile() === file);
+    const refresh = () =>
+        threadsFor(props.place).then((found) => {
+            threads.set(found);
+            return found;
+        });
+    // A fresh panel carries on from the last conversation that worked here, once per run.
+    void refresh().then((found) => {
+        if (resumed.has(props.place) || session.items().length) return;
+        resumed.add(props.place);
+        const last = found.find((t) => !elsewhere(t.path));
+        if (last) void session.openSession(last.path);
+    });
     effect(() => {
         const busy = session.busy();
         session.items();
         setTimeout(() => list?.scrollTo({ y: 1e7, animated: false }), 0);
-        if (wasBusy && !busy) props.onSettled();
+        if (wasBusy && !busy) {
+            props.onSettled();
+            void refresh();
+        }
         wasBusy = busy;
     });
+    const current = () => threads().find((t) => t.path === session.sessionFile());
+    const pickThread = () =>
+        void Menu.popup([
+            ...threads().map((t) => ({
+                label: t.title,
+                detail: relative(t.at),
+                checked: t.path === session.sessionFile(),
+                disabled: elsewhere(t.path),
+                onSelect: () => void session.openSession(t.path),
+            })),
+            ...(threads().length ? [{ type: 'separator' as const }] : []),
+            { label: 'New conversation', onSelect: () => void session.newSession() },
+        ]);
     const attach = (list: Attachment[]) => {
         if (!list.length) return;
         attached.set([...attached(), ...list]);
@@ -240,8 +351,40 @@ export function AskPanel(props: {
         const { message, images } = toPrompt(said, atts);
         session.prompt(message, 'followUp', images);
     };
+    senders.set(props.place, send);
+    cleanup(() => {
+        if (senders.get(props.place) === send) senders.delete(props.place);
+    });
     return (
         <View style={{ flex: 1 }}>
+            {/* Which conversation this is: the ones that worked here before, or a new one. */}
+            <If when={threads().length > 0}>
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        paddingHorizontal: S.md,
+                        paddingTop: S.sm,
+                        flexShrink: 0,
+                    }}
+                >
+                    <View
+                        tooltip={tip(
+                            `${threads().length} conversation${threads().length === 1 ? '' : 's'} worked on this`,
+                        )}
+                        style={{ maxWidth: '100%' }}
+                    >
+                        <Button
+                            label={
+                                current()?.title ??
+                                (session.items().length ? 'This conversation' : 'New conversation')
+                            }
+                            menu
+                            icon="thread"
+                            onPress={pickThread}
+                        />
+                    </View>
+                </View>
+            </If>
             <Scroll ref={(r) => (list = r)} style={{ flex: 1 }}>
                 <View style={{ padding: S.md, gap: S.md }}>
                     <If when={session.items().length === 0}>
@@ -262,7 +405,7 @@ export function AskPanel(props: {
                         </View>
                     </If>
                     <Each of={session.items()} key={(i: Item) => i.id}>
-                        {(i) => <Line item={i()} session={session} />}
+                        {(i) => <Line item={i} session={session} />}
                     </Each>
                     <If when={session.busy()}>
                         <Muted>

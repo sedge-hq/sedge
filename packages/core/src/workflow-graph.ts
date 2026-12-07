@@ -1,5 +1,6 @@
 // Workflows as plain data, and what to do with them: shared by the daemon, the TUI and the desktop
-// app (which can't load Effect, so this file has no imports). The schema is workflow.ts.
+// app (which can't load Effect, so this file imports only what has no imports itself). The schema is workflow.ts.
+import { isEmoji } from './emoji';
 
 /** Where a node sits on the canvas, and a name of your own for it. */
 interface Placed {
@@ -75,6 +76,12 @@ export interface WorkflowEdge {
 }
 
 export interface Workflow {
+    /** Its name as people read it ("Morning brief"); without one, its key. */
+    readonly title?: string | undefined;
+    /** One emoji for it, as apps have. */
+    readonly icon?: string | undefined;
+    /** Its colour, as #rrggbb. */
+    readonly color?: string | undefined;
     readonly description?: string | undefined;
     readonly enabled?: boolean | undefined;
     /** Fully automatic: a model answers every Ask me (unsure, it asks you after all). */
@@ -133,6 +140,10 @@ export const startsFor = (workflow: Workflow, signal: string) =>
 /** What's wrong with a workflow, so it can't be saved as it is; empty when nothing. */
 export const problemsOf = (workflow: Workflow): ReadonlyArray<string> => {
     const problems: Array<string> = [];
+    if (workflow.icon !== undefined && !isEmoji(workflow.icon))
+        problems.push(`"${workflow.icon}" isn't an icon: give one emoji (☀️, 📬, 🚀).`);
+    if (workflow.color !== undefined && !/^#[0-9a-f]{6}$/i.test(workflow.color))
+        problems.push(`"${workflow.color}" isn't a colour: write #rrggbb.`);
     const ids = Object.keys(workflow.nodes);
     if (!ids.some((id) => workflow.nodes[id]!.type === 'start'))
         problems.push('It needs a Start: a signal, or a schedule.');

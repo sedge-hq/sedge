@@ -50,6 +50,22 @@ const EXE = process.platform === 'win32' ? 'agent-browser.exe' : 'agent-browser'
 /** The session every run and the Browser pane share. */
 export const SESSION = 'sedge';
 const TIMEOUT = 120_000;
+/**
+ * Chromium drawn at the screen's density, so the live view is as sharp as a browser. Chrome's
+ * screencast captures at the window's real scale (an emulated one doesn't raise it); a Mac's screen
+ * is 2x. A launch setting that doesn't change never relaunches the browser.
+ */
+const DENSITY = process.env.SEDGE_BROWSER_SCALE ?? (process.platform === 'darwin' ? '2' : '');
+const SCALE =
+    DENSITY && DENSITY !== '1' ? ['--args', `--force-device-scale-factor=${DENSITY}`] : [];
+/**
+ * A viewport set without a scale takes the browser's: a viewport's scale replaces the real one, and
+ * at 1 the live view goes back to blurry.
+ */
+export const withDensity = (args: ReadonlyArray<string>, density = DENSITY) =>
+    args[0] === 'set' && args[1] === 'viewport' && args.length === 4 && density && density !== '1'
+        ? [...args, density]
+        : [...args];
 
 export const buildFor = (platform: string = process.platform, arch: string = process.arch) =>
     BUILDS[`${platform}-${arch}`];
@@ -148,14 +164,27 @@ export class Browser extends Context.Service<
                     try: async (signal) => {
                         await mkdir(profile, { recursive: true });
                         const proc = Bun.spawn(
-                            [path, '--session', SESSION, '--profile', profile, ...args],
+                            [
+                                path,
+                                '--session',
+                                SESSION,
+                                '--profile',
+                                profile,
+                                ...SCALE,
+                                ...withDensity(args),
+                            ],
                             {
                                 env: {
                                     ...process.env,
                                     AGENT_BROWSER_NO_VERSION_CHECK: '1',
-                                    // A preview good enough to read, light on the socket.
+                                    // A preview sharp enough to read: the page's own pixels (a Retina
+                                    // page's too), not cut down to its width in points.
                                     AGENT_BROWSER_STREAM_QUALITY:
-                                        process.env.AGENT_BROWSER_STREAM_QUALITY ?? '70',
+                                        process.env.AGENT_BROWSER_STREAM_QUALITY ?? '85',
+                                    AGENT_BROWSER_STREAM_MAX_WIDTH:
+                                        process.env.AGENT_BROWSER_STREAM_MAX_WIDTH ?? '8192',
+                                    AGENT_BROWSER_STREAM_MAX_HEIGHT:
+                                        process.env.AGENT_BROWSER_STREAM_MAX_HEIGHT ?? '8192',
                                 },
                                 stdin: 'ignore',
                                 stdout: 'pipe',

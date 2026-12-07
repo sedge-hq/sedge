@@ -286,7 +286,7 @@ function Field(props: { field: FieldInfo }) {
                         />
                         <If when={isPathField(f)}>
                             <Button
-                                label="Choose…"
+                                label="Choose"
                                 onPress={() =>
                                     void chooseFolder(`Choose ${f.name}`).then(
                                         (path) => path && setting(f.name, path),
@@ -316,7 +316,7 @@ function Field(props: { field: FieldInfo }) {
                             />
                         </View>
                     </If>
-                    <Button label="Sign in…" onPress={() => addAccount()} />
+                    <Button label="Sign in" onPress={() => addAccount()} />
                 </View>
             </If>
             <If
@@ -374,7 +374,7 @@ function AgentPicker() {
                     />
                 </View>
                 <Button
-                    label="New agent…"
+                    label="New agent"
                     icon="plus"
                     onPress={() => askNewAgent((name) => set({ agent: name }))}
                 />
@@ -790,7 +790,7 @@ export function KindChooser() {
             <KindRow
                 name="custom"
                 mark="sparkle"
-                title="Something else…"
+                title="Something else"
                 summary={
                     query().trim()
                         ? `Ask sedge to make a ${type()} for "${query().trim()}"`

@@ -328,6 +328,10 @@ export const AgentNotifications = Schema.Struct({
 });
 
 const agentSettings = {
+    /** One emoji for it. */
+    icon: Schema.optional(Schema.NullOr(Schema.String)),
+    /** Its colour, as #rrggbb. */
+    color: Schema.optional(Schema.NullOr(Schema.String)),
     /** Its model, as `provider/model`. */
     model: Schema.optional(Schema.NullOr(Schema.String)),
     /** How hard its runs think. */
@@ -1078,6 +1082,8 @@ export class SedgeRpcs extends RpcGroup.make(
             id: Schema.String,
             value: Schema.optional(Schema.Unknown),
             error: Schema.optional(Schema.String),
+            /** This viewer doesn't have the app open: another viewer may answer. */
+            missing: Schema.optional(Schema.Boolean),
         },
         success: Schema.Boolean,
     }),

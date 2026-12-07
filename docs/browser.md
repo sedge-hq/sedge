@@ -12,8 +12,25 @@ flight on these dates"), or have a workflow do it.
 The **Browser** page in the desktop app shows the browser live: every page sedge opens, as it
 works. Click, scroll and type there and it goes to the same browser, so you can help (sign in,
 solve a puzzle) and sedge carries on. **Open in a window** shows the same browser as a window of
-its own, for what a live view can't do: copy and paste, typing in another input method, choosing
-files to upload.
+its own, for what a live view can't do: typing in another input method, choosing files to upload.
+
+The page is as big as the pane, drawn at your screen's density: resize the window or the sidebar
+and the page follows, so sedge sees it the size you do. It works like a browser:
+
+- **Tabs** above the address bar: a page that opens a new tab gets one, a click switches to it, ×
+  closes it and + opens a new one. sedge sees the same tabs.
+- **Back** and **Forward**, and **Reload**, which is **Stop** while a page loads.
+- Shortcuts with the page focused: ⌘L the address bar, ⌘R reload, ⌘T a new tab, ⌘W close the tab,
+  ⌘[ and ⌘] back and forward, ⌘F find on the page, ⌘+ ⌘− ⌘0 zoom, and ⌘C ⌘X ⌘V ⌘A, which copy and
+  paste between the page and your Mac's clipboard (Ctrl on Windows and Linux).
+
+**Pick** points sedge at parts of a page. While it's on, the page doesn't take clicks: the element
+under the pointer is outlined with its selector, and a click adds it to the list under the page,
+numbered on the page too. Give each a comment if you like, and one for all of them (what sedge
+should do), then **Send to sedge**: a new chat opens with the page's address and title, each
+element's selector, text and HTML, and your comments, to change before you send it. Esc stops
+picking. The live view and Pick are in the desktop app only; the terminal has the same browser
+for sedge, without a view of it.
 
 In a chat, what sedge sees shows as screenshots when it takes one.
 

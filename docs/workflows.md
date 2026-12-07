@@ -20,10 +20,15 @@ new-issues' events
 
 ![A workflow on the canvas: ci's events, a decision (outage or later), Ask me before paging on-call, and its runs beside it](./screenshots/desktop-workflows.png)
 
-In the desktop app, **Workflows** in the sidebar:
+In the desktop app, **Workflows** in the sidebar shows them all as tiles, each with its emoji,
+colour and title, and how its last run went (or that it's off, needs fixing, or has questions
+waiting for you). Search finds one by its title or what it's for; ⌘K finds them too. Right-click a
+tile (or **** on an open workflow) to open, pin, rename, change its icon and colour, run it now,
+turn it off or on, export or remove it. Pinned ones come first. Open one to draw it; ‹ goes back to
+all of them, and its title and icon at the top change it there.
 
-- **New workflow…** asks for a name and what starts it: a signal, or a schedule.
-- **Add step…**, or right-click empty space › Add step here, adds a step. Drag a step by its
+- **New workflow** asks for a name and what starts it: a signal, or a schedule.
+- **Add step**, or right-click empty space › Add step here, adds a step. Drag a step by its
   header to move it; drag the dot of one of its outputs onto another step to wire them, or let go
   on empty space to choose a step to add there, already wired. The dot on a step's left edge is
   its input: it fills in once a wire leads to it. Drag empty
@@ -33,7 +38,7 @@ In the desktop app, **Workflows** in the sidebar:
 - Select a step to change it on the right (**Step**): what it's set to, its name, its model where
   it has one, and the wires it has. An Agent step's agent picker ends with New agent…, to make one
   for it. Every list to pick from takes typing to search, ↑ ↓ and Return. Text a step takes has
-  **Insert value…**, which lists what it can use there: the event, the step before, each earlier
+  **Insert value**, which lists what it can use there: the event, the step before, each earlier
   step's output by name, and your named values.
 - **Save** checks it first and says what's wrong, if anything. **On** turns it off and on; off,
   no new runs start. **Fully automatic** has a model answer every Ask me for you.
@@ -91,8 +96,12 @@ table), written as JSON with `{{…}}` filled in; an array puts in one each, and
 record with that title. With **Wait until done**, the run waits until every one of them has
 `status: "done"`: you work them in the app, or, when the step names an agent, each goes to that
 agent and its answer marks it done. The step's output is the records, for the steps after it. An
-app is also a signal of its own (`app:<name>`) when it says so: a Start can take your changes in
-it ("when a card moves to Doing").
+app is also a signal of its own (`app:<name>`) when it says so: a Start can take every change to
+its records ("when a card moves to Doing"), whether you made it on the page or sedge or another
+workflow did; `{{event.details.by}}` says who. Filter on what changed, not on who, and keep to the
+values the records hold (`record.status = doing`), not what the page shows: a column renamed
+"In progress" still stores `doing` unless you change both. When sedge changes an app, it's told
+which workflows use it and what they filter on, so it fixes them in the same turn.
 
 **Decide** uses the step's model, else the [judge](./security.md#ask-auto-or-yolo), else the cheap
 model triage uses. A decision model (Jev, Microsoft Decision) answers fastest and says how sure it
@@ -128,6 +137,9 @@ Workflows are in `~/.sedge/config.json` under `workflows`, by name, as the app s
 {
     "workflows": {
         "crash-alerts": {
+            "title": "Crash alerts",
+            "icon": "🚨",
+            "color": "#f85149",
             "description": "Crashes ask me first.",
             "nodes": {
                 "start": { "type": "start", "signal": "new-issues", "x": 40, "y": 80 },

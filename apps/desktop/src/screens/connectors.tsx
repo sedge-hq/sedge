@@ -590,7 +590,7 @@ function Sheet() {
                         </Muted>
                         <View style={{ alignSelf: 'flex-start' }}>
                             <Button
-                                label="Add account…"
+                                label="Add account"
                                 tone="primary"
                                 onPress={() => (sheet.set(null), addAccount())}
                             />
@@ -710,7 +710,7 @@ export function Connectors() {
                     <Text style={{ fontSize: T.meta, color: C().fg2 }}>{`${busy()}…`}</Text>
                 </If>
                 <If when={connectorsTab() === 'Accounts'}>
-                    <Button label="Add account…" tone="primary" onPress={() => addAccount()} />
+                    <Button label="Add account" tone="primary" onPress={() => addAccount()} />
                 </If>
                 <If when={connectorsTab() === 'MCP servers'}>
                     <Button
@@ -838,7 +838,7 @@ export function Connectors() {
                                 channels and signals that need your Google or Microsoft data.
                             </Text>
                             <Button
-                                label="Add account…"
+                                label="Add account"
                                 tone="primary"
                                 onPress={() => addAccount()}
                             />

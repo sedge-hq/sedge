@@ -1,5 +1,5 @@
 import { Agent, type Item, type Triage } from '@sedge-hq/agent';
-import { loadConfig, saveConfig, splitModel } from '@sedge-hq/core';
+import { splitModel, updateConfig } from '@sedge-hq/core';
 import { Inbox, Kv, Outbox, Timers, type InboxItem } from '@sedge-hq/db';
 import { type AgentEvent, type AgentRunError, Completion } from '@sedge-hq/protocol';
 import {
@@ -556,19 +556,21 @@ export class Runtime extends Context.Service<
                     const chosen = pick ?? keep;
                     if (chosen) {
                         const setting = thinking ? `${chosen.id}:${thinking}` : chosen.id;
-                        const saved = yield* Effect.promise(() => loadConfig(paths));
-                        const entry = saved.connections?.[item.source];
-                        if (!entry)
-                            return yield* say(`${item.source} isn't in the config any more.`);
+                        let gone = false;
                         yield* Effect.promise(() =>
-                            saveConfig(paths, {
-                                ...saved,
-                                connections: {
-                                    ...saved.connections,
-                                    [item.source]: { ...entry, model: setting },
-                                },
+                            updateConfig(paths, (saved) => {
+                                const entry = saved.connections?.[item.source];
+                                if (!entry) return ((gone = true), saved);
+                                return {
+                                    ...saved,
+                                    connections: {
+                                        ...saved.connections,
+                                        [item.source]: { ...entry, model: setting },
+                                    },
+                                };
                             }),
                         );
+                        if (gone) return yield* say(`${item.source} isn't in the config any more.`);
                         return yield* say(
                             `Messages on ${item.source} now run on ${chosen.name} (${setting}), from the next one.`,
                         );

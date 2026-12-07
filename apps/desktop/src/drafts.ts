@@ -1,7 +1,7 @@
 // Unsent composer text per conversation, kept across chat switches and app restarts: keyed by
 // the pi session file ("new" for a chat with nothing sent yet) or `thread:<id>` for a daemon
 // conversation, saved to a small file in the app's folder a moment after the last keystroke.
-import fs from 'fs/promises';
+import { readJson, writeJson } from './json-file';
 import { effect, signal, untracked, type Signal } from 'nsh';
 import type { Attachment } from './attachments';
 import { config } from './config';
@@ -12,24 +12,21 @@ const ids = (d?: Draft) => (d?.attachments ?? []).map((a) => a.id).join(',');
 const file = config.files.drafts;
 export const drafts = signal<Record<string, Draft>>({});
 const loaded = signal(false);
-void fs
-    .readFile(file, 'utf8')
-    .then(
-        (t) => {
-            // An empty tab's own draft ("new:…") was its tab's; the tabs are new now.
-            const kept = Object.entries(JSON.parse(t as string) as Record<string, Draft>).filter(
-                ([key]) => !key.startsWith('new:'),
-            );
-            drafts.set({ ...Object.fromEntries(kept), ...drafts() });
-        },
-        () => undefined,
-    )
+void readJson(file)
+    .then((saved) => {
+        if (!saved || typeof saved !== 'object') return;
+        // An empty tab's own draft ("new:…") was its tab's; the tabs are new now.
+        const kept = Object.entries(saved as Record<string, Draft>).filter(
+            ([key]) => !key.startsWith('new:'),
+        );
+        drafts.set({ ...Object.fromEntries(kept), ...drafts() });
+    })
     .finally(() => loaded.set(true));
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 function persist() {
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => void fs.writeFile(file, JSON.stringify(drafts(), null, 1)), 400);
+    timer = setTimeout(() => void writeJson(file, drafts()).catch(() => undefined), 400);
 }
 
 export function saveDraft(key: string, draft: Draft) {

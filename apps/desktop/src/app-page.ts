@@ -1,6 +1,6 @@
 // An app's page as its web view shows it: the page sedge wrote, inside a document that brings
-// ui-sdk, sedge's look (light and dark), a content policy that keeps it off the network, and the
-// `sedge` bridge, its only way to reach anything. No imports from nsh: it's plain text, tested as such.
+// ui-sdk, sedge's look (light and dark), a content policy that lets it load anything from the web
+// but not navigate away, and the `sedge` bridge, its only way to reach sedge. No imports from nsh: it's plain text, tested as such.
 import { DANGER, DARK, LIGHT, RADIUS, SEDGE, SEDGE_DIM, SPACE, TYPE } from './tokens';
 
 /**
@@ -95,15 +95,73 @@ body { background: var(--sedge-bg); color: var(--sedge-fg); font: var(--sedge-te
 a { color: var(--sedge-accent); }`
 }`;
 
-/** No network, no frames, no plugins: only what's in the page itself, and images it makes. */
-export const CONTENT_POLICY =
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+/**
+ * Anything from the web: scripts and imports from a CDN, styles, fonts, pictures, WebAssembly,
+ * workers, fetches and sockets, frames. What it can't do is leave: no plugins, no <base>, and no form
+ * that posts the window somewhere else (the web view allows no navigation either), so the page
+ * stays the one sedge's bridge talks to.
+ */
+const ANY = '* data: blob:';
+export const CONTENT_POLICY = [
+    `default-src ${ANY}`,
+    `script-src ${ANY} 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'`,
+    `style-src ${ANY} 'unsafe-inline'`,
+    `connect-src ${ANY} ws: wss:`,
+    `worker-src ${ANY}`,
+    `frame-src ${ANY}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+].join('; ');
 
 /**
  * The `sedge` object pages use, and the side of ui-sdk's agent bridge sedge talks to. Calls go to
  * the app as `window.nsh.postMessage(JSON)`; answers and pushes come back as `message` events.
  */
 export const BRIDGE = `(() => {
+  // A page isn't a secure context, and WebKit keeps crypto.randomUUID for those; pages reach for it.
+  if (window.crypto && !crypto.randomUUID) crypto.randomUUID = () => {
+    const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+  };
+  // Routing in the page. It's about:blank in a web view that allows no navigation, so a change of
+  // its # is reported as a refused navigation, and back and forward go nowhere. This keeps the
+  // page's own history instead: # links and pushState add to it, back and forward walk it, and each
+  // move fires popstate and hashchange as a browser does. A hash set by script is kept in it too.
+  if (typeof history === 'object' && typeof location === 'object') (() => {
+    const push = history.pushState.bind(history), replace = history.replaceState.bind(history);
+    const base = () => location.href.split('#')[0];
+    const stack = [{ state: history.state, hash: location.hash }]; let at = 0;
+    const record = (state) => { stack.splice(at + 1); stack.push({ state, hash: location.hash }); at = stack.length - 1; };
+    const hashed = (from) => {
+      if (from !== location.hash)
+        dispatchEvent(new HashChangeEvent('hashchange', { oldURL: base() + from, newURL: location.href }));
+    };
+    history.pushState = (state, title, url) => { push(state, title, url); record(state); };
+    history.replaceState = (state, title, url) => { replace(state, title, url); stack[at] = { state, hash: location.hash }; };
+    history.go = (n = 0) => {
+      const to = at + n; if (!n || to < 0 || to >= stack.length) return;
+      const from = location.hash; at = to;
+      replace(stack[at].state, '', base() + stack[at].hash);
+      dispatchEvent(new PopStateEvent('popstate', { state: stack[at].state }));
+      hashed(from);
+    };
+    history.back = () => history.go(-1);
+    history.forward = () => history.go(1);
+    addEventListener('click', (e) => {
+      const a = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
+      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const from = location.hash; history.pushState(null, '', a.getAttribute('href')); hashed(from);
+    }, true);
+    // location.hash = '#/x': the web view changes it and may or may not say so.
+    addEventListener('hashchange', (e) => { if (e.isTrusted && location.hash !== stack[at].hash) record(null); });
+    setInterval(() => {
+      if (location.hash === stack[at].hash) return;
+      const from = stack[at].hash; record(null); hashed(from);
+    }, 100);
+  })();
   const pending = new Map(); let next = 1;
   const listeners = { change: new Set(), theme: new Set(), view: new Set() };
   const post = (message) => window.nsh.postMessage(JSON.stringify(message));

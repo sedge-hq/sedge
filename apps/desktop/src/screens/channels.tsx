@@ -24,7 +24,7 @@ function ChannelCard(props: { c: () => ConnectionInfo }) {
                         )
                     }
                 />
-                <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
+                <Button label="Remove" tone="danger" onPress={() => void remove(c())} />
             </View>
             <Row label="status" value={c().status} />
             <Row
@@ -54,7 +54,7 @@ export function UnknownCards() {
                         <View style={{ flex: 1 }}>
                             <Dot on={false} label={`${c().name} · ${c().kind}`} />
                         </View>
-                        <Button label="Remove…" tone="danger" onPress={() => void remove(c())} />
+                        <Button label="Remove" tone="danger" onPress={() => void remove(c())} />
                     </View>
                     <Row label="status" value={c().status} />
                 </Card>
@@ -97,7 +97,7 @@ export function Channels() {
         <View style={{ flex: 1 }}>
             <Header title="Channels">
                 <ReloadKinds />
-                <Button label="New channel…" onPress={() => kindChooser.set('channel')} />
+                <Button label="New channel" onPress={() => kindChooser.set('channel')} />
             </Header>
             <Scroll style={{ flex: 1 }}>
                 <View style={{ padding: 12, gap: 12 }}>

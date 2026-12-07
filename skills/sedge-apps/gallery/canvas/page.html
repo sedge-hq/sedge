@@ -1,0 +1,370 @@
+<style>
+    body {
+        margin: 0;
+    }
+    .studio {
+        height: 100vh;
+        display: grid;
+        grid-template-columns: 1fr 200px;
+        gap: var(--sedge-space-3);
+        padding: var(--sedge-space-4);
+        box-sizing: border-box;
+    }
+    .board {
+        position: relative;
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-sm);
+        overflow: hidden;
+        background-image: radial-gradient(var(--sedge-border) 1px, transparent 1px);
+        background-size: 16px 16px;
+    }
+    .shape {
+        position: absolute;
+        box-sizing: border-box;
+        cursor: move;
+        touch-action: none;
+        outline: none;
+    }
+    .shape.rect,
+    .shape.ellipse {
+        border: 1.5px solid var(--sedge-fg);
+    }
+    .shape.ellipse {
+        border-radius: 50%;
+    }
+    .shape.solid.rect,
+    .shape.solid.ellipse {
+        background: var(--sedge-fg);
+    }
+    .shape.hatch {
+        background: repeating-linear-gradient(135deg, transparent 0 7px, var(--sedge-fg) 7px 8.5px);
+    }
+    .shape.text {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 44px;
+        font-weight: 600;
+        letter-spacing: -0.04em;
+        color: var(--sedge-fg);
+        white-space: nowrap;
+    }
+    .shape.selected::after {
+        content: '';
+        position: absolute;
+        inset: -5px;
+        border: 1px dashed var(--sedge-fg2);
+        border-radius: inherit;
+        pointer-events: none;
+    }
+    .shape:focus-visible::after {
+        border-color: var(--sedge-accent);
+    }
+    .corner {
+        position: absolute;
+        right: -9px;
+        bottom: -9px;
+        width: 9px;
+        height: 9px;
+        background: var(--sedge-bg);
+        border: 1px solid var(--sedge-fg);
+        cursor: nwse-resize;
+    }
+    aside {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sedge-space-4);
+        font-size: var(--sedge-text-ui);
+    }
+    aside h2 {
+        margin: 0 0 var(--sedge-space-2);
+        font: 600 10px/1 var(--sedge-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--sedge-fg3);
+    }
+    ui-listbox {
+        display: block;
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-sm);
+        overflow: hidden;
+    }
+    ui-listbox-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        cursor: default;
+    }
+    ui-listbox-item[data-selected] {
+        background: var(--sedge-fg);
+        color: var(--sedge-bg);
+    }
+    ui-listbox-item[data-highlighted]:not([data-selected]) {
+        background: var(--sedge-hover);
+    }
+    .xywh {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+    }
+    .xywh label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-xs);
+        padding: 4px 6px;
+        font: 500 10px/1 var(--sedge-mono);
+        color: var(--sedge-fg3);
+    }
+    .xywh input {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        color: var(--sedge-fg);
+        font: 500 11px/1 var(--sedge-mono);
+        text-align: right;
+        outline: none;
+    }
+    .fills {
+        display: flex;
+        gap: 6px;
+    }
+    .fills button {
+        width: 28px;
+        height: 28px;
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-xs);
+        cursor: pointer;
+        background: transparent;
+    }
+    .fills button[aria-pressed='true'] {
+        outline: 2px solid var(--sedge-accent);
+        outline-offset: 1px;
+    }
+    .fills [data-fill='solid'] {
+        background: var(--sedge-fg);
+    }
+    .fills [data-fill='outline'] {
+        box-shadow: inset 0 0 0 1.5px var(--sedge-fg);
+    }
+    .fills [data-fill='hatch'] {
+        background: repeating-linear-gradient(135deg, transparent 0 4px, var(--sedge-fg) 4px 5px);
+    }
+    ui-slider-control {
+        display: flex;
+        align-items: center;
+        height: 20px;
+    }
+    ui-slider-track {
+        position: relative;
+        flex: 1;
+        height: 2px;
+        background: var(--sedge-border);
+    }
+    ui-slider-indicator {
+        position: absolute;
+        height: 100%;
+        background: var(--sedge-fg);
+    }
+    ui-slider-thumb {
+        position: absolute;
+        top: 50%;
+        width: 12px;
+        height: 12px;
+        background: var(--sedge-bg);
+        border: 1px solid var(--sedge-fg);
+        transform: translate(-50%, -50%);
+    }
+    .row {
+        display: flex;
+        justify-content: space-between;
+        font: 500 10px/1 var(--sedge-mono);
+        color: var(--sedge-fg3);
+    }
+    .error {
+        color: var(--sedge-danger);
+        font-size: var(--sedge-text-meta);
+    }
+    :root[data-view='tile'] .studio {
+        grid-template-columns: 1fr;
+        padding: var(--sedge-space-2);
+    }
+    :root[data-view='tile'] aside {
+        display: none;
+    }
+</style>
+<div class="studio">
+    <div class="board" id="board" aria-label="Canvas"></div>
+    <aside>
+        <section>
+            <h2>Layers</h2>
+            <ui-listbox id="layers" aria-label="Layers"></ui-listbox>
+        </section>
+        <section>
+            <h2>Position</h2>
+            <div class="xywh" id="xywh"></div>
+        </section>
+        <section>
+            <h2>Fill</h2>
+            <div class="fills" id="fills">
+                <button data-fill="solid" aria-label="Solid fill"></button>
+                <button data-fill="outline" aria-label="Outline only"></button>
+                <button data-fill="hatch" aria-label="Hatched fill"></button>
+            </div>
+        </section>
+        <section>
+            <div class="row"><span>OPACITY</span><span id="opacity-value">100%</span></div>
+            <ui-slider id="opacity" min="0" max="100" value="100" aria-label="Opacity">
+                <ui-slider-control
+                    ><ui-slider-track
+                        ><ui-slider-indicator></ui-slider-indicator
+                        ><ui-slider-thumb aria-label="Opacity"></ui-slider-thumb></ui-slider-track
+                ></ui-slider-control>
+            </ui-slider>
+        </section>
+        <p class="error" id="error" hidden></p>
+    </aside>
+</div>
+<script type="module">
+    const board = document.getElementById('board');
+    const layers = document.getElementById('layers');
+    const error = document.getElementById('error');
+    const fail = (e) => {
+        error.hidden = false;
+        error.textContent = e.message;
+    };
+    const esc = (s) =>
+        String(s ?? '').replace(
+            /[&<>"]/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+    const ICONS = {
+        rect: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor"><rect x="1.5" y="2.5" width="9" height="7"/></svg>',
+        ellipse:
+            '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor"><circle cx="6" cy="6" r="4.5"/></svg>',
+        text: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="M2 2.5h8M6 2.5v7"/></svg>',
+    };
+    let shapes = [];
+    let selected = null;
+    const save = (id, change) => sedge.put(change, { id, merge: true }).catch(fail);
+
+    function render({ records }) {
+        shapes = records.filter((r) => r.shape);
+        selected ??= shapes[0]?.id ?? null;
+        board.innerHTML = shapes
+            .map(
+                (
+                    s,
+                ) => `<div class="shape ${esc(s.shape)} ${esc(s.fill ?? 'outline')}${s.id === selected ? ' selected' : ''}" tabindex="0"
+                    role="button" data-id="${s.id}" aria-label="${esc(s.title)}, ${s.shape} at ${s.x}, ${s.y}"
+                    style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;opacity:${(s.opacity ?? 100) / 100}">
+                    ${s.shape === 'text' ? esc(s.title) : ''}${s.id === selected ? '<span class="corner" aria-hidden="true"></span>' : ''}
+                </div>`,
+            )
+            .join('');
+        layers.innerHTML = shapes
+            .map(
+                (s) =>
+                    `<ui-listbox-item value="${s.id}">${ICONS[s.shape] ?? ''}${esc(s.title)}</ui-listbox-item>`,
+            )
+            .join('');
+        layers.value = selected;
+        const s = shapes.find((x) => x.id === selected);
+        document.getElementById('xywh').innerHTML = ['x', 'y', 'w', 'h']
+            .map(
+                (k) =>
+                    `<label>${k.toUpperCase()}<input data-k="${k}" value="${s ? Math.round(s[k]) : ''}" aria-label="${k}" inputmode="numeric"></label>`,
+            )
+            .join('');
+        for (const b of document.querySelectorAll('#fills button'))
+            b.setAttribute('aria-pressed', String(s?.fill === b.dataset.fill));
+        const opacity = document.getElementById('opacity');
+        opacity.value = s?.opacity ?? 100;
+        document.getElementById('opacity-value').textContent = `${s?.opacity ?? 100}%`;
+        for (const el of board.querySelectorAll('.shape')) {
+            el.addEventListener('pointerdown', (down) => drag(down, el));
+            el.addEventListener('keydown', (e) => nudge(e, el.dataset.id));
+        }
+    }
+
+    // A drag moves the shape, or resizes it from its corner; saved once, on release.
+    function drag(down, el) {
+        if (down.button !== 0) return;
+        const shape = shapes.find((s) => s.id === el.dataset.id);
+        if (selected !== shape.id) {
+            selected = shape.id;
+            render(sedge.state);
+            return;
+        }
+        const resize = down.target.classList.contains('corner');
+        el.setPointerCapture(down.pointerId);
+        let next = { x: shape.x, y: shape.y, w: shape.w, h: shape.h };
+        const move = (e) => {
+            const dx = e.clientX - down.clientX;
+            const dy = e.clientY - down.clientY;
+            next = resize
+                ? { ...next, w: Math.max(16, shape.w + dx), h: Math.max(16, shape.h + dy) }
+                : { ...next, x: shape.x + dx, y: shape.y + dy };
+            Object.assign(el.style, {
+                left: `${next.x}px`,
+                top: `${next.y}px`,
+                width: `${next.w}px`,
+                height: `${next.h}px`,
+            });
+        };
+        el.addEventListener('pointermove', move);
+        el.addEventListener(
+            'pointerup',
+            () => {
+                el.removeEventListener('pointermove', move);
+                if (
+                    next.x !== shape.x ||
+                    next.y !== shape.y ||
+                    next.w !== shape.w ||
+                    next.h !== shape.h
+                )
+                    save(shape.id, next);
+            },
+            { once: true },
+        );
+    }
+    function nudge(e, id) {
+        const by = e.shiftKey ? 10 : 1;
+        const d = {
+            ArrowLeft: [-by, 0],
+            ArrowRight: [by, 0],
+            ArrowUp: [0, -by],
+            ArrowDown: [0, by],
+        }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        const s = shapes.find((x) => x.id === id);
+        save(id, { x: s.x + d[0], y: s.y + d[1] });
+    }
+
+    layers.addEventListener('valuechange', (e) => {
+        selected = e.detail.value;
+        render(sedge.state);
+    });
+    document.getElementById('xywh').addEventListener('change', (e) => {
+        const n = Number(e.target.value);
+        if (selected && Number.isFinite(n)) save(selected, { [e.target.dataset.k]: n });
+    });
+    document.getElementById('fills').addEventListener('click', (e) => {
+        const fill = e.target.closest('button')?.dataset.fill;
+        if (fill && selected) save(selected, { fill });
+    });
+    document.getElementById('opacity').addEventListener('valuechange', (e) => {
+        document.getElementById('opacity-value').textContent = `${e.detail.value}%`;
+        const el = board.querySelector(`[data-id="${selected}"]`);
+        if (el) el.style.opacity = String(e.detail.value / 100);
+    });
+    document.getElementById('opacity').addEventListener('valuecommit', (e) => {
+        if (selected) save(selected, { opacity: e.detail.value });
+    });
+
+    sedge.on('change', render);
+    render(await sedge.ready);
+</script>

@@ -1,0 +1,342 @@
+<style>
+    body {
+        margin: 0;
+    }
+    .sheet {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        height: 100vh;
+        padding: var(--sedge-space-4);
+        box-sizing: border-box;
+        gap: var(--sedge-space-3);
+    }
+    .bar {
+        display: flex;
+        align-items: center;
+        gap: var(--sedge-space-2);
+        font: 500 10px/1 var(--sedge-mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--sedge-fg3);
+    }
+    .bar .spacer {
+        flex: 1;
+    }
+    .bar ui-button button {
+        font: 600 var(--sedge-text-ui) var(--sedge-font);
+        letter-spacing: 0;
+        text-transform: none;
+    }
+    .wrap {
+        overflow: auto;
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-sm);
+    }
+    table {
+        border-collapse: collapse;
+        width: 100%;
+        table-layout: fixed;
+        font-size: var(--sedge-text-ui);
+    }
+    th,
+    td {
+        border-right: 1px solid var(--sedge-border);
+        border-bottom: 1px solid var(--sedge-border);
+        padding: 0 var(--sedge-space-2);
+        height: 36px;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    th {
+        position: sticky;
+        top: 0;
+        background: var(--sedge-sunken);
+        font: 600 10px/1 var(--sedge-mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--sedge-fg2);
+        z-index: 1;
+    }
+    th:first-child,
+    td:first-child {
+        width: 36px;
+        text-align: center;
+        color: var(--sedge-fg3);
+        font: 500 10px/1 var(--sedge-mono);
+    }
+    td.cell {
+        cursor: cell;
+        outline: none;
+    }
+    td.cell.selected {
+        background: var(--sedge-accent-dim);
+        box-shadow: inset 0 0 0 1px var(--sedge-accent);
+    }
+    td.cell.cursor {
+        box-shadow: inset 0 0 0 2px var(--sedge-accent);
+    }
+    td.cell.filling {
+        background: linear-gradient(
+            90deg,
+            var(--sedge-sunken) 0%,
+            var(--sedge-hover) 40%,
+            var(--sedge-selected) 50%,
+            var(--sedge-hover) 60%,
+            var(--sedge-sunken) 100%
+        );
+        background-size: 300% 100%;
+        animation: shimmer 1.2s linear infinite;
+        color: transparent;
+    }
+    td.cell.landed {
+        animation: land 700ms ease-out;
+    }
+    @keyframes shimmer {
+        from {
+            background-position: 100% 0;
+        }
+        to {
+            background-position: -200% 0;
+        }
+    }
+    @keyframes land {
+        from {
+            background: var(--sedge-accent-dim);
+        }
+    }
+    .feeling {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .feeling i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--sedge-fg3);
+    }
+    .feeling[data-feeling='happy'] i {
+        background: var(--sedge-accent);
+    }
+    .feeling[data-feeling='unhappy'] i {
+        background: var(--sedge-danger);
+    }
+    .feeling[data-feeling='blocked'] i {
+        background: var(--sedge-warning);
+    }
+    td input {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        outline: none;
+    }
+    .error {
+        color: var(--sedge-danger);
+        font-size: var(--sedge-text-meta);
+        margin: 0;
+    }
+    :root[data-view='tile'] .sheet {
+        padding: var(--sedge-space-2);
+    }
+    :root[data-view='tile'] .bar span:not(.spacer) {
+        display: none;
+    }
+</style>
+<div class="sheet">
+    <div class="bar">
+        <ui-button><button id="undo" aria-label="Undo">Undo</button></ui-button>
+        <span id="hint">Select cells under Feeling or Next step, then fill them</span>
+        <span class="spacer"></span>
+        <ui-button
+            ><button id="fill" aria-label="Fill the selected cells with sedge">
+                Fill with sedge
+            </button></ui-button
+        >
+    </div>
+    <div class="wrap"><table id="table" role="grid" aria-label="Customer feedback"></table></div>
+    <p class="error" id="error" hidden></p>
+</div>
+<script type="module">
+    const COLUMNS = [
+        ['title', 'Customer', 120],
+        ['feedback', 'Feedback', null],
+        ['feeling', 'Feeling', 130],
+        ['next', 'Next step', 260],
+    ];
+    const FILLABLE = new Set(['feeling', 'next']);
+    const table = document.getElementById('table');
+    const error = document.getElementById('error');
+    const fail = (e) => {
+        error.hidden = false;
+        error.textContent = e.message;
+    };
+    const esc = (s) =>
+        String(s ?? '').replace(
+            /[&<>"]/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+
+    let rows = [];
+    let cursor = { row: 0, col: 2 };
+    let anchor = null;
+    let editing = null;
+    const filling = new Set();
+    const landed = new Set();
+    const undo = [];
+
+    const key = (row, col) => `${row}:${col}`;
+    const selected = () => {
+        const from = anchor ?? cursor;
+        const [r1, r2] = [Math.min(from.row, cursor.row), Math.max(from.row, cursor.row)];
+        const [c1, c2] = [Math.min(from.col, cursor.col), Math.max(from.col, cursor.col)];
+        const out = [];
+        for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) out.push({ row: r, col: c });
+        return out;
+    };
+    const change = async (record, field, value) => {
+        undo.push({ id: record.id, field, value: record[field] ?? '' });
+        await sedge.put({ [field]: value }, { id: record.id, merge: true }).catch(fail);
+    };
+    const cellText = (field, value) =>
+        field === 'feeling' && value
+            ? `<span class="feeling" data-feeling="${esc(value)}"><i></i>${esc(value)}</span>`
+            : esc(value);
+
+    function render({ records }) {
+        rows = records;
+        const pick = new Set(selected().map((s) => key(s.row, s.col)));
+        table.innerHTML =
+            `<thead><tr><th aria-label="Row"></th>${COLUMNS.map(
+                ([, label, w]) => `<th${w ? ` style="width:${w}px"` : ''}>${label}</th>`,
+            ).join('')}</tr></thead><tbody>` +
+            rows
+                .map(
+                    (r, row) =>
+                        `<tr><td>${row + 1}</td>${COLUMNS.map(([field], col) => {
+                            const k = key(row, col + 1);
+                            const classes = [
+                                'cell',
+                                pick.has(k) && 'selected',
+                                cursor.row === row && cursor.col === col + 1 && 'cursor',
+                                filling.has(`${r.id}:${field}`) && 'filling',
+                                landed.has(`${r.id}:${field}`) && 'landed',
+                            ]
+                                .filter(Boolean)
+                                .join(' ');
+                            const inner =
+                                editing && editing.row === row && editing.col === col + 1
+                                    ? `<input value="${esc(r[field])}" aria-label="${field}">`
+                                    : cellText(field, r[field]);
+                            return `<td class="${classes}" role="gridcell" data-row="${row}" data-col="${col + 1}" title="${esc(r[field])}">${inner}</td>`;
+                        }).join('')}</tr>`,
+                )
+                .join('') +
+            '</tbody>';
+        landed.clear();
+        const input = table.querySelector('td input');
+        if (input) {
+            input.focus();
+            input.select();
+            const done = (keep) => {
+                const { row, col } = editing;
+                editing = null;
+                if (keep) change(rows[row], COLUMNS[col - 1][0], input.value);
+                else render(sedge.state);
+            };
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') done(true);
+                if (e.key === 'Escape') done(false);
+            });
+            input.addEventListener('blur', () => editing && done(true));
+        }
+    }
+
+    table.addEventListener('pointerdown', (e) => {
+        const td = e.target.closest('td.cell');
+        if (!td || editing) return;
+        const at = { row: Number(td.dataset.row), col: Number(td.dataset.col) };
+        if (e.shiftKey) anchor ??= cursor;
+        else anchor = null;
+        cursor = at;
+        render(sedge.state);
+    });
+    table.addEventListener('dblclick', (e) => {
+        const td = e.target.closest('td.cell');
+        if (!td) return;
+        editing = { row: Number(td.dataset.row), col: Number(td.dataset.col) };
+        render(sedge.state);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (editing) return;
+        const moves = {
+            ArrowUp: [-1, 0],
+            ArrowDown: [1, 0],
+            ArrowLeft: [0, -1],
+            ArrowRight: [0, 1],
+        };
+        if (moves[e.key]) {
+            e.preventDefault();
+            if (e.shiftKey) anchor ??= cursor;
+            else anchor = null;
+            const [dr, dc] = moves[e.key];
+            cursor = {
+                row: Math.max(0, Math.min(rows.length - 1, cursor.row + dr)),
+                col: Math.max(1, Math.min(COLUMNS.length, cursor.col + dc)),
+            };
+            render(sedge.state);
+        } else if (e.key === 'Enter') {
+            editing = { ...cursor };
+            render(sedge.state);
+        }
+    });
+
+    // One question per row, for the selected cells that are sedge's to fill.
+    document.getElementById('fill').addEventListener('click', async () => {
+        const byRow = new Map();
+        for (const { row, col } of selected()) {
+            const field = COLUMNS[col - 1][0];
+            if (!FILLABLE.has(field)) continue;
+            byRow.set(row, [...(byRow.get(row) ?? []), field]);
+        }
+        if (byRow.size === 0)
+            return fail(new Error('Select cells under Feeling or Next step first.'));
+        error.hidden = true;
+        await Promise.all(
+            [...byRow].map(async ([row, fields]) => {
+                const record = rows[row];
+                for (const f of fields) filling.add(`${record.id}:${f}`);
+                render(sedge.state);
+                try {
+                    const answer = await sedge.ask(
+                        `Customer ${record.title} wrote: "${record.feedback}". Reply with only JSON: {"feeling": one of "happy", "neutral", "unhappy", "blocked", "next": the next step for the team in under ten words}.`,
+                    );
+                    const json = JSON.parse(String(answer).match(/\{[\s\S]*\}/)?.[0] ?? '{}');
+                    const change = Object.fromEntries(
+                        fields.filter((f) => json[f]).map((f) => [f, json[f]]),
+                    );
+                    for (const f of fields) {
+                        undo.push({ id: record.id, field: f, value: record[f] ?? '' });
+                        landed.add(`${record.id}:${f}`);
+                    }
+                    await sedge.put(change, { id: record.id, merge: true });
+                } catch (e) {
+                    fail(e);
+                } finally {
+                    for (const f of fields) filling.delete(`${record.id}:${f}`);
+                    render(sedge.state);
+                }
+            }),
+        );
+    });
+    document.getElementById('undo').addEventListener('click', () => {
+        const last = undo.pop();
+        if (last) sedge.put({ [last.field]: last.value }, { id: last.id, merge: true }).catch(fail);
+    });
+
+    sedge.on('change', render);
+    render(await sedge.ready);
+</script>

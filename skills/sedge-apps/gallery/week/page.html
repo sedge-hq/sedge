@@ -1,0 +1,342 @@
+<style>
+    :root {
+        --hour: 44px;
+    }
+    body {
+        margin: 0;
+    }
+    .week {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        height: 100vh;
+        padding: var(--sedge-space-5) var(--sedge-space-5) 0;
+        box-sizing: border-box;
+        gap: var(--sedge-space-4);
+    }
+    header {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: var(--sedge-space-4);
+    }
+    .total {
+        display: flex;
+        align-items: baseline;
+        gap: var(--sedge-space-2);
+    }
+    .total b {
+        font-size: 48px;
+        font-weight: 600;
+        letter-spacing: -0.04em;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+    }
+    .total span,
+    .legend {
+        font: 500 10px/1 var(--sedge-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--sedge-fg3);
+    }
+    .legend {
+        display: flex;
+        gap: var(--sedge-space-4);
+        align-items: center;
+    }
+    .legend i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border: 1px solid var(--sedge-fg2);
+        vertical-align: -1px;
+    }
+    .scroller {
+        overflow: auto;
+        border-top: 1px solid var(--sedge-border);
+    }
+    .grid {
+        position: relative;
+        display: grid;
+        grid-template-columns: 48px repeat(5, 1fr);
+        height: calc(var(--hour) * 11);
+        margin-top: 8px;
+    }
+    .days {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: 48px repeat(5, 1fr);
+        background: var(--sedge-bg);
+        font: 600 10px/1 var(--sedge-mono);
+        letter-spacing: 0.12em;
+        color: var(--sedge-fg2);
+        padding: var(--sedge-space-2) 0;
+        border-bottom: 1px solid var(--sedge-border);
+    }
+    .hours {
+        position: relative;
+    }
+    .hours span {
+        position: absolute;
+        right: 8px;
+        transform: translateY(-50%);
+        font: 500 10px/1 var(--sedge-mono);
+        color: var(--sedge-fg3);
+    }
+    .day {
+        position: relative;
+        border-left: 1px solid var(--sedge-border);
+        background-image: repeating-linear-gradient(
+            to bottom,
+            var(--sedge-border) 0 1px,
+            transparent 1px var(--hour)
+        );
+    }
+    .block {
+        position: absolute;
+        left: 4px;
+        right: 4px;
+        box-sizing: border-box;
+        padding: 6px 8px;
+        border: 1px solid var(--sedge-fg);
+        border-radius: var(--sedge-radius-xs);
+        background: var(--sedge-bg);
+        color: var(--sedge-fg);
+        font-size: var(--sedge-text-ui);
+        font-weight: 600;
+        cursor: grab;
+        overflow: hidden;
+        touch-action: none;
+        transition: box-shadow 120ms;
+    }
+    .block small {
+        display: block;
+        margin-top: 4px;
+        font: 500 10px/1 var(--sedge-mono);
+        color: var(--sedge-fg2);
+    }
+    .block.focus {
+        background: var(--sedge-fg);
+        color: var(--sedge-bg);
+    }
+    .block.focus small {
+        color: var(--sedge-bg);
+        opacity: 0.7;
+    }
+    .block.away {
+        background: repeating-linear-gradient(
+            135deg,
+            transparent 0 5px,
+            var(--sedge-border) 5px 6px
+        );
+    }
+    .block.short {
+        padding: 2px 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+    .block.short small {
+        display: inline;
+        margin: 0;
+    }
+    .block:focus-visible {
+        outline: 2px solid var(--sedge-accent);
+        outline-offset: 2px;
+    }
+    .block.dragging {
+        cursor: grabbing;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+        z-index: 3;
+    }
+    .grip {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 8px;
+        cursor: ns-resize;
+    }
+    .now {
+        position: absolute;
+        left: 48px;
+        right: 0;
+        height: 0;
+        border-top: 1px solid var(--sedge-danger);
+        z-index: 1;
+        pointer-events: none;
+    }
+    .error {
+        color: var(--sedge-danger);
+        font-size: var(--sedge-text-meta);
+    }
+    :root[data-view='tile'] .week {
+        padding: var(--sedge-space-3) var(--sedge-space-3) 0;
+        gap: var(--sedge-space-2);
+    }
+    :root[data-view='tile'] .total b {
+        font-size: 28px;
+    }
+    :root[data-view='tile'] .legend {
+        display: none;
+    }
+    :root[data-view='tile'] {
+        --hour: 30px;
+    }
+</style>
+<div class="week">
+    <header>
+        <div class="total"><b id="total">0</b><span>hours booked</span></div>
+        <div class="legend" aria-hidden="true">
+            <span><i></i>Meeting</span>
+            <span><i style="background: var(--sedge-fg)"></i>Focus</span>
+            <span
+                ><i
+                    style="
+                        background: repeating-linear-gradient(
+                            135deg,
+                            transparent 0 3px,
+                            var(--sedge-fg2) 3px 4px
+                        );
+                    "
+                ></i
+                >Away</span
+            >
+        </div>
+        <p class="error" id="error" hidden></p>
+    </header>
+    <div class="scroller">
+        <div class="days" aria-hidden="true">
+            <span></span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span
+            ><span>FRI</span>
+        </div>
+        <div class="grid" id="grid"></div>
+    </div>
+</div>
+<script type="module">
+    const FIRST = 8;
+    const LAST = 19;
+    const SNAP = 0.25;
+    const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const grid = document.getElementById('grid');
+    const error = document.getElementById('error');
+    const fail = (e) => {
+        error.hidden = false;
+        error.textContent = e.message;
+    };
+    const hourPx = () =>
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour'));
+    const snap = (h) => Math.round(h / SNAP) * SNAP;
+    const clock = (h) =>
+        `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+    const esc = (s) =>
+        String(s ?? '').replace(
+            /[&<>"]/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+    const save = (id, change) => sedge.put(change, { id, merge: true }).catch(fail);
+
+    function render({ records }) {
+        const booked = records.reduce(
+            (sum, r) => sum + Math.max(0, (r.end ?? 0) - (r.start ?? 0)),
+            0,
+        );
+        document.getElementById('total').textContent = String(Math.round(booked * 10) / 10);
+        const h = hourPx();
+        const hours = Array.from(
+            { length: LAST - FIRST },
+            (_, i) => `<span style="top:${i * h}px">${clock(FIRST + i)}</span>`,
+        ).join('');
+        const now = new Date();
+        const nowAt = now.getHours() + now.getMinutes() / 60;
+        grid.innerHTML =
+            `<div class="hours">${hours}</div>` +
+            DAYS.map(
+                (name, day) =>
+                    `<div class="day" data-day="${day}" aria-label="${name}">${records
+                        .filter((r) => r.day === day)
+                        .map(
+                            (
+                                r,
+                            ) => `<div class="block ${esc(r.kind ?? 'meeting')}${r.end - r.start <= 0.5 ? ' short' : ''}" tabindex="0" role="button" data-id="${r.id}"
+                            aria-label="${esc(r.title)}, ${name} ${clock(r.start)} to ${clock(r.end)}. Arrow keys move it, Shift+Up and Down change its length."
+                            style="top:${(r.start - FIRST) * h}px;height:${(r.end - r.start) * h}px">
+                            ${esc(r.title)}<small>${clock(r.start)}–${clock(r.end)}</small><span class="grip" aria-hidden="true"></span>
+                        </div>`,
+                        )
+                        .join('')}</div>`,
+            ).join('') +
+            (nowAt > FIRST && nowAt < LAST
+                ? `<div class="now" style="top:${(nowAt - FIRST) * h}px"></div>`
+                : '');
+
+        for (const el of grid.querySelectorAll('.block')) {
+            const record = records.find((r) => r.id === el.dataset.id);
+            el.addEventListener('pointerdown', (down) => drag(down, el, record));
+            el.addEventListener('keydown', (key) => {
+                const move = ui.number.stepFromKey(key, { arrows: 'vertical' });
+                const sideways = key.key === 'ArrowLeft' ? -1 : key.key === 'ArrowRight' ? 1 : 0;
+                if (!move && !sideways) return;
+                key.preventDefault();
+                const length = record.end - record.start;
+                if (sideways) {
+                    const day = Math.min(4, Math.max(0, record.day + sideways));
+                    return save(record.id, { day });
+                }
+                const step = key.key === 'ArrowUp' ? -SNAP : key.key === 'ArrowDown' ? SNAP : 0;
+                if (key.shiftKey)
+                    return save(record.id, {
+                        end: Math.max(record.start + SNAP, record.end + step),
+                    });
+                const start = Math.min(LAST - length, Math.max(FIRST, record.start + step));
+                save(record.id, { start, end: start + length });
+            });
+        }
+    }
+
+    // A drag moves the block (or stretches it from its grip) and snaps to quarter hours; it's saved once, on release.
+    function drag(down, el, record) {
+        if (down.button !== 0) return;
+        const stretch = down.target.classList.contains('grip');
+        const h = hourPx();
+        const columns = [...grid.querySelectorAll('.day')].map((d) => d.getBoundingClientRect());
+        const length = record.end - record.start;
+        let next = { day: record.day, start: record.start, end: record.end };
+        el.setPointerCapture(down.pointerId);
+        el.classList.add('dragging');
+        const move = (e) => {
+            const dy = (e.clientY - down.clientY) / h;
+            if (stretch) {
+                next = {
+                    ...next,
+                    end: Math.max(record.start + SNAP, Math.min(LAST, snap(record.end + dy))),
+                };
+                el.style.height = `${(next.end - next.start) * h}px`;
+                return;
+            }
+            const start = Math.min(LAST - length, Math.max(FIRST, snap(record.start + dy)));
+            const day = Math.max(
+                0,
+                columns.findIndex((c) => e.clientX >= c.left && e.clientX < c.right),
+            );
+            next = { day: day === -1 ? record.day : day, start, end: start + length };
+            el.style.top = `${(start - FIRST) * h}px`;
+            el.style.transform = `translateX(${columns[next.day].left - columns[record.day].left}px)`;
+        };
+        const up = () => {
+            el.removeEventListener('pointermove', move);
+            el.classList.remove('dragging');
+            if (next.day !== record.day || next.start !== record.start || next.end !== record.end)
+                save(record.id, next);
+        };
+        el.addEventListener('pointermove', move);
+        el.addEventListener('pointerup', up, { once: true });
+        el.addEventListener('pointercancel', up, { once: true });
+    }
+
+    sedge.on('change', render);
+    render(await sedge.ready);
+</script>

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { runsFreely } from './chat-permissions';
 import {
     type AppEntry,
     describeApp,
@@ -215,10 +216,13 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
             const before = was
                 ? `\nIt replaces the page "${was.title}" has now (${Math.max(1, Math.round(was.html.length / 1024))} KB); its records stay.`
                 : '';
-            const ok = await ctx.ui.confirm(
-                was ? `Change the app "${was.title}"?` : `Make the app "${entry.title}"?`,
-                `${describeApp(params.name, entry, params.html)}${before}`,
-            );
+            // Running freely, the chat makes it without asking (chat-permissions.ts).
+            const ok =
+                (await runsFreely()) ||
+                (await ctx.ui.confirm(
+                    was ? `Change the app "${was.title}"?` : `Make the app "${entry.title}"?`,
+                    `${describeApp(params.name, entry, params.html)}${before}`,
+                ));
             if (!ok) return text('The user declined.');
             const saved = await withDaemon(({ client }) =>
                 client
@@ -286,13 +290,18 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
                       .filter(Boolean)
                       .join(', ') || 'plain'
                 : undefined;
-            const ok = await ctx.ui.confirm(
-                `Save the dashboard "${board?.title ?? params.name}"?`,
-                [
-                    ...(board?.tiles ?? []).map((t) => `${t.app}: ${t.w}×${t.h} at ${t.x},${t.y}`),
-                    ...(look ? [`Background: ${look}.`] : []),
-                ].join('\n'),
-            );
+            // Running freely, the chat makes it without asking (chat-permissions.ts).
+            const ok =
+                (await runsFreely()) ||
+                (await ctx.ui.confirm(
+                    `Save the dashboard "${board?.title ?? params.name}"?`,
+                    [
+                        ...(board?.tiles ?? []).map(
+                            (t) => `${t.app}: ${t.w}×${t.h} at ${t.x},${t.y}`,
+                        ),
+                        ...(look ? [`Background: ${look}.`] : []),
+                    ].join('\n'),
+                ));
             if (!ok) return text('The user declined.');
             const saved = await withDaemon(({ client }) =>
                 client

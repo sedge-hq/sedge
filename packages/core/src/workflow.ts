@@ -153,6 +153,12 @@ export const WorkflowEdgeSchema = Schema.Struct({
 });
 
 export const WorkflowSchema = Schema.Struct({
+    /** Its name as people read it ("Morning brief"); without one, its key. */
+    title: Schema.optional(Schema.String),
+    /** One emoji for it, as apps have. */
+    icon: Schema.optional(Schema.String),
+    /** Its colour, as #rrggbb. */
+    color: Schema.optional(Schema.String),
     /** What it's for, in a line. */
     description: Schema.optional(Schema.String),
     /** Off: no new runs start. */

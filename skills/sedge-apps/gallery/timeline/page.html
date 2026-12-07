@@ -1,0 +1,359 @@
+<style>
+    body {
+        margin: 0;
+    }
+    .editor {
+        height: 100vh;
+        display: grid;
+        grid-template-rows: 1fr auto;
+        gap: var(--sedge-space-3);
+        padding: var(--sedge-space-4);
+        box-sizing: border-box;
+    }
+    .preview {
+        position: relative;
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-sm);
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        min-height: 120px;
+        background:
+            linear-gradient(var(--sedge-border) 1px, transparent 1px) 0 0 / 100% 33.33%,
+            linear-gradient(90deg, var(--sedge-border) 1px, transparent 1px) 0 0 / 33.33% 100%;
+    }
+    .preview h1 {
+        margin: 0;
+        font-size: clamp(32px, 9vw, 96px);
+        font-weight: 600;
+        letter-spacing: -0.05em;
+        transition: opacity 160ms;
+    }
+    .preview .tc {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        font: 600 11px/1 var(--sedge-mono);
+        color: var(--sedge-fg2);
+    }
+    .tl {
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-sm);
+        overflow: hidden;
+    }
+    .transport {
+        display: flex;
+        align-items: center;
+        gap: var(--sedge-space-2);
+        padding: var(--sedge-space-2);
+        border-bottom: 1px solid var(--sedge-border);
+        font: 500 10px/1 var(--sedge-mono);
+        letter-spacing: 0.12em;
+        color: var(--sedge-fg3);
+    }
+    .transport .spacer {
+        flex: 1;
+    }
+    .transport button {
+        width: 26px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--sedge-border);
+        border-radius: var(--sedge-radius-xs);
+        background: transparent;
+        color: var(--sedge-fg);
+        cursor: pointer;
+    }
+    .rows {
+        position: relative;
+        display: grid;
+        grid-template-columns: 44px 1fr;
+    }
+    .ruler,
+    .lane {
+        position: relative;
+        height: 34px;
+        border-bottom: 1px solid var(--sedge-border);
+    }
+    .ruler {
+        height: 22px;
+    }
+    .ruler span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-left: 1px solid var(--sedge-border);
+        padding: 4px;
+        font: 500 9px/1 var(--sedge-mono);
+        color: var(--sedge-fg3);
+    }
+    .name {
+        display: grid;
+        place-items: center;
+        border-right: 1px solid var(--sedge-border);
+        border-bottom: 1px solid var(--sedge-border);
+        font: 600 10px/1 var(--sedge-mono);
+        color: var(--sedge-fg2);
+    }
+    .clip {
+        position: absolute;
+        top: 4px;
+        bottom: 4px;
+        box-sizing: border-box;
+        border: 1px solid var(--sedge-fg);
+        border-radius: var(--sedge-radius-xs);
+        background: var(--sedge-bg);
+        font: 500 10px/1 var(--sedge-mono);
+        padding: 0 6px;
+        display: flex;
+        align-items: center;
+        overflow: hidden;
+        white-space: nowrap;
+        cursor: grab;
+        touch-action: none;
+    }
+    .clip.v1 {
+        background: var(--sedge-fg);
+        color: var(--sedge-bg);
+    }
+    .clip canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0.6;
+    }
+    .clip span {
+        position: relative;
+        background: var(--sedge-bg);
+        padding: 2px 3px;
+    }
+    .clip.v1 span {
+        background: transparent;
+    }
+    .clip:focus-visible {
+        outline: 2px solid var(--sedge-accent);
+        outline-offset: 1px;
+    }
+    .clip.dragging {
+        cursor: grabbing;
+        z-index: 2;
+    }
+    .head {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 0;
+        border-left: 1px solid var(--sedge-accent);
+        pointer-events: none;
+        z-index: 3;
+    }
+    .head::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: -6px;
+        border: 6px solid transparent;
+        border-top: 8px solid var(--sedge-accent);
+    }
+    .scrub {
+        position: absolute;
+        left: 44px;
+        right: 0;
+        top: 0;
+        height: 22px;
+        cursor: ew-resize;
+        z-index: 4;
+    }
+    .error {
+        color: var(--sedge-danger);
+        font-size: var(--sedge-text-meta);
+        margin: 0;
+    }
+    :root[data-view='tile'] .editor {
+        padding: var(--sedge-space-2);
+        gap: var(--sedge-space-2);
+    }
+</style>
+<div class="editor">
+    <div class="preview" aria-live="polite">
+        <span class="tc" id="tc">00:00:00</span>
+        <h1 id="frame">Open.</h1>
+    </div>
+    <div class="tl">
+        <div class="transport">
+            <button id="start" aria-label="Back to the start">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+                    <path d="M1 1h1.5v8H1zM9 1 3 5l6 4z" />
+                </svg>
+            </button>
+            <button id="play" aria-label="Play">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+                    <path id="icon" d="M2 1v8l7-4z" />
+                </svg>
+            </button>
+            <span class="spacer"></span><span id="count">0 CLIPS · 24 FPS</span>
+        </div>
+        <div class="rows" id="rows"></div>
+    </div>
+    <p class="error" id="error" hidden></p>
+</div>
+<script type="module">
+    const TRACKS = ['V2', 'V1', 'A1', 'A2'];
+    const rowsEl = document.getElementById('rows');
+    const error = document.getElementById('error');
+    const fail = (e) => {
+        error.hidden = false;
+        error.textContent = e.message;
+    };
+    const esc = (s) =>
+        String(s ?? '').replace(
+            /[&<>"]/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+    let clips = [];
+    let at = 0;
+    let playing = null;
+    const length = () => Math.max(20, ...clips.map((c) => c.start + c.length));
+    const pxPerSecond = () => (rowsEl.clientWidth - 44) / length();
+    const tc = (s) => {
+        const frames = Math.floor((s % 1) * 24);
+        return `00:${String(Math.floor(s)).padStart(2, '0')}:${String(frames).padStart(2, '0')}`;
+    };
+
+    // A waveform from the clip's id: the same clip always looks the same.
+    function wave(canvas, seed) {
+        const ctx = canvas.getContext('2d');
+        const w = (canvas.width = canvas.clientWidth * devicePixelRatio);
+        const h = (canvas.height = canvas.clientHeight * devicePixelRatio);
+        let x = [...seed].reduce((a, c) => a + c.charCodeAt(0), 7);
+        const rand = () => (x = (x * 9301 + 49297) % 233280) / 233280;
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sedge-fg2');
+        for (let i = 0; i < w; i += 4 * devicePixelRatio) {
+            const amp = (0.25 + 0.75 * Math.abs(Math.sin(i / 37) * rand())) * h * 0.8;
+            ctx.fillRect(i, (h - amp) / 2, 2 * devicePixelRatio, amp);
+        }
+    }
+
+    function render({ records }) {
+        clips = records.filter((r) => TRACKS.includes(r.track));
+        document.getElementById('count').textContent = `${clips.length} CLIPS · 24 FPS`;
+        const pps = pxPerSecond();
+        const ticks = Array.from(
+            { length: Math.ceil(length() / 4) + 1 },
+            (_, i) => `<span style="left:${i * 4 * pps}px">${i * 4}s</span>`,
+        ).join('');
+        rowsEl.innerHTML =
+            `<div class="name"></div><div class="ruler">${ticks}</div>` +
+            TRACKS.map(
+                (t) =>
+                    `<div class="name">${t}</div><div class="lane" data-track="${t}">${clips
+                        .filter((c) => c.track === t)
+                        .map(
+                            (
+                                c,
+                            ) => `<div class="clip ${t.toLowerCase()}" tabindex="0" role="button" data-id="${c.id}"
+                            aria-label="${esc(c.title)} on ${t}, ${c.start}s for ${c.length}s. Left and Right move it."
+                            style="left:${c.start * pps}px;width:${c.length * pps}px">${t.startsWith('A') ? '<canvas></canvas>' : ''}<span>${esc(c.title)}</span></div>`,
+                        )
+                        .join('')}</div>`,
+            ).join('') +
+            `<div class="scrub" id="scrub" role="slider" tabindex="0" aria-label="Playhead" aria-valuemin="0" aria-valuemax="${length()}"></div><div class="head" id="head"></div>`;
+        for (const el of rowsEl.querySelectorAll('.clip')) {
+            const clip = clips.find((c) => c.id === el.dataset.id);
+            const canvas = el.querySelector('canvas');
+            if (canvas) wave(canvas, clip.id);
+            el.addEventListener('pointerdown', (down) => drag(down, el, clip));
+            el.addEventListener('keydown', (e) => {
+                const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                sedge
+                    .put({ start: Math.max(0, clip.start + step) }, { id: clip.id, merge: true })
+                    .catch(fail);
+            });
+        }
+        const scrub = document.getElementById('scrub');
+        scrub.addEventListener('pointerdown', (down) => {
+            scrub.setPointerCapture(down.pointerId);
+            const go = (e) =>
+                seek((e.clientX - scrub.getBoundingClientRect().left) / pxPerSecond());
+            go(down);
+            scrub.addEventListener('pointermove', go);
+            scrub.addEventListener(
+                'pointerup',
+                () => scrub.removeEventListener('pointermove', go),
+                { once: true },
+            );
+        });
+        scrub.addEventListener('keydown', (e) => {
+            const move = ui.number.stepFromKey(e);
+            if (!move) return;
+            e.preventDefault();
+            seek(ui.number.stepBy(at, move, { min: 0, max: length(), step: 1 / 24, largeStep: 1 }));
+        });
+        seek(at);
+    }
+
+    function seek(seconds) {
+        at = Math.max(0, Math.min(length(), seconds));
+        document.getElementById('head').style.left = `${44 + at * pxPerSecond()}px`;
+        document.getElementById('scrub')?.setAttribute('aria-valuenow', at.toFixed(2));
+        document.getElementById('tc').textContent = tc(at);
+        const shown =
+            clips.find((c) => c.track === 'V2' && at >= c.start && at < c.start + c.length) ??
+            clips.find((c) => c.track === 'V1' && at >= c.start && at < c.start + c.length);
+        const frame = document.getElementById('frame');
+        const text = shown ? `${shown.title}.` : '';
+        if (frame.textContent !== text) frame.textContent = text;
+    }
+
+    function drag(down, el, clip) {
+        if (down.button !== 0) return;
+        el.setPointerCapture(down.pointerId);
+        el.classList.add('dragging');
+        const pps = pxPerSecond();
+        let start = clip.start;
+        const move = (e) => {
+            start = Math.max(0, Math.round(clip.start + (e.clientX - down.clientX) / pps));
+            el.style.left = `${start * pps}px`;
+        };
+        el.addEventListener('pointermove', move);
+        el.addEventListener(
+            'pointerup',
+            () => {
+                el.removeEventListener('pointermove', move);
+                el.classList.remove('dragging');
+                if (start !== clip.start)
+                    sedge.put({ start }, { id: clip.id, merge: true }).catch(fail);
+            },
+            { once: true },
+        );
+    }
+
+    // Playing moves the playhead on the display's frames, and stops at the end.
+    function play(on) {
+        document
+            .getElementById('icon')
+            .setAttribute('d', on ? 'M2 1h2.5v8H2zM5.5 1H8v8H5.5z' : 'M2 1v8l7-4z');
+        document.getElementById('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
+        if (!on) return void (playing = null);
+        let last = performance.now();
+        const frame = (now) => {
+            if (!playing) return;
+            seek(at + (now - last) / 1000);
+            last = now;
+            if (at >= length()) return play(false);
+            playing = requestAnimationFrame(frame);
+        };
+        playing = requestAnimationFrame(frame);
+    }
+    document.getElementById('play').addEventListener('click', () => play(!playing));
+    document.getElementById('start').addEventListener('click', () => seek(0));
+    new ResizeObserver(() => render(sedge.state)).observe(rowsEl);
+
+    sedge.on('change', render);
+    render(await sedge.ready);
+    seek(2);
+</script>

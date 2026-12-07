@@ -5,6 +5,7 @@ import { Menu } from 'nsh/desktop';
 import { AppView, reloadApp } from '../app-view';
 import {
     appOf,
+    emojiOf,
     dashboards,
     loadApps,
     openApp,
@@ -17,13 +18,14 @@ import { chooseOption } from '../modelpicker';
 import { screen } from '../shell';
 import { daemon, failure } from '../store';
 import { C, S, T } from '../theme';
+import { chooseLook } from '../look-sheet';
 import { Button, Header, IconButton, Muted, tip } from '../ui';
 import { SidePanel } from '../side-panel';
 import { AskPanel, draftIn } from './workflow-chat';
 import { showToast } from '../chatmeta';
 
 /** Ask sedge is open beside apps. */
-const asking = signal(false);
+export const asking = signal(false);
 
 /** What sedge is told with each message from beside an app. */
 const context = (name: string) => {
@@ -45,7 +47,7 @@ export const putAppOnDashboard = (name: string) =>
             })),
             {
                 value: '\u0000new',
-                label: 'New dashboard…',
+                label: 'New dashboard',
                 detail: 'A dashboard with this app on it',
             },
         ],
@@ -94,6 +96,16 @@ export function askAboutApp(name: string) {
     asking.set(true);
 }
 
+/** Gives an app another emoji or tile colour: its entry changes, its page and records stay. */
+export async function setAppLook(
+    name: string,
+    look: { icon?: string; color?: string; description?: string },
+) {
+    const read = await daemon.call<{ entry: AppEntry; html: string }>('App', { name });
+    await daemon.call('SaveApp', { name, entry: { ...read.entry, ...look }, html: read.html });
+    await loadApps();
+}
+
 /** Gives an app a new title: its entry changes, its page and records stay. */
 export async function renameApp(name: string, title: string) {
     const read = await daemon.call<{ entry: AppEntry; html: string }>('App', { name });
@@ -107,7 +119,20 @@ export function AppScreen(props: { name: string }) {
 
     return (
         <View style={{ flex: 1 }}>
-            <Header title={app()?.entry.title ?? props.name} summary={app()?.entry.description}>
+            <Header
+                title={app()?.entry.title ?? props.name}
+                summary={app()?.entry.description}
+                onSummary={(description) =>
+                    void setAppLook(props.name, { description }).catch((e) => showToast(failure(e)))
+                }
+                glyph={emojiOf(app()?.entry.icon)}
+                glyphColor={app()?.entry.color}
+                icon="panel"
+                onGlyph={() => chooseLook('app', props.name)}
+                onRename={(title) =>
+                    void renameApp(props.name, title).catch((e) => showToast(failure(e)))
+                }
+            >
                 <View tooltip={tip('Reload the app')}>
                     <IconButton
                         name="retry"
@@ -127,11 +152,11 @@ export function AppScreen(props: { name: string }) {
                     onPress={() =>
                         void Menu.popup([
                             {
-                                label: 'Put on a dashboard…',
+                                label: 'Put on a dashboard',
                                 onSelect: () => putAppOnDashboard(props.name),
                             },
                             { type: 'separator' },
-                            { label: 'Remove app…', onSelect: () => removeApp(props.name) },
+                            { label: 'Remove app', onSelect: () => removeApp(props.name) },
                         ])
                     }
                 />
@@ -171,10 +196,11 @@ export function AppScreen(props: { name: string }) {
                                 intro={{
                                     title: 'Change this app',
                                     text: "Say what to change, or ask about what's in it. Sedge asks before it saves.",
+                                    // Any app's: a board, a synth or a practice room.
                                     examples: [
-                                        'Add a due date to the cards',
-                                        'Add a column for blocked',
                                         'Make it denser',
+                                        'Add keyboard shortcuts',
+                                        'What does it keep in its records?',
                                     ],
                                 }}
                                 placeholder={`Ask sedge about ${app()?.entry.title ?? props.name}`}

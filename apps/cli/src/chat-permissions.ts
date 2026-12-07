@@ -88,6 +88,13 @@ const SEDGE_MODES: Record<string, string> = {
  * "Ask first" for the chat you're in: `/permissions` in the TUI, the composer's chip in the desktop
  * app. Runs nobody is watching have rules of their own in the daemon (host.ts).
  */
+/**
+ * This chat's mode now, for the tools that ask on their own before they make something (saving an
+ * app, a dashboard or a workflow): running freely, they don't. Set once the chat's permissions are on.
+ */
+let modeNow: () => Promise<string> = async () => 'ask';
+export const runsFreely = async () => (await modeNow()) === 'allow';
+
 export const chatPermissions = (paths: SedgePaths) => {
     // Outlives a session: a fork starts from an earlier point of the old one, which may be from
     // before you told it to ask, and must not go back to running freely.
@@ -109,6 +116,7 @@ export const chatPermissions = (paths: SedgePaths) => {
             );
             return { mode, allowed: [] };
         };
+        modeNow = async () => (await choice()).mode;
         const show = async (ctx: ExtensionContext) =>
             ctx.ui.setStatus(
                 STATUS,

@@ -5,7 +5,7 @@
 // selected, the right shows the runs, and a run you pick lights the steps it went through. The
 // geometry is workflow-canvas.ts; the TUI shows the same graphs as outlines (/workflows).
 import { Canvas, cleanup, effect, Scroll as ScrollBox, signal, Text, untracked, View } from 'nsh';
-import { Input } from 'nsh/base';
+import { AlertDialog, Input } from 'nsh/base';
 import fs from 'fs/promises';
 import { Paths } from 'sedge-native';
 import { chooseFile } from '../projects';
@@ -28,6 +28,16 @@ import { apps } from '../apps';
 import { holding } from '../drag';
 import { Icon } from '../glyphs';
 import { Popup } from '../popup';
+import { showToast } from '../chatmeta';
+import { chooseLook } from '../look-sheet';
+import { isPinned, pinsOf, setPin } from '../pins';
+import { isArchived, setItemArchived } from '../archive';
+import { pinnedFirst } from '../pin-order';
+import { screen } from '../shell';
+import { emojiOf } from '../apps';
+import { Tile } from './apps-page';
+import { startChat } from './chat';
+import { WORKFLOW_STARTERS } from '../../../../packages/core/src/starters';
 import {
     agents,
     connections,
@@ -37,9 +47,10 @@ import {
     namedValues,
     status,
     type ConnectionInfo,
+    onRefresh,
 } from '../store';
 import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM } from '../theme';
-import { Button, Header, Muted } from '../ui';
+import { Button, Header, IconButton, Muted } from '../ui';
 import {
     freshNode,
     HEAD_H,
@@ -83,6 +94,12 @@ type Run = {
 };
 
 const list = signal<Info[] | null>(null);
+/** The saved workflows' names, once loaded (⌘K lists them). */
+export const workflowNames = () => (list() ?? []).map((w) => w.name);
+/** A saved workflow, as the list has it. */
+export const workflowOf = (name: string) => list()?.find((w) => w.name === name)?.workflow;
+/** A workflow's name as people read it: its title, else its key. */
+export const workflowTitle = (name: string) => workflowOf(name)?.title ?? name;
 /** The workflow open on the canvas, as saved, and as you're changing it. */
 const open = signal<string | null>(null);
 export const draft = signal<Workflow | null>(null);
@@ -153,6 +170,9 @@ async function takeSedgesVersion() {
     else (draft.set(saved), void loadRuns());
 }
 const creating = signal(false);
+
+// Kept current with everything else, for the sidebar's pinned workflows and ⌘K.
+onRefresh(() => loadWorkflows());
 
 export async function loadWorkflows() {
     try {
@@ -251,6 +271,108 @@ async function runNow() {
         problem.set(failure(e));
     }
 }
+
+/**
+ * Changes a saved workflow's title, icon, colour or on/off and saves it, without what you're
+ * drawing: the open draft takes the same change and stays as dirty as it was.
+ */
+export async function updateWorkflow(name: string, change: Partial<Workflow>) {
+    const saved = workflowOf(name);
+    if (!saved) {
+        if (open() === name && draft()) draft.set({ ...draft()!, ...change });
+        return;
+    }
+    await daemon.call('SaveWorkflow', { name, workflow: { ...saved, ...change } });
+    if (open() === name && draft()) draft.set({ ...draft()!, ...change });
+    await loadWorkflows();
+}
+
+export const setWorkflowLook = (name: string, look: { icon?: string; color?: string }) =>
+    updateWorkflow(name, look);
+
+/** Starts a run now, by hand. */
+async function runWorkflow(name: string) {
+    try {
+        await daemon.call('RunWorkflow', {
+            name,
+            text: `Run by hand from the app, ${new Date().toLocaleTimeString()}`,
+        });
+        setTimeout(() => void loadRuns(), 800);
+    } catch (e) {
+        showToast(failure(e));
+    }
+}
+
+/** Archives a workflow: out of the lists, and turned off so nothing hidden runs; back, it stays off. */
+async function archiveWorkflow(name: string, on: boolean) {
+    if (on && workflowOf(name)?.enabled !== false)
+        await updateWorkflow(name, { enabled: false }).catch((e) => showToast(failure(e)));
+    setItemArchived('workflows', name, workflowTitle(name), on);
+    if (on && open() === name) closeOpen();
+}
+
+/** Removes a workflow, after asking; its unfinished runs stop. */
+async function removeWorkflow(name: string) {
+    const { action } = await AlertDialog.show({
+        title: `Delete “${workflowTitle(name)}”?`,
+        description: "Its unfinished runs stop. This can't be undone.",
+        actions: [
+            { id: 'cancel', label: 'Cancel', role: 'cancel' },
+            { id: 'remove', label: 'Delete', role: 'destructive' },
+        ],
+    });
+    if (action !== 'remove') return;
+    if (open() !== name) openWorkflow(name);
+    await removeOpen();
+}
+
+/** Asks for a new title. */
+async function renameWorkflowAsk(name: string) {
+    const { action, value } = await AlertDialog.show({
+        title: 'Rename workflow',
+        actions: [
+            { id: 'cancel', label: 'Cancel', role: 'cancel' },
+            { id: 'ok', label: 'Rename', role: 'default' },
+        ],
+        input: { defaultValue: workflowTitle(name), required: true, selectTextOnFocus: true },
+    });
+    if (action === 'ok' && value?.trim())
+        void updateWorkflow(name, { title: value.trim() }).catch((e) => showToast(failure(e)));
+}
+
+/** One workflow's menu: on its tile, its name and its "…". */
+export const workflowMenu = (name: string): MenuItem[] => {
+    const w = workflowOf(name);
+    const pinned = isPinned('workflows', name);
+    const archived = isArchived('workflows', name);
+    return [
+        { label: 'Open', onSelect: () => (screen.set('workflows'), openWorkflow(name)) },
+        { label: 'Run now', disabled: !w, onSelect: () => void runWorkflow(name) },
+        {
+            label: w?.enabled === false ? 'Turn on' : 'Turn off',
+            disabled: !w,
+            onSelect: () =>
+                void updateWorkflow(name, {
+                    enabled: w?.enabled === false ? undefined : false,
+                }).catch((e) => showToast(failure(e))),
+        },
+        {
+            label: `Export as ${SFLOW_EXTENSION}`,
+            onSelect: () => (openWorkflow(name), void exportOpen()),
+        },
+        ...shareMenu().slice(1),
+        { type: 'separator' },
+        { label: 'Rename', onSelect: () => void renameWorkflowAsk(name) },
+        { label: 'Icon and colour', onSelect: () => chooseLook('workflow', name) },
+        { label: pinned ? 'Unpin' : 'Pin', onSelect: () => setPin('workflows', name, !pinned) },
+        { type: 'separator' },
+        {
+            label: archived ? 'Unarchive' : 'Archive',
+            onSelect: () => void archiveWorkflow(name, !archived),
+        },
+        { label: 'Delete', destructive: true, onSelect: () => void removeWorkflow(name) },
+    ];
+};
 
 async function removeOpen() {
     const name = open();
@@ -686,7 +808,7 @@ function Field(props: {
                 </Text>
                 <If when={props.values}>
                     <Button
-                        label="Insert value…"
+                        label="Insert value"
                         onPress={() =>
                             chooseOption('Insert a value', props.values!(), null, (v) =>
                                 props.onChange(`${props.value}${v}`),
@@ -901,7 +1023,7 @@ export function Inspector(props: { id: string }) {
                             })),
                             {
                                 value: NEW_AGENT,
-                                label: 'New agent…',
+                                label: 'New agent',
                                 detail: 'Make one for this step',
                             },
                         ]}
@@ -1297,7 +1419,7 @@ const shareMenu = (): MenuItem[] => [
         onSelect: () => void exportOpen(),
     },
     {
-        label: 'Import a .sflow file…',
+        label: 'Import a .sflow file',
         onSelect: () =>
             void chooseFile(downloads(), 'Open a .sflow workflow').then(
                 (path) => path && void importSflow(path),
@@ -1482,12 +1604,122 @@ function NewWorkflow() {
 
 // ── The page ───────────────────────────────────────────────────────────────────────────────────
 
+/** Back to every workflow. */
+const closeOpen = () => (open.set(null), draft.set(null), dirty.set(false));
+/** The workflow open on the page, if one is (its tab is named after it). */
+export const openWorkflowName = () => open();
+/** The Workflows page: all of them, or (pressed again while there) back to all from the one open. */
+export function showWorkflows() {
+    if (screen() === 'workflows') closeOpen();
+    else screen.set('workflows');
+}
+
+/** New workflow: from scratch, or one of the starters, whose prompt goes in a new chat. */
+export const newWorkflowItems = (): MenuItem[] => [
+    {
+        label: 'From scratch',
+        onSelect: () => (screen.set('workflows'), closeOpen(), creating.set(true)),
+    },
+    { type: 'separator' },
+    ...WORKFLOW_STARTERS.map((starter) => ({
+        label: starter.title,
+        detail: starter.detail,
+        onSelect: () => startChat(starter.prompt),
+    })),
+];
+const newWorkflowMenu = () => void Menu.popup(newWorkflowItems());
+
+/** Every workflow as a tile: pinned first, then the rest, newest last; a search narrows them. */
+function Overview(props: { query: () => string }) {
+    const q = () => props.query().trim().toLowerCase();
+    const fits = (w: Info) =>
+        !q() ||
+        [w.name, w.workflow.title, w.workflow.description].some((t) =>
+            t?.toLowerCase().includes(q()),
+        );
+    const all = () =>
+        pinnedFirst(list() ?? [], (w) => w.name, pinsOf('workflows')).filter(
+            (w) => fits(w) && !isArchived('workflows', w.name),
+        );
+    const pinned = () => all().filter((w) => isPinned('workflows', w.name));
+    const rest = () => all().filter((w) => !isPinned('workflows', w.name));
+    const tile = (w: () => Info) => (
+        <Tile
+            label={w().workflow.title ?? w().name}
+            detail={w().workflow.description}
+            icon={emojiOf(w().workflow.icon)}
+            glyph="workflow"
+            color={w().workflow.color}
+            pinned={isPinned('workflows', w().name)}
+            sub={
+                w().problems.length
+                    ? 'Needs fixing'
+                    : w().waitingForYou
+                      ? `${w().waitingForYou} waiting for you`
+                      : w().workflow.enabled === false
+                        ? 'Off'
+                        : w().lastRun
+                          ? `${w().lastRun!.status} · ${new Date(w().lastRun!.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+                          : 'No runs yet'
+            }
+            subColor={w().problems.length ? DANGER : w().waitingForYou ? '#d29922' : undefined}
+            onPress={() => openWorkflow(w().name)}
+            menu={() => workflowMenu(w().name)}
+        />
+    );
+    const row = (title: string, of: () => Info[]) => (
+        <If when={of().length}>
+            <View style={{ gap: S.xs }}>
+                <If when={title}>
+                    <Text
+                        style={{
+                            fontSize: T.meta,
+                            fontWeight: '600',
+                            color: C().fg3,
+                            marginLeft: S.sm,
+                        }}
+                    >
+                        {title}
+                    </Text>
+                </If>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.xs }}>
+                    <Each of={of()} key={(w: Info) => w.name}>
+                        {(w) => tile(w)}
+                    </Each>
+                </View>
+            </View>
+        </If>
+    );
+    return (
+        <ScrollBox style={{ flex: 1 }}>
+            <View
+                style={{
+                    padding: S.xl,
+                    gap: S.lg,
+                    width: '100%',
+                    maxWidth: z(1180),
+                    alignSelf: 'center',
+                }}
+            >
+                {row('Pinned', pinned)}
+                {row(pinned().length ? 'Workflows' : '', rest)}
+                <If when={list() && !all().length}>
+                    <Muted>
+                        {q()
+                            ? 'No workflow called that.'
+                            : "No workflows yet. New workflow… draws one, or ask sedge in a chat; a signal's Open as workflow starts from it."}
+                    </Muted>
+                </If>
+            </View>
+        </ScrollBox>
+    );
+}
+
 export function Workflows() {
     void loadWorkflows();
+    const query = signal('');
     effect(() => {
-        // The first workflow opens when nothing is; one opened before the list came, once it has.
-        const first = list()?.[0];
-        if (!open() && first) openWorkflow(first.name);
+        // One opened before the list came opens once it has.
         const waiting = open() && !draft() ? list()?.find((w) => w.name === open()) : undefined;
         if (waiting) (draft.set(waiting.workflow), void loadRuns());
     });
@@ -1503,89 +1735,68 @@ export function Workflows() {
                 if (file) void importSflow(file);
             }}
         >
-            <Header
-                title="Workflows"
-                summary="What happens to an event, step by step: draw it, and sedge runs it."
-            >
-                <Button label="New workflow…" icon="plus" onPress={() => creating.set(true)} />
-            </Header>
-            <View style={{ flex: 1, flexDirection: 'row' }}>
-                {/* Your workflows. */}
-                <View
-                    style={{
-                        width: z(200),
-                        borderRightWidth: 1,
-                        borderColor: C().border,
-                        padding: S.sm,
-                        gap: z(2),
-                    }}
-                >
-                    <If
-                        when={list()?.length}
-                        else={
-                            <View style={{ padding: S.sm }}>
-                                <Muted>None yet.</Muted>
-                            </View>
-                        }
+            <If
+                when={open()}
+                else={
+                    <Header
+                        title="Workflows"
+                        summary="What happens to an event, step by step: draw it, and sedge runs it."
                     >
-                        <Each of={list() ?? []} key={(w: Info) => w.name}>
-                            {(w) => (
-                                <View
-                                    onPress={() => openWorkflow(w().name)}
-                                    style={{
-                                        padding: S.sm,
-                                        borderRadius: R.sm,
-                                        gap: z(2),
-                                        backgroundColor:
-                                            open() === w().name ? C().raised : 'transparent',
-                                    }}
-                                >
-                                    <View
-                                        style={{
-                                            flexDirection: 'row',
-                                            alignItems: 'center',
-                                            gap: z(6),
-                                        }}
-                                    >
-                                        <View
-                                            style={{
-                                                width: z(7),
-                                                height: z(7),
-                                                borderRadius: R.round(z(7)),
-                                                backgroundColor: w().problems.length
-                                                    ? DANGER
-                                                    : w().workflow.enabled === false
-                                                      ? C().fg3
-                                                      : SEDGE,
-                                            }}
-                                        />
-                                        <Text
-                                            style={{
-                                                flex: 1,
-                                                fontSize: T.ui,
-                                                color: C().fg,
-                                                numberOfLines: 1,
-                                                textOverflow: 'ellipsis',
-                                            }}
-                                        >
-                                            {w().name}
-                                        </Text>
-                                        <If when={w().waitingForYou > 0}>
-                                            <Text
-                                                style={{ fontSize: T.meta, color: '#d29922' }}
-                                            >{`${w().waitingForYou} ${w().waitingForYou === 1 ? 'question' : 'questions'}`}</Text>
-                                        </If>
-                                    </View>
-                                    <Text style={{ fontSize: T.meta, color: C().fg3 }}>
-                                        {w().lastRun
-                                            ? `${w().lastRun!.status} · ${new Date(w().lastRun!.at).toLocaleTimeString()}`
-                                            : 'no runs yet'}
-                                    </Text>
-                                </View>
-                            )}
-                        </Each>
-                    </If>
-                </View>
+                        <Input
+                            value={query()}
+                            onChange={({ value }) => query.set(value)}
+                            placeholder="Find a workflow"
+                            style={{
+                                fontSize: T.ui,
+                                paddingHorizontal: S.sm + 2,
+                                height: z(32),
+                                width: z(220),
+                                borderWidth: 1,
+                                borderColor: C().border,
+                                borderRadius: R.sm,
+                                backgroundColor: C().sunken,
+                                color: C().fg,
+                                placeholderColor: C().fg3,
+                            }}
+                        />
+                        <Button
+                            label="New"
+                            icon="plus"
+                            menu
+                            tone="primary"
+                            onPress={newWorkflowMenu}
+                        />
+                    </Header>
+                }
+            >
+                <Header
+                    back={{ label: 'All workflows', onPress: closeOpen }}
+                    title={draft()?.title ?? open()!}
+                    summary={draft()?.description}
+                    onSummary={(description) =>
+                        void updateWorkflow(open()!, { description }).catch((e) =>
+                            showToast(failure(e)),
+                        )
+                    }
+                    glyph={emojiOf(draft()?.icon)}
+                    glyphColor={draft()?.color}
+                    icon="workflow"
+                    onGlyph={() => chooseLook('workflow', open()!)}
+                    onRename={(title) =>
+                        void updateWorkflow(open()!, { title }).catch((e) => showToast(failure(e)))
+                    }
+                >
+                    <IconButton
+                        name="more"
+                        label="More"
+                        onPress={() => void Menu.popup(workflowMenu(open()!))}
+                    />
+                </Header>
+            </If>
+            <If when={!open()}>
+                <Overview query={query} />
+            </If>
+            <View style={{ flex: 1, flexDirection: 'row', display: open() ? 'flex' : 'none' }}>
                 {/* The canvas. */}
                 <If
                     when={draft()}
@@ -1618,9 +1829,6 @@ export function Workflows() {
                                 borderColor: C().border,
                             }}
                         >
-                            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                                {open() ?? ''}
-                            </Text>
                             <If when={dirty()}>
                                 <Text style={{ fontSize: T.meta, color: '#d29922' }}>
                                     not saved
@@ -1646,7 +1854,7 @@ export function Workflows() {
                                     change({ ...draft()!, enabled: on ? undefined : false })
                                 }
                             />
-                            <Button label="Add step…" icon="plus" onPress={() => chooseStep()} />
+                            <Button label="Add step" icon="plus" onPress={() => chooseStep()} />
                             <Button
                                 label="Run now"
                                 disabled={dirty() || !info()}
@@ -1660,21 +1868,6 @@ export function Workflows() {
                                 tone="primary"
                                 disabled={!dirty() || saving()}
                                 onPress={() => void save()}
-                            />
-                            <Button
-                                label="More"
-                                icon="more"
-                                onPress={
-                                    (() =>
-                                        void Menu.popup([
-                                            ...shareMenu(),
-                                            { type: 'separator' },
-                                            {
-                                                label: 'Remove workflow',
-                                                onSelect: () => void removeOpen(),
-                                            },
-                                        ])) as () => void
-                                }
                             />
                         </View>
                         <If when={problem() || info()?.problems.length}>

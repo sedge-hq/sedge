@@ -1,6 +1,6 @@
 // The app's own preferences (not sedge's config): one JSON file in the app's folder, read once at
 // start and written whenever one changes.
-import fs from 'fs/promises';
+import { readJson, writeJson } from './json-file';
 import { signal } from 'nsh';
 import { config } from './config';
 import { keyLabel, platformWords } from './platform';
@@ -35,18 +35,38 @@ export type Prefs = {
     manualClosed?: string[];
     /** Side panels' widths as dragged, by kind (`app`, `dashboard`, `workflows`), at 100 %. */
     panelWidths?: Record<string, number>;
+    /** Projects, apps and dashboards pinned to the top of their sidebar sections (pins.ts). */
+    pinned?: {
+        projects?: string[];
+        apps?: string[];
+        dashboards?: string[];
+        workflows?: string[];
+        agents?: string[];
+    };
+    /** Emoji given to apps and dashboards lately, most recent first: the icon picker shows them first. */
+    recentEmoji?: string[];
+    /** Apps, dashboards and projects archived: out of the lists until unarchived (archive.ts). */
+    archivedItems?: {
+        apps?: string[];
+        dashboards?: string[];
+        projects?: string[];
+        workflows?: string[];
+    };
+    /** Conversations you renamed, by thread id: shown in place of their own names. */
+    threadNames?: Record<string, string>;
+    /** Agents opened in the sidebar to show their conversations (closed by default). */
+    agentsOpened?: string[];
 };
 
 const file = config.files.prefs;
 export const prefs = signal<Prefs>({});
-export const prefsLoaded: Promise<void> = fs.readFile(file, 'utf8').then(
-    (t) => prefs.set({ ...(JSON.parse(t as string) as Prefs), ...prefs() }),
-    () => undefined,
-);
+export const prefsLoaded: Promise<void> = readJson(file).then((saved) => {
+    if (saved && typeof saved === 'object') prefs.set({ ...(saved as Prefs), ...prefs() });
+});
 
 export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
     prefs.set({ ...prefs(), [key]: value });
-    void fs.writeFile(file, JSON.stringify(prefs(), null, 2));
+    void writeJson(file, prefs(), 2).catch(() => undefined);
 }
 
 export const isMac = process.platform === 'macos';

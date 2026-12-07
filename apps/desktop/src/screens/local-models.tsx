@@ -259,7 +259,7 @@ function HereRow(props: { m: () => Here; first: () => boolean }) {
                                 sedge's default model
                             </Text>
                         </If>
-                        <Button label="Delete…" onPress={() => deleting.set(props.m().id)} />
+                        <Button label="Delete" onPress={() => deleting.set(props.m().id)} />
                     </View>
                 }
             >
@@ -370,7 +370,7 @@ function HitRow(props: { h: () => Hit; first: () => boolean }) {
                 </Text>
             </View>
             <If when={props.h().choices.length > 1 && !known()}>
-                <Button label="Size…" onPress={sizes} />
+                <Button label="Size" onPress={sizes} />
             </If>
             <Button
                 label={known() ?? 'Download'}
@@ -494,7 +494,7 @@ export function LocalModels(props: { compact?: boolean }) {
                         </Text>
                     </View>
                     <If when={!finding()}>
-                        <Button label="Find a model…" onPress={() => openFinder()} />
+                        <Button label="Find a model" onPress={() => openFinder()} />
                     </If>
                 </View>
             </If>

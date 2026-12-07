@@ -1,0 +1,512 @@
+<style>
+    :root {
+        --bg: #101012;
+        --panel: linear-gradient(180deg, #1b1b20 0%, #141417 100%);
+        --edge: #2a2a31;
+        --ink: #f1f1f4;
+        --dim: #7c7c88;
+        --off: #232329;
+        --on: #ff5a1f;
+        --on-glow: 0 0 14px rgba(255, 90, 31, 0.65);
+        --beat: #3a3a44;
+        --play: #fff3c4;
+        color-scheme: dark;
+    }
+    :root[data-theme='light'] {
+        --bg: #e9e7e2;
+        --panel: linear-gradient(180deg, #f8f7f4 0%, #ecebe6 100%);
+        --edge: #d4d1c9;
+        --ink: #1b1a18;
+        --dim: #7a776f;
+        --off: #dcd9d1;
+        --beat: #c9c5bb;
+        --on-glow: 0 0 10px rgba(255, 90, 31, 0.45);
+        --play: #2b2a26;
+        color-scheme: light;
+    }
+    html,
+    body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+            500 12px/1.2 ui-sans-serif,
+            -apple-system,
+            'Segoe UI',
+            system-ui,
+            sans-serif;
+    }
+    .machine {
+        height: 100%;
+        box-sizing: border-box;
+        padding: 18px;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 18px;
+    }
+    .controls,
+    .pads {
+        background: var(--panel);
+        border: 1px solid var(--edge);
+        border-radius: 14px;
+        box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.06),
+            0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .controls {
+        width: 150px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+    }
+    .brand {
+        align-self: stretch;
+        font:
+            800 22px/1 ui-sans-serif,
+            system-ui;
+        letter-spacing: -0.04em;
+    }
+    .brand small {
+        display: block;
+        margin-top: 4px;
+        font:
+            600 9px/1 ui-monospace,
+            Menlo,
+            monospace;
+        letter-spacing: 0.2em;
+        color: var(--dim);
+    }
+    .play {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        border: 1px solid var(--edge);
+        background: var(--off);
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+    }
+    .play[aria-pressed='true'] {
+        background: var(--on);
+        color: #fff;
+        box-shadow: var(--on-glow);
+    }
+    .play svg {
+        width: 22px;
+        height: 22px;
+    }
+    .knob {
+        width: 76px;
+        height: 76px;
+        border-radius: 50%;
+        position: relative;
+        background:
+            radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.16), transparent 60%),
+            conic-gradient(
+                from 225deg,
+                var(--on) 0deg var(--sweep),
+                var(--off) var(--sweep) 270deg,
+                transparent 270deg
+            );
+        border: 1px solid var(--edge);
+        cursor: ns-resize;
+        touch-action: none;
+        outline: none;
+    }
+    .knob::after {
+        content: '';
+        position: absolute;
+        inset: 9px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 50% 30%, #2f2f37, #17171b);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    :root[data-theme='light'] .knob::after {
+        background: radial-gradient(circle at 50% 30%, #ffffff, #e2dfd7);
+    }
+    .knob .mark {
+        position: absolute;
+        left: 50%;
+        top: 12px;
+        width: 3px;
+        height: 14px;
+        margin-left: -1.5px;
+        border-radius: 2px;
+        background: var(--ink);
+        transform-origin: 50% 26px;
+        z-index: 1;
+    }
+    .knob:focus-visible {
+        box-shadow: 0 0 0 2px var(--on);
+    }
+    .readout {
+        font:
+            700 20px/1 ui-monospace,
+            'SF Mono',
+            Menlo,
+            monospace;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+    }
+    .readout small,
+    .label {
+        display: block;
+        margin-top: 4px;
+        font:
+            600 9px/1 ui-monospace,
+            Menlo,
+            monospace;
+        letter-spacing: 0.2em;
+        color: var(--dim);
+        text-transform: uppercase;
+        text-align: center;
+    }
+    .swing {
+        align-self: stretch;
+    }
+    ui-slider {
+        display: block;
+    }
+    ui-slider-control {
+        display: flex;
+        align-items: center;
+        height: 22px;
+    }
+    ui-slider-track {
+        position: relative;
+        flex: 1;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--off);
+    }
+    ui-slider-indicator {
+        position: absolute;
+        height: 100%;
+        border-radius: 2px;
+        background: var(--on);
+    }
+    ui-slider-thumb {
+        position: absolute;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--ink);
+        transform: translate(-50%, -50%);
+    }
+    .pads {
+        padding: 16px 18px;
+        display: grid;
+        grid-template-rows: auto repeat(4, 1fr);
+        gap: 10px;
+        min-width: 0;
+    }
+    .ruler,
+    .track {
+        display: grid;
+        grid-template-columns: 64px repeat(16, 1fr);
+        gap: 6px;
+        align-items: center;
+    }
+    .ruler span {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--off);
+    }
+    .ruler span.now {
+        background: var(--play);
+        box-shadow: 0 0 8px var(--play);
+    }
+    .track b {
+        font:
+            700 10px/1 ui-monospace,
+            Menlo,
+            monospace;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--dim);
+    }
+    .pad {
+        aspect-ratio: 1;
+        max-height: 100%;
+        border-radius: 7px;
+        border: 1px solid var(--edge);
+        background: var(--off);
+        cursor: pointer;
+        padding: 0;
+        transition:
+            background 80ms,
+            box-shadow 80ms,
+            transform 80ms;
+    }
+    .pad.beat {
+        border-color: var(--beat);
+    }
+    .pad[aria-pressed='true'] {
+        background: var(--on);
+        box-shadow: var(--on-glow);
+        border-color: transparent;
+    }
+    .pad.hit {
+        transform: scale(0.9);
+        filter: brightness(1.35);
+    }
+    .pad:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 1px;
+    }
+    .error {
+        position: fixed;
+        bottom: 6px;
+        left: 18px;
+        color: var(--on);
+        font-size: 11px;
+    }
+    :root[data-view='tile'] .machine {
+        grid-template-columns: 1fr;
+        padding: 8px;
+    }
+    :root[data-view='tile'] .controls {
+        display: none;
+    }
+</style>
+<div class="machine">
+    <div class="controls">
+        <div class="brand">SDG-16<small>RHYTHM COMPOSER</small></div>
+        <button class="play" id="play" aria-pressed="false" aria-label="Play">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path id="icon" d="M8 5v14l11-7z" /></svg>
+        </button>
+        <div
+            class="knob"
+            id="tempo"
+            role="slider"
+            tabindex="0"
+            aria-label="Tempo"
+            aria-valuemin="60"
+            aria-valuemax="180"
+        >
+            <span class="mark"></span>
+        </div>
+        <div class="readout"><span id="bpm">120</span><small>BPM</small></div>
+        <div class="swing">
+            <ui-slider id="swing" min="0" max="60" value="12" aria-label="Swing">
+                <ui-slider-control
+                    ><ui-slider-track
+                        ><ui-slider-indicator></ui-slider-indicator
+                        ><ui-slider-thumb aria-label="Swing"></ui-slider-thumb></ui-slider-track
+                ></ui-slider-control>
+            </ui-slider>
+            <span class="label">Swing</span>
+        </div>
+    </div>
+    <div class="pads" id="pads"></div>
+</div>
+<p class="error" id="error" hidden></p>
+<script type="module">
+    const pads = document.getElementById('pads');
+    const error = document.getElementById('error');
+    const fail = (e) => {
+        error.hidden = false;
+        error.textContent = e.message;
+    };
+    let tracks = [];
+    let bpm = 120;
+    let swing = 12;
+    let step = -1;
+    let audio = null;
+    let timer = null;
+    let nextAt = 0;
+
+    // ---- Sound: every voice is made here, from oscillators and noise.
+    const noise = (ctx) => {
+        const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        return buffer;
+    };
+    const VOICES = {
+        kick(ctx, at) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.frequency.setValueAtTime(150, at);
+            osc.frequency.exponentialRampToValueAtTime(42, at + 0.12);
+            gain.gain.setValueAtTime(1, at);
+            gain.gain.exponentialRampToValueAtTime(0.001, at + 0.45);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(at);
+            osc.stop(at + 0.5);
+        },
+        snare(ctx, at) {
+            const src = ctx.createBufferSource();
+            src.buffer = audio.noise;
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'highpass';
+            filter.frequency.value = 1200;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.7, at);
+            gain.gain.exponentialRampToValueAtTime(0.001, at + 0.2);
+            src.connect(filter).connect(gain).connect(ctx.destination);
+            src.start(at);
+            src.stop(at + 0.25);
+            const tone = ctx.createOscillator();
+            const tg = ctx.createGain();
+            tone.frequency.value = 190;
+            tg.gain.setValueAtTime(0.4, at);
+            tg.gain.exponentialRampToValueAtTime(0.001, at + 0.1);
+            tone.connect(tg).connect(ctx.destination);
+            tone.start(at);
+            tone.stop(at + 0.12);
+        },
+        hat(ctx, at) {
+            const src = ctx.createBufferSource();
+            src.buffer = audio.noise;
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'highpass';
+            filter.frequency.value = 7000;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.3, at);
+            gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
+            src.connect(filter).connect(gain).connect(ctx.destination);
+            src.start(at);
+            src.stop(at + 0.06);
+        },
+        clap(ctx, at) {
+            for (const d of [0, 0.012, 0.024]) {
+                const src = ctx.createBufferSource();
+                src.buffer = audio.noise;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 1500;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.5, at + d);
+                gain.gain.exponentialRampToValueAtTime(0.001, at + d + 0.12);
+                src.connect(filter).connect(gain).connect(ctx.destination);
+                src.start(at + d);
+                src.stop(at + d + 0.14);
+            }
+        },
+    };
+
+    // ---- The clock: steps are scheduled a little ahead on the audio clock, so the beat never drifts.
+    function tick() {
+        const sixteenth = 60 / bpm / 4;
+        while (nextAt < audio.ctx.currentTime + 0.1) {
+            step = (step + 1) % 16;
+            const at = nextAt + (step % 2 ? (sixteenth * swing) / 100 : 0);
+            for (const t of tracks) if (t.steps[step] === 'x') VOICES[t.voice]?.(audio.ctx, at);
+            const shown = step;
+            setTimeout(() => light(shown), Math.max(0, (at - audio.ctx.currentTime) * 1000));
+            nextAt += sixteenth;
+        }
+    }
+    function light(now) {
+        for (const [i, el] of [...pads.querySelectorAll('.ruler span')].entries())
+            el.classList.toggle('now', i === now);
+        for (const el of pads.querySelectorAll('.pad.hit')) el.classList.remove('hit');
+        for (const el of pads.querySelectorAll(`.pad[data-step="${now}"][aria-pressed="true"]`))
+            el.classList.add('hit');
+    }
+    function toggle(on) {
+        const play = document.getElementById('play');
+        play.setAttribute('aria-pressed', String(on));
+        play.setAttribute('aria-label', on ? 'Stop' : 'Play');
+        document.getElementById('icon').setAttribute('d', on ? 'M6 6h12v12H6z' : 'M8 5v14l11-7z');
+        if (on) {
+            audio ??= (() => {
+                const ctx = new AudioContext();
+                return { ctx, noise: noise(ctx) };
+            })();
+            audio.ctx.resume();
+            step = -1;
+            nextAt = audio.ctx.currentTime + 0.05;
+            timer = setInterval(tick, 25);
+        } else {
+            clearInterval(timer);
+            timer = null;
+            light(-1);
+        }
+    }
+    document.getElementById('play').addEventListener('click', () => toggle(!timer));
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && e.target === document.body) {
+            e.preventDefault();
+            toggle(!timer);
+        }
+    });
+
+    // ---- The tempo knob: drag up and down, or the arrow keys; 270° from 60 to 180 BPM.
+    const knob = document.getElementById('tempo');
+    const showTempo = () => {
+        const sweep = ((bpm - 60) / 120) * 270;
+        knob.style.setProperty('--sweep', `${sweep}deg`);
+        knob.querySelector('.mark').style.transform = `rotate(${sweep - 135}deg)`;
+        knob.setAttribute('aria-valuenow', String(bpm));
+        document.getElementById('bpm').textContent = String(bpm);
+    };
+    knob.addEventListener('pointerdown', (down) => {
+        knob.setPointerCapture(down.pointerId);
+        const from = bpm;
+        const move = (e) => {
+            bpm = Math.round(Math.max(60, Math.min(180, from + (down.clientY - e.clientY) / 2)));
+            showTempo();
+        };
+        knob.addEventListener('pointermove', move);
+        knob.addEventListener('pointerup', () => knob.removeEventListener('pointermove', move), {
+            once: true,
+        });
+    });
+    knob.addEventListener('keydown', (e) => {
+        const move = ui.number.stepFromKey(e);
+        if (!move) return;
+        e.preventDefault();
+        bpm = ui.number.stepBy(bpm, move, { min: 60, max: 180, step: 1, largeStep: 10 });
+        showTempo();
+    });
+    document.getElementById('swing').addEventListener('valuechange', (e) => {
+        swing = e.detail.value;
+    });
+
+    // ---- The pads: one row per record; a press flips a step and saves the pattern.
+    function render({ records }) {
+        tracks = records
+            .filter((r) => typeof r.steps === 'string')
+            .map((r) => ({
+                id: r.id,
+                title: r.title,
+                voice: r.voice,
+                steps: r.steps.padEnd(16, '.').slice(0, 16),
+            }));
+        pads.innerHTML =
+            `<div class="ruler" aria-hidden="true"><span style="visibility:hidden"></span>${'<span></span>'.repeat(16)}</div>` +
+            tracks
+                .map(
+                    (t) =>
+                        `<div class="track" role="group" aria-label="${t.title}"><b>${t.title}</b>${[
+                            ...t.steps,
+                        ]
+                            .map(
+                                (s, i) =>
+                                    `<button class="pad${i % 4 === 0 ? ' beat' : ''}" data-id="${t.id}" data-step="${i}" aria-pressed="${s === 'x'}" aria-label="${t.title}, step ${i + 1}"></button>`,
+                            )
+                            .join('')}</div>`,
+                )
+                .join('');
+    }
+    pads.addEventListener('click', (e) => {
+        const pad = e.target.closest('.pad');
+        if (!pad) return;
+        const track = tracks.find((t) => t.id === pad.dataset.id);
+        const i = Number(pad.dataset.step);
+        const steps = [...track.steps];
+        steps[i] = steps[i] === 'x' ? '.' : 'x';
+        sedge.put({ steps: steps.join('') }, { id: track.id, merge: true }).catch(fail);
+    });
+
+    showTempo();
+    sedge.on('change', render);
+    render(await sedge.ready);
+</script>

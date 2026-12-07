@@ -61,6 +61,39 @@ describe('a dashboard grid', () => {
         expect(moved[1]).toMatchObject({ x: 12, y: 8 });
     });
 
+    it('swaps two tiles side by side when one is dropped onto the other, whatever their widths', () => {
+        // A wide departure board and a narrower clock beside it: drop the board onto the clock.
+        const row: Cell[] = [
+            { app: 'board', x: 0, y: 0, w: 16, h: 8 },
+            { app: 'clock', x: 16, y: 0, w: 8, h: 8 },
+            { app: 'notes', x: 0, y: 8, w: 24, h: 4 },
+        ];
+        const swapped = moveTile(row, 0, 12, 0);
+        expect(swapped[1]).toMatchObject({ x: 0, y: 0 });
+        expect(swapped[0]).toMatchObject({ x: 8, y: 0 });
+        expect(swapped[2]).toMatchObject({ x: 0, y: 8 });
+        expect(overlapping(swapped)).toBe(false);
+    });
+
+    it('swaps tiles in different rows when each fits in the other place, and makes room when not', () => {
+        const four: Cell[] = [
+            { app: 'a', x: 0, y: 0, w: 12, h: 6 },
+            { app: 'b', x: 12, y: 0, w: 12, h: 6 },
+            { app: 'c', x: 0, y: 6, w: 12, h: 6 },
+            { app: 'd', x: 12, y: 6, w: 12, h: 6 },
+        ];
+        const traded = moveTile(four, 0, 12, 6);
+        expect(traded[0]).toMatchObject({ x: 12, y: 6 });
+        expect(traded[3]).toMatchObject({ x: 0, y: 0 });
+        expect(traded[1]).toMatchObject({ x: 12, y: 0 });
+        expect(overlapping(traded)).toBe(false);
+        // A full-width tile can't take a half-width one's place without covering its neighbour:
+        // it's dropped there and the others move down instead.
+        const pushed = moveTile(board, 0, 6, 8);
+        expect(pushed[0]).toMatchObject({ x: 6, y: 8 });
+        expect(overlapping(pushed)).toBe(false);
+    });
+
     it('moves a tile by one column, as finely as the grid goes', () => {
         const nudged = moveTile([{ app: 'a', x: 0, y: 0, w: 3, h: 3 }], 0, 1, 0);
         expect(nudged[0]).toMatchObject({ x: 1, y: 0 });

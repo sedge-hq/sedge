@@ -1,0 +1,11 @@
+{
+    "about": "What sedge is working on right now: everything that came in today as cards in Queued, Running, Done and Failed, read live from the inbox source, with a running bar on work in progress, where each came from, and how much is done in large type. No records: it only reads.",
+    "entry": {
+        "title": "Agents",
+        "description": "What sedge is doing, live",
+        "size": { "w": 16, "h": 10 },
+        "icon": "agent",
+        "sources": [{ "id": "work", "kind": "inbox", "keep": 100 }]
+    },
+    "records": []
+}

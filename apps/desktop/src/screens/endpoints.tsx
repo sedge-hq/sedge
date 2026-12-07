@@ -134,7 +134,7 @@ function ServerRow(props: { s: () => Server; first: () => boolean; onAdd: () => 
                 <Text style={{ fontSize: T.meta, color: C().fg2 }}>{serverLine(props.s())}</Text>
             </View>
             <Button
-                label={props.s().locked ? 'Add…' : 'Add'}
+                label={props.s().locked ? 'Add' : 'Add'}
                 disabled={saving()}
                 onPress={props.onAdd}
             />
@@ -314,7 +314,7 @@ export function EndpointSheet() {
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
                 <Button label="Cancel" onPress={() => endpointForm.set(null)} />
                 <Button
-                    label={saving() ? 'Asking it for its models…' : 'Add'}
+                    label={saving() ? 'Asking it for its models' : 'Add'}
                     tone="primary"
                     disabled={saving() || !form().name.trim() || !form().url.trim()}
                     onPress={() => void add()}
@@ -340,7 +340,7 @@ export function Endpoints(props: { onAdded: () => void }) {
                     </Text>
                 </View>
                 <Button
-                    label="Add an endpoint…"
+                    label="Add an endpoint"
                     onPress={() => openEndpoint(undefined, props.onAdded)}
                 />
             </View>
@@ -382,7 +382,7 @@ export function Endpoints(props: { onAdded: () => void }) {
                                         {`${e().microsoft ? 'Your Microsoft account · ' : ''}${e().url} · ${e().models.length === 1 ? e().models[0]! : `${e().models.length} models`}`}
                                     </Text>
                                 </View>
-                                <RowAction label="Remove…" onPress={() => void remove(e())} />
+                                <RowAction label="Remove" onPress={() => void remove(e())} />
                             </View>
                         )}
                     </Each>

@@ -1,6 +1,8 @@
 // Sedge's desktop app (experimental), on Native Shell. One window with the content running to the top
 // (hidden title bar, traffic lights in the sidebar, the system sidebar material behind it); the
 // app lives in the menu bar (Tray) and hides its Dock icon while no window is open.
+import { AppsPage } from './src/screens/apps-page';
+import { AgentsPage } from './src/screens/agents-page';
 import fs from 'fs/promises';
 import { effect, mount, Scroll, signal, Text, View } from 'nsh';
 import { fuzzyFilter } from './src/fuzzy';
@@ -13,7 +15,7 @@ import process from 'process';
 import { Application, Menu, Tray, Window } from 'nsh/desktop';
 import { Dock } from 'sedge-native';
 import { chats } from './src/chats';
-import { toast } from './src/chatmeta';
+import { meta, toast } from './src/chatmeta';
 import { setZoom, stepZoom } from './src/zoom';
 import { config } from './src/config';
 import { Icon, type IconName } from './src/glyphs';
@@ -49,7 +51,15 @@ import {
     presetSettings,
     openEdit,
 } from './src/screens/connect-form';
-import { addProject, openIn, project, setProjectInfo } from './src/projects';
+import {
+    addProject,
+    openIn,
+    project,
+    projectInfo,
+    projectList,
+    projectName,
+    setProjectInfo,
+} from './src/projects';
 import { answerRewind, rewindPicker, rewindTo, userMessages } from './src/rewind';
 import { followAppIcon, iconStyle, trayIcon, type IconStyle } from './src/icons';
 import { memoryStore } from './src/memory-store';
@@ -62,6 +72,7 @@ import {
     chatDraft,
     revealActions,
     sendComposer,
+    startChat,
 } from './src/screens/chat';
 import { fromText } from './src/attachments';
 import { problemScreen } from './src/connect-words';
@@ -78,19 +89,43 @@ import {
     testRequest,
 } from './src/screens/signals';
 import { Conversations, post, selected } from './src/screens/conversations';
-import { AppScreen } from './src/screens/app-screen';
+import { AppScreen, askAboutApp, asking } from './src/screens/app-screen';
+import { sendIn } from './src/screens/workflow-chat';
 import { Browser as BrowserScreen } from './src/screens/browser';
 import { DashboardScreen } from './src/screens/dashboard';
-import { loadApps, pageApp, pageDashboard } from './src/apps';
+import {
+    appPage,
+    apps,
+    dashboardPage,
+    dashboards,
+    emojiOf,
+    loadApps,
+    openApp,
+    openDashboard,
+    pageApp,
+    pageDashboard,
+} from './src/apps';
+import {
+    APP_STARTERS,
+    DASHBOARD_STARTERS,
+    WORKFLOW_STARTERS,
+} from '../../packages/core/src/starters';
 import { watchPages } from './src/app-view';
-import { openWorkflow, pane as workflowPane, Workflows } from './src/screens/workflows';
+import {
+    loadWorkflows,
+    openWorkflow,
+    pane as workflowPane,
+    workflowNames,
+    workflowOf,
+    Workflows,
+    workflowTitle,
+} from './src/screens/workflows';
 import {
     closePreview as closeSkillPreview,
     preview as previewSkill,
     search as searchSkills,
 } from './src/screens/skills';
 import { Memory } from './src/screens/memory';
-import { Configuration } from './src/screens/configuration';
 import { Connectors, connectorsTab, run as runCli } from './src/screens/connectors';
 import { Activity, activityAgent, activityTab } from './src/screens/activity';
 import { AgentPage, openAgent, save as saveAgent } from './src/screens/agent';
@@ -104,22 +139,26 @@ import {
     Settings,
     settingsQuery,
     settingsSection,
+    openConfiguration,
 } from './src/screens/settings';
 import { BAR, screen, sidebarOpen, type Screen } from './src/shell';
 import {
     ArchivedSheet,
+    archiveAllChats,
     archivedOpen,
     chatMenu,
     chatScroller,
     currentChat,
     devHover,
     openFolder,
+    newDashboard,
     Sidebar,
     sidebarFilter,
     switcherOpen,
 } from './src/sidebar';
 import {
     accounts,
+    agents,
     approvals,
     daemon,
     connections,
@@ -148,10 +187,12 @@ import {
     tabAt,
     tabs,
 } from './src/tabs';
-import { TabBar, tabIcon, tabTitle } from './src/tabbar';
+import { PAGES, TabBar, tabEmoji, tabIcon, tabTitle } from './src/tabbar';
 import { endpointForm, EndpointSheet, openEndpoint } from './src/screens/endpoints';
 import { finding, openFinder } from './src/screens/local-models';
 import { Popup } from './src/popup';
+import { lookFor, LookSheet } from './src/look-sheet';
+import { isArchived } from './src/archive';
 import { C, R, S, SEDGE, T, z } from './src/theme';
 
 // Every start-up step is logged (src/log.ts), and one that throws on a platform costs only itself:
@@ -192,13 +233,14 @@ const windowOpen = signal(true);
 const SCREENS: Array<[Screen, string]> = [
     ['chat', 'Chat'],
     ['overview', 'Overview'],
+    ['apps', 'Apps'],
+    ['agents', 'Agents'],
     ['activity', 'Activity'],
     ['channels', 'Channels'],
     ['signals', 'Signals'],
     ['workflows', 'Workflows'],
     ['memory', 'Memory'],
     ['connectors', 'Connectors'],
-    ['configuration', 'Configuration'],
     ['models', 'Models'],
     ['manual', 'Manual'],
     ['settings', 'Settings'],
@@ -226,7 +268,7 @@ effect(() => {
                               // One that needs secrets is approved where they can be typed.
                               held.needs?.some((need) => !need.optional)
                                   ? {
-                                        label: 'Approve…',
+                                        label: 'Approve',
                                         onSelect: () => {
                                             activityTab.set('Approvals');
                                             showWindow('activity');
@@ -246,7 +288,7 @@ effect(() => {
                     shortcut: 'mod+o',
                     onSelect: () => (console.log('window: tray menu Open Sedge'), showWindow()),
                 },
-                { label: 'Check for Updates…', onSelect: () => void checkForUpdates(false) },
+                { label: 'Check for Updates', onSelect: () => void checkForUpdates(false) },
                 { label: 'New Chat', onSelect: () => newChat() },
                 { type: 'separator' },
                 { role: 'quit' },
@@ -355,7 +397,7 @@ effect(() => {
                 submenu: [
                     { role: 'about' },
                     { type: 'separator' },
-                    { label: 'Settings…', shortcut: 'mod+,', onSelect: openSettings },
+                    { label: 'Settings', shortcut: 'mod+,', onSelect: openSettings },
                     { type: 'separator' },
                     { role: 'hide' },
                     { role: 'hideOthers' },
@@ -376,18 +418,18 @@ effect(() => {
                         onSelect: newProjectChat,
                     },
                     {
-                        label: 'Open Folder as Project…',
+                        label: 'Open Folder as Project',
                         shortcut: 'mod+o',
                         onSelect: () => void openFolder(),
                     },
                     {
-                        label: 'Search…',
+                        label: 'Search',
                         shortcut: 'mod+k',
                         onSelect: () => (showWindow(), switcherOpen.set(true)),
                     },
                     { type: 'separator' },
                     ...(chat ? [{ label: 'Chat', submenu: chatMenu(chat) }] : []),
-                    { label: 'Archived Chats…', onSelect: () => archivedOpen.set(true) },
+                    { label: 'Archived', onSelect: () => archivedOpen.set(true) },
                     { type: 'separator' },
                     {
                         label: 'Close Tab',
@@ -518,40 +560,131 @@ if (!isMac) {
 }
 
 /** ⌘K: jump to a chat or a conversation by typing part of its name. */
+/** One thing ⌘K finds: what it's called, what it is, its icon (or its own emoji) and where it goes. */
+type Found = { label: string; kind: string; icon: IconName; emoji?: string; go: () => void };
+
 function Switcher() {
     const query = signal('');
     const at = signal(0);
     const ROW = z(32);
     const list = listScroller(() => z(384));
-    const all = () => [
-        ...tabs().map((t) => ({
-            label: tabTitle(t),
-            kind: 'Open tab',
-            icon: tabIcon(t),
-            go: () => activate(t.id),
-        })),
-        ...SCREENS.filter(([id]) => id !== 'chat' && !tabs().some((t) => t.page === id)).map(
-            ([id, label]) => ({
+    if (!workflowNames().length) void loadWorkflows();
+    const toChat = (go: Promise<unknown>) => void go.then(() => screen.set('chat'));
+    const all = (): Found[] => {
+        const open = new Set(tabs().map((t) => t.page));
+        return [
+            ...tabs().map((t) => ({
+                label: tabTitle(t),
+                kind: 'Open tab',
+                icon: tabIcon(t),
+                emoji: tabEmoji(t),
+                go: () => activate(t.id),
+            })),
+            ...Object.entries(dashboards())
+                .filter(
+                    ([name]) => !open.has(dashboardPage(name)) && !isArchived('dashboards', name),
+                )
+                .map(([name, board]) => ({
+                    label: board.title,
+                    kind: 'Dashboard',
+                    icon: 'gauge' as IconName,
+                    emoji: emojiOf(board.icon),
+                    go: () => openDashboard(name),
+                })),
+            ...apps()
+                .filter((a) => !open.has(appPage(a.name)) && !isArchived('apps', a.name))
+                .map((a) => ({
+                    label: a.entry.title,
+                    kind: 'App',
+                    icon: 'panel' as IconName,
+                    emoji: emojiOf(a.entry.icon),
+                    go: () => openApp(a.name),
+                })),
+            ...chats()
+                .filter((c) => !meta().archived.includes(c.path))
+                .map((c) => ({
+                    label: c.title,
+                    kind: c.project ? projectName(c.project) : 'Chat',
+                    icon: 'chat' as IconName,
+                    go: () => void openIn(c.project, c.path),
+                })),
+            ...SCREENS.filter(([id]) => id !== 'chat' && !open.has(id)).map(([id, label]) => ({
                 label,
                 kind: 'Page',
-                icon: 'file' as IconName,
+                icon: PAGES[id]?.icon ?? ('file' as IconName),
                 go: () => screen.set(id),
-            }),
-        ),
-        ...chats().map((c) => ({
-            label: c.title,
-            kind: 'Chat',
-            icon: 'chat' as IconName,
-            go: () => void openIn(c.project, c.path),
-        })),
-        ...threads().map((t) => ({
-            label: threadLabel(t),
-            kind: 'Conversation',
-            icon: 'thread' as IconName,
-            go: () => (selected.set(t), screen.set('conversations')),
-        })),
-    ];
-    const matches = () => fuzzyFilter(all(), query(), (m) => [m.label]);
+            })),
+            ...projectList()
+                .filter((p) => !isArchived('projects', p))
+                .map((p) => ({
+                    label: projectName(p),
+                    kind: 'New chat in project',
+                    icon: 'folder' as IconName,
+                    emoji: projectInfo(p).emoji,
+                    go: () => toChat(openIn(p)),
+                })),
+            ...agents().map((a) => ({
+                label: a.name === 'main' ? 'sedge' : a.name,
+                kind: 'Agent',
+                icon: 'agent' as IconName,
+                go: () => openAgent(a.name),
+            })),
+            ...workflowNames()
+                .filter((n) => !isArchived('workflows', n))
+                .map((name) => ({
+                    label: workflowTitle(name),
+                    kind: 'Workflow',
+                    icon: 'workflow' as IconName,
+                    emoji: emojiOf(workflowOf(name)?.icon),
+                    go: () => (screen.set('workflows'), openWorkflow(name)),
+                })),
+            ...threads().map((t) => ({
+                label: threadLabel(t),
+                kind: 'Conversation',
+                icon: 'thread' as IconName,
+                go: () => (selected.set(t), screen.set('conversations')),
+            })),
+            { label: 'New chat', kind: 'Action', icon: 'plus', go: () => toChat(openIn(null)) },
+            {
+                label: 'New app from scratch',
+                kind: 'Action',
+                icon: 'plus',
+                go: () => startChat('Make me an app: '),
+            },
+            ...APP_STARTERS.map((s) => ({
+                label: `New app: ${s.title}`,
+                kind: 'Starter',
+                icon: 'sparkle' as IconName,
+                emoji: s.icon,
+                go: () => startChat(s.prompt),
+            })),
+            { label: 'New dashboard', kind: 'Action', icon: 'plus', go: newDashboard },
+            ...WORKFLOW_STARTERS.map((s) => ({
+                label: `New workflow: ${s.title}`,
+                kind: 'Starter',
+                icon: 'sparkle' as IconName,
+                emoji: s.icon,
+                go: () => startChat(s.prompt),
+            })),
+            ...DASHBOARD_STARTERS.map((s) => ({
+                label: `New dashboard: ${s.title}`,
+                kind: 'Starter',
+                icon: 'sparkle' as IconName,
+                emoji: s.icon,
+                go: () => startChat(s.prompt),
+            })),
+            { label: 'New agent', kind: 'Action', icon: 'plus', go: () => askNewAgent() },
+            {
+                label: 'Archive all chats',
+                kind: 'Action',
+                icon: 'archive',
+                go: () => void archiveAllChats(),
+            },
+            { label: 'Archived', kind: 'Page', icon: 'archive', go: () => archivedOpen.set(true) },
+            { label: 'Configuration', kind: 'Settings', icon: 'sliders', go: openConfiguration },
+        ];
+    };
+    const matches = () => fuzzyFilter(all(), query(), (m) => [m.label, m.kind]);
     const move = (to: number) => {
         at.set(Math.max(0, Math.min(matches().length - 1, to)));
         list.show(at() * ROW, ROW);
@@ -565,13 +698,13 @@ function Switcher() {
         },
         { when: 'always' },
     );
-    const pick = (m: { go: () => void } | undefined) => {
+    const pick = (m: Found | undefined) => {
         m?.go();
         switcherOpen.set(false);
     };
     return (
         <Popup
-            label="Search chats and conversations"
+            label="Search everything"
             onClose={() => switcherOpen.set(false)}
             width={520}
             top={96}
@@ -583,7 +716,7 @@ function Switcher() {
                 onChange={({ value }) => (query.set(value), at.set(0), list.top())}
                 onSubmit={() => pick(matches()[at()])}
                 submitBehavior="submit"
-                placeholder="Search chats and conversations"
+                placeholder="Search chats, apps, pages, or do something"
                 style={{
                     fontSize: T.title,
                     paddingHorizontal: S.md,
@@ -615,7 +748,17 @@ function Switcher() {
                                 backgroundColor: i() === at() ? C().selected : 'transparent',
                             }}
                         >
-                            <Icon name={m().icon} size={14} />
+                            <View
+                                style={{
+                                    width: z(18),
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                }}
+                            >
+                                <If when={m().emoji} else={<Icon name={m().icon} size={14} />}>
+                                    <Text style={{ fontSize: z(14) }}>{m().emoji!}</Text>
+                                </If>
+                            </View>
                             <Text
                                 style={{
                                     fontSize: T.ui,
@@ -671,6 +814,13 @@ function Toast() {
 // file in the app data folder (dev builds only) drives the same handlers the buttons, inputs and tray menu call.
 type DemoCmd = {
     pi?: string;
+    /** Answers the open question cards in every chat (`save_app`'s "Make the app…?"). */
+    answer?: string;
+    /** Opens an app with Ask sedge beside it and sends `text` from its panel. */
+    askApp?: { app: string; text: string };
+    look?: { kind: 'app' | 'dashboard' | 'project'; name: string } | null;
+    /** Opens or closes Ask sedge beside apps. */
+    asking?: boolean;
     say?: string;
     /** The conversation `say` posts to (default main). */
     sayTo?: string;
@@ -810,6 +960,18 @@ async function devCommand() {
                 'followUp',
             ),
         );
+    if (cmd.asking !== undefined) asking.set(cmd.asking);
+    if (cmd.askApp) {
+        const { app, text } = cmd.askApp;
+        askAboutApp(app);
+        for (let tries = 0; tries < 50 && !sendIn(`app:${app}`, text); tries++)
+            await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (cmd.answer !== undefined)
+        for (const chat of sessions()) {
+            const open = chat.items().find((i) => i.kind === 'dialog' && !i.answered);
+            if (open?.kind === 'dialog') chat.answer(open, cmd.answer);
+        }
     if (cmd.say)
         await daemon
             .call('Post', { thread: cmd.sayTo ?? 'main', text: cmd.say })
@@ -817,7 +979,6 @@ async function devCommand() {
     if (cmd.draft !== undefined) chatDraft.set(cmd.draft);
     if (cmd.screen) (closePopovers(), screen.set(cmd.screen));
     if (cmd.sidebar !== undefined) sidebarOpen.set(cmd.sidebar);
-    if (cmd.switcher !== undefined) switcherOpen.set(cmd.switcher);
     if (cmd.archived !== undefined) archivedOpen.set(cmd.archived);
     if (cmd.chatScroll !== undefined) chatScroller.ref?.scrollTo({ y: cmd.chatScroll });
     if (cmd.tab) (activityTab.set(cmd.tab), screen.set('activity'));
@@ -903,6 +1064,8 @@ async function devCommand() {
         cmd.skillPreview ? void previewSkill(cmd.skillPreview) : closeSkillPreview();
     if (cmd.newChat) newChat();
     if (cmd.newTab) newTab();
+    if (cmd.switcher !== undefined) switcherOpen.set(cmd.switcher);
+    if (cmd.look !== undefined) lookFor.set(cmd.look);
     if (cmd.newAgent === true) askNewAgent();
     if (cmd.newAgent === false) newAgentSheet.set(null);
     if (cmd.signalsEnd) setTimeout(() => signalsPage.ref?.scrollTo({ y: 1e7 }), 300);
@@ -1025,7 +1188,8 @@ function App() {
                         case 'connectors':
                             return <Connectors />;
                         case 'configuration':
-                            return <Configuration />;
+                            // An old tab of Configuration: it's a section of Settings now.
+                            return (settingsSection.set('Configuration'), (<Settings />));
                         case 'models':
                             return <Models />;
                         case 'agent':
@@ -1036,6 +1200,10 @@ function App() {
                             return <Overview />;
                         case 'browser':
                             return <BrowserScreen />;
+                        case 'apps':
+                            return <AppsPage />;
+                        case 'agents':
+                            return <AgentsPage />;
                     }
                     const page = screen();
                     const app = pageApp(page);
@@ -1075,6 +1243,7 @@ function App() {
             </If>
             {/* Over a channel's or signal's form, when Handled by makes a new agent. */}
             <NewAgentSheet />
+            <LookSheet />
             {/* Over everything, onboarding included: its model choice opens here. */}
             <ModelPicker />
         </View>

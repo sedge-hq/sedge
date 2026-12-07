@@ -9,8 +9,8 @@ import {
     valueAt,
     parseMoment,
     type Reaction,
-    saveConfig,
     stoppedBy,
+    updateConfig,
 } from '@sedge-hq/core';
 import { Approvals, Inbox, Kv, Outbox, WorkflowRuns } from '@sedge-hq/db';
 import {
@@ -512,10 +512,10 @@ export class Connections extends Context.Service<
                 const entry = config.connections?.[name];
                 if (entry) {
                     const next = { ...entry, enabled: false };
-                    await saveConfig(paths, {
-                        ...config,
-                        connections: { ...config.connections, [name]: next },
-                    });
+                    await updateConfig(paths, (latest) => ({
+                        ...latest,
+                        connections: { ...latest.connections, [name]: next },
+                    }));
                     state.entry = next;
                 }
                 report(`${name} ended: ${why}`, 'info');
@@ -1131,11 +1131,10 @@ export class Connections extends Context.Service<
                         for (const [field, value] of Object.entries(input.secrets)) {
                             await secrets.set(`${input.name}.${field}`, value);
                         }
-                        const config = await loadConfig(paths);
-                        await saveConfig(paths, {
-                            ...config,
-                            connections: { ...config.connections, [input.name]: entry },
-                        });
+                        await updateConfig(paths, (latest) => ({
+                            ...latest,
+                            connections: { ...latest.connections, [input.name]: entry },
+                        }));
                         await start(input.name, entry);
                         return kind.plugin.kind === 'channel' ? await newInvite(input.name) : null;
                     },
@@ -1155,8 +1154,10 @@ export class Connections extends Context.Service<
                         for (const field of entry?.secrets ?? []) {
                             await secrets.delete(`${name}.${field}`).catch(() => undefined);
                         }
-                        const { [name]: _, ...rest } = config.connections ?? {};
-                        await saveConfig(paths, { ...config, connections: rest });
+                        await updateConfig(paths, (latest) => {
+                            const { [name]: _gone, ...others } = latest.connections ?? {};
+                            return { ...latest, connections: others };
+                        });
                     },
                     catch: (error) => new ConnectionError({ message: describe(error) }),
                 });
@@ -1230,10 +1231,10 @@ export class Connections extends Context.Service<
                                 `Its until (${updated.until}) has passed: give a new one, or clear it.`,
                             );
                         }
-                        await saveConfig(paths, {
-                            ...config,
-                            connections: { ...config.connections, [name]: updated },
-                        });
+                        await updateConfig(paths, (latest) => ({
+                            ...latest,
+                            connections: { ...latest.connections, [name]: updated },
+                        }));
                         const state = live.get(name);
                         if ((entry.enabled !== false) !== on) {
                             // Turned off or back on: start again from the new entry.
@@ -1516,10 +1517,10 @@ export class Connections extends Context.Service<
                                 throw new Error(`There's no agent "${agent}".`);
                             const { agent: _, ...rest } = entry;
                             const next = agent === MAIN ? rest : { ...rest, agent };
-                            await saveConfig(paths, {
-                                ...config,
-                                connections: { ...config.connections, [connection]: next },
-                            });
+                            await updateConfig(paths, (latest) => ({
+                                ...latest,
+                                connections: { ...latest.connections, [connection]: next },
+                            }));
                             const state = live.get(connection);
                             if (state) state.entry = next;
                         },

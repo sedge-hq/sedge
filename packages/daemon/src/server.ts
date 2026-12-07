@@ -16,6 +16,7 @@ import {
     type SedgePaths,
     splitModel,
     VERSION,
+    updateConfig,
 } from '@sedge-hq/core';
 import { Approvals, Inbox, Outbox, Timers, WorkflowRuns } from '@sedge-hq/db';
 import type { DaemonInfo } from '@sedge-hq/protocol';
@@ -189,6 +190,8 @@ const HandlersLive = SedgeRpcs.toLayer(
                     connections: [...view.connections],
                     memory: view.memory,
                     ...state,
+                    icon: own.icon ?? null,
+                    color: own.color ?? null,
                     model: own.model ?? null,
                     thinking: own.thinking ?? null,
                     triageModel: own.triageModel ?? null,
@@ -505,32 +508,35 @@ const HandlersLive = SedgeRpcs.toLayer(
                     Effect.andThen(
                         Effect.tryPromise({
                             try: async () => {
-                                const config = await loadConfig(paths);
                                 const set = <T extends object>(entry: T) => {
                                     const { model: _, ...rest } = entry as T & { model?: string };
                                     return model ? { ...rest, model } : rest;
                                 };
-                                if (connection) {
-                                    const entry = config.connections?.[connection];
-                                    if (!entry)
-                                        throw new Error(`Nothing is connected as "${connection}".`);
-                                    await saveConfig(paths, {
-                                        ...config,
-                                        connections: {
-                                            ...config.connections,
-                                            [connection]: set(entry),
-                                        },
-                                    });
-                                } else if (name && name !== 'main') {
-                                    const entry = config.agents?.[name];
-                                    if (!entry) throw new Error(`There is no agent "${name}".`);
-                                    await saveConfig(paths, {
-                                        ...config,
-                                        agents: { ...config.agents, [name]: set(entry) },
-                                    });
-                                } else {
-                                    await saveConfig(paths, set(config));
-                                }
+                                await updateConfig(paths, (config) => {
+                                    if (connection) {
+                                        const entry = config.connections?.[connection];
+                                        if (!entry)
+                                            throw new Error(
+                                                `Nothing is connected as "${connection}".`,
+                                            );
+                                        return {
+                                            ...config,
+                                            connections: {
+                                                ...config.connections,
+                                                [connection]: set(entry),
+                                            },
+                                        };
+                                    }
+                                    if (name && name !== 'main') {
+                                        const entry = config.agents?.[name];
+                                        if (!entry) throw new Error(`There is no agent "${name}".`);
+                                        return {
+                                            ...config,
+                                            agents: { ...config.agents, [name]: set(entry) },
+                                        };
+                                    }
+                                    return set(config);
+                                });
                             },
                             catch: (error) =>
                                 new AgentError({
@@ -674,8 +680,11 @@ const HandlersLive = SedgeRpcs.toLayer(
             AppCall: ({ app, method, args }) =>
                 apps.call(app, method, args).pipe(Effect.mapError(appError)),
             WatchPages: () => pages.requests,
-            AnswerPage: ({ id, value, error }) =>
-                pages.answer(id, error === undefined ? { value } : { error }),
+            AnswerPage: ({ id, value, error, missing }) =>
+                pages.answer(id, {
+                    ...(error === undefined ? { value } : { error }),
+                    ...(missing ? { missing } : {}),
+                }),
             WriteApp: ({ app, id, data, merge }) =>
                 Effect.gen(function* () {
                     const config = yield* live.current;
@@ -692,6 +701,8 @@ const HandlersLive = SedgeRpcs.toLayer(
                                 ...(id ? { id } : {}),
                                 data,
                                 ...(merge === undefined ? {} : { merge }),
+                                // From sedge in a chat (the terminal's or the desktop app's).
+                                by: { kind: 'sedge', from: ['chat'] },
                             },
                         },
                     });
@@ -828,10 +839,14 @@ const HandlersLive = SedgeRpcs.toLayer(
                         });
                     return yield* Effect.tryPromise({
                         try: async () => {
-                            const applied = applyChanges(await loadConfig(paths), changes);
-                            if ('error' in applied) throw new Error(applied.error);
-                            await saveConfig(paths, applied.next);
-                            return { restart: [...applied.restart] };
+                            let restart: string[] = [];
+                            await updateConfig(paths, (config) => {
+                                const applied = applyChanges(config, changes);
+                                if ('error' in applied) throw new Error(applied.error);
+                                restart = [...applied.restart];
+                                return applied.next;
+                            });
+                            return { restart };
                         },
                         catch: (error) =>
                             new AgentError({
