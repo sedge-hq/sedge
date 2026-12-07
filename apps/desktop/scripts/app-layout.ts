@@ -3,7 +3,8 @@
 //
 //   macOS    <name>.app.zip  →  Sedge.app/Contents/MacOS/Sedge
 //   Linux    <name>.tar.gz   →  Sedge/Sedge (beside nsh/, sedge/, install.sh)
-//   Windows  <name>.zip      →  Sedge.exe (beside nsh\ and sedge\), no folder around it
+//   Windows  <name>.zip      →  Sedge\Sedge.exe (beside nsh\ and sedge\): one folder, as the
+//                                app's updater takes it (older releases had no folder around it)
 //
 // The program is found by those names, never by permission bits, so the lookup gives the same
 // answer for any target on any host (Windows has no exec bit).

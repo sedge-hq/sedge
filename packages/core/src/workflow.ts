@@ -76,6 +76,16 @@ export const ToolNode = Schema.Struct({
     ...Title,
     ...At,
 });
+export const ActNode = Schema.Struct({
+    type: Schema.Literal('act'),
+    /** A channel or signal (a connection's name), and one of the actions its kind offers. */
+    connection: Schema.String,
+    action: Schema.String,
+    /** The action's fields, as a JSON object, with `{{…}}` filled in. */
+    input: Schema.optional(Schema.String),
+    ...Title,
+    ...At,
+});
 export const ApproveNode = Schema.Struct({
     type: Schema.Literal('approve'),
     /** What to ask you, with `{{…}}` filled in; you answer yes or no on your channels. */
@@ -150,6 +160,7 @@ export const WorkflowNodeSchema = Schema.Union([
     IfNode,
     AgentNode,
     ToolNode,
+    ActNode,
     ApproveNode,
     NotifyNode,
     WaitNode,

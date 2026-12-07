@@ -56,7 +56,14 @@ import { Browser } from './browser';
 import { DispatcherWake } from './host';
 import { addMcpServer, mcpFile, mcpServers, removeMcpServer } from './mcp-config';
 import { PageBridge } from './app-changes';
-import { checkWorkflow, removeWorkflow, saveWorkflow, workflowInfo, Workflows } from './workflows';
+import {
+    checkWorkflow,
+    removeWorkflow,
+    sampleBrief,
+    saveWorkflow,
+    workflowInfo,
+    Workflows,
+} from './workflows';
 import { type AgentView, Agents } from './agents';
 import { workspaceFor } from './agent-settings';
 import { Connections } from './connections';
@@ -643,6 +650,26 @@ const HandlersLive = SedgeRpcs.toLayer(
                         workflow,
                         problems: 'problem' in checked ? [checked.problem] : [],
                     };
+                }),
+            SampleWorkflowEvent: ({ name }) =>
+                Effect.gen(function* () {
+                    const config = yield* live.current;
+                    const workflow = config.workflows?.[name];
+                    if (!workflow)
+                        return yield* Effect.fail(
+                            new AgentError({ message: `There's no workflow called ${name}.` }),
+                        );
+                    const recent: Record<string, ReadonlyArray<string>> = {};
+                    for (const node of Object.values(workflow.nodes))
+                        if (node.type === 'start' && node.signal)
+                            recent[node.signal] = (yield* connections
+                                .recent(node.signal)
+                                .pipe(Effect.orElseSucceed(() => []))).map((v) => v.text);
+                    return yield* agent
+                        .sample(sampleBrief(config, name, workflow, recent))
+                        .pipe(
+                            Effect.mapError((error) => new AgentError({ message: error.message })),
+                        );
                 }),
             RunWorkflow: ({ name, text, details }) =>
                 workflows

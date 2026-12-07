@@ -44,6 +44,13 @@ export type WorkflowNode = Placed &
               readonly arguments?: string | undefined;
           }
         | {
+              /** One of a channel's or signal's actions: post in a Slack channel, send an email. */
+              readonly type: 'act';
+              readonly connection: string;
+              readonly action: string;
+              readonly input?: string | undefined;
+          }
+        | {
               readonly type: 'approve';
               readonly question: string;
               /** `model`: a model answers for you (unsure, it asks you after all). Default: you. */
@@ -111,6 +118,7 @@ export const outputsOf = (node: WorkflowNode): ReadonlyArray<string> => {
             return ['yes', 'no'];
         case 'agent':
         case 'tool':
+        case 'act':
         case 'app':
             return ['next', 'failed'];
         case 'repeat':
@@ -128,6 +136,10 @@ export const NODE_WORDS: Record<NodeType, { readonly name: string; readonly does
     if: { name: 'If', does: 'a condition: yes or no' },
     agent: { name: 'Agent', does: 'an agent does something; its answer goes on' },
     tool: { name: 'Tool', does: "calls an MCP server's tool" },
+    act: {
+        name: 'Action',
+        does: 'a channel or signal does something: posts in Slack, sends an email',
+    },
     approve: { name: 'Ask me', does: 'asks you yes or no' },
     notify: { name: 'Tell me', does: 'sends you a message' },
     wait: { name: 'Wait', does: 'goes on after a while' },
@@ -256,6 +268,8 @@ export const summaryOf = (node: WorkflowNode): string => {
             return `${node.agent ?? 'sedge'}${node.model ? ` (${node.model})` : ''}: ${node.instruction}`;
         case 'tool':
             return `${node.server}/${node.tool}${node.arguments ? ` ${node.arguments}` : ''}`;
+        case 'act':
+            return `${node.connection} ${node.action}${node.input ? ` ${node.input}` : ''}`;
         case 'approve':
             return `${node.answeredBy === 'model' ? `a model answers${node.model ? ` (${node.model})` : ''}: ` : ''}${node.question}`;
         case 'notify':
@@ -284,6 +298,7 @@ export const describeNode = (node: WorkflowNode): string => {
         if: 'If',
         agent: 'Agent',
         tool: 'Tool',
+        act: 'Action',
         approve: 'Ask me',
         notify: 'Tell me',
         wait: 'Wait',
@@ -466,7 +481,7 @@ export const valuesFor = (
         ...before.map((step) => ({
             value: `{{${step}}}`,
             label: `${workflow.nodes[step]!.title ?? step}'s output`,
-            detail: `${describeNode(workflow.nodes[step]!)}${workflow.nodes[step]!.type === 'tool' ? ' (a field of its JSON: {{' + step + '.name}})' : ''}`,
+            detail: `${describeNode(workflow.nodes[step]!)}${['tool', 'act'].includes(workflow.nodes[step]!.type) ? ' (a field of its JSON: {{' + step + '.name}})' : ''}`,
         })),
         ...state.map((name) => ({
             value: `{{state.${name}}}`,

@@ -92,7 +92,7 @@ export type KindInfo = {
     summary: string;
     origin: string;
     fields: FieldInfo[];
-    actions?: Array<{ name: string; description: string }>;
+    actions?: Array<{ name: string; description: string; fields?: FieldInfo[] }>;
 };
 export type DaemonStatus = {
     info: {

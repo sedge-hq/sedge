@@ -41,6 +41,7 @@ import { WORKFLOW_STARTERS } from '../../../../packages/core/src/starters';
 import {
     agents,
     connections,
+    kinds,
     daemon,
     failure,
     models,
@@ -270,6 +271,34 @@ const startTest = () =>
         problem: '',
     });
 
+/** Test run's Write one: a model writing an event, while it does. */
+const writing = signal(false);
+
+/** Fills Test run with an event a model writes from the workflow, its signal and recent events. */
+async function writeTestEvent() {
+    const name = open();
+    if (!name || !testing() || writing()) return;
+    writing.set(true);
+    try {
+        const sample = await daemon.call<{ text: string; details: Record<string, unknown> }>(
+            'SampleWorkflowEvent',
+            { name },
+        );
+        const t = testing();
+        if (t)
+            testing.set({
+                text: sample.text,
+                details: JSON.stringify(sample.details, null, 2),
+                problem: '',
+            });
+    } catch (e) {
+        const t = testing();
+        if (t) testing.set({ ...t, problem: failure(e) });
+    } finally {
+        writing.set(false);
+    }
+}
+
 /** Runs the open workflow with the event in Test run, then shows its runs. */
 async function testRun() {
     const name = open();
@@ -341,7 +370,7 @@ function TestRunSheet() {
                 autoFocus
                 multiline
                 value={t().text}
-                placeholder="CI failed on main: build (deploy step timed out)"
+                placeholder="What its signal would send: a new email, a failed build, a price"
                 onChange={({ value }) => testing.set({ ...t(), text: value })}
                 style={{ ...field(false), height: z(64) }}
             />
@@ -357,7 +386,14 @@ function TestRunSheet() {
             <If when={t().problem}>
                 <Text style={{ fontSize: T.meta, color: DANGER }}>{t().problem}</Text>
             </If>
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <Button
+                    label={writing() ? 'Writing one' : 'Write one'}
+                    disabled={writing()}
+                    onPress={() => void writeTestEvent()}
+                />
+                <Muted>A model writes one that fits, from the signal's latest events.</Muted>
+                <View style={{ flex: 1 }} />
                 <Button label="Cancel" onPress={() => testing.set(null)} />
                 <Button label="Run it" tone="primary" onPress={() => void testRun()} />
             </View>
@@ -894,6 +930,7 @@ const ICONS: Record<NodeType, Parameters<typeof Icon>[0]['name']> = {
     if: 'branch',
     agent: 'agent',
     tool: 'plug',
+    act: 'send',
     approve: 'shield',
     notify: 'chat',
     wait: 'gauge',
@@ -1031,6 +1068,32 @@ export function Inspector(props: { id: string }) {
         const server = text('server');
         if (mcpServers()) untracked(() => loadMcpTools(server));
     });
+    // An Action step: the connections whose kinds offer actions, then the chosen one's actions.
+    const kindOf = (connection: string) =>
+        kinds().find((k) => k.name === connections().find((c) => c.name === connection)?.kind);
+    const actors = () =>
+        connections()
+            .filter((c) => (kindOf(c.name)?.actions?.length ?? 0) > 0)
+            .map((c) => ({ value: c.name, label: c.name, detail: `${c.kind} ${c.type}` }));
+    const actionsOf = () => kindOf(text('connection'))?.actions ?? [];
+    const actionOf = () => actionsOf().find((a) => a.name === text('action'));
+    /** The Action's fields, as the JSON object its input is (empty while it isn't one). */
+    const inputOf = (): Record<string, unknown> => {
+        try {
+            const parsed = JSON.parse(text('input') || '{}') as unknown;
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+                ? (parsed as Record<string, unknown>)
+                : {};
+        } catch {
+            return {};
+        }
+    };
+    const setInput = (field: string, value: string) => {
+        const next = { ...inputOf() };
+        if (value.trim()) next[field] = value;
+        else delete next[field];
+        set({ input: Object.keys(next).length ? JSON.stringify(next) : undefined });
+    };
     const toolChoices = () => {
         const t = mcpTools()?.tools;
         return Array.isArray(t)
@@ -1297,6 +1360,64 @@ export function Inspector(props: { id: string }) {
                         placeholder='{"repo": "owner/name"}'
                         onChange={optional('arguments')}
                     />
+                </If>
+                <If when={node()!.type === 'act'}>
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Channel or signal
+                    </Text>
+                    <Choices
+                        title="Which does it"
+                        placeholder="Slack, a mailbox, MQTT and others have actions"
+                        options={[
+                            ...actors(),
+                            {
+                                value: CONNECT,
+                                label: 'Connect a channel',
+                                detail: 'Slack posts in channels; a mailbox sends email',
+                            },
+                        ]}
+                        value={text('connection')}
+                        onPick={(v) =>
+                            v === CONNECT
+                                ? kindChooser.set('channel')
+                                : set({ connection: v, action: '', input: undefined })
+                        }
+                    />
+                    <If when={text('connection')}>
+                        <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                            Does
+                        </Text>
+                        <Choices
+                            title="What it does"
+                            options={actionsOf().map((a) => ({
+                                value: a.name,
+                                label: a.name,
+                                detail: a.description.split('. ')[0],
+                            }))}
+                            value={text('action')}
+                            onPick={(v) => set({ action: v })}
+                        />
+                    </If>
+                    <Each of={actionOf()?.fields ?? []} key={(f: { name: string }) => f.name}>
+                        {(f) => (
+                            <Field
+                                label={`${f().name}${f().optional ? ' (optional)' : ''}`}
+                                help={f().description}
+                                values={valuesHere}
+                                value={String(inputOf()[f().name] ?? '')}
+                                onChange={(v) => setInput(f().name, v)}
+                            />
+                        )}
+                    </Each>
+                    <If when={!actionOf()?.fields?.length && text('action')}>
+                        <Field
+                            label="Fields"
+                            help={`A JSON object. ${TEMPLATES}`}
+                            values={valuesHere}
+                            value={text('input')}
+                            onChange={optional('input')}
+                        />
+                    </If>
                 </If>
                 <If when={node()!.type === 'approve'}>
                     <Field

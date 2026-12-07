@@ -40,14 +40,16 @@ all of them, and its title and icon at the top change it there.
   get more: a Start's signals end with **Connect a signal**, a Tool's MCP servers with **Add an MCP
   server** (Connectors, where you also sign in to one), a Tell me's channels with **Connect a
   channel**, and an Agent step's agents with **New agent**. A Tool step then lists that server's
-  tools. Every list to pick from takes typing to search, ↑ ↓ and Return. Text a step takes has
+  tools; an **Action** step lists what its channel or signal can do, and a field for each thing
+  the action takes (a Slack channel and the message), each taking `{{…}}`. Every list to pick from takes typing to search, ↑ ↓ and Return. Text a step takes has
   **Insert value**, which lists what it can use there: the event, the step before, each earlier
   step's output by name, and your named values.
 - **Save** checks it first and says what's wrong, if anything. **On** turns it off and on; off,
   no new runs start. **Fully automatic** has a model answer every Ask me for you.
 - **Run now** starts a run as its schedule would. **Test run** starts one with an event you write
   (its text, and its fields as JSON), as its signal would send one, to try a path before the real
-  events come; its steps do what they do.
+  events come; its steps do what they do. **Write one** fills it in for you: a model writes an
+  event that fits the workflow, shaped like its signal's latest events.
 - **Runs** lists its runs. Pick one to light the steps it went through on the canvas, green where
   it went on, red where it stopped; a run waiting for you has Yes and No.
 - **Ask sedge** is a chat beside the canvas: say what should happen ("when a CI run fails on main,
@@ -86,6 +88,7 @@ outline. A workflow added this way says which package it came from, and is yours
 | Decide   | A model picks one of your answers to a question about the event.                                                                                                        | each answer, and `unsure` |
 | Agent    | An agent does what you say, with the event, with its model or the step's.                                                                                               | next, failed              |
 | Tool     | Calls a tool of one of your [MCP servers](./mcp-and-skills.md#mcp-servers).                                                                                             | next, failed              |
+| Action   | A channel or signal does one of its actions: Slack posts in a channel, a mailbox sends an email, MQTT publishes.                                                        | next, failed              |
 | Ask me   | Asks you yes or no on your channels (and in the app's runs), or a model does.                                                                                           | yes, no                   |
 | Tell me  | Sends you a message: where sedge reaches you, or on the channel it names.                                                                                               | next                      |
 | Wait     | Goes on after `30s`, `5m`, `2h`.                                                                                                                                        | next                      |
@@ -134,7 +137,8 @@ YOLO, nothing in a fully automatic workflow waits for you.
 - **Agent** steps go to the agent's inbox like any event, with the same limits and permissions.
   Events from a signal are outside content, so those runs get the
   [stricter permissions](./channels-and-signals.md#permissions-for-what-signals-bring).
-- **Tool** steps call the tool as you set it up, without asking: choose ones you'd let run.
+- **Tool** and **Action** steps do what you set up, without asking: choose ones you'd let run.
+  Tell me is for you; an Action posts where others read it (a team's Slack channel).
 
 ## In config.json
 

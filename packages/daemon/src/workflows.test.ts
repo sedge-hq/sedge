@@ -1,3 +1,4 @@
+import { Connections } from './connections';
 import { Agent } from '@sedge-hq/agent';
 import { type SedgeConfig, sedgePaths, type Workflow } from '@sedge-hq/core';
 import { Inbox, Kv, Outbox, StoresLive, WorkflowRuns } from '@sedge-hq/db';
@@ -14,6 +15,7 @@ import {
     answerKey,
     handledByWorkflow,
     startFromSignal,
+    sampleBrief,
     workflowProblems,
     Workflows,
     WorkflowWake,
@@ -30,6 +32,17 @@ const setup = async (
         workflows,
     };
     const calls: Array<{ server: string; tool: string; args: unknown }> = [];
+    // What Action steps asked of a channel or signal; one called "broken" fails.
+    const acted: Array<{ connection: string; action: string; input: unknown }> = [];
+    const connections = {
+        act: (connection: string, action: string, input: unknown) =>
+            connection === 'broken'
+                ? Effect.fail(new Error('Slack said: not_in_channel'))
+                : Effect.sync(() => {
+                      acted.push({ connection, action, input });
+                      return `Posted in ${(input as { channel?: string }).channel}.`;
+                  }),
+    };
     const agent = Agent.of({
         decide: (input: { question: string; text: string }) =>
             Effect.succeed({
@@ -70,6 +83,7 @@ const setup = async (
                             LiveConfig.of({ current: Effect.succeed(config) }),
                         ),
                         Layer.succeed(Agent)(agent),
+                        Layer.succeed(Connections)(connections as never),
                     ),
                 ),
             ),
@@ -112,6 +126,7 @@ const setup = async (
         latest,
         outbox,
         calls,
+        acted,
     };
 };
 
@@ -464,6 +479,42 @@ describe('workflows', () => {
         ).toEqual(["tell: there's no channel called pager."]);
     });
 
+    it("does a channel's action with the event filled in, and takes the failed path when it fails", async () => {
+        const post = (connection: string): Workflow => ({
+            nodes: {
+                start: { type: 'start', signal: 'ci' },
+                post: {
+                    type: 'act',
+                    connection,
+                    action: 'post',
+                    input: '{"channel": "#deploys", "text": "Shipped: {{event.text}}"}',
+                },
+                ok: { type: 'notify', text: 'Said: {{post}}' },
+                oops: { type: 'notify', text: "Couldn't post: {{post}}" },
+            },
+            edges: [
+                { from: 'start', to: 'post' },
+                { from: 'post', to: 'ok' },
+                { from: 'post', out: 'failed', to: 'oops' },
+            ],
+        });
+        const t = await setup({ team: post('team-slack'), broken: post('broken') });
+        await t.run(startFromSignal(t.config, 'ci', { text: 'api v2' }));
+        await t.until(async () => (await t.outbox()).length === 2);
+        expect(t.acted).toEqual([
+            {
+                connection: 'team-slack',
+                action: 'post',
+                input: { channel: '#deploys', text: 'Shipped: api v2' },
+            },
+        ]);
+        expect((await t.outbox()).map((m) => m.text).sort((a, b) => a.localeCompare(b))).toEqual([
+            "Couldn't post: Slack said: not_in_channel",
+            'Said: Posted in #deploys.',
+        ]);
+        await t.runtime.dispose();
+    });
+
     it('tells you on the channel a Tell me step names, and where sedge reaches you without one', async () => {
         const t = await setup({
             ping: {
@@ -486,6 +537,25 @@ describe('workflows', () => {
             'On the phone: deploy done': 'ci',
         });
         await t.runtime.dispose();
+    });
+
+    it("tells the model writing a test event the workflow, its signal and that signal's recent events", () => {
+        const config: SedgeConfig = {
+            connections: { ci: { kind: 'webhook', settings: {}, instruction: 'CI results' } },
+        };
+        const brief = sampleBrief(
+            config,
+            'triage',
+            { ...triageFlow, title: 'CI triage' },
+            {
+                ci: ['Build failed on main', 'Build passed on dev'],
+            },
+        );
+        expect(brief).toContain('The workflow "CI triage":');
+        expect(brief).toContain('Filter: matching failed');
+        expect(brief).toContain('Its signal ci is a webhook (for: CI results).');
+        expect(brief).toContain('- Build failed on main');
+        expect(brief).toContain('- Build passed on dev');
     });
 
     it('takes a title, one emoji and a colour, and says when the icon is a word', () => {

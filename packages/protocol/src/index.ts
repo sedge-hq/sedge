@@ -1039,6 +1039,19 @@ export class SedgeRpcs extends RpcGroup.make(
         success: Schema.Array(Schema.String),
         error: AgentError,
     }),
+    /**
+     * An event to test a workflow with, written by a model from its outline, its signal and the
+     * events that signal sent lately: the text, and the fields it carries.
+     */
+    Rpc.make('SampleWorkflowEvent', {
+        payload: { name: Schema.String },
+        success: Schema.Struct({
+            text: Schema.String,
+            details: Schema.Record(Schema.String, Schema.Unknown),
+            model: Schema.String,
+        }),
+        error: AgentError,
+    }),
     /** A workflow's latest runs, newest first, with what each step did. */
     Rpc.make('WorkflowRuns', {
         payload: { name: Schema.String, limit: Schema.optional(Schema.Number) },

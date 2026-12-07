@@ -249,6 +249,21 @@ export class Agent extends Context.Service<
             },
             AgentRunError
         >;
+        /**
+         * A sample event to test a workflow with, written by a model from `about` (its outline,
+         * its signal, recent events): its text, the fields it carries, and the model.
+         */
+        readonly sample: (
+            about: string,
+            model?: string,
+        ) => Effect.Effect<
+            {
+                readonly text: string;
+                readonly details: Readonly<Record<string, unknown>>;
+                readonly model: string;
+            },
+            AgentRunError
+        >;
         /** The models you're logged in to, as `provider/model` with their names. */
         readonly models: Effect.Effect<
             ReadonlyArray<{ readonly id: string; readonly name: string }>,
@@ -400,6 +415,12 @@ export class Agent extends Context.Service<
                         catch: (cause) => new AgentRunError({ message: describe(cause) }),
                     });
 
+                const sample = (about: string, model?: string) =>
+                    Effect.tryPromise({
+                        try: async () => (await open()).sample(about, model),
+                        catch: (cause) => new AgentRunError({ message: describe(cause) }),
+                    });
+
                 const models = Effect.tryPromise({
                     try: async () => (await open()).models(),
                     catch: (cause) => new AgentRunError({ message: describe(cause) }),
@@ -463,6 +484,7 @@ export class Agent extends Context.Service<
                     decide,
                     decisionModels,
                     title,
+                    sample,
                     models,
                     providers,
                     signIn,

@@ -137,6 +137,8 @@ export const freshNode = (type: NodeType, at: Point): WorkflowNode => {
             };
         case 'tool':
             return { type, server: '', tool: '', ...place };
+        case 'act':
+            return { type, connection: '', action: '', ...place };
         case 'approve':
             return { type, question: 'Go ahead with {{event.text}}?', ...place };
         case 'notify':

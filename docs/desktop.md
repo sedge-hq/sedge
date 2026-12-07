@@ -59,7 +59,8 @@ the display's scale and the window's size (in points and pixels, with its DPI), 
 opening the window again: send it with a report.
 
 `sedge-desktop-<version>-windows-x64.zip` is the portable version: unpack it anywhere and run
-`Sedge.exe`.
+`Sedge\Sedge.exe`. If an update stopped with "the archive must hold one directory", your app is
+from before the fix: install the latest release over it once, and it updates itself from then on.
 
 ## One sedge
 

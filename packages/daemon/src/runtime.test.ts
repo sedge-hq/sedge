@@ -95,6 +95,8 @@ const setup = async (
                     { id: 'openai/gpt-6-luna', name: 'GPT-6 Luna' },
                 ]),
                 title: (text: string) => Effect.succeed({ title: text.slice(0, 20) }),
+                sample: () =>
+                    Effect.succeed({ text: 'a sample', details: {}, model: 'test/sample' }),
                 judge: () => Effect.succeed({ verdict: 'ask' as const, reason: 'no judge here' }),
                 decisionModels: Effect.succeed([]),
                 providers: Effect.succeed([]),

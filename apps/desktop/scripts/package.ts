@@ -227,11 +227,13 @@ if (os === 'macos') {
     const dir = join(build, folder.name);
     await bundleSedge(join(dir, 'sedge'));
     if (os === 'windows') {
+        // The folder itself, not what's in it: the app's updater takes an archive that holds one
+        // folder, the app, and refuses one with Sedge.exe at the top.
         await sh([
             'powershell',
             '-NoProfile',
             '-Command',
-            `Compress-Archive -Path '${dir}\\*' -DestinationPath '${join(out, `${name}.zip`)}' -Force`,
+            `Compress-Archive -Path '${dir}' -DestinationPath '${join(out, `${name}.zip`)}' -Force`,
         ]);
         // The installer beside the zip (the zip stays the portable download and the updater's),
         // when Inno Setup's compiler is here: ISCC names it, as the release job sets it.
