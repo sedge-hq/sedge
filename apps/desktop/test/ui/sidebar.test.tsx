@@ -21,7 +21,6 @@ describe('apps in the sidebar', () => {
             'Rename',
             'Icon and colour',
             'Pin',
-            'Pin as a tab',
             'Archive',
             'Delete',
         ]);
@@ -39,7 +38,6 @@ describe('apps in the sidebar', () => {
             'Rename',
             'Icon and colour',
             'Pin',
-            'Pin as a tab',
             'Archive',
             'Delete',
         ]);
@@ -169,5 +167,45 @@ describe('chats in the sidebar', () => {
         expect(app.count('text:Fix the login page')).toBe(0);
         await app.press('text:Today');
         await app.waitFor('text:Fix the login page');
+    });
+});
+
+describe('open tabs in the sidebar', () => {
+    /** To do's right-click menu, once it's settled into `want` (after a pin moves its row). */
+    const menuOfToDo = async (
+        app: Awaited<ReturnType<typeof open>>,
+        want: (labels: string[]) => boolean,
+    ) => {
+        for (let i = 0; i < 20; i++) {
+            await app.rightClick('text:To do');
+            const shown = labels(app.menu());
+            await app.keyboard.press('escape');
+            if (want(shown)) return shown;
+            await app.wait(100);
+        }
+        throw new Error('To do never got that menu');
+    };
+
+    test('what an open tab shows is listed once: in Pinned while pinned, in Open when not', async () => {
+        const app = await open('../../sidebar-test-app.tsx', desktop);
+        await app.waitFor('text:Open');
+        // Opening the pinned app gives it a tab, which Pinned's row stands for.
+        await app.press('text:To do');
+        await app.waitUntil(() => app.count('text:To do') === 1);
+        await app.rightClick('text:To do');
+        await app.chooseMenuItem('Unpin');
+        // Unpinned and still open, it's in Open: one row, with a tab's menu.
+        expect(await menuOfToDo(app, (l) => l.includes('Close'))).toEqual([
+            'Close',
+            'Close Others',
+            'Pin',
+            'Open the Last Closed Tab',
+        ]);
+        expect(app.count('text:To do')).toBe(1);
+        // Pin from there moves it back up: still one row, with the app's own menu again.
+        await app.rightClick('text:To do');
+        await app.chooseMenuItem('Pin');
+        await menuOfToDo(app, (l) => l.includes('Put on a dashboard'));
+        expect(app.count('text:To do')).toBe(1);
     });
 });

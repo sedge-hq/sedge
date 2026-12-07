@@ -1,7 +1,7 @@
 // The sidebar, in fixed and scrolling regions: a fixed top (traffic lights, New chat, Search, the
-// screens); Agents, compact, with each agent's signal and subagent conversations nested under it;
-// Chats filling the rest with its own scroll (pinned first, then by day, branches under their
-// chat); a fixed footer (Settings, the status dot, Archived).
+// filter); one scroll with the places, Pinned (what you keep at hand, of every kind), Open (the open
+// tabs: there's no tab strip), Projects and the chats by day; a fixed footer (the other pages,
+// Settings and sedge's state).
 import {
     newWorkflowItems,
     openWorkflow,
@@ -76,7 +76,31 @@ import {
 import { selected } from './screens/conversations';
 import { BAR, screen, sidebarOpen, type Screen } from './shell';
 import { front } from './sessions';
-import { activeTab, chatMoved, pinTab } from './tabs';
+import {
+    activate,
+    activeTab,
+    canReopen,
+    chatMoved,
+    closeTab,
+    closeTabs,
+    openChatTab,
+    reopenTab,
+    type Tab,
+    tabs,
+} from './tabs';
+import {
+    chatStatus,
+    inPinned,
+    itemOf,
+    itemPinned,
+    pinItem,
+    tabEmoji,
+    tabFolder,
+    tabIcon,
+    tabDot,
+    tabMenu,
+    tabTitle,
+} from './open-tabs';
 import { isPinned, pinsOf, setPin } from './pins';
 import { pinnedFirst } from './pin-order';
 import {
@@ -213,6 +237,8 @@ function SideRow(props: {
     status?: { color: string; label: string };
     /** What it is, in Pinned (which mixes kinds): its pin shows on hover, its chevron slot is kept. */
     kind?: string;
+    /** Its menu only on a right-click, with no ⋯ (an open tab's row, where × is the hover action). */
+    quietMenu?: boolean;
 }) {
     const hovered = signal(false);
     const hover = () => hovered() || devHover() === props.title;
@@ -392,7 +418,7 @@ function SideRow(props: {
                         onPress={() => props.action!.onPress()}
                     />
                 </If>
-                <If when={props.menu && (hover() || props.selected)}>
+                <If when={props.menu && !props.quietMenu && (hover() || props.selected)}>
                     <Trail icon="more" size={13} label="More" onPress={() => popup()} />
                 </If>
                 {/* In Pinned (rows with a kind), a row without a chevron keeps its slot at rest, so the
@@ -472,26 +498,12 @@ const NavItem = (props: {
     />
 );
 
-/** Opens it, then pins the tab it opened in. */
-const pinAsTab = (open: () => unknown) =>
-    void Promise.resolve(open()).then(() =>
-        setTimeout(() => {
-            const tab = activeTab();
-            if (tab) pinTab(tab, true);
-        }, 0),
-    );
-
-/** Pin or Unpin (to the top of its sidebar section), and Pin as a tab. */
-const pinItems = (
-    kind: 'apps' | 'dashboards' | 'projects',
-    name: string,
-    open?: () => unknown,
-): MenuItem[] => [
+/** Pin or Unpin: to the top of its sidebar section, or into Pinned. */
+const pinItems = (kind: 'apps' | 'dashboards' | 'projects', name: string): MenuItem[] => [
     {
         label: isPinned(kind, name) ? 'Unpin' : 'Pin',
         onSelect: () => setPin(kind, name, !isPinned(kind, name)),
     },
-    ...(open ? [{ label: 'Pin as a tab', onSelect: () => pinAsTab(open) }] : []),
 ];
 
 /** The app or dashboard being renamed in place (`a:<name>`, `d:<name>`). */
@@ -499,7 +511,7 @@ const renamingApp = signal<string | null>(null);
 
 /** A dashboard's menu in the sidebar: what its own More has, and renaming in place. */
 // Every item's menu has one shape: Open and what's particular to it; Rename and Icon and colour;
-// Pin and Pin as a tab; then Archive and Delete (which asks first).
+// Pin; then Archive and Delete (which asks first).
 export const dashboardMenu = (name: string): MenuItem[] => [
     { label: 'Open', onSelect: () => openDashboard(name) },
     { label: 'Background', onSelect: () => chooseBackground(name) },
@@ -508,7 +520,7 @@ export const dashboardMenu = (name: string): MenuItem[] => [
     { type: 'separator' },
     { label: 'Rename', onSelect: () => renamingApp.set(`d:${name}`) },
     ...lookItems('dashboard', name),
-    ...pinItems('dashboards', name, () => openDashboard(name)),
+    ...pinItems('dashboards', name),
     { type: 'separator' },
     archiveItem('dashboards', name, dashboards()[name]?.title ?? name),
     { label: 'Delete', destructive: true, onSelect: () => removeDashboard(name) },
@@ -523,7 +535,7 @@ export const appMenu = (name: string): MenuItem[] => [
     { type: 'separator' },
     { label: 'Rename', onSelect: () => renamingApp.set(`a:${name}`) },
     ...lookItems('app', name),
-    ...pinItems('apps', name, () => openApp(name)),
+    ...pinItems('apps', name),
     { type: 'separator' },
     archiveItem('apps', name, apps().find((a) => a.name === name)?.entry.title ?? name),
     { label: 'Delete', destructive: true, onSelect: () => removeApp(name) },
@@ -693,7 +705,6 @@ export function chatMenu(chat: Chat): MenuItem[] {
         { type: 'separator' },
         { label: 'Rename', onSelect: () => void renameChat(chat) },
         { label: pinned ? 'Unpin' : 'Pin', onSelect: () => void setPinned(chat, !pinned) },
-        { label: 'Pin as a tab', onSelect: () => pinAsTab(() => openIn(chat.project, chat.path)) },
         { type: 'separator' },
         {
             label: archived ? 'Unarchive' : 'Archive',
@@ -833,6 +844,7 @@ function ChatTree(props: { chat: () => Chat; depth?: number; kind?: string }) {
                 pinned={meta().pinned.includes(c().path)}
                 onPin={() => void setPinned(c(), !meta().pinned.includes(c().path))}
                 draft={hasDraft(c().path)}
+                status={chatStatus(c().path)}
                 branches={visibleBranches().length || undefined}
                 chevron={visibleBranches().length ? (open() ? 'open' : 'closed') : undefined}
                 onChevron={() => open.set(!open())}
@@ -851,6 +863,7 @@ function ChatTree(props: { chat: () => Chat; depth?: number; kind?: string }) {
                             onPin={() => void setPinned(b(), !meta().pinned.includes(b().path))}
                             pinned={meta().pinned.includes(b().path)}
                             draft={hasDraft(b().path)}
+                            status={chatStatus(b().path)}
                         />
                     )}
                 </Each>
@@ -1396,6 +1409,88 @@ function FilterRow() {
     );
 }
 
+/** Open, folded: only the tab you're in stays. */
+const openTabsOpen = signal(true);
+const newTab = () => void openChatTab(null, undefined, true);
+
+/**
+ * Open: the open tabs, in the order they opened (each beside the one it came from). One row per
+ * thing: a tab whose item is pinned has its row in Pinned instead, unless Pinned is folded.
+ */
+function OpenTabs() {
+    // While you filter, the open tabs that match by name (Drafts, Pinned and the rest are chats').
+    const shown = () =>
+        tabs().filter((t) =>
+            filtering()
+                ? sidebarFilter().only === 'all' && !inPinned(t) && fits(tabTitle(t))
+                : !(pinnedOpen() && inPinned(t)),
+        );
+    const rows = () =>
+        openTabsOpen() || filtering() ? shown() : shown().filter((t) => t.id === activeTab());
+    const others = () =>
+        tabs()
+            .filter((t) => !inPinned(t) && t.id !== activeTab())
+            .map((t) => t.id);
+    return (
+        <If when={!filtering() || shown().length > 0}>
+            <View style={{ gap: z(1) }}>
+                <Section
+                    label={
+                        openTabsOpen() || shown().length < 2 ? 'Open' : `Open · ${shown().length}`
+                    }
+                    open={openTabsOpen()}
+                    onPress={() => openTabsOpen.set(!openTabsOpen())}
+                    menu={() => [
+                        { label: 'New Tab', shortcut: 'mod+t', onSelect: newTab },
+                        {
+                            label: 'Open the Last Closed Tab',
+                            shortcut: 'mod+shift+t',
+                            disabled: !canReopen(),
+                            onSelect: reopenTab,
+                        },
+                        {
+                            label: 'Close All but This One',
+                            disabled: others().length === 0,
+                            onSelect: () => closeTabs(others()),
+                        },
+                    ]}
+                    action={{ icon: 'plus', label: `New tab (${key('mod+t')})`, onPress: newTab }}
+                />
+                <Each of={rows()} key={(t: Tab) => t.id}>
+                    {(t) => <OpenTabRow tab={t} />}
+                </Each>
+            </View>
+        </If>
+    );
+}
+
+/** An open tab: a press goes to it, × closes it, its pin moves what it shows up into Pinned. */
+function OpenTabRow(props: { tab: () => Tab }) {
+    const item = () => itemOf(props.tab());
+    const folder = () => tabFolder(props.tab());
+    const title = () => tabTitle(props.tab());
+    return (
+        <SideRow
+            icon={tabIcon(props.tab())}
+            glyph={tabEmoji(props.tab())}
+            title={title()}
+            full={folder() ? `${title()} · ${projectName(folder()!)}` : title()}
+            selected={activeTab() === props.tab().id}
+            onPress={() => activate(props.tab().id)}
+            menu={() => tabMenu(props.tab())}
+            quietMenu
+            pinned={item() ? itemPinned(item()!) : false}
+            onPin={item() ? () => pinItem(item()!, !itemPinned(item()!)) : undefined}
+            status={tabDot(props.tab())}
+            action={{
+                icon: 'x',
+                label: `Close (${key('mod+w')})`,
+                onPress: () => closeTab(props.tab().id),
+            }}
+        />
+    );
+}
+
 export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }) {
     const live = () => chats().filter((c) => !meta().archived.includes(c.path) && chatFits(c));
     // Pinned chats with no project go under Pinned; a project's stay in it, at its top.
@@ -1699,6 +1794,7 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                                 </If>
                             </If>
                         </View>
+                        <OpenTabs />
                         <View
                             style={{ gap: z(1) }}
                             onLayout={(e) =>

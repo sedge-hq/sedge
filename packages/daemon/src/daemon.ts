@@ -36,6 +36,7 @@ import { watchMcpFiles } from './mcp-watch';
 import { Workflows, WorkflowWake } from './workflows';
 import { DaemonControl, ServerLive, type ShutdownRequest } from './server';
 import { daemonLog, startLoginService, startOnce } from './service';
+import { spawnWithoutWindow } from './windows-spawn';
 import { Settings } from './settings';
 import { detectInstallMethod, Updater } from './updater';
 
@@ -261,6 +262,15 @@ const prepareLog = async (paths: SedgePaths) => {
 
 const spawnDetachedDaemon = (paths: SedgePaths, env: Record<string, string | undefined>) =>
     Effect.promise(async () => {
+        // Detached, a Windows daemon would have no console, and each console program it runs would
+        // flash up a window of its own: it gets a console with none instead (windows-spawn.ts).
+        if (process.platform === 'win32') {
+            spawnWithoutWindow(selfCommand('start', '--foreground'), {
+                log: daemonLog(paths),
+                env,
+            });
+            return;
+        }
         const log = await open(daemonLog(paths), 'a');
         const child = Bun.spawn(selfCommand('start', '--foreground'), {
             stdin: 'ignore',

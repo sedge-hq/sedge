@@ -183,11 +183,9 @@ import {
     openChatTab,
     reopenTab,
     startTabs,
-    stepTab,
-    tabAt,
     tabs,
 } from './src/tabs';
-import { PAGES, TabBar, tabEmoji, tabIcon, tabTitle } from './src/tabbar';
+import { orderedTabs, PAGES, stepTab, tabAt, tabEmoji, tabIcon, tabTitle } from './src/open-tabs';
 import { endpointForm, EndpointSheet, openEndpoint } from './src/screens/endpoints';
 import { finding, openFinder } from './src/screens/local-models';
 import { Popup } from './src/popup';
@@ -514,7 +512,7 @@ effect(() => {
                         onSelect: reopenTab,
                     },
                     { type: 'separator' },
-                    ...tabs()
+                    ...orderedTabs()
                         .slice(0, 9)
                         .map((tab, i) => ({
                             label: tabTitle(tab).slice(0, 60),
@@ -884,6 +882,8 @@ type DemoCmd = {
     skillSearch?: string;
     skillPreview?: string;
     newTab?: boolean;
+    /** DEV ONLY: a new chat with this in its composer, as a starter puts it there. */
+    startChat?: string;
     workflow?: string;
     workflowNode?: string;
     workflowPane?: 'step' | 'runs' | 'chat';
@@ -1069,6 +1069,8 @@ async function devCommand() {
         cmd.skillPreview ? void previewSkill(cmd.skillPreview) : closeSkillPreview();
     if (cmd.newChat) newChat();
     if (cmd.newTab) newTab();
+    // A starter's prompt in a new chat, as New app, New dashboard and New workflow's starters do.
+    if (cmd.startChat) startChat(cmd.startChat);
     if (cmd.switcher !== undefined) switcherOpen.set(cmd.switcher);
     if (cmd.look !== undefined) lookFor.set(cmd.look);
     if (cmd.newAgent === true) askNewAgent();
@@ -1169,7 +1171,6 @@ function App() {
                 <Sidebar onNewChat={newChat} onSettings={openSettings} />
             </If>
             <View style={{ flex: 1, backgroundColor: C().bg }}>
-                <TabBar />
                 {() => {
                     // Each chat has a screen of its own: nothing of one shows in the next.
                     if (screen() === 'chat') front();

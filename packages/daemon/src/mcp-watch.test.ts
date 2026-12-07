@@ -6,6 +6,18 @@ import { watchMcpFiles } from './mcp-watch';
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/**
+ * Makes a change until the watcher answers it: fs.watch takes a moment to start (longer while the
+ * whole suite runs), and a write before that isn't seen. Fails after 10 s of no answer.
+ */
+async function changeUntil(answered: () => boolean, change: () => Promise<unknown>) {
+    for (const end = Date.now() + 10_000; Date.now() < end;) {
+        await change();
+        for (const by = Date.now() + 250; Date.now() < by; await wait(10)) if (answered()) return;
+    }
+    throw new Error('the watcher never answered');
+}
+
 describe('signing in to an MCP server', () => {
     it('reconnects the servers once after mcp-auth.json or mcp.json changes, with no restart', async () => {
         const dir = await mkdtemp(join(tmpdir(), 'sedge-mcp-watch-'));
@@ -19,8 +31,14 @@ describe('signing in to an MCP server', () => {
             },
             { settle: 50, quiet: 300 },
         );
-        await writeFile(join(dir, 'mcp-auth.json'), '{"elevenlabs": {}}');
-        await writeFile(join(dir, 'mcp.json'), '{"mcpServers": {}}');
+        await changeUntil(
+            () => reloads > 0,
+            async () => {
+                await writeFile(join(dir, 'mcp-auth.json'), '{"elevenlabs": {}}');
+                await writeFile(join(dir, 'mcp.json'), '{"mcpServers": {}}');
+            },
+        );
+        // Once: its own write, and the quiet after it, don't start another.
         await wait(500);
         expect(reloads).toBe(1);
         // Other files in the folder don't.
@@ -28,8 +46,10 @@ describe('signing in to an MCP server', () => {
         await wait(150);
         expect(reloads).toBe(1);
         // A later sign-in does.
-        await writeFile(join(dir, 'mcp-auth.json'), '{"other": {}}');
-        await wait(200);
+        await changeUntil(
+            () => reloads > 1,
+            () => writeFile(join(dir, 'mcp-auth.json'), '{"other": {}}'),
+        );
         expect(reloads).toBe(2);
         stop();
     });
@@ -44,8 +64,10 @@ describe('signing in to an MCP server', () => {
             },
             { settle: 50, quiet: 100 },
         );
-        await writeFile(join(dir, 'mcp.json'), '{"mcpServers": {}}');
-        await wait(300);
+        await changeUntil(
+            () => reloads > 0,
+            () => writeFile(join(dir, 'mcp.json'), '{"mcpServers": {}}'),
+        );
         expect(reloads).toBe(1);
         stop();
         // A path that can't be a folder (under a file): no watcher, and no throw.

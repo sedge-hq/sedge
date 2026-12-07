@@ -119,20 +119,19 @@ let started = '';
  * stays above it, unless that's what this put there last time, unchanged.
  */
 export function startChat(text: string) {
-    const here = chatKey() === 'new';
-    const draft = drafts()['new'];
-    const typed = here ? chatDraft() : (draft?.text ?? '');
+    // The chat it opens comes to the front at once (the rest of opening it follows). Its draft is the
+    // one to fill: another blank chat may be older and hold "new", so "new" may not be this one's.
+    void openIn(null);
+    const key = chatKey();
+    const draft = drafts()[key];
+    const typed = draft?.text ?? '';
     const before = typed === started ? '' : typed.trimEnd();
     started = before ? `${before}\n\n${text}` : text;
-    saveDraft('new', { ...draft, text: started, cursor: started.length });
-    // Another chat was open: the new one's draft is put in the composer as it opens.
-    if (here) {
-        chatDraft.set(started);
-        caret.at = started.length;
-        caret.restore.set(started.length);
-        setTimeout(() => caret.restore.set(null), 100);
-    }
-    void openIn(null);
+    saveDraft(key, { ...draft, text: started, cursor: started.length });
+    chatDraft.set(started);
+    caret.at = started.length;
+    caret.restore.set(started.length);
+    setTimeout(() => caret.restore.set(null), 100);
 }
 /** The image shown full size (a chip's or a sent message's). */
 const previewImage = signal<{ src: string; name: string } | null>(null);

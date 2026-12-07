@@ -9,17 +9,15 @@ export type Tab = {
     folder?: string | null;
     /** A chat's title when it was last open: shown until its file is read again. */
     title?: string;
-    pinned?: boolean;
 };
 export type Open = { tabs: Tab[]; active: string | null };
 
 export const isChat = (tab: Tab) => tab.page === undefined;
 
-/** Next to the tab you're in, where what you open from it is looked for; pinned ones stay in front. */
+/** Next to the tab you're in, where what you open from it is looked for. */
 export const insert = ({ tabs, active }: Open, tab: Tab): Open => {
     const at = tabs.findIndex((t) => t.id === active);
-    const firstLoose = tabs.filter((t) => t.pinned).length;
-    const to = Math.max(at < 0 ? tabs.length : at + 1, firstLoose);
+    const to = at < 0 ? tabs.length : at + 1;
     return { tabs: [...tabs.slice(0, to), tab, ...tabs.slice(to)], active: tab.id };
 };
 
@@ -34,24 +32,14 @@ export const without = ({ tabs, active }: Open, ids: ReadonlyArray<string>): Ope
     return { tabs: left, active: next?.id ?? null };
 };
 
-/** Moves a tab to a place in the row. Pinned tabs stay together in front, and so do the others after. */
-export const move = (tabs: Tab[], id: string, to: number): Tab[] => {
-    const tab = tabs.find((t) => t.id === id);
-    if (!tab) return tabs;
-    const rest = tabs.filter((t) => t !== tab);
-    const pinned = rest.filter((t) => t.pinned).length;
-    const at = tab.pinned ? Math.min(to, pinned) : Math.max(to, pinned);
-    return [...rest.slice(0, at), tab, ...rest.slice(at)];
-};
-
-/** Pins it (after the other pinned ones) or lets it go (first of the rest). */
-export const pin = (tabs: Tab[], id: string, on: boolean): Tab[] => {
-    const tab = tabs.find((t) => t.id === id);
-    if (!tab) return tabs;
-    const rest = tabs.filter((t) => t !== tab);
-    const pinned = rest.filter((t) => t.pinned).length;
-    return [...rest.slice(0, pinned), { ...tab, pinned: on }, ...rest.slice(pinned)];
-};
+/**
+ * The tabs in the sidebar's order: those whose item has a row in Pinned first, then the Open
+ * section's. ⌃Tab and ⌘1 to ⌘9 go by it.
+ */
+export const sidebarOrder = (tabs: ReadonlyArray<Tab>, inPinned: (tab: Tab) => boolean): Tab[] => [
+    ...tabs.filter(inPinned),
+    ...tabs.filter((t) => !inPinned(t)),
+];
 
 /** The tab `by` places along, around the ends. */
 export const beside = ({ tabs, active }: Open, by: number): string | null => {

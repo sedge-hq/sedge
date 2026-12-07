@@ -2,10 +2,12 @@
 // neutrals, sedge's green only for primary actions and focus.
 import { Clipboard, type InputRef, signal, Text, View } from 'nsh';
 import { Button as Press, Input } from 'nsh/base';
+import { titleBar } from 'nsh/desktop';
 import { Icon, type IconName } from './glyphs';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE } from './theme';
 import { key, words } from './prefs';
 import { config } from './config';
+import { BAR, sidebarOpen } from './shell';
 
 export { SEDGE } from './theme';
 
@@ -269,19 +271,40 @@ export function Header(props: {
     children?: any;
 }) {
     return (
+        // The top of the window, now there's no tab strip: it drags the window, makes room for the
+        // traffic lights while the sidebar (where they otherwise sit) is hidden, and brings it back.
         <View
+            desktop={config.hiddenTitleBar ? { windowDrag: true } : undefined}
             style={{
-                height: z(44),
+                height: BAR,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: S.sm,
                 paddingRight: S.lg,
                 overflow: 'hidden',
-                paddingLeft: S.xl,
+                paddingLeft: !config.hiddenTitleBar
+                    ? S.sm
+                    : sidebarOpen()
+                      ? S.xl
+                      : titleBar().left + S.sm,
                 borderBottomWidth: 1,
                 borderColor: C().border,
             }}
         >
+            {/* Under a system title bar the sidebar has no top bar of its own: the toggle is here. */}
+            <If when={!config.hiddenTitleBar || !sidebarOpen()}>
+                <View
+                    tooltip={tip(
+                        `${sidebarOpen() ? 'Hide' : 'Show'} the sidebar (${key('mod+\\')})`,
+                    )}
+                >
+                    <IconButton
+                        name="sidebar"
+                        label={sidebarOpen() ? 'Hide the sidebar' : 'Show the sidebar'}
+                        onPress={() => sidebarOpen.set(!sidebarOpen())}
+                    />
+                </View>
+            </If>
             <If when={props.back}>
                 <View style={{ marginLeft: -S.sm }} tooltip={tip(props.back!.label)}>
                     <IconButton
