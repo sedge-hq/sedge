@@ -274,15 +274,23 @@ describe('presence', () => {
 
     it('says when a phone found by its MAC joins, and that it left only after the grace time', async () => {
         let home = false;
+        // When the phone last answered: the grace time runs from there, not from when the test
+        // sent it away (a slow machine can poll well before that).
+        let lastSeen = 0;
         const { run, ran } = scripted((argv) => {
-            if (argv[0] === 'ping') return { code: home ? 0 : 2, out: '' };
-            if (argv[0] === 'arp')
+            if (argv[0] === 'ping') {
+                if (home) lastSeen = Date.now();
+                return { code: home ? 0 : 2, out: '' };
+            }
+            if (argv[0] === 'arp') {
+                if (home) lastSeen = Date.now();
                 return {
                     code: 0,
                     out: home
                         ? '? (192.168.1.20) at 0:11:22:33:44:55 on en0 ifscope [ethernet]'
                         : '',
                 };
+            }
             return { code: 1, out: '' };
         });
         const machine: PresenceMachine = { run, platform: 'darwin', lookup: async () => undefined };
@@ -295,9 +303,8 @@ describe('presence', () => {
         home = true;
         await until(() => happened.length === 1);
         home = false;
-        const left = Date.now();
         await until(() => happened.length === 2);
-        const after = Date.now() - left;
+        const after = Date.now() - lastSeen;
         await running.stop();
         expect(happened[0]).toEqual({
             text: 'Ada’s phone joined the network (192.168.1.20).',

@@ -1095,6 +1095,14 @@ export function Inspector(props: { id: string }) {
         else delete next[field];
         set({ input: Object.keys(next).length ? JSON.stringify(next) : undefined });
     };
+    /** Why the server's tools couldn't be listed, when they couldn't. */
+    const toolsProblem = () => {
+        const t = mcpTools()?.tools;
+        return typeof t === 'string' ? t : '';
+    };
+    /** An Action field's value as its text box shows it: as written, or JSON for a list. */
+    const fieldText = (value: unknown) =>
+        value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
     const toolChoices = () => {
         const t = mcpTools()?.tools;
         return Array.isArray(t)
@@ -1336,8 +1344,8 @@ export function Inspector(props: { id: string }) {
                                     value={text('tool')}
                                     onChange={(v) => set({ tool: v })}
                                 />
-                                <If when={typeof mcpTools()?.tools === 'string'}>
-                                    <Muted>{`Couldn't list its tools: ${String(mcpTools()?.tools)}`}</Muted>
+                                <If when={toolsProblem()}>
+                                    <Muted>{`Couldn't list its tools: ${toolsProblem()}`}</Muted>
                                 </If>
                             </>
                         }
@@ -1405,7 +1413,7 @@ export function Inspector(props: { id: string }) {
                                 label={`${f().name}${f().optional ? ' (optional)' : ''}`}
                                 help={f().description}
                                 values={valuesHere}
-                                value={String(inputOf()[f().name] ?? '')}
+                                value={fieldText(inputOf()[f().name])}
                                 onChange={(v) => setInput(f().name, v)}
                             />
                         )}
