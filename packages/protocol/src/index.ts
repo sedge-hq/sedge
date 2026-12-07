@@ -1148,6 +1148,25 @@ export class SedgeRpcs extends RpcGroup.make(
     }),
     Rpc.make('RemoveMcpServer', { payload: { name: Schema.String }, error: AgentError }),
     /**
+     * Replaces a server's entry in mcp.json as the user edited it (a `url` or a `command`), and
+     * connects the daemon's servers again; how the server is doing.
+     */
+    Rpc.make('SaveMcpServer', {
+        payload: { name: Schema.String, server: Schema.Unknown },
+        success: Schema.String,
+        error: AgentError,
+    }),
+    /**
+     * Gets a remote server ready to sign in to (`pi mcp login`, which the client runs): one whose
+     * authorization server takes only Client ID Metadata Documents is set to use one. True when
+     * its entry changed.
+     */
+    Rpc.make('PrepareMcpSignIn', {
+        payload: { name: Schema.String },
+        success: Schema.Boolean,
+        error: AgentError,
+    }),
+    /**
      * One agent-browser command in sedge's browser session (`open example.com`, `snapshot -i`,
      * `click @e2`): what it said. The first one fetches what the browser needs.
      */

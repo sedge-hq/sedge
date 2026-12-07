@@ -54,7 +54,14 @@ import {
 import { Apps } from './apps';
 import { Browser } from './browser';
 import { DispatcherWake } from './host';
-import { addMcpServer, mcpFile, mcpServers, removeMcpServer } from './mcp-config';
+import {
+    addMcpServer,
+    mcpFile,
+    mcpServers,
+    prepareMcpSignIn,
+    removeMcpServer,
+    saveMcpServer,
+} from './mcp-config';
 import { PageBridge } from './app-changes';
 import {
     checkWorkflow,
@@ -766,6 +773,24 @@ const HandlersLive = SedgeRpcs.toLayer(
                             message: `There's no MCP server called ${name}.`,
                         });
                     yield* agent.mcp.reload.pipe(Effect.ignore);
+                }),
+            SaveMcpServer: ({ name, server }) =>
+                Effect.gen(function* () {
+                    yield* Effect.tryPromise({
+                        try: () => saveMcpServer(name, server),
+                        catch: (e) =>
+                            new AgentError({ message: e instanceof Error ? e.message : String(e) }),
+                    });
+                    const states = yield* agent.mcp.reload.pipe(
+                        Effect.mapError((e) => new AgentError({ message: e.message })),
+                    );
+                    return states.find((s) => s.name === name)?.status ?? 'saved';
+                }),
+            PrepareMcpSignIn: ({ name }) =>
+                Effect.tryPromise({
+                    try: () => prepareMcpSignIn(name),
+                    catch: (e) =>
+                        new AgentError({ message: e instanceof Error ? e.message : String(e) }),
                 }),
             Browser: ({ args }) => browser.run(args).pipe(Effect.mapError(appError)),
             BrowserStatus: () => browser.status,

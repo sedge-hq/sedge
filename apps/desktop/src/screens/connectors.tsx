@@ -29,7 +29,16 @@ import { addAccount } from '../accounts';
 import { kindMark, markSource } from '../brand';
 import { Extensions } from './extensions';
 import { Skills } from './skills';
-import { AddServerSheet, McpCard, mcpChecking, mcpList, parseMcpList, type McpServer } from './mcp';
+import {
+    AddServerSheet,
+    EditServerSheet,
+    editingMcp,
+    McpCard,
+    mcpChecking,
+    mcpList,
+    parseMcpList,
+    type McpServer,
+} from './mcp';
 
 type Tab = 'All' | 'Channels' | 'Signals' | 'MCP servers' | 'Extensions' | 'Skills' | 'Accounts';
 /** What each tab is, in a sentence: the ⓘ beside the tabs says it on hover. */
@@ -890,6 +899,7 @@ export function Connectors() {
                                     <McpCard
                                         s={s}
                                         busy={() => !!busy()}
+                                        onChanged={() => void loadCli()}
                                         onRemove={() =>
                                             void run(`Removing ${s().name}`, [
                                                 'pi',
@@ -940,6 +950,9 @@ export function Connectors() {
             </Scroll>
             <If when={sheet()}>
                 <Sheet />
+            </If>
+            <If when={editingMcp()}>
+                <EditServerSheet onChanged={() => void loadCli()} />
             </If>
             <If when={addingMcp()}>
                 <AddServerSheet

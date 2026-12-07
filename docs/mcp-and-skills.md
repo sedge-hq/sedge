@@ -68,6 +68,13 @@ server in the desktop app's Connectors › MCP, or `/mcp login <server>` in a ch
 the sign-in up by itself, uses it, and refreshes it the way pi does, without the two ever refreshing
 at once. If a sign-in expires, the server's status says so; sign in again the same way.
 
+In the desktop app, **Sign in** opens your browser and finishes there, with no terminal. A server
+whose sign-in takes only a Client ID Metadata Document instead of registering sedge (ElevenLabs
+does this) is set up for that first, in its entry (`"oauth": {"clientRegistration": "cimd"}`). If a
+sign-in or a connection fails, the card says why, with **Ask sedge to fix**, which starts a chat
+about it. **Edit** on a card changes the server's entry in `mcp.json` (its address or command,
+`env`, `headers`, `oauth`); its keys stay in the keychain.
+
 ### Add MCP servers
 
 Ask sedge ("add the Linear MCP server"), in any chat or in the daemon's runs, and it adds one to

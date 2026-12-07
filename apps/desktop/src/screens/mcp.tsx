@@ -6,13 +6,15 @@
 import { signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { Icon } from '../glyphs';
-import { sh } from '../projects';
 import { prefs, setPref, words } from '../prefs';
 import { Popup } from '../popup';
 import { whyNot } from '../mcp-words';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE, WARN } from '../theme';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, DANGER_DIM, SEDGE_EDGE, WARN } from '../theme';
+import { daemon, failure } from '../store';
+import { sedgeRun } from '../run';
+import { showToast } from '../chatmeta';
+import { startChat } from './chat';
 import { Button, Muted, tip } from '../ui';
-import { config } from '../config';
 
 export { parseMcpList, type McpServer } from '../mcp-words';
 import type { McpServer } from '../mcp-words';
@@ -23,24 +25,62 @@ const outside = (name: string) => prefs().mcpOutside?.[name] ?? true;
 const setOutside = (name: string, on: boolean) =>
     setPref('mcpOutside', { ...prefs().mcpOutside, [name]: on });
 
-export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy: () => boolean }) {
+/** Servers being signed in to (the browser is open for them), and why one's sign-in failed. */
+const signingIn = signal<Record<string, boolean>>({});
+const signInProblems = signal<Record<string, string>>({});
+/** The server whose settings are open in Edit. */
+const editing = signal<string | null>(null);
+
+/** What pi said went wrong, without its own preamble: the last line it wrote. */
+const lastWords = (text: string) =>
+    (text.trim().split('\n').at(-1) ?? '')
+        .replace(/^Sign-in to MCP server "[^"]*" failed:\s*/, '')
+        .trim();
+
+/**
+ * Signs in to a server in the browser, from the app: the daemon gets its entry ready (a server
+ * that takes only Client ID Metadata Documents, as ElevenLabs does, is set to use one), then
+ * `pi mcp login` opens the browser and waits for it. The daemon picks the sign-in up by itself.
+ */
+async function signIn(name: string, onChanged: () => void) {
+    signingIn.set({ ...signingIn(), [name]: true });
+    signInProblems.set({ ...signInProblems(), [name]: '' });
+    await daemon.call('PrepareMcpSignIn', { name }).catch(() => undefined);
+    const result = await sedgeRun(['pi', 'mcp', 'login', name], 300_000).catch((e: unknown) => ({
+        code: 1,
+        stdout: '',
+        stderr: e instanceof Error ? e.message : String(e),
+    }));
+    signingIn.set({ ...signingIn(), [name]: false });
+    if (result.code === 0) {
+        showToast(`Signed in to ${name}.`);
+        onChanged();
+    } else
+        signInProblems.set({
+            ...signInProblems(),
+            [name]:
+                lastWords(result.stderr) ||
+                lastWords(result.stdout) ||
+                "The sign-in didn't finish.",
+        });
+}
+
+/** Asks sedge, in a new chat, to work out why a server won't sign in or connect, and fix it. */
+const askToFix = (s: McpServer, problem: string) =>
+    startChat(
+        `My MCP server "${s.name}" (${s.target}) won't ${s.state === 'sign-in' ? 'sign in' : 'connect'}: ${problem}\n\nFind out why and fix its entry in mcp.json if that's what it takes, then tell me what to do next.`,
+    );
+
+export function McpCard(props: {
+    s: () => McpServer;
+    onRemove: () => void;
+    busy: () => boolean;
+    /** Read the servers again: one signed in, or was edited. */
+    onChanged: () => void;
+}) {
     const s = props.s;
     const remote = () => /^https?:\/\//.test(s().target);
-    const signIn = () => {
-        // pi signs in to an MCP server in a terminal (`pi mcp login`); Terminal on macOS for now.
-        const env = Object.entries(config.env)
-            .map(([k, v]) => `${k}='${v}'`)
-            .join(' ');
-        const cmd = `${env} '${config.sedge.command}' ${config.sedge.prefix.map((p) => `'${p}'`).join(' ')} pi mcp login ${s().name}`;
-        if (config.os === 'macos')
-            void sh([
-                'osascript',
-                '-e',
-                `tell application "Terminal" to do script "${cmd.replace(/"/g, '\\"')}"`,
-                '-e',
-                'tell application "Terminal" to activate',
-            ]);
-    };
+    const problem = () => signInProblems()[s().name] ?? '';
     return (
         <View
             style={{
@@ -194,15 +234,45 @@ export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy:
                     </If>
                 </View>
             </If>
+            <If when={problem() || (s().state === 'failed' && s().error)}>
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: S.sm,
+                        padding: S.sm,
+                        borderRadius: R.sm,
+                        backgroundColor: DANGER_DIM,
+                    }}
+                >
+                    <Text style={{ flex: 1, fontSize: T.meta, color: DANGER }}>
+                        {problem()
+                            ? `Couldn't sign in: ${problem()}`
+                            : `Couldn't connect: ${s().error}`}
+                    </Text>
+                    <Button
+                        label="Ask sedge to fix"
+                        onPress={() => askToFix(s(), problem() || s().error || '')}
+                    />
+                </View>
+            </If>
             <View
                 style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginTop: S.xs }}
             >
                 <Text
                     style={{ flex: 1, fontSize: z(11), color: C().fg3 }}
                 >{`${s().scope === 'global' ? 'All agents' : s().scope || 'All agents'} · tools reached ${s().exposure === 'direct' ? 'directly' : s().exposure === 'deferred' ? 'by search' : 'from scripts'}`}</Text>
-                <If when={remote() && s().state !== 'connected'}>
-                    <Button label="Sign in" onPress={signIn} />
+                <If when={signingIn()[s().name]}>
+                    <Muted>Finish signing in in your browser</Muted>
                 </If>
+                <If when={remote() && s().state !== 'connected'}>
+                    <Button
+                        label={signingIn()[s().name] ? 'Signing in' : 'Sign in'}
+                        disabled={signingIn()[s().name]}
+                        onPress={() => void signIn(s().name, props.onChanged)}
+                    />
+                </If>
+                <Button label="Edit" onPress={() => editing.set(s().name)} />
                 <Button
                     label="Remove"
                     tone="danger"
@@ -420,3 +490,95 @@ export function AddServerSheet(props: {
         </Popup>
     );
 }
+
+/**
+ * Edit: a server's entry in mcp.json, as JSON, to change anything it takes (its address or
+ * command, env, headers, how it signs in); its secrets stay in the keychain, named as before.
+ */
+export function EditServerSheet(props: { onChanged: () => void }) {
+    const text = signal('');
+    const problem = signal('');
+    const saving = signal(false);
+    const name = () => editing()!;
+    void daemon
+        .call<{ servers: Record<string, unknown> }>('McpConfig')
+        .then((c) => text.set(JSON.stringify(c.servers[name()] ?? {}, null, 2)))
+        .catch((e: unknown) => problem.set(failure(e)));
+    const save = async () => {
+        let server: unknown;
+        try {
+            server = JSON.parse(text());
+        } catch {
+            return problem.set("That isn't JSON: check the commas and quotes.");
+        }
+        saving.set(true);
+        try {
+            const status = await daemon.call<string>('SaveMcpServer', { name: name(), server });
+            showToast(`Saved ${name()}: ${status}.`);
+            editing.set(null);
+            props.onChanged();
+        } catch (e) {
+            problem.set(failure(e));
+        } finally {
+            saving.set(false);
+        }
+    };
+    return (
+        <Popup
+            label={`Edit ${name()}`}
+            onClose={() => editing.set(null)}
+            width={560}
+            top={70}
+            backdropCloses={false}
+            style={{ padding: S.xl, gap: S.sm }}
+        >
+            <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                {`Edit ${name()}`}
+            </Text>
+            <Muted>
+                Its entry in mcp.json: a "url" for a remote server (with "headers" or "oauth"), or a
+                "command" with "args" and "env" for one that runs here. Values can name environment
+                variables, as ${'{'}TOKEN{'}'}.
+            </Muted>
+            <Input
+                multiline
+                value={text()}
+                onChange={({ value }) => (text.set(value), problem.set(''))}
+                style={{
+                    fontSize: T.meta,
+                    fontFamily: 'monospace',
+                    height: z(220),
+                    paddingHorizontal: S.sm,
+                    paddingVertical: S.sm,
+                    borderWidth: 1,
+                    borderColor: C().border,
+                    borderRadius: R.sm,
+                    color: C().fg,
+                    backgroundColor: C().sunken,
+                }}
+            />
+            <If when={problem()}>
+                <Text style={{ fontSize: T.meta, color: DANGER }}>{problem()}</Text>
+            </If>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <Button
+                    label="Ask sedge to change it"
+                    onPress={() => (
+                        editing.set(null),
+                        startChat(`Change my MCP server "${name()}" in mcp.json: `)
+                    )}
+                />
+                <View style={{ flex: 1 }} />
+                <Button label="Cancel" onPress={() => editing.set(null)} />
+                <Button
+                    label={saving() ? 'Saving' : 'Save'}
+                    tone="primary"
+                    disabled={saving()}
+                    onPress={() => void save()}
+                />
+            </View>
+        </Popup>
+    );
+}
+
+export { editing as editingMcp };
