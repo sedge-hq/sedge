@@ -251,9 +251,11 @@ export class Connections extends Context.Service<
         readonly reloadKinds: Effect.Effect<void>;
         /** Delivers to the user. Threads no channel reaches (a terminal task) need no delivery. */
         /** Gives back the messages it became, for `Outbox.markSent`. */
+        /** Sends to where `thread` is reached; on `via` (a channel's name) when that one runs. */
         readonly send: (
             thread: string,
             message: Outgoing,
+            via?: string,
         ) => Effect.Effect<ReadonlyArray<string>, Error>;
         readonly canReach: (thread: string) => Effect.Effect<boolean>;
         /** Whether every one of these sources is a signal with `triage` (or `labels`) on. */
@@ -950,7 +952,13 @@ export class Connections extends Context.Service<
              * other goes where the user last wrote (else any channel), its name in front unless it
              * is `main`.
              */
-            const route = async (thread: string) => {
+            const route = async (thread: string, via?: string) => {
+                // Named (a workflow's Tell me on a channel): there, to the chat paired on it.
+                const named = via ? live.get(via) : undefined;
+                if (named?.running?.deliver) {
+                    const to = await run(kv.get(chatKey(via!)));
+                    return { state: named, to: to ?? undefined, label: undefined };
+                }
                 const agent = agentOf(thread);
                 const own = [...live.entries()].find(
                     ([, state]) => (state.entry.agent ?? MAIN) === agent && state.running?.deliver,
@@ -1416,11 +1424,11 @@ export class Connections extends Context.Service<
                 test,
                 actions,
                 act,
-                send: (thread, message) =>
+                send: (thread, message, via) =>
                     Effect.tryPromise({
                         try: async () => {
                             // A terminal task's message goes where main's would.
-                            const target = await route(thread);
+                            const target = await route(thread, via);
                             if (!target)
                                 throw new Error('No channel is connected to reach the user.');
                             const labelled = target.label

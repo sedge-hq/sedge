@@ -644,9 +644,9 @@ const HandlersLive = SedgeRpcs.toLayer(
                         problems: 'problem' in checked ? [checked.problem] : [],
                     };
                 }),
-            RunWorkflow: ({ name, text }) =>
+            RunWorkflow: ({ name, text, details }) =>
                 workflows
-                    .runNow(name, text ?? '')
+                    .runNow(name, text ?? '', details)
                     .pipe(Effect.mapError((error) => new AgentError({ message: error.message }))),
             WorkflowRuns: ({ name, limit }) =>
                 workflowRuns.recent(name, Math.min(limit ?? 20, 100)).pipe(

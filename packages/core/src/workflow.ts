@@ -90,6 +90,8 @@ export const NotifyNode = Schema.Struct({
     type: Schema.Literal('notify'),
     /** What to tell you, with `{{…}}` filled in. */
     text: Schema.String,
+    /** The channel to tell you on (a connection's name); where sedge reaches you, without. */
+    channel: Schema.optional(Schema.String),
     ...Title,
     ...At,
 });
@@ -104,6 +106,17 @@ export const ThrottleNode = Schema.Struct({
     type: Schema.Literal('throttle'),
     /** At most one run gets through this often (`10m`); the others stop here. */
     every: Schema.String,
+    ...Title,
+    ...At,
+});
+export const RepeatNode = Schema.Struct({
+    type: Schema.Literal('repeat'),
+    /** How many rounds at most (1 to 100): `again` goes back round, then `done` goes on. */
+    times: Schema.Number,
+    /** A pause before each next round (`3m`). */
+    every: Schema.optional(Schema.String),
+    /** Stops repeating as soon as this holds, as an If's condition. */
+    until: Schema.optional(Schema.String),
     ...Title,
     ...At,
 });
@@ -141,6 +154,7 @@ export const WorkflowNodeSchema = Schema.Union([
     NotifyNode,
     WaitNode,
     ThrottleNode,
+    RepeatNode,
     RememberNode,
     AppNode,
 ]);

@@ -50,9 +50,19 @@ export type WorkflowNode = Placed &
               readonly answeredBy?: 'me' | 'model' | undefined;
               readonly model?: string | undefined;
           }
-        | { readonly type: 'notify'; readonly text: string }
+        | { readonly type: 'notify'; readonly text: string; readonly channel?: string }
         | { readonly type: 'wait'; readonly for: string }
         | { readonly type: 'throttle'; readonly every: string }
+        | {
+              /** A loop: `again` goes back round (wire it to the steps to repeat), `done` on. */
+              readonly type: 'repeat';
+              /** How many rounds at most (1 to 100). */
+              readonly times: number;
+              /** A pause before each next round (`3m`), like Wait. */
+              readonly every?: string | undefined;
+              /** Stops repeating as soon as this holds, as an If's condition. */
+              readonly until?: string | undefined;
+          }
         | { readonly type: 'remember'; readonly name: string; readonly value: string }
         | {
               readonly type: 'app';
@@ -103,6 +113,8 @@ export const outputsOf = (node: WorkflowNode): ReadonlyArray<string> => {
         case 'tool':
         case 'app':
             return ['next', 'failed'];
+        case 'repeat':
+            return ['again', 'done'];
         default:
             return ['next'];
     }
@@ -120,6 +132,7 @@ export const NODE_WORDS: Record<NodeType, { readonly name: string; readonly does
     notify: { name: 'Tell me', does: 'sends you a message' },
     wait: { name: 'Wait', does: 'goes on after a while' },
     throttle: { name: 'Throttle', does: 'one run per time window; the rest stop' },
+    repeat: { name: 'Repeat', does: 'goes back round a number of times, or until a condition' },
     remember: { name: 'Remember', does: 'sets a named value' },
     app: { name: 'App', does: 'puts records in an app, or waits until they are done' },
 };
@@ -246,11 +259,13 @@ export const summaryOf = (node: WorkflowNode): string => {
         case 'approve':
             return `${node.answeredBy === 'model' ? `a model answers${node.model ? ` (${node.model})` : ''}: ` : ''}${node.question}`;
         case 'notify':
-            return node.text;
+            return node.channel ? `on ${node.channel}: ${node.text}` : node.text;
         case 'wait':
             return node.for;
         case 'throttle':
             return `one per ${node.every}`;
+        case 'repeat':
+            return `${node.times} time${node.times === 1 ? '' : 's'}${node.every ? `, every ${node.every}` : ''}${node.until ? `, until ${node.until}` : ''}`;
         case 'remember':
             return `state.${node.name} = ${node.value}`;
         case 'app':
@@ -273,6 +288,7 @@ export const describeNode = (node: WorkflowNode): string => {
         notify: 'Tell me',
         wait: 'Wait',
         throttle: 'Throttle',
+        repeat: 'Repeat',
         remember: 'Remember',
         app: 'App',
     };

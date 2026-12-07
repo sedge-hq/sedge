@@ -53,7 +53,7 @@ describe('MCP sign-ins shared with the TUI', () => {
         expect(mcp.states).toEqual([
             {
                 name: 'linear',
-                status: 'not signed in: run /mcp in sedge to sign in, then sedge stop && sedge start',
+                status: 'not signed in: sign in from Connectors › MCP in the desktop app, or with /mcp login in a chat; sedge picks it up',
             },
         ]);
         await mcp.close();

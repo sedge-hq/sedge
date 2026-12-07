@@ -400,7 +400,7 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
             return text(
                 added._tag === 'Failure'
                     ? `Not added: ${message(added.failure)}`
-                    : `Added ${params.name}: ${added.success}. The daemon has its tools; run /reload for this chat to get them too.`,
+                    : `Added ${params.name}: ${added.success}. sedge picks up a sign-in by itself, without a restart. This chat gets the server once this turn ends (the desktop app reloads it; in the terminal, /reload).`,
             );
         },
     });

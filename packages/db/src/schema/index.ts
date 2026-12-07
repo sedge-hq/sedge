@@ -92,6 +92,8 @@ export const timers = sqliteTable(
  */
 /** What a message carries beside its text. */
 export interface OutboxExtra {
+    /** The channel to send it on (a workflow's Tell me that names one), when that channel runs. */
+    readonly channel?: string;
     readonly choices?: ReadonlyArray<{ readonly label: string; readonly value: string }>;
     readonly files?: ReadonlyArray<{ readonly path: string; readonly caption?: string }>;
     /** Not a notice of its own: sedge's answer to a channel command, or told by another notice. */

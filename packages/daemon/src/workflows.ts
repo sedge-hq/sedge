@@ -80,8 +80,11 @@ const finished = (status: unknown) =>
 const failedStatus = (status: unknown) =>
     typeof status === 'string' && /^(failed|cancelled|canceled)$/i.test(status.trim());
 
-/** At most this many steps in one go: a wire that loops back stops here instead of spinning. */
-const STEPS = 200;
+/**
+ * At most this many steps in one go: a wire that loops back stops here instead of spinning. A
+ * Repeat (100 rounds at most) of a few steps fits; one that pauses starts a new go each round.
+ */
+const STEPS = 1000;
 /** How often the engine looks at waiting runs and schedules even when nothing woke it. */
 const TICK = '2 seconds';
 
@@ -155,9 +158,11 @@ export class Workflows extends Context.Service<
     Workflows,
     {
         /** Starts a run by hand, at every start node, with `text` as its event. */
+        /** Starts runs by hand: `text` and `details` are the event (a test run's, say). */
         readonly runNow: (
             workflow: string,
             text: string,
+            details?: Readonly<Record<string, unknown>>,
         ) => Effect.Effect<ReadonlyArray<string>, Error>;
         /** Your answer to a run's Ask me; false when it isn't waiting for one. */
         readonly answer: (run: string, yes: boolean) => Effect.Effect<boolean>;
@@ -368,7 +373,11 @@ export class Workflows extends Context.Service<
                         }
                         case 'notify': {
                             const text = fill(node.text, ctx);
-                            yield* outbox.enqueue({ thread: MAIN, text });
+                            yield* outbox.enqueue({
+                                thread: MAIN,
+                                text,
+                                ...(node.channel ? { extra: { channel: node.channel } } : {}),
+                            });
                             return { go: 'next', outcome: 'told you', output: text };
                         }
                         case 'wait': {
@@ -380,6 +389,36 @@ export class Workflows extends Context.Service<
                                 outcome: `waiting ${node.for}`,
                                 go: 'next',
                             };
+                        }
+                        case 'repeat': {
+                            // Its rounds so far ride with the run (they outlast a pause, or a
+                            // restart); `done` clears them, so a loop around it starts afresh.
+                            const key = `$rounds:${id}`;
+                            const rounds = Number(outputs[key] ?? 0) + 1;
+                            const met =
+                                node.until !== undefined &&
+                                stoppedBy({ when: node.until }, event, state.snapshot()) ===
+                                    undefined;
+                            if (met || rounds > node.times) {
+                                delete outputs[key];
+                                return {
+                                    go: 'done',
+                                    outcome: met
+                                        ? `done: ${node.until}`
+                                        : `done after ${node.times} round${node.times === 1 ? '' : 's'}`,
+                                };
+                            }
+                            outputs[key] = String(rounds);
+                            const pause = node.every ? parseDuration(node.every) : undefined;
+                            if (node.every && pause === undefined)
+                                return { stop: `can't read the time "${node.every}"` };
+                            return pause
+                                ? {
+                                      wait: Date.now() + pause,
+                                      outcome: `round ${rounds} of ${node.times}, in ${node.every}`,
+                                      go: 'again',
+                                  }
+                                : { go: 'again', outcome: `round ${rounds} of ${node.times}` };
                         }
                         case 'throttle': {
                             const ms = parseDuration(node.every);
@@ -744,7 +783,11 @@ export class Workflows extends Context.Service<
                 ),
             );
 
-            const runNow = (name: string, text: string) =>
+            const runNow = (
+                name: string,
+                text: string,
+                details?: Readonly<Record<string, unknown>>,
+            ) =>
                 Effect.gen(function* () {
                     const config = yield* live.current;
                     const workflow = config.workflows?.[name];
@@ -756,6 +799,7 @@ export class Workflows extends Context.Service<
                     const event: WorkflowEvent = {
                         text: text || `Run ${name} by hand.`,
                         source: 'manual',
+                        ...(details && Object.keys(details).length ? { details } : {}),
                     };
                     const ids: Array<string> = [];
                     for (const start of starts)
@@ -807,6 +851,8 @@ export const workflowProblems = (config: SedgeConfig, workflow: Workflow): Array
                         : `${id}: there's no signal called ${node.signal}.`,
                 );
         }
+        if (node.type === 'notify' && node.channel && !config.connections?.[node.channel])
+            problems.push(`${id}: there's no channel called ${node.channel}.`);
         if (node.type === 'app') {
             if (node.app && !config.apps?.[node.app])
                 problems.push(`${id}: there's no app called ${node.app}.`);
@@ -829,6 +875,12 @@ export const workflowProblems = (config: SedgeConfig, workflow: Workflow): Array
         }
         if (node.type === 'throttle' && parseDuration(node.every) === undefined)
             problems.push(`${id}: can't read the time "${node.every}".`);
+        if (node.type === 'repeat') {
+            if (!Number.isInteger(node.times) || node.times < 1 || node.times > 100)
+                problems.push(`${id}: repeats 1 to 100 times.`);
+            if (!workflow.edges.some((e) => e.from === id && e.out === 'again'))
+                problems.push(`${id}: wire "again" back to the steps to repeat.`);
+        }
         if (node.type === 'remember' && !STATE_NAME.test(node.name))
             problems.push(
                 `${id}: "${node.name}" can't be a named value: letters, digits, - and _.`,

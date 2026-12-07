@@ -73,6 +73,8 @@ import { WorkflowChat } from './workflow-chat';
 import { askNewAgent } from './new-agent';
 import { chooseOption } from '../modelpicker';
 import { PickerButton } from '../picker-button';
+import { kindChooser } from './connect-form';
+import { connectorsTab } from './connectors';
 
 type Info = {
     name: string;
@@ -257,6 +259,112 @@ async function save() {
     }
 }
 
+/** Test run: the event to run with, as you write it; null while the sheet is closed. */
+const testing = signal<{ text: string; details: string; problem: string } | null>(null);
+
+/** Opens Test run with the last run's event to start from. */
+const startTest = () =>
+    testing.set({
+        text: runs()[0]?.event.text ?? '',
+        details: '{\n  \n}',
+        problem: '',
+    });
+
+/** Runs the open workflow with the event in Test run, then shows its runs. */
+async function testRun() {
+    const name = open();
+    const t = testing();
+    if (!name || !t) return;
+    let details: Record<string, unknown> = {};
+    if (t.details.trim() && t.details.replace(/[\s{}]/g, '')) {
+        try {
+            const parsed = JSON.parse(t.details) as unknown;
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+            details = parsed as Record<string, unknown>;
+        } catch {
+            return testing.set({ ...t, problem: 'The fields are JSON: {"status": "failed"}.' });
+        }
+    }
+    try {
+        await daemon.call('RunWorkflow', {
+            name,
+            text: t.text.trim() || `Test run, ${new Date().toLocaleTimeString()}`,
+            details,
+        });
+        testing.set(null);
+        pane.set('runs');
+        selected.set(null);
+        setTimeout(() => void loadRuns(), 800);
+    } catch (e) {
+        testing.set({ ...t, problem: failure(e) });
+    }
+}
+
+/** Test run: write the event a run starts with, and watch where it goes. */
+function TestRunSheet() {
+    const t = () => testing()!;
+    const field = (multiline: boolean) =>
+        ({
+            fontSize: T.ui,
+            paddingHorizontal: S.sm,
+            paddingVertical: S.sm,
+            borderWidth: 1,
+            borderColor: C().border,
+            borderRadius: R.sm,
+            backgroundColor: C().sunken,
+            color: C().fg,
+            placeholderColor: C().fg3,
+            ...(multiline ? { height: z(110), fontFamily: 'monospace' } : {}),
+        }) as const;
+    return (
+        <Popup
+            label="Test run"
+            onClose={() => testing.set(null)}
+            width={520}
+            backdropCloses={false}
+            style={{ padding: S.xl, gap: S.md }}
+        >
+            <View style={{ gap: z(4) }}>
+                <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
+                    Test run
+                </Text>
+                <Muted>
+                    Runs this workflow with an event you write, as its signal would send one; Runs
+                    shows each step it took, lit on the canvas. Its steps do what they do (an Ask me
+                    asks, a Tell me tells you).
+                </Muted>
+            </View>
+            <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>
+                The event's text
+            </Text>
+            <Input
+                autoFocus
+                multiline
+                value={t().text}
+                placeholder="CI failed on main: build (deploy step timed out)"
+                onChange={({ value }) => testing.set({ ...t(), text: value })}
+                style={{ ...field(false), height: z(64) }}
+            />
+            <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg3 }}>
+                Its fields (optional, JSON): what conditions and {'{{event.details.x}}'} read
+            </Text>
+            <Input
+                multiline
+                value={t().details}
+                onChange={({ value }) => testing.set({ ...t(), details: value, problem: '' })}
+                style={field(true)}
+            />
+            <If when={t().problem}>
+                <Text style={{ fontSize: T.meta, color: DANGER }}>{t().problem}</Text>
+            </If>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
+                <Button label="Cancel" onPress={() => testing.set(null)} />
+                <Button label="Run it" tone="primary" onPress={() => void testRun()} />
+            </View>
+        </Popup>
+    );
+}
+
 async function runNow() {
     const name = open();
     if (!name) return;
@@ -340,7 +448,7 @@ async function renameWorkflowAsk(name: string) {
         void updateWorkflow(name, { title: value.trim() }).catch((e) => showToast(failure(e)));
 }
 
-/** One workflow's menu: on its tile, its name and its "…". */
+/** One workflow's menu: on its tile, in the sidebar, and its More button. */
 export const workflowMenu = (name: string): MenuItem[] => {
     const w = workflowOf(name);
     const pinned = isPinned('workflows', name);
@@ -348,6 +456,11 @@ export const workflowMenu = (name: string): MenuItem[] => {
     return [
         { label: 'Open', onSelect: () => (screen.set('workflows'), openWorkflow(name)) },
         { label: 'Run now', disabled: !w, onSelect: () => void runWorkflow(name) },
+        {
+            label: 'Test run',
+            disabled: !w,
+            onSelect: () => (screen.set('workflows'), openWorkflow(name), startTest()),
+        },
         {
             label: w?.enabled === false ? 'Turn on' : 'Turn off',
             disabled: !w,
@@ -785,6 +898,7 @@ const ICONS: Record<NodeType, Parameters<typeof Icon>[0]['name']> = {
     notify: 'chat',
     wait: 'gauge',
     throttle: 'gauge',
+    repeat: 'retry',
     remember: 'memory',
     app: 'panel',
 };
@@ -863,6 +977,32 @@ function Choices(props: {
 
 /** The agent picker's last choice: make one, and use it for this step. */
 const NEW_AGENT = '\u0000new';
+/** A picker's last choice that connects something new (a signal, a channel, an MCP server). */
+const CONNECT = '\u0000connect';
+
+// A Tool step's server and tool, picked from the MCP servers the daemon connected.
+type McpServerInfo = { name: string; status: string };
+type McpToolInfo = { name: string; description: string };
+const mcpServers = signal<McpServerInfo[] | null>(null);
+const mcpTools = signal<{ server: string; tools: McpToolInfo[] | string } | null>(null);
+const loadMcpServers = () =>
+    void daemon.call<McpServerInfo[]>('McpServers').then(
+        (servers) => mcpServers.set(servers),
+        () => mcpServers.set([]),
+    );
+const loadMcpTools = (server: string) => {
+    if (!server || !mcpServers()?.some((s) => s.name === server)) return mcpTools.set(null);
+    if (mcpTools()?.server === server) return;
+    void daemon.call<McpToolInfo[]>('McpTools', { server }).then(
+        (tools) => mcpTools.set({ server, tools }),
+        (e: unknown) => mcpTools.set({ server, tools: e instanceof Error ? e.message : String(e) }),
+    );
+};
+/** Connectors, on its MCP servers: where one is added or signed in to. */
+const addMcpServer = () => {
+    connectorsTab.set('MCP servers');
+    screen.set('connectors');
+};
 
 const TEMPLATES =
     'Use {{event.text}}, {{last}} (the step before), {{<step id>}} or {{state.name}}.';
@@ -880,6 +1020,27 @@ export function Inspector(props: { id: string }) {
         connections()
             .filter((c) => c.type === 'signal')
             .map((c) => c.name);
+    const channels = () =>
+        connections()
+            .filter((c) => c.type === 'channel')
+            .map((c) => ({ value: c.name, label: c.name, detail: c.kind }));
+    // A Tool step lists the servers, then the tools of the one it names.
+    effect(() => {
+        if (node()?.type !== 'tool') return;
+        if (untracked(mcpServers) === null) loadMcpServers();
+        const server = text('server');
+        if (mcpServers()) untracked(() => loadMcpTools(server));
+    });
+    const toolChoices = () => {
+        const t = mcpTools()?.tools;
+        return Array.isArray(t)
+            ? t.map((x) => ({
+                  value: x.name,
+                  label: x.name,
+                  detail: x.description.split('\n')[0],
+              }))
+            : [];
+    };
     const agentNames = () => [
         'main',
         ...agents()
@@ -927,9 +1088,18 @@ export function Inspector(props: { id: string }) {
                     <Choices
                         title="Which signal starts it"
                         placeholder="A signal's events start runs"
-                        options={signals()}
+                        options={[
+                            ...signals(),
+                            {
+                                value: CONNECT,
+                                label: 'Connect a signal',
+                                detail: 'A webhook, a feed, a folder, GitHub and more',
+                            },
+                        ]}
                         value={text('signal')}
-                        onPick={(v) => set({ signal: v })}
+                        onPick={(v) =>
+                            v === CONNECT ? kindChooser.set('signal') : set({ signal: v })
+                        }
                     />
                     <Field
                         label="Every"
@@ -1070,13 +1240,55 @@ export function Inspector(props: { id: string }) {
                     />
                 </If>
                 <If when={node()!.type === 'tool'}>
-                    <Field
-                        label="MCP server"
-                        help="As named in mcp.json."
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        MCP server
+                    </Text>
+                    <Choices
+                        title="Which MCP server"
+                        placeholder="An MCP server sedge connects to"
+                        options={[
+                            ...(mcpServers() ?? []).map((m) => ({
+                                value: m.name,
+                                label: m.name,
+                                detail: m.status,
+                            })),
+                            {
+                                value: CONNECT,
+                                label: 'Add an MCP server',
+                                detail: 'Or sign in to one, in Connectors',
+                            },
+                        ]}
                         value={text('server')}
-                        onChange={(v) => set({ server: v })}
+                        onPick={(v) =>
+                            v === CONNECT ? addMcpServer() : set({ server: v, tool: '' })
+                        }
                     />
-                    <Field label="Tool" value={text('tool')} onChange={(v) => set({ tool: v })} />
+                    <If
+                        when={toolChoices().length > 0}
+                        else={
+                            <>
+                                <Field
+                                    label="Tool"
+                                    value={text('tool')}
+                                    onChange={(v) => set({ tool: v })}
+                                />
+                                <If when={typeof mcpTools()?.tools === 'string'}>
+                                    <Muted>{`Couldn't list its tools: ${String(mcpTools()?.tools)}`}</Muted>
+                                </If>
+                            </>
+                        }
+                    >
+                        <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                            Tool
+                        </Text>
+                        <Choices
+                            title="Which tool"
+                            placeholder="One of the server's tools"
+                            options={toolChoices()}
+                            value={text('tool')}
+                            onPick={(v) => set({ tool: v })}
+                        />
+                    </If>
                     <Field
                         label="Arguments"
                         help={`A JSON object. ${TEMPLATES}`}
@@ -1140,6 +1352,28 @@ export function Inspector(props: { id: string }) {
                         value={text('text')}
                         onChange={(v) => set({ text: v })}
                     />
+                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg }}>
+                        Channel
+                    </Text>
+                    <Choices
+                        title="Where to tell you"
+                        options={[
+                            { value: '', label: 'Where sedge reaches you (default)' },
+                            ...channels(),
+                            {
+                                value: CONNECT,
+                                label: 'Connect a channel',
+                                detail: 'Telegram, Slack, Discord and more',
+                            },
+                        ]}
+                        value={text('channel')}
+                        placeholder="Where sedge reaches you (default)"
+                        onPick={(v) =>
+                            v === CONNECT
+                                ? kindChooser.set('channel')
+                                : set({ channel: v || undefined })
+                        }
+                    />
                 </If>
                 <If when={node()!.type === 'wait'}>
                     <Field
@@ -1147,6 +1381,28 @@ export function Inspector(props: { id: string }) {
                         help="30s, 5m, 2h."
                         value={text('for')}
                         onChange={(v) => set({ for: v })}
+                    />
+                </If>
+                <If when={node()!.type === 'repeat'}>
+                    <Field
+                        label="Times"
+                        help="How many rounds at most, 1 to 100. Wire again back to the steps to repeat; done goes on after."
+                        value={text('times')}
+                        onChange={(v) => set({ times: Math.max(1, Math.min(100, Number(v) || 1)) })}
+                    />
+                    <Field
+                        label="Pause between rounds"
+                        help="30s, 5m, 2h: optional."
+                        value={text('every')}
+                        onChange={(v) => set({ every: v.trim() || undefined })}
+                    />
+                    <Field
+                        label="Until"
+                        help={
+                            'Stops early when this holds, as an If: state.status == "ok". Optional.'
+                        }
+                        value={text('until')}
+                        onChange={(v) => set({ until: v.trim() || undefined })}
                     />
                 </If>
                 <If when={node()!.type === 'throttle'}>
@@ -1856,6 +2112,12 @@ export function Workflows() {
                             />
                             <Button label="Add step" icon="plus" onPress={() => chooseStep()} />
                             <Button
+                                label="Test run"
+                                disabled={dirty() || !info()}
+                                tooltip={dirty() ? 'Save it first' : undefined}
+                                onPress={startTest}
+                            />
+                            <Button
                                 label="Run now"
                                 disabled={dirty() || !info()}
                                 onPress={() => void runNow()}
@@ -1986,6 +2248,9 @@ export function Workflows() {
             </View>
             <If when={creating()}>
                 <NewWorkflow />
+            </If>
+            <If when={testing()}>
+                <TestRunSheet />
             </If>
         </View>
     );

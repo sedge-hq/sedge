@@ -120,6 +120,7 @@ export function AppScreen(props: { name: string }) {
     return (
         <View style={{ flex: 1 }}>
             <Header
+                back={{ label: 'All apps', onPress: () => screen.set('apps') }}
                 title={app()?.entry.title ?? props.name}
                 summary={app()?.entry.description}
                 onSummary={(description) =>

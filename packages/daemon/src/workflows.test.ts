@@ -98,7 +98,7 @@ const setup = async (
         ) as Promise<
             ReadonlyArray<{
                 text: string;
-                extra?: { choices?: ReadonlyArray<{ value: string }> } | null;
+                extra?: { choices?: ReadonlyArray<{ value: string }>; channel?: string } | null;
             }>
         >;
     return {
@@ -342,6 +342,57 @@ describe('workflows', () => {
         await t.runtime.dispose();
     });
 
+    it('goes round a Repeat as many times as it says, then on by done', async () => {
+        const flow: Workflow = {
+            nodes: {
+                start: { type: 'start', signal: 'ci' },
+                tick: { type: 'notify', text: 'checked' },
+                again: { type: 'repeat', times: 3 },
+                end: { type: 'notify', text: 'done' },
+            },
+            edges: [
+                { from: 'start', to: 'tick' },
+                { from: 'tick', to: 'again' },
+                { from: 'again', out: 'again', to: 'tick' },
+                { from: 'again', out: 'done', to: 'end' },
+            ],
+        };
+        const t = await setup({ watch: flow });
+        await t.run(startFromSignal(t.config, 'ci', { text: 'x' }));
+        await t.until(async () => (await t.latest('watch'))?.status === 'done');
+        // The first pass and three rounds: four checks, then done once (the outbox lists newest first).
+        expect((await t.outbox()).map((m) => m.text).reverse()).toEqual([
+            'checked',
+            'checked',
+            'checked',
+            'checked',
+            'done',
+        ]);
+        await t.runtime.dispose();
+    });
+
+    it('stops repeating early once its until holds', async () => {
+        const flow: Workflow = {
+            nodes: {
+                start: { type: 'start', signal: 'ci' },
+                tick: { type: 'notify', text: 'checked' },
+                again: { type: 'repeat', times: 50, until: 'status = ok' },
+                end: { type: 'notify', text: 'done' },
+            },
+            edges: [
+                { from: 'start', to: 'tick' },
+                { from: 'tick', to: 'again' },
+                { from: 'again', out: 'again', to: 'tick' },
+                { from: 'again', out: 'done', to: 'end' },
+            ],
+        };
+        const t = await setup({ watch: flow });
+        await t.run(startFromSignal(t.config, 'ci', { text: 'x', details: { status: 'ok' } }));
+        await t.until(async () => (await t.latest('watch'))?.status === 'done');
+        expect((await t.outbox()).map((m) => m.text).reverse()).toEqual(['checked', 'done']);
+        await t.runtime.dispose();
+    });
+
     it('picks up a waiting run after a restart', async () => {
         const flow: Workflow = {
             nodes: {
@@ -391,6 +442,50 @@ describe('workflows', () => {
         expect(workflowProblems(config, { nodes: {}, edges: [] })).toEqual([
             'It needs a Start: a signal, or a schedule.',
         ]);
+        // A Repeat goes 1 to 100 rounds, and needs its again wired.
+        expect(
+            workflowProblems(config, {
+                nodes: {
+                    start: { type: 'start', every: '1h' },
+                    r: { type: 'repeat', times: 500 },
+                },
+                edges: [{ from: 'start', to: 'r' }],
+            }),
+        ).toEqual(['r: repeats 1 to 100 times.', 'r: wire "again" back to the steps to repeat.']);
+        // A Tell me on a channel names one that's connected.
+        expect(
+            workflowProblems(config, {
+                nodes: {
+                    start: { type: 'start', every: '1h' },
+                    tell: { type: 'notify', text: 'hi', channel: 'pager' },
+                },
+                edges: [{ from: 'start', to: 'tell' }],
+            }),
+        ).toEqual(["tell: there's no channel called pager."]);
+    });
+
+    it('tells you on the channel a Tell me step names, and where sedge reaches you without one', async () => {
+        const t = await setup({
+            ping: {
+                nodes: {
+                    start: { type: 'start', signal: 'ci' },
+                    phone: { type: 'notify', text: 'On the phone: {{event.text}}', channel: 'ci' },
+                    any: { type: 'notify', text: 'Anywhere: {{event.text}}' },
+                },
+                edges: [
+                    { from: 'start', to: 'phone' },
+                    { from: 'phone', to: 'any' },
+                ],
+            },
+        });
+        await t.run(startFromSignal(t.config, 'ci', { text: 'deploy done' }));
+        await t.until(async () => (await t.latest('ping'))?.status === 'done');
+        const sent = new Map((await t.outbox()).map((m) => [m.text, m.extra?.channel]));
+        expect(Object.fromEntries(sent)).toEqual({
+            'Anywhere: deploy done': undefined,
+            'On the phone: deploy done': 'ci',
+        });
+        await t.runtime.dispose();
     });
 
     it('takes a title, one emoji and a colour, and says when the icon is a word', () => {

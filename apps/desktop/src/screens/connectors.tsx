@@ -5,6 +5,7 @@
 // Daemon RPCs where it has them (Kinds, Connections, Connect, Disconnect, ReloadKinds, Accounts,
 // SignOut); the `sedge` CLI where it doesn't (install / uninstall, `pi mcp`, `pi install`). The
 // CLI runs with the build's environment: a dev build's throwaway folders, or yours in a release.
+import { mcpServersChanged } from '../pi';
 import { effect, Image, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { config } from '../config';
@@ -112,6 +113,15 @@ const piInstalled = signal<string[]>([]);
 const busy = signal<string | null>(null);
 const sheet = signal<Item | null>(null);
 const addingMcp = signal(false);
+
+// A chat added or removed an MCP server: read the list again (the first change, not at start).
+let seenMcpChange = 0;
+effect(() => {
+    const now = mcpServersChanged();
+    if (now === seenMcpChange) return;
+    seenMcpChange = now;
+    void loadCli();
+});
 
 export async function loadCli() {
     const m = await sedge(['pi', 'mcp', 'list'], 60_000).catch(() => null);

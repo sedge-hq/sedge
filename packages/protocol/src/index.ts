@@ -1030,7 +1030,12 @@ export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('RemoveWorkflow', { payload: { name: Schema.String }, error: AgentError }),
     /** Starts runs by hand, at each of its starts, with `text` as the event. */
     Rpc.make('RunWorkflow', {
-        payload: { name: Schema.String, text: Schema.optional(Schema.String) },
+        payload: {
+            name: Schema.String,
+            text: Schema.optional(Schema.String),
+            /** The event's fields, for a test run (what a signal's event would carry). */
+            details: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+        },
         success: Schema.Array(Schema.String),
         error: AgentError,
     }),

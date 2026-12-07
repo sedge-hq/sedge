@@ -50,8 +50,8 @@ The daemon reads the same global `mcp.json` as pi (`~/.pi/agent/mcp.json`), with
   whose tools should be offered up front.
 - In runs you're not watching, MCP calls ask for approval first, like shell commands (see
   [Security](./security.md)).
-- Servers start with the daemon. After changing `mcp.json`, restart it:
-  `sedge stop && sedge start`.
+- Servers start with the daemon, and it connects them again whenever `mcp.json` or a sign-in
+  changes: no restart.
 
 Not yet in the daemon:
 
@@ -63,10 +63,10 @@ Your servers can also **wake sedge**: the [`mcp` signal](./channels-and-signals.
 asks a server's tool or resource on a schedule and reports what's new. Channels and signals you
 write reach the servers the same way, by name, with `kit.mcp` (see [the kit](./kit.md)).
 
-Servers that **sign in with OAuth** work in the daemon once you've signed in from the TUI: run
-`/mcp` in `sedge`, sign in, then restart the daemon (`sedge stop && sedge start`). The daemon uses
-the same sign-in and refreshes it the way pi does, without the two ever refreshing at once. If a
-sign-in expires, the server's status says so; sign in again from the TUI.
+Servers that **sign in with OAuth** work in the daemon once you've signed in: **Sign in** on the
+server in the desktop app's Connectors › MCP, or `/mcp login <server>` in a chat. The daemon picks
+the sign-in up by itself, uses it, and refreshes it the way pi does, without the two ever refreshing
+at once. If a sign-in expires, the server's status says so; sign in again the same way.
 
 ### Add MCP servers
 
@@ -79,8 +79,9 @@ Ask sedge ("add the Linear MCP server"), in any chat or in the daemon's runs, an
 
 Its keys and tokens you type when you approve; they go to the OS keychain, and `mcp.json` only
 holds `!sedge secret mcp:<server>:<key>`, which reads them back (and nothing else: `sedge secret`
-hands out MCP servers' keys only). The daemon connects it straight away; a chat that's already
-open gets its tools after `/reload`. Because `mcp.json` is pi's, pi uses the server too.
+hands out MCP servers' keys only). The daemon connects it straight away. The chat that added it reads it
+again once its turn ends (in the desktop app by itself; in the terminal, `/reload`), so its `/mcp`
+lists it, and Connectors › MCP shows it with **Sign in** when it needs one. Because `mcp.json` is pi's, pi uses the server too.
 `remove_mcp_server` takes one out, with its keys.
 
 ### Skills

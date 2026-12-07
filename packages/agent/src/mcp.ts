@@ -168,7 +168,7 @@ export const openMcp = async (options: {
         if (oauth && !hasSignedIn(agentDir, name, config.url!)) {
             return states.push({
                 name,
-                status: 'not signed in: run /mcp in sedge to sign in, then sedge stop && sedge start',
+                status: 'not signed in: sign in from Connectors › MCP in the desktop app, or with /mcp login in a chat; sedge picks it up',
             });
         }
         let signInNeeded = false;

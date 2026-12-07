@@ -89,7 +89,8 @@ the same.
 **Apps**, in the row of places at the top of the sidebar, opens the Apps page: every dashboard and
 app as a card, the ones that only live on dashboards after them, and a search field (with nothing
 there yet, the starters). Pinned ones are also under **Pinned** in the sidebar, and the sidebar's
-Filter finds the rest. Right-click a card for the same menu as in the sidebar.
+Filter finds the rest. Right-click a card for the same menu as in the sidebar. An open app or
+dashboard has ‹ at the top to go back to the Apps page.
 
 ## Dashboards
 

@@ -6,6 +6,7 @@
 import {
     cleanup,
     effect,
+    Image,
     Picker,
     Scroll,
     signal,
@@ -120,9 +121,39 @@ function Line(props: { item: () => Item; session: PiSession }) {
                         backgroundColor: C().raised,
                     }}
                 >
-                    <Text style={{ fontSize: T.ui, color: C().fg, userSelect: 'text' }}>
-                        {it().text.replace(CONTEXT, '')}
-                    </Text>
+                    <If when={it().images?.length}>
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                flexWrap: 'wrap',
+                                gap: S.xs,
+                                marginBottom: it().text.replace(CONTEXT, '').trim() ? S.xs : 0,
+                            }}
+                        >
+                            <Each
+                                of={
+                                    (it().images ?? []) as Array<{ data: string; mimeType: string }>
+                                }
+                            >
+                                {(img) => (
+                                    <Image
+                                        src={`data:${img().mimeType};base64,${img().data}`}
+                                        style={{
+                                            width: z(96),
+                                            height: z(72),
+                                            objectFit: 'cover',
+                                            borderRadius: R.sm,
+                                        }}
+                                    />
+                                )}
+                            </Each>
+                        </View>
+                    </If>
+                    <If when={it().text.replace(CONTEXT, '').trim()}>
+                        <Text style={{ fontSize: T.ui, color: C().fg, userSelect: 'text' }}>
+                            {it().text.replace(CONTEXT, '')}
+                        </Text>
+                    </If>
                 </View>
             );
         case 'assistant':

@@ -62,20 +62,24 @@ export const DispatcherLive = Layer.effect(
         const deliver = (message: OutboxMessage) => {
             const app = appOf(message.thread);
             if (app !== undefined) return intoApp(app, message);
-            return connections.send(message.thread, {
-                text: message.text,
-                ...(message.extra?.files ? { files: message.extra.files } : {}),
-                ...(message.kind === 'approval' && message.approvalId
-                    ? {
-                          choices: [
-                              { label: '✅ Approve', value: `approve:${message.approvalId}` },
-                              { label: '❌ Deny', value: `deny:${message.approvalId}` },
-                          ],
-                      }
-                    : message.extra?.choices
-                      ? { choices: message.extra.choices }
-                      : {}),
-            });
+            return connections.send(
+                message.thread,
+                {
+                    text: message.text,
+                    ...(message.extra?.files ? { files: message.extra.files } : {}),
+                    ...(message.kind === 'approval' && message.approvalId
+                        ? {
+                              choices: [
+                                  { label: '✅ Approve', value: `approve:${message.approvalId}` },
+                                  { label: '❌ Deny', value: `deny:${message.approvalId}` },
+                              ],
+                          }
+                        : message.extra?.choices
+                          ? { choices: message.extra.choices }
+                          : {}),
+                },
+                message.extra?.channel,
+            );
         };
 
         /**

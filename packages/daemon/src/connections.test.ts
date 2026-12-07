@@ -388,3 +388,58 @@ describe('which agent a connection goes to', () => {
         await t.runtime.dispose();
     });
 });
+
+/** A channel kind for tests: what it's asked to deliver is kept where the test can read it. */
+const CHAT = `
+export default {
+    sedge: 1,
+    kind: 'channel',
+    name: 'chat',
+    summary: 'A channel the test talks on',
+    fields: [],
+    check: () => undefined,
+    start: (settings, host) => {
+        (globalThis.__chats ??= {})[settings.id] = host;
+        return {
+            stop: async () => { delete globalThis.__chats[settings.id]; },
+            invite: async (code) => 'https://chat.invalid/' + code,
+            deliver: async (reply, to) => {
+                (globalThis.__sent ??= []).push({ channel: settings.id, to, text: reply.text });
+                return [];
+            },
+        };
+    },
+};
+`;
+
+describe('a workflow telling you on a channel', () => {
+    it('goes to the channel it names, to whoever wrote there, not where you last wrote', async () => {
+        const t = await setup();
+        await t.use((c) => c.addKind('chat', CHAT));
+        for (const name of ['phone', 'desk'])
+            await t.use((c) =>
+                c.connect({
+                    name,
+                    kind: 'chat',
+                    settings: { id: name },
+                    secrets: {},
+                    instruction: null,
+                }),
+            );
+        const chats = (globalThis as unknown as { __chats: Record<string, Host> }).__chats;
+        const sent = () => ((globalThis as unknown as { __sent?: Array<unknown> }).__sent ??= []);
+        await chats.phone!.received({ _tag: 'Message', from: 'me-on-phone', text: 'hi' });
+        await chats.desk!.received({ _tag: 'Message', from: 'me-at-desk', text: 'hello' });
+        sent().length = 0;
+        await t.use((c) => c.send('main', { text: 'Build broke' }, 'phone'));
+        await t.use((c) => c.send('main', { text: 'A reply' }));
+        // A channel that isn't running: where sedge would reach you anyway.
+        await t.use((c) => c.send('main', { text: 'Nowhere' }, 'pager'));
+        expect(sent()).toEqual([
+            { channel: 'phone', to: 'me-on-phone', text: 'Build broke' },
+            { channel: 'desk', to: 'me-at-desk', text: 'A reply' },
+            { channel: 'desk', to: 'me-at-desk', text: 'Nowhere' },
+        ]);
+        await t.runtime.dispose();
+    });
+});

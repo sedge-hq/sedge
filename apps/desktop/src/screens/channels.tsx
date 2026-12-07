@@ -105,7 +105,7 @@ export function Channels() {
                         <NoneYet
                             title="No channels yet"
                             text="A channel is where you and sedge talk, like Telegram or Slack."
-                            action="New channel…"
+                            action="New channel"
                             onAction={() => kindChooser.set('channel')}
                         />
                     </If>

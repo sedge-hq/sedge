@@ -251,6 +251,7 @@ export function DashboardScreen(props: { name: string }) {
     return (
         <View style={{ flex: 1 }}>
             <Header
+                back={{ label: 'All apps and dashboards', onPress: () => screen.set('apps') }}
                 title={board()?.title ?? props.name}
                 glyph={emojiOf(board()?.icon)}
                 glyphColor={board()?.color}

@@ -394,7 +394,7 @@ export function Signals() {
                         <NoneYet
                             title="No signals yet"
                             text="A signal wakes sedge when something happens: a file changes, a build fails, mail arrives."
-                            action="New signal…"
+                            action="New signal"
                             onAction={() => kindChooser.set('signal')}
                         />
                     </If>

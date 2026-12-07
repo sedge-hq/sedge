@@ -172,7 +172,12 @@ const nextId = () => `i${++seq}`;
 
 let sessions = 0;
 
+/** Bumped when a chat added or removed an MCP server: Connectors › MCP reads its list again. */
+export const mcpServersChanged = signal(0);
+
 export class PiSession {
+    /** An MCP server was added or removed this turn: reload once it ends. */
+    private mcpChanged = false;
     readonly id = ++sessions;
     /** The project it's in: the folder it runs in; null for sedge's workspace (projects.ts). */
     readonly folder = signal<string | null>(null);
@@ -936,6 +941,15 @@ export class PiSession {
                     const call = this.items().find((i) => i.id === r.toolCallId);
                     const made = call?.kind === 'tool' ? madeBy(call) : null;
                     if (made?.kind === 'app') this.beside.set(made);
+                    // An MCP server added or removed here: this chat reads mcp.json again once
+                    // the turn ends, so /mcp (and its sign-in) knows it.
+                    if (
+                        call?.kind === 'tool' &&
+                        !r.isError &&
+                        /^(add|remove)_mcp_server$/.test(call.name) &&
+                        /^(Added|Removed) /.test(textOf(r.result?.content))
+                    )
+                        this.mcpChanged = true;
                 }
                 return;
             case 'queue_update':
@@ -958,6 +972,15 @@ export class PiSession {
                 this.shownUser = null;
                 void this.syncEntryIds().catch(() => undefined);
                 void this.refreshSession().catch(() => undefined);
+                if (this.mcpChanged) {
+                    this.mcpChanged = false;
+                    void this.restart()
+                        .then(() => {
+                            this.note('Reloaded MCP servers: /mcp has the new one.');
+                            mcpServersChanged.set(mcpServersChanged() + 1);
+                        })
+                        .catch(() => undefined);
+                }
                 return;
             case 'extension_ui_request':
                 if (r.method === 'notify') {
