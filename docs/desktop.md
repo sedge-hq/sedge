@@ -166,7 +166,8 @@ agents (each with its conversations folded under it; sedge is pinned until you u
 Its **+** makes a new app, dashboard, workflow or agent. While you filter, Pinned shows everything
 that matches, pinned or not. Then your projects and the days of chats. At the foot, a row of icons opens the other pages
 (Channels, Signals, Browser, Memory, Models, Connectors, the Manual), each named when you point at
-it; Configuration (all of `config.json`) is a section of Settings. Every page is in ⌘K too.
+it; Advanced (all of `config.json`, one field each) is a section of Settings, and sedge in the
+background is its last. Every page is in ⌘K too.
 
 Every item's menu (right-click, or its **⋯**) has the same shape: **Open** and what's particular to
 it, then **Rename** and **Icon and colour**, then **Pin** and **Pin as a tab**, then **Archive** and

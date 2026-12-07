@@ -290,7 +290,7 @@ export function Configuration() {
     const dirty = () => Object.keys(patch()).length > 0;
     return (
         <View style={{ flex: 1 }}>
-            <Header title="Configuration">
+            <Header title="Advanced">
                 <If when={message()}>
                     <Text
                         style={{

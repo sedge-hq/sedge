@@ -681,7 +681,12 @@ function Switcher() {
                 go: () => void archiveAllChats(),
             },
             { label: 'Archived', kind: 'Page', icon: 'archive', go: () => archivedOpen.set(true) },
-            { label: 'Configuration', kind: 'Settings', icon: 'sliders', go: openConfiguration },
+            {
+                label: 'Advanced settings',
+                kind: 'Settings',
+                icon: 'sliders',
+                go: openConfiguration,
+            },
         ];
     };
     const matches = () => fuzzyFilter(all(), query(), (m) => [m.label, m.kind]);
@@ -1189,7 +1194,7 @@ function App() {
                             return <Connectors />;
                         case 'configuration':
                             // An old tab of Configuration: it's a section of Settings now.
-                            return (settingsSection.set('Configuration'), (<Settings />));
+                            return (settingsSection.set('Advanced'), (<Settings />));
                         case 'models':
                             return <Models />;
                         case 'agent':

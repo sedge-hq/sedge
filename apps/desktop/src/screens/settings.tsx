@@ -236,16 +236,13 @@ const SECTIONS: Array<[string, IconName]> = [
     ['Usage and limits', 'gauge'],
     ['Notifications', 'inbox'],
     ['Accounts', 'agent'],
-    ['sedge in the background', 'terminal'],
     // config.json, all of it: in Settings, not a page of its own (screens/configuration.tsx).
-    ['Configuration', 'sliders'],
+    ['Advanced', 'sliders'],
+    ['sedge in the background', 'terminal'],
 ];
 
-/** Settings, at Configuration: where config.json is edited. */
-export const openConfiguration = () => (
-    settingsSection.set('Configuration'),
-    screen.set('settings')
-);
+/** Settings, at Advanced: where config.json is edited, every setting of it. */
+export const openConfiguration = () => (settingsSection.set('Advanced'), screen.set('settings'));
 
 const pickPiModel = () =>
     pickModel(
@@ -870,7 +867,7 @@ function settings(): Setting[] {
             title: 'Everything else',
             detail: "Sandbox, folders and the rest of sedge's settings file, one field each.",
             keywords: 'config sandbox workspace',
-            control: () => <RowAction label="Open Configuration" onPress={openConfiguration} />,
+            control: () => <RowAction label="Open Advanced" onPress={openConfiguration} />,
         },
         // Usage
         {
@@ -1295,7 +1292,7 @@ export function Settings() {
                         </View>
                     ))}
                 </View>
-                <If when={settingsSection() === 'Configuration' && !query().trim()}>
+                <If when={settingsSection() === 'Advanced' && !query().trim()}>
                     <View style={{ flex: 1, minWidth: 0 }}>
                         <Configuration />
                     </View>
@@ -1304,9 +1301,7 @@ export function Settings() {
                     style={{
                         flex: 1,
                         display:
-                            settingsSection() === 'Configuration' && !query().trim()
-                                ? 'none'
-                                : 'flex',
+                            settingsSection() === 'Advanced' && !query().trim() ? 'none' : 'flex',
                     }}
                 >
                     <View style={{ alignItems: 'center', padding: S.xl }}>

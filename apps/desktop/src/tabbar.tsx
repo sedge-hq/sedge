@@ -59,7 +59,7 @@ export const PAGES: Record<string, { label: string; icon: IconName }> = {
     memory: { label: 'Memory', icon: 'brain' },
     models: { label: 'Models', icon: 'chip' },
     connectors: { label: 'Connectors', icon: 'plug' },
-    configuration: { label: 'Configuration', icon: 'sliders' },
+    configuration: { label: 'Advanced', icon: 'sliders' },
     manual: { label: 'Manual', icon: 'file' },
     settings: { label: 'Settings', icon: 'settings' },
     conversations: { label: 'Conversation', icon: 'thread' },
