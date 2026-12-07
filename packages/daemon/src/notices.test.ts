@@ -64,11 +64,13 @@ const setup = async (config: SedgeConfig = {}, options: { readonly dispatcher?: 
     ).pipe(Layer.provideMerge(limits));
     const runtime = ManagedRuntime.make(host);
     /** Changes the config: what the daemon reads now, and config.json for what reads the file. */
+    // Each write a second after the one before: config.json is read again when its time changes.
+    let stamp = Date.now() + 2000;
     const configure = async (next: SedgeConfig) => {
         current = next;
         await writeFile(paths.config, JSON.stringify(next));
-        const later = new Date(Date.now() + 2000 + Math.random() * 1000);
-        await utimes(paths.config, later, later);
+        stamp += 1000;
+        await utimes(paths.config, new Date(stamp), new Date(stamp));
     };
     const emit = (notice: Partial<Notice> = {}) =>
         runtime.runPromise(

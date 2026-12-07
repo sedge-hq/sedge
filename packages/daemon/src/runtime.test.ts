@@ -41,11 +41,13 @@ const setup = async (
 ) => {
     const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-runtime-')));
     /** Writes config.json, as the user would; the runtime reads its limits from there. */
+    // Each write a second after the one before, even on a coarse clock: config.json is read again
+    // when its modification time changes, and two stamps drawn at random could meet.
+    let stamp = Date.now() + 2000;
     const configure = async (config: object) => {
         await writeFile(paths.config, JSON.stringify(config));
-        // A new modification time, even on a coarse clock.
-        const later = new Date(Date.now() + 2000 + Math.random() * 1000);
-        await utimes(paths.config, later, later);
+        stamp += 1000;
+        await utimes(paths.config, new Date(stamp), new Date(stamp));
     };
     const deps = Layer.mergeAll(
         StoresLive(':memory:'),
