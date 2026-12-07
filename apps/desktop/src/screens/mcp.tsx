@@ -10,64 +10,12 @@ import { sh } from '../projects';
 import { prefs, setPref, words } from '../prefs';
 import { Popup } from '../popup';
 import { whyNot } from '../mcp-words';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE } from '../theme';
+import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE, WARN } from '../theme';
 import { Button, Muted, tip } from '../ui';
 import { config } from '../config';
 
-export type McpServer = {
-    name: string;
-    state: 'connected' | 'failed' | 'disabled' | 'unknown';
-    tools: number;
-    toolNames: string[];
-    exposure: string;
-    scope: string;
-    target: string;
-    error: string | null;
-};
-
-/** `pi mcp list`'s report, one block per server. */
-export function parseMcpList(text: string): McpServer[] {
-    const out: McpServer[] = [];
-    for (const line of text.split('\n')) {
-        const head =
-            /^(\S[^:]*):\s+(connected|failed|disabled|not connected|[a-z ]+?)(?:,\s+(\d+)\s+tools?)?\s*(?:\(([^)]*)\))?\s*$/.exec(
-                line,
-            );
-        if (head && !line.startsWith(' ')) {
-            const [exposure = '', scope = ''] = (head[4] ?? '').split(',').map((s) => s.trim());
-            out.push({
-                name: head[1]!,
-                state:
-                    head[2] === 'connected'
-                        ? 'connected'
-                        : head[2] === 'failed'
-                          ? 'failed'
-                          : head[2] === 'disabled'
-                            ? 'disabled'
-                            : 'unknown',
-                tools: Number(head[3] ?? 0),
-                toolNames: [],
-                exposure,
-                scope,
-                target: '',
-                error: null,
-            });
-            continue;
-        }
-        const s = out.at(-1);
-        const body = line.trim();
-        if (!s || !body) continue;
-        if (body.startsWith('tools:'))
-            s.toolNames = body
-                .slice(6)
-                .split(',')
-                .map((t) => t.trim())
-                .filter(Boolean);
-        else if (!s.target) s.target = body;
-        else s.error = s.error ? `${s.error} ${body}` : body;
-    }
-    return out;
-}
+export { parseMcpList, type McpServer } from '../mcp-words';
+import type { McpServer } from '../mcp-words';
 
 export const mcpList = signal<McpServer[]>([]);
 export const mcpChecking = signal(false);
@@ -133,13 +81,20 @@ export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy:
                                         ? SEDGE
                                         : s().state === 'disabled'
                                           ? C().fg3
-                                          : DANGER,
+                                          : s().state === 'sign-in'
+                                            ? WARN
+                                            : DANGER,
                             }}
                         />
                         <Text
                             style={{
                                 fontSize: T.meta,
-                                color: s().state === 'connected' ? C().fg2 : DANGER,
+                                color:
+                                    s().state === 'connected'
+                                        ? C().fg2
+                                        : s().state === 'sign-in'
+                                          ? WARN
+                                          : DANGER,
                                 numberOfLines: 1,
                                 textOverflow: 'ellipsis',
                                 flexShrink: 1,
@@ -149,7 +104,9 @@ export function McpCard(props: { s: () => McpServer; onRemove: () => void; busy:
                                 ? `Connected, ${s().tools} tool${s().tools === 1 ? '' : 's'}`
                                 : s().state === 'disabled'
                                   ? 'Turned off'
-                                  : `Not connected: ${whyNot(s().error ?? '')}`}
+                                  : s().state === 'sign-in'
+                                    ? 'Needs you to sign in'
+                                    : `Not connected: ${whyNot(s().error ?? '')}`}
                         </Text>
                     </View>
                 </View>

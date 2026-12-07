@@ -724,7 +724,8 @@ export function Connectors() {
                 </If>
                 <If when={connectorsTab() === 'MCP servers'}>
                     <Button
-                        label={mcpChecking() ? 'Checking…' : 'Check again'}
+                        label={mcpChecking() ? 'Checking' : 'Check again'}
+                        icon="retry"
                         disabled={mcpChecking()}
                         onPress={() => (mcpChecking.set(true), void loadCli())}
                     />

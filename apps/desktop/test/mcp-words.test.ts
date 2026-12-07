@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { problemsTitle, problemWords, readAnswer, readProblems } from '../src/mcp-words';
+import {
+    problemsTitle,
+    problemWords,
+    readAnswer,
+    readProblems,
+    parseMcpList,
+} from '../src/mcp-words';
 
 // As pi writes it (dist/extensions/mcp: reportProblems).
 const REPORT = [
@@ -55,5 +61,25 @@ describe("a chat's MCP problems", () => {
                 false,
             ),
         ).toEqual({});
+    });
+});
+
+describe("Connectors' list of MCP servers", () => {
+    it('shows a server that needs you to sign in, apart from the one before it', () => {
+        const servers = parseMcpList(
+            [
+                'deploy-watch: connected, 3 tools (codemode, global)',
+                '  python deploy_watch.py',
+                '  tools: sample, require_result, rollback',
+                'elevenlabs: needs sign-in (codemode, global)',
+                '  https://api.elevenlabs.io/v1/mcp',
+                '  sign in with: sedge mcp login elevenlabs',
+            ].join('\n'),
+        );
+        expect(servers.map((s) => [s.name, s.state, s.target, s.error])).toEqual([
+            ['deploy-watch', 'connected', 'python deploy_watch.py', null],
+            ['elevenlabs', 'sign-in', 'https://api.elevenlabs.io/v1/mcp', null],
+        ]);
+        expect(servers[0]!.toolNames).toEqual(['sample', 'require_result', 'rollback']);
     });
 });

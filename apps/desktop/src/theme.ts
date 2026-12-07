@@ -5,7 +5,7 @@
 import { colorScheme, signal } from 'nsh';
 import { DARK, LIGHT, RADIUS, SPACE, TYPE } from './tokens';
 
-export { DANGER, DANGER_DIM, DANGER_EDGE, SEDGE, SEDGE_DIM, SEDGE_EDGE } from './tokens';
+export { DANGER, DANGER_DIM, DANGER_EDGE, SEDGE, SEDGE_DIM, SEDGE_EDGE, WARN } from './tokens';
 
 /** The UI's scale: 1 is 100 %; ⌘+ / ⌘− step it by 10 %. */
 export const zoom = signal(1);

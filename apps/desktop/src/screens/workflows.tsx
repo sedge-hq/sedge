@@ -42,6 +42,7 @@ import {
     agents,
     connections,
     kinds,
+    type FieldInfo,
     daemon,
     failure,
     models,
@@ -1398,7 +1399,7 @@ export function Inspector(props: { id: string }) {
                             onPick={(v) => set({ action: v })}
                         />
                     </If>
-                    <Each of={actionOf()?.fields ?? []} key={(f: { name: string }) => f.name}>
+                    <Each of={actionOf()?.fields ?? []} key={(f: FieldInfo) => f.name}>
                         {(f) => (
                             <Field
                                 label={`${f().name}${f().optional ? ' (optional)' : ''}`}

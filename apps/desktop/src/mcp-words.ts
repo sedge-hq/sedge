@@ -71,3 +71,63 @@ export function problemWords(p: McpProblem): string {
     if (p.state === 'sign-in') return 'It needs you to sign in.';
     return p.name === null ? p.detail : whyNot(p.detail);
 }
+
+export type McpServer = {
+    name: string;
+    /** `sign-in`: it's there, and needs you to sign in (Sign in on its card). */
+    state: 'connected' | 'failed' | 'disabled' | 'sign-in' | 'unknown';
+    tools: number;
+    toolNames: string[];
+    exposure: string;
+    scope: string;
+    target: string;
+    error: string | null;
+};
+
+/** `pi mcp list`'s report, one block per server. */
+export function parseMcpList(text: string): McpServer[] {
+    const out: McpServer[] = [];
+    for (const line of text.split('\n')) {
+        const head =
+            /^(\S[^:]*):\s+(connected|failed|disabled|needs sign-in|not connected|[a-z -]+?)(?:,\s+(\d+)\s+tools?)?\s*(?:\(([^)]*)\))?\s*$/.exec(
+                line,
+            );
+        if (head && !line.startsWith(' ')) {
+            const [exposure = '', scope = ''] = (head[4] ?? '').split(',').map((s) => s.trim());
+            out.push({
+                name: head[1]!,
+                state:
+                    head[2] === 'connected'
+                        ? 'connected'
+                        : head[2] === 'failed'
+                          ? 'failed'
+                          : head[2] === 'disabled'
+                            ? 'disabled'
+                            : head[2] === 'needs sign-in'
+                              ? 'sign-in'
+                              : 'unknown',
+                tools: Number(head[3] ?? 0),
+                toolNames: [],
+                exposure,
+                scope,
+                target: '',
+                error: null,
+            });
+            continue;
+        }
+        const s = out.at(-1);
+        const body = line.trim();
+        if (!s || !body) continue;
+        // How to sign in, for a terminal: the card has Sign in.
+        if (body.startsWith('sign in with:')) continue;
+        if (body.startsWith('tools:'))
+            s.toolNames = body
+                .slice(6)
+                .split(',')
+                .map((t) => t.trim())
+                .filter(Boolean);
+        else if (!s.target) s.target = body;
+        else s.error = s.error ? `${s.error} ${body}` : body;
+    }
+    return out;
+}
