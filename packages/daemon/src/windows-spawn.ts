@@ -74,9 +74,26 @@ const openKernel32 = () => {
         // SIZE_T is 64 bits on 64-bit Windows.
         UpdateProcThreadAttribute: { args: [p, u32, u64, p, u64, u64, u64], returns: i32 },
         DeleteProcThreadAttributeList: { args: [p], returns: FFIType.void },
-        CreateProcessW: { args: [u64, p, u64, u64, i32, u32, p, u64, p, p], returns: i32 },
+        CreateProcessW: { args: [u64, p, u64, u64, i32, u32, p, p, p, p], returns: i32 },
     }).symbols;
 };
+
+/**
+ * CreateProcessW's ten arguments, named and typed: bun:ffi takes any number of anything, and one
+ * too many shifts the rest along (Windows then sees no STARTUPINFO, and says error 87).
+ */
+type CreateProcess = (
+    applicationName: bigint,
+    commandLine: Uint8Array,
+    processAttributes: bigint,
+    threadAttributes: bigint,
+    inheritHandles: number,
+    creationFlags: number,
+    environment: Uint8Array,
+    currentDirectory: Uint8Array | null,
+    startupInfo: Uint8Array,
+    processInformation: Uint8Array,
+) => number;
 
 /** Bytes for a structure, and a view to fill them in by offset (little-endian, as Windows is). */
 const struct = (size: number) => {
@@ -154,7 +171,8 @@ export function spawnWithoutWindow(
 
         // PROCESS_INFORMATION { hProcess, hThread, dwProcessId, dwThreadId }.
         const started = struct(24);
-        const ok = k.CreateProcessW(
+        const createProcess: CreateProcess = (...args) => k.CreateProcessW(...args);
+        const ok = createProcess(
             0n,
             // CreateProcessW may write into the command line: a buffer of its own.
             wide(windowsCommandLine(argv)),
@@ -166,7 +184,6 @@ export function spawnWithoutWindow(
                 CREATE_UNICODE_ENVIRONMENT |
                 EXTENDED_STARTUPINFO_PRESENT,
             Buffer.from(windowsEnvironment(options.env), 'utf16le'),
-            0n,
             options.cwd ? wide(options.cwd) : null,
             startup.bytes,
             started.bytes,
