@@ -1,0 +1,73 @@
+packages/discord/src/discord.ts
+  s_79607b76467848::t_2812a30a8b4736 1-240
+apps/desktop/scripts/brand-icons.ts
+  s_79607b76467848::t_2812a30a8b4736 25
+apps/desktop/src/brand-icons.gen.ts
+  s_79607b76467848::t_2812a30a8b4736 10
+apps/desktop/test/official-kinds.test.ts
+  s_79607b76467848::t_2812a30a8b4736 58
+packages/core/src/manual.ts
+  s_79607b76467848::t_2812a30a8b4736 335
+docs/channels-and-signals.md
+  s_79607b76467848::t_2812a30a8b4736 3,6,35,46,273,314
+  s_79607b76467848::t_185526a53a2597 496-517
+apps/desktop/src/brand.ts
+  s_79607b76467848::t_2812a30a8b4736 54
+packages/discord/package.json
+  s_79607b76467848::t_2812a30a8b4736 1-50
+packages/discord/README.md
+  s_79607b76467848::t_2812a30a8b4736 1-30
+packages/discord/vitest.config.ts
+  s_79607b76467848::t_2812a30a8b4736 1-6
+README.md
+  s_79607b76467848::t_2812a30a8b4736 31
+apps/desktop/test/brand.test.ts
+  s_79607b76467848::t_2812a30a8b4736 43,54
+apps/cli/src/connection-tools.ts
+  s_79607b76467848::t_2812a30a8b4736 565
+scripts/release.ts
+  s_79607b76467848::t_10da8b00d580cb 56
+  s_79607b76467848::t_2812a30a8b4736 65
+apps/desktop/src/screens/connectors.tsx
+  s_79607b76467848::t_2812a30a8b4736 88
+packages/protocol/src/setup-words.ts
+  s_79607b76467848::t_2812a30a8b4736 11
+packages/discord/src/bot.test.ts
+  s_79607b76467848::t_2812a30a8b4736 1-89
+apps/cli/src/guide.ts
+  s_79607b76467848::t_2812a30a8b4736 27
+packages/discord/src/gateway.ts
+  s_79607b76467848::t_2812a30a8b4736 1-188
+.changeset/discord-channel.md
+  s_79607b76467848::t_2812a30a8b4736 1-12
+packages/discord/src/bot.ts
+  s_79607b76467848::t_2812a30a8b4736 1-407
+packages/discord/tsconfig.json
+  s_79607b76467848::t_2812a30a8b4736 1
+packages/discord/src/discord.test.ts
+  s_79607b76467848::t_2812a30a8b4736 1-467
+apps/desktop/src/official-kinds.ts
+  s_79607b76467848::t_19fbd71823807a 37
+  s_79607b76467848::t_2812a30a8b4736 38-42
+  s_79607b76467848::t_0afdb269796623 43
+bun.lock
+  s_79607b76467848::t_f6407eafd0a2ad 178-190,868-869
+docs/development.md
+  s_79607b76467848::t_2de05b76fb92ae 87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6ae0830a35c61c546835262821026e9e0c2c77a8",
+  "prompts": {},
+  "sessions": {
+    "s_79607b76467848": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59b3d2a5-1d0e-491d-82c7-8ac4c42e4459",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
