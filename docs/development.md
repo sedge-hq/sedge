@@ -70,28 +70,30 @@ signing secret is in the job.
 
 ## The repository
 
-| Path                | What                                                                        |
-| ------------------- | --------------------------------------------------------------------------- |
-| `apps/cli`          | The `sedge` command: dispatch, the TUI extension and its tools, the client. |
-| `apps/site`         | sedge.sh on Fumadocs: the home page, these docs, the installer.             |
-| `packages/daemon`   | The daemon: connections, runtime, dispatcher, host, server, updater.        |
-| `packages/agent`    | The daemon's agent on pi-durable: tools, MCP, skills, recall.               |
-| `packages/db`       | Inbox, timers, outbox, approvals (SQLite, Drizzle).                         |
-| `packages/protocol` | The RPCs between the TUI and the daemon.                                    |
-| `packages/core`     | Paths, config, version, logo.                                               |
-| `packages/config`   | Shared formatter, lint and TypeScript settings.                             |
-| `packages/kit`      | [`@sedge-hq/kit`](./kit.md), published.                                     |
-| `packages/telegram` | `@sedge-hq/telegram`, the reference channel, published.                     |
-| `packages/slack`    | `@sedge-hq/slack`, published.                                               |
-| `packages/github`   | `@sedge-hq/github`: CI failures, reviews and mentions, published.           |
-| `packages/web`      | `@sedge-hq/web`: page changes, values, feeds and streams, published.        |
-| `packages/local`    | `@sedge-hq/local`: webhook, files, command, syslog, presence, system.       |
-| `packages/mqtt`     | `@sedge-hq/mqtt`, published.                                                |
-| `packages/oauth`    | `@sedge-hq/oauth`: providers, browser sign-in and token refresh, published. |
-| `packages/mail`     | `@sedge-hq/mail`: the email channel and the mailbox signal, published.      |
-| `packages/calendar` | `@sedge-hq/calendar`: reminders and the day's agenda, published.            |
-| `docs`              | These pages.                                                                |
-| `scripts`           | Build, release, and the generated pictures (`logo.ts`, `architecture.ts`).  |
+| Path                | What                                                                                                                                                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/cli`          | The `sedge` command: dispatch, the TUI extension and its tools, the client.                                                                                                                                          |
+| `apps/site`         | sedge.sh on Fumadocs: the home page, these docs, the installer.                                                                                                                                                      |
+| `packages/daemon`   | The daemon: connections, runtime, dispatcher, host, server, updater.                                                                                                                                                 |
+| `packages/agent`    | The daemon's agent on pi-durable: tools, MCP, skills, recall.                                                                                                                                                        |
+| `packages/db`       | Inbox, timers, outbox, approvals (SQLite, Drizzle).                                                                                                                                                                  |
+| `packages/protocol` | The RPCs between the TUI and the daemon.                                                                                                                                                                             |
+| `packages/core`     | Paths, config, version, logo.                                                                                                                                                                                        |
+| `packages/config`   | Shared formatter, lint and TypeScript settings.                                                                                                                                                                      |
+| `packages/kit`      | [`@sedge-hq/kit`](./kit.md), published.                                                                                                                                                                              |
+| `packages/telegram` | `@sedge-hq/telegram`, the reference channel, published.                                                                                                                                                              |
+| `packages/slack`    | `@sedge-hq/slack`, published.                                                                                                                                                                                        |
+| `packages/whatsapp` | `@sedge-hq/whatsapp`, published.                                                                                                                                                                                     |
+| `packages/github`   | `@sedge-hq/github`: CI failures, reviews and mentions, published.                                                                                                                                                    |
+| `packages/web`      | `@sedge-hq/web`: page changes, values, feeds and streams, published.                                                                                                                                                 |
+| `packages/local`    | `@sedge-hq/local`: webhook, files, command, syslog, presence, system.                                                                                                                                                |
+| `packages/mqtt`     | `@sedge-hq/mqtt`, published.                                                                                                                                                                                         |
+| `packages/oauth`    | `@sedge-hq/oauth`: providers, browser sign-in and token refresh, published.                                                                                                                                          |
+| `packages/mail`     | `@sedge-hq/mail`: the email channel and the mailbox signal, published.                                                                                                                                               |
+| `packages/calendar` | `@sedge-hq/calendar`: reminders and the day's agenda, published.                                                                                                                                                     |
+| `app-sdk`           | What apps are built with (React, shadcn/ui on ui-sdk, Tailwind, TanStack, Recharts, sedge's parts): its own lockfile, outside the workspace; shipped beside the binary and installed into sedge's home on first use. |
+| `docs`              | These pages.                                                                                                                                                                                                         |
+| `scripts`           | Build, release, and the generated pictures (`logo.ts`, `architecture.ts`).                                                                                                                                           |
 
 [`AGENTS.md`](https://github.com/sedge-hq/sedge/blob/main/AGENTS.md) has the rules the code follows.
 

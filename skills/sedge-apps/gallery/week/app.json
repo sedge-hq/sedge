@@ -3,7 +3,7 @@
     "entry": {
         "title": "Week",
         "description": "Your week, as blocks you move around",
-        "size": { "w": 16, "h": 10 },
+        "size": { "w": 32, "h": 20 },
         "icon": "calendar",
         "signal": {}
     },

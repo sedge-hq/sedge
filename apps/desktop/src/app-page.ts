@@ -1,6 +1,7 @@
 // An app's page as its web view shows it: the page sedge wrote, inside a document that brings
 // ui-sdk, sedge's look (light and dark), a content policy that lets it load anything from the web
 // but not navigate away, and the `sedge` bridge, its only way to reach sedge. No imports from nsh: it's plain text, tested as such.
+import { PAGE_KIT_CSS, PAGE_KIT_JS } from './page-kit.gen';
 import { DANGER, DARK, LIGHT, RADIUS, SEDGE, SEDGE_DIM, SPACE, TYPE } from './tokens';
 
 /**
@@ -92,7 +93,28 @@ body { background: var(--sedge-bg); color: var(--sedge-fg); font: var(--sedge-te
   -webkit-font-smoothing: antialiased; }
 :root[data-view="tile"] body { background: transparent; }
 ::selection { background: var(--sedge-accent-dim); }
-a { color: var(--sedge-accent); }`
+a { color: var(--sedge-accent); }
+/* As in a Mac app, what's there to read or copy can be selected (prose, code, fields) and the rest
+   (controls, labels, tables) can't. A drag across a table otherwise lights each cell's whole box in
+   WebKit, padding gaps and all. In the base layer, so an app's own select-text or select-none wins. */
+@layer base {
+  :where(body) { -webkit-user-select: none; user-select: none; }
+  :where(p, li:not([data-slot]), dd, dt, blockquote, pre, code, figcaption, input, textarea,
+    [contenteditable]:not([contenteditable="false"]), [data-slot="message-content"], [data-slot="code-block"]) {
+    -webkit-user-select: text; user-select: text; }
+}
+/* Recharts' own tooltip (a ChartTooltip without ChartTooltipContent) is white with inline styles;
+   this makes it look like ChartTooltipContent: the page's colours, a swatch, the value in front. */
+.recharts-default-tooltip { background: var(--sedge-bg) !important; border: 1px solid var(--sedge-border) !important;
+  border-radius: var(--sedge-radius-sm); box-shadow: var(--sedge-shadow); padding: 6px 10px !important;
+  font-size: var(--sedge-text-meta); line-height: 1.4; }
+.recharts-default-tooltip .recharts-tooltip-label { color: var(--sedge-fg); font-weight: 500; margin-bottom: 2px !important; }
+.recharts-default-tooltip .recharts-tooltip-item { display: flex !important; align-items: center; gap: 6px; padding: 1px 0 !important; }
+.recharts-default-tooltip .recharts-tooltip-item::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.recharts-default-tooltip .recharts-tooltip-item-name { color: var(--sedge-fg2); }
+.recharts-default-tooltip .recharts-tooltip-item-separator { display: none; }
+.recharts-default-tooltip .recharts-tooltip-item-value { color: var(--sedge-fg); margin-left: auto; padding-left: 12px;
+  font-variant-numeric: tabular-nums; font-weight: 500; }`
 }`;
 
 /**
@@ -216,10 +238,12 @@ export const BRIDGE = `(() => {
     } else if (message.kind === 'view') {
       now.view = message.view; now.size = message.size; document.documentElement.dataset.view = message.view;
       for (const l of listeners.view) l({ view: message.view, size: message.size });
+    } else if (message.kind === 'point') {
+      window.__sedgePoint({ on: message.on, keep: message.keep });
     } else if (message.kind === 'agent') {
       try {
         const a = agentOf();
-        const value = message.op === 'snapshot' ? a.snapshot() : message.op === 'query' ? await a.query(message.input ?? {}) : await a.act(message.input ?? { steps: [] });
+        const value = message.op === 'check' ? await window.__sedgeCheck() : message.op === 'snapshot' ? a.snapshot() : message.op === 'query' ? await a.query(message.input ?? {}) : await a.act(message.input ?? { steps: [] });
         post({ kind: 'agent', id: message.id, value });
       } catch (error) { post({ kind: 'agent', id: message.id, error: String(error && error.message || error) }); }
     }
@@ -255,8 +279,10 @@ export const pageDocument = (options: {
 <title>${options.app.title.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</title>
 <style>${options.uiSdk.css}</style>
 <style>${themeCss(options.own)}</style>
+<style>${PAGE_KIT_CSS}</style>
 <script>${inline(options.uiSdk.js)}</script>
 <script>${inline(BRIDGE)}</script>
+<script>${inline(PAGE_KIT_JS)}</script>
 ${head.replace(/<meta[^>]+Content-Security-Policy[^>]*>/gi, '')}
 </head>
 <body>

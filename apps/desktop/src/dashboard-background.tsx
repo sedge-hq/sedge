@@ -181,7 +181,13 @@ export function PatternLayer(props: {
                         return;
                     }
                     const xs = Array.from({ length: props.columns + 1 }, (_, i) => props.column(i));
-                    const ys = Array.from({ length: props.rows() + 1 }, (_, i) => props.row(i));
+                    // Down to the bottom of what's shown, however few rows the tiles take.
+                    const step = props.row(1) - props.row(0);
+                    const rows = Math.max(
+                        props.rows(),
+                        step > 0 ? Math.ceil((size.height - props.row(0)) / step) : 0,
+                    );
+                    const ys = Array.from({ length: rows + 1 }, (_, i) => props.row(i));
                     if (pattern === 'grid') {
                         cx.strokeStyle = ink;
                         cx.lineWidth = 1;

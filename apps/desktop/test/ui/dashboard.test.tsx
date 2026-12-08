@@ -1,6 +1,6 @@
 // A dashboard with the mouse, as the user uses it (dashboard-test-app.tsx: two tiles on a board):
 // a tile goes where its header is dragged and the others make room; its corner resizes it, a
-// column or a row at a time on the 12-column grid.
+// column or a row at a time on the 48-column grid.
 import { describe, expect, open, test } from 'nsh/test';
 
 const desktop = { platform: 'macos', width: 1200, height: 800 } as const;
@@ -8,7 +8,7 @@ const desktop = { platform: 'macos', width: 1200, height: 800 } as const;
 describe('a dashboard', () => {
     test('has square cells: a tile as many cells tall as it is wide is square', async () => {
         const app = await open('../../dashboard-test-app.tsx', desktop);
-        // todo is 12 × 6 cells: twice as wide as tall, give or take the gaps between cells.
+        // todo is 24 × 12 cells: twice as wide as tall, give or take the gaps between cells.
         const todo = app.layout('id:tile:todo')!;
         expect(Math.abs(todo.width - 2 * todo.height)).toBeLessThan(12);
     });

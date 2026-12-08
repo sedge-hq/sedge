@@ -32,4 +32,34 @@ describe('what a chat made, for its card and the panel beside it', () => {
         expect(madeBy(call('read', { path: 'x' }, 'Saved notes'))).toBeNull();
         expect(madeBy({ name: 'save_app', args: '{', output: 'Saved', state: 'ok' })).toBeNull();
     });
+
+    it('is also an app or dashboard saved from inside a script (codemode), by what it said', () => {
+        expect(
+            madeBy(
+                call(
+                    'codemode',
+                    { code: '…' },
+                    "Script completed\nOutput:\nSaved spend. It's under Apps in the desktop app.",
+                ),
+            ),
+        ).toEqual({ kind: 'app', name: 'spend' });
+        expect(
+            madeBy(call('codemode', { code: '…' }, 'Output:\nSaved the dashboard home.')),
+        ).toEqual({
+            kind: 'dashboard',
+            name: 'home',
+        });
+        expect(
+            madeBy(
+                call(
+                    'codemode',
+                    { code: '…' },
+                    "Not saved, and the user wasn't asked: it doesn't build.",
+                ),
+            ),
+        ).toBeNull();
+        expect(
+            madeBy(call('codemode', { code: '…' }, "Saved spend. It's under Apps", 'error')),
+        ).toBeNull();
+    });
 });

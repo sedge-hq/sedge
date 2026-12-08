@@ -33,6 +33,8 @@ import {
     writeApp,
     writeDashboard,
 } from './app-files';
+import { type AppFiles, buildApp, readAppFiles, removeAppFiles, saveAppFiles } from './app-build';
+import { keepVersion, listVersions, readVersion } from './app-versions';
 import { Connections } from './connections';
 import { LiveConfig } from './live-config';
 import { WorkerWake } from './runtime';
@@ -127,13 +129,37 @@ export class Apps extends Context.Service<
         readonly list: Effect.Effect<ReadonlyArray<AppInfo>>;
         readonly read: (
             name: string,
-        ) => Effect.Effect<{ readonly entry: AppEntry; readonly html: string }, Error>;
-        /** Checks and writes an app: its entry into config.json, its page into the apps folder. */
+        ) => Effect.Effect<
+            { readonly entry: AppEntry; readonly html: string; readonly files?: AppFiles },
+            Error
+        >;
+        /**
+         * Checks and writes an app: its entry into config.json, its page into the apps folder. With
+         * files, they're built into the page first, and kept beside it.
+         */
         readonly save: (
             name: string,
             entry: unknown,
             html: string,
+            files?: AppFiles,
+            /** Who saved it, for its History: an agent's name, or `you`. */
+            by?: string,
+            note?: string,
         ) => Effect.Effect<AppInfo, Error>;
+        /** Its versions, newest first, for its History. */
+        readonly versions: (name: string) => Effect.Effect<
+            ReadonlyArray<{
+                at: number;
+                by: string;
+                note: string;
+                title: string;
+                kind: 'files' | 'page';
+            }>
+        >;
+        /** Goes back to a version: saved again as the newest, by you. */
+        readonly revert: (name: string, at: number) => Effect.Effect<AppInfo, Error>;
+        /** Builds files without keeping anything: what fails to build. */
+        readonly build: (files: AppFiles) => Effect.Effect<ReadonlyArray<string>, Error>;
         readonly remove: (name: string) => Effect.Effect<void, Error>;
         readonly snapshot: (name: string) => Effect.Effect<AppSnapshot, Error>;
         /** A snapshot now and on every change, for as long as it's open (the app counts as open). */
@@ -600,7 +626,7 @@ export class Apps extends Context.Service<
                     }
                 });
 
-            return Apps.of({
+            const self: Apps['Service'] = Apps.of({
                 list: Effect.gen(function* () {
                     const config = yield* live.current;
                     const counts = yield* records.counts;
@@ -614,15 +640,69 @@ export class Apps extends Context.Service<
                         const html = yield* Effect.promise(() =>
                             readFile(pageFile(paths, name), 'utf8').catch(() => ''),
                         );
-                        return { entry, html };
+                        const files = yield* Effect.promise(() => readAppFiles(paths, name));
+                        return files ? { entry, html, files } : { entry, html };
                     }),
-                save: (name, raw, html) =>
+                versions: (name) => Effect.promise(() => listVersions(paths, name)),
+                revert: (name, at) =>
+                    Effect.gen(function* () {
+                        const version = yield* Effect.promise(() => readVersion(paths, name, at));
+                        if (!version)
+                            return yield* Effect.fail(
+                                new Error(`${name} has no version from then.`),
+                            );
+                        const when = new Date(version.at).toLocaleString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                        });
+                        return yield* self.save(
+                            name,
+                            version.entry,
+                            version.html ?? '',
+                            version.files,
+                            'you',
+                            `Went back to the version of ${when}`,
+                        );
+                    }),
+                build: (files) =>
+                    Effect.tryPromise({
+                        try: () => buildApp(paths, files),
+                        catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                    }).pipe(Effect.map((built) => (built.ok ? [] : built.errors))),
+                save: (name, raw, given, files, by = 'sedge', note) =>
                     Effect.gen(function* () {
                         const config = yield* Effect.promise(() => loadConfig(paths));
-                        const checked = checkApp(config, name, raw, html);
+                        const had = config.apps?.[name] !== undefined;
+                        let html = given;
+                        if (files) {
+                            const built = yield* Effect.tryPromise({
+                                try: () => buildApp(paths, files),
+                                catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+                            });
+                            if (!built.ok)
+                                return yield* Effect.fail(
+                                    new Error(`It doesn't build:\n${built.errors.join('\n')}`),
+                                );
+                            html = built.html;
+                        }
+                        const checked = checkApp(config, name, raw, html, files !== undefined);
                         if ('problem' in checked)
                             return yield* Effect.fail(new Error(checked.problem));
                         yield* Effect.promise(() => writeApp(paths, name, checked.entry, html));
+                        // Files, or one page: an app that was files and is now a page drops them.
+                        yield* Effect.promise(() =>
+                            files ? saveAppFiles(paths, name, files) : removeAppFiles(paths, name),
+                        );
+                        yield* Effect.promise(() =>
+                            keepVersion(paths, name, {
+                                by,
+                                note: note ?? (had ? 'Changed' : 'Made'),
+                                entry: checked.entry,
+                                ...(files ? { files } : { html }),
+                            }),
+                        );
                         yield* changes.changed(name);
                         yield* Effect.logInfo(`App ${name} saved`);
                         const counts = yield* records.counts;
@@ -685,6 +765,7 @@ export class Apps extends Context.Service<
                             );
                     }),
             });
+            return self;
         }),
     );
 }

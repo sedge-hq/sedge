@@ -1,6 +1,7 @@
 import { dirname } from 'node:path';
 import { Agent, type AgentConfig, defaultAgentConfig } from '@sedge-hq/agent';
 import { isDevBuild, loadConfig, selfCommand, type SedgePaths, VERSION } from '@sedge-hq/core';
+import { convertGrid } from './app-files';
 import { Inbox, StoresLive } from '@sedge-hq/db';
 import { DaemonInfo, PROTOCOL } from '@sedge-hq/protocol';
 import { Deferred, Duration, Effect, Layer, Ref, Schedule } from 'effect';
@@ -131,6 +132,8 @@ export const runDaemon = (
             pendingUpdate: yield* Ref.make<string | null>(null),
         });
 
+        // Dashboards and app sizes from before 48 columns: on today's grid, once.
+        yield* Effect.promise(() => convertGrid(paths));
         const config = yield* Effect.promise(() => loadConfig(paths));
         // Logs, run records and metrics, kept locally for `sedge dash`.
         const telemetry = yield* Effect.promise(() => openTelemetry(paths));

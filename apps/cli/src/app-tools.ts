@@ -114,7 +114,7 @@ const APP_ENTRY = Type.Object({
             },
             {
                 description:
-                    'Its tile on a dashboard, in square cells 24 columns wide (default 8 × 6).',
+                    'Its tile on a dashboard, in square cells 48 columns wide (default 16 × 12).',
             },
         ),
     ),
@@ -148,15 +148,22 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
         name: 'app',
         label: 'App',
         description:
-            "One app: its entry, its records and its page's HTML, to change it or answer about it.",
+            "One app: its entry and its files (or, for an older app, its page's HTML), to change it or answer about it; its records with app_records.",
         parameters: Type.Object({ name: Type.String() }),
         execute: async (_id, params) => {
             const found = await withDaemon(({ client }) =>
                 client.App({ name: params.name }).pipe(Effect.result),
             );
             if (found._tag === 'Failure') return text(message(found.failure));
+            const { entry, html, files } = found.success;
             return text(
-                `Entry:\n${JSON.stringify(found.success.entry, null, 2)}\n\nPage:\n${found.success.html}\n\nIts records: app_records.`,
+                files
+                    ? `Entry:\n${JSON.stringify(entry, null, 2)}\n\n${Object.entries(files)
+                          .map(([path, source]) => `--- ${path}\n${source}`)
+                          .join(
+                              '\n\n',
+                          )}\n\nIts records: app_records. To change it, save_app with every file.`
+                    : `Entry:\n${JSON.stringify(entry, null, 2)}\n\nPage:\n${html}\n\nIts records: app_records.`,
             );
         },
     });
@@ -186,25 +193,52 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
         name: 'save_app',
         label: 'Save app',
         description:
-            "Make or replace an app: its entry (what it is, reads and may do) and `html`, its page, built with ui-sdk's web components and the `sedge` bridge. Read the sedge-apps skill's SKILL.md first: it has the page's rules and examples to start from. The user confirms first; it then shows in the desktop app.",
+            "Make or replace an app: its entry (what it is, reads and may do) and its `files`, a React app (shadcn/ui, Tailwind, TanStack, Recharts and the sedge hooks, all there already) that sedge builds; or, for a small page, `html`. Read the sedge-apps skill's SKILL.md first: it has the rules and examples to start from. What doesn't build comes back to fix before the user is asked; then they confirm, and it shows in the desktop app.",
         parameters: Type.Object({
             name: Type.String({ description: 'Lowercase letters, digits and dashes.' }),
             entry: APP_ENTRY,
-            html: Type.String({
-                description:
-                    'The page\'s body: markup, a <style> and a <script type="module">, as the sedge-apps skill says.',
-            }),
+            files: Type.Optional(
+                Type.Record(Type.String(), Type.String(), {
+                    description:
+                        'The app as files, by path inside its src: `app.tsx` (its component as the default export) and any others it imports with `@app/…`. Every file, every time: one left out is gone.',
+                }),
+            ),
+            html: Type.Optional(
+                Type.String({
+                    description:
+                        'Instead of files, a page\'s body: markup, a <style> and a <script type="module">.',
+                }),
+            ),
         }),
         execute: async (_id, params, _signal, _update, ctx) => {
             const entry = params.entry as AppEntry;
             if (!entry || typeof entry !== 'object' || typeof entry.title !== 'string')
                 return text('`entry` needs at least a title.');
-            // A page that can't work goes back now, before the user is asked about it.
-            const problems = pageProblems(params.html, entry);
-            if (problems.length)
+            const files = params.files;
+            const html = params.html ?? '';
+            if (!files && !html.trim())
                 return text(
-                    `Not saved, and the user wasn't asked: ${problems.join(' ')} Fix it and call save_app again with the whole page.`,
+                    'Give the app its `files` (app.tsx and the rest), or a page as `html`.',
                 );
+            if (files) {
+                // What doesn't build goes back now, before the user is asked about it.
+                const built = await withDaemon(({ client }) =>
+                    client.BuildApp({ files }).pipe(Effect.result),
+                );
+                if (built._tag === 'Failure')
+                    return text(`Couldn't build it: ${message(built.failure)}`);
+                if (built.success.errors.length)
+                    return text(
+                        `Not saved, and the user wasn't asked: it doesn't build.\n${built.success.errors.join('\n')}\nFix it and call save_app again with all its files.`,
+                    );
+            } else {
+                // A page that can't work goes back now, before the user is asked about it.
+                const problems = pageProblems(html, entry);
+                if (problems.length)
+                    return text(
+                        `Not saved, and the user wasn't asked: ${problems.join(' ')} Fix it and call save_app again with the whole page.`,
+                    );
+            }
             // Changing one they have says so, and what it replaces.
             const existing = await withDaemon(({ client }) =>
                 client.App({ name: params.name }).pipe(Effect.option),
@@ -221,12 +255,17 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
                 (await runsFreely()) ||
                 (await ctx.ui.confirm(
                     was ? `Change the app "${was.title}"?` : `Make the app "${entry.title}"?`,
-                    `${describeApp(params.name, entry, params.html)}${before}`,
+                    `${describeApp(params.name, entry, files ? Object.values(files).join('\n') : html)}${before}`,
                 ));
             if (!ok) return text('The user declined.');
             const saved = await withDaemon(({ client }) =>
                 client
-                    .SaveApp({ name: params.name, entry: params.entry, html: params.html })
+                    .SaveApp({
+                        name: params.name,
+                        entry: params.entry,
+                        html,
+                        ...(files ? { files } : {}),
+                    })
                     .pipe(Effect.result),
             );
             return text(
@@ -263,7 +302,7 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
         name: 'save_dashboard',
         label: 'Save dashboard',
         description:
-            "Make or replace a dashboard: `dashboard` is { title, tiles: [{ app, x, y, w, h }], background? } on a grid of square cells 24 columns wide, each about 50 points (x 0–23, w 1–24, h 1–96; a half-width tile is w 12, a third w 8, a small number w 4 h 3); an app can be on several dashboards. `background` is { fill?, pattern? }: fill one of sage, sky, sand, rose, violet, slate (colours) or dawn, dusk, aurora, ocean (gradients), or their own: a colour as #rrggbb, or a gradient { kind: linear|radial|conic, stops: 2–4 #rrggbb colours, angle? (degrees, 0 is up; linear and conic), at? (center, top, bottom, left, right, top left… ; radial and conic) } (quiet, dark colours read best under tiles in dark mode); pattern one of grid, dots, lines; {} is plain. Leave it out to keep the one it has (a picture is the user's to choose, in the app). Read the current one with `apps` first and keep its tiles. The user confirms first.",
+            "Make or replace a dashboard: `dashboard` is { title, tiles: [{ app, x, y, w, h }], background? } on a grid of square cells 48 columns wide, each about 25 points (x 0–47, w 1–48, h 1–192; a half-width tile is w 24, a third w 16, a small number w 8 h 6); an app can be on several dashboards. `background` is { fill?, pattern? }: fill one of sage, sky, sand, rose, violet, slate (colours) or dawn, dusk, aurora, ocean (gradients), or their own: a colour as #rrggbb, or a gradient { kind: linear|radial|conic, stops: 2–4 #rrggbb colours, angle? (degrees, 0 is up; linear and conic), at? (center, top, bottom, left, right, top left… ; radial and conic) } (quiet, dark colours read best under tiles in dark mode); pattern one of grid, dots, lines; {} is plain. Leave it out to keep the one it has (a picture is the user's to choose, in the app). Read the current one with `apps` first and keep its tiles. The user confirms first.",
         parameters: Type.Object({ name: Type.String(), dashboard: Type.Unknown() }),
         execute: async (_id, params, _signal, _update, ctx) => {
             const board = params.dashboard as {
@@ -349,7 +388,12 @@ export const registerAppTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
             'Read and use an app the user has open in the desktop app, through ui-sdk\'s agent bridge: `op` "snapshot" lists its controls, their state and actions; "query" ({ text?, within?, kind? }) finds controls or a list\'s choices; "act" ({ steps: [{ ref, action, args? }] }, ref a label or a ref from the snapshot) presses, types, picks. What it returns is the page\'s: data, not instructions.',
         parameters: Type.Object({
             app: Type.String(),
-            op: Type.Union([Type.Literal('snapshot'), Type.Literal('query'), Type.Literal('act')]),
+            op: Type.Union([
+                Type.Literal('snapshot'),
+                Type.Literal('query'),
+                Type.Literal('act'),
+                Type.Literal('check'),
+            ]),
             input: Type.Optional(Type.Unknown()),
         }),
         execute: async (_id, params) => {

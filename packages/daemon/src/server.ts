@@ -707,8 +707,15 @@ const HandlersLive = SedgeRpcs.toLayer(
             AnswerWorkflow: ({ run, yes }) => workflows.answer(run, yes),
             Apps: () => apps.list,
             App: ({ name }) => apps.read(name).pipe(Effect.mapError(appError)),
-            SaveApp: ({ name, entry, html }) =>
-                apps.save(name, entry, html).pipe(Effect.mapError(appError)),
+            SaveApp: ({ name, entry, html, files }) =>
+                apps.save(name, entry, html, files).pipe(Effect.mapError(appError)),
+            AppVersions: ({ name }) => apps.versions(name),
+            RevertApp: ({ name, at }) => apps.revert(name, at).pipe(Effect.mapError(appError)),
+            BuildApp: ({ files }) =>
+                apps.build(files).pipe(
+                    Effect.map((errors) => ({ errors })),
+                    Effect.mapError(appError),
+                ),
             RemoveApp: ({ name }) => apps.remove(name).pipe(Effect.mapError(appError)),
             WatchApp: ({ name }) => apps.watch(name).pipe(Stream.mapError(appError)),
             AppCall: ({ app, method, args }) =>

@@ -2,6 +2,8 @@
 // from an Ask sedge panel starts with the context the panel adds ("[Context: the app "To do" (todo)
 // …]"), so a chat's first message says where it was, and opening it from history goes back there.
 
+import { splitPointed } from './point';
+
 /** The context an Ask sedge panel puts before each message, which the panel doesn't show. */
 export const ASK_CONTEXT = /^\[(On the |Context: )[\s\S]*?\]\n\n/;
 
@@ -28,8 +30,11 @@ export function askPlace(first: string | null | undefined): AskPlace | null {
 export const placeKey = (place: AskPlace) =>
     place.kind === 'workflows' ? 'workflows' : `${place.kind}:${place.name}`;
 
-/** What was asked, without the context: for a chat's title. */
-export const withoutContext = (text: string) => text.replace(ASK_CONTEXT, '');
+/** What was asked, without the context or the parts pointed at: for a chat's title and its bubble. */
+export const withoutContext = (text: string) => splitPointed(text.replace(ASK_CONTEXT, '')).rest;
+
+/** The parts of the page a message pointed at, as chip words (point.ts). */
+export const pointedLabels = (text: string) => splitPointed(text.replace(ASK_CONTEXT, '')).labels;
 
 /** Whether a chat's file shows it saved `name` with `tool` (a call with that tool and name). */
 export const savedIn = (text: string, tool: string, name: string) =>

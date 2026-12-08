@@ -281,4 +281,37 @@ describe('defineWorkflow', () => {
         // What isn't given is refused before anything is built.
         expect(() => template.build({})).toThrow();
     });
+
+    it("hands on a contact's message as theirs, and what it only watches as an event", async () => {
+        const kind = defineChannel({
+            name: 'mine',
+            summary: 'your own account',
+            settings: {},
+            connect: async (_, kit) => ({
+                listen: async () => {
+                    await kit.receive({
+                        type: 'message',
+                        from: 'sam',
+                        text: 'free Friday?',
+                        contact: { name: 'Sam', trusted: true },
+                    });
+                    await kit.happened({ text: 'Mum in Family: dinner at 7' });
+                    await kit.sleep('1 minute');
+                },
+                deliver: async () => undefined,
+                invite: (code) => code,
+            }),
+        });
+        const { host, received, happened } = fakeHost();
+        const running = kind.start({}, host);
+        await until(() => received.length >= 1 && happened.length >= 1);
+        expect(received[0]).toEqual({
+            _tag: 'Message',
+            from: 'sam',
+            text: 'free Friday?',
+            contact: { name: 'Sam', trusted: true },
+        });
+        expect(happened[0]).toMatchObject({ text: 'Mum in Family: dinner at 7' });
+        await running.stop();
+    });
 });

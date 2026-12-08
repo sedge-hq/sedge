@@ -19,6 +19,7 @@ export {
     type ConnectionEntry,
     type Permissions,
     loadConfig,
+    onFinerGrid,
     type NotificationSettings,
     type Reaction,
     saveConfig,

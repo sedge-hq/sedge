@@ -12,6 +12,7 @@ import {
     type McpServers,
     type Plugin,
     type RepliedTo,
+    type Contact,
     type ReceivedFile,
     resilient,
     saveFile,
@@ -53,6 +54,7 @@ import {
 export { account, field, secret } from './effect';
 export type {
     Account,
+    Contact,
     AccountOptions,
     Delivered,
     Field,
@@ -87,6 +89,12 @@ export interface Message {
     readonly files?: ReadonlyArray<ReceivedFile>;
     /** The message they wrote it as a reply to, where your channel shows replies as such. */
     readonly repliedTo?: RepliedTo;
+    /**
+     * Written by a contact, not the user: someone the user let talk to sedge on a channel that is
+     * their own account (WhatsApp or iMessage as you). sedge answers them in a conversation of their
+     * own and delivers that answer to `from`; the user's chat, approvals and buttons stay theirs.
+     */
+    readonly contact?: Contact;
 }
 
 /** The user picked one of the choices a reply offered (approve/deny, for example). */
@@ -144,6 +152,11 @@ export interface ChannelKit extends Kit {
      * waiting for: that account is the user's from now on; remember it with `memo`.
      */
     readonly claim: (code: string, account: string) => Promise<boolean>;
+    /**
+     * Something happened that isn't anyone talking to sedge (a message in a chat it only watches):
+     * it wakes the agent the way a signal's event does, with the channel's instruction and filters.
+     */
+    readonly happened: (happening: Happening) => Promise<void>;
 }
 
 /** `'30 seconds'`, `'1 minute'`, `'2 hours'`, or milliseconds. */
@@ -417,6 +430,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
                                   ...(event.key ? { key: event.key } : {}),
                                   ...(event.files?.length ? { files: event.files } : {}),
                                   ...(event.repliedTo ? { repliedTo: event.repliedTo } : {}),
+                                  ...(event.contact ? { contact: event.contact } : {}),
                               }
                             : {
                                   _tag: 'Picked',
@@ -426,6 +440,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
                               },
                     ),
                 claim: host.claim,
+                happened: host.happened,
             };
             let current: Connection | undefined;
             const waiters: Array<(c: Connection) => void> = [];

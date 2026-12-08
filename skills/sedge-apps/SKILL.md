@@ -1,6 +1,6 @@
 ---
 name: sedge-apps
-description: Make and change sedge's apps and dashboards. An app is a small interface sedge builds for the user (a to-do or Kanban board, a form, a table, a chart of a value, a status tile) as one HTML page with ui-sdk's web components, shown in the desktop app as a page in a tab or as a tile on dashboards, live from its records and sources (a signal's events, MCP tools polled on a schedule, what sedge sent, workflow runs). It's also a signal (the user's changes start workflows) and a channel (sedge and workflows write into it). Use whenever the user asks for an app, a board, a widget, a tile, a dashboard, a form, or "a page that shows…", or to put something on a dashboard, or when a workflow needs a step the user (or agents) work through in an app.
+description: Make and change sedge's apps and dashboards. An app is a small interface sedge builds for the user (a dashboard of numbers and charts, a to-do or Kanban board, a form, a table, a status tile) as a React app with shadcn/ui, Tailwind and sedge's own parts, shown in the desktop app as a page in a tab or as a tile on dashboards, live from its records and sources (a signal's events, MCP tools polled on a schedule, what sedge sent, workflow runs). It's also a signal (the user's changes start workflows) and a channel (sedge and workflows write into it). Use whenever the user asks for an app, a board, a widget, a tile, a dashboard, a form, or "a page that shows…", or to put something on a dashboard, or when a workflow needs a step the user (or agents) work through in an app.
 ---
 
 # Sedge's apps
@@ -9,24 +9,27 @@ An app is three things you save with `save_app` (the user approves it):
 
 - **A name**: lowercase letters, digits and dashes (`todo`, `open-prs`).
 - **An entry**: what it is, what it reads, what it may do (below).
-- **A page**: HTML that the desktop app shows in a web view, with ui-sdk's web components already loaded and the `sedge` object to reach everything else.
+- **Its files**: a small React app, `app.tsx` and whatever it imports, that sedge builds with everything it needs already there: React 19, shadcn/ui (every component, on ui-sdk), Tailwind v4, TanStack Router and Table, Recharts, lucide icons, and sedge's parts and hooks. You write only the app.
 
-Its **records** (the cards of a board, the rows of a table) live in sedge, not in the page: the page reads and writes them through `sedge`, and so can you (`app_records`, `post_to_app`) and workflows (the App step).
+Its **records** (the cards of a board, the rows of a table) live in sedge, not in the app: the app reads and writes them through sedge's hooks, and so can you (`app_records`, `post_to_app`) and workflows (the App step).
 
-Every app can be shown two ways, and the page should look right in both:
+Every app can be shown two ways, and it should look right in both:
 
 - **page**: a tab of its own (listed under Apps in the sidebar unless `sidebar: false`);
-- **tile**: on dashboards, as many as the user wants. A dashboard is a grid of square cells 24 columns wide (each about 50 points on a usual window), so a tile can be any size: half the width is `w: 12`, a third `w: 8`, a small number `w: 4, h: 3`, a tall list `h: 12`. `size: { w, h }` is the tile it starts as (default 8 × 6); the user drags and resizes it from there.
+- **tile**: on dashboards, as many as the user wants. A dashboard is a grid of square cells 48 columns wide (each about 25 points on a usual window), so a tile can be any size: half the width is `w: 24`, a third `w: 16`, a small number `w: 8, h: 6`, a tall list `h: 24`. `size: { w, h }` is the tile it starts as (default 16 × 12); the user drags and resizes it from there.
 
-A **dashboard** is only a layout of apps: `save_dashboard` with `{ title, tiles: [{ app, x, y, w, h }] }` on that 24-column grid. An app can be on several. "Make me a dashboard of X, Y and Z" is three apps (often `sidebar: false`) and one dashboard. Always read the current dashboard with `apps` first and keep its tiles.
+A **dashboard** is only a layout of apps: `save_dashboard` with `{ title, tiles: [{ app, x, y, w, h }] }` on that 48-column grid. An app can be on several. "Make me a dashboard of X, Y and Z" is three apps (often `sidebar: false`) and one dashboard, or one app with all three when they belong together. Always read the current dashboard with `apps` first and keep its tiles.
 
 ## Steps
 
 1. **Find out what it needs.** What does the user want to see and do? Where does the data come from: records the user and sedge add, a signal, an MCP tool, workflow runs, named values? If the data comes from a service sedge can't reach yet, set that up first: `add_mcp_server` (an npm package runs with sedge's own Bun, no node needed), or a signal (`signals`, `find_packages`, `connect`). Find an MCP tool's name and arguments with `mcp_servers` and `tool_search`, and try it once before you build on it.
-2. **Read what's there** with `apps` (and `app <name>` to change one): keep what works, change what was asked.
-3. **Write the entry and the page** as below. Start from the closest app in the [gallery](#gallery) (read its `page.html` and `app.json` with your file tool) or an example at the end of this skill, and make it the user's: their data, their words, their look.
-4. **Save** with `save_app` (and for a tile, then `save_dashboard`): never by writing files, which is refused. If you don't have `save_app`, load it with `tool_search`. It asks the user; the app exists only once it says it was made. Then say in a line what it shows and where to find it.
-5. **Check it** when the user has the desktop app open: `app_page` with `op: "snapshot"` lists the controls the page rendered. An empty snapshot, or an error the user reports, means the page failed: read it again with `app`, fix it, save again.
+2. **Read what's there** with `apps` (and `app <name>` to change one: it gives every file): keep what works, change what was asked.
+3. **Read the shadcn skill** (`shadcn`, shipped with sedge) for how its components compose, and its `rules/ui-sdk.md`: every component is installed; there is no CLI to run.
+4. **Write the entry and the files** as below. Start from the closest app in the [gallery](#gallery) (`releases` for any data page or dashboard) and make it the user's: their data, their words.
+5. **Save** with `save_app`, giving `files` (every file, every time: one left out is gone): never by writing files, which is refused. sedge builds it first: if it doesn't build, you get the errors (file, line and column) and the user isn't asked; fix them and save again. Then the user approves, and the app exists only once it says it was made. Say in a line what it shows and where to find it.
+6. **Check it** when the user has the desktop app open: `app_page` with `op: "snapshot"` lists what the page rendered. An empty snapshot, or an error the user reports, means it failed: read it again with `app`, fix it, save again.
+
+When a message starts with `[Pointing at …]`, the user clicked those parts of the app's page: each comes with what it is, where, its text, its classes and the start of its HTML. Find each in the files (search for its text and classes), change what they ask about it, and keep the rest as it is.
 
 ## The entry
 
@@ -35,7 +38,7 @@ A **dashboard** is only a layout of apps: `save_dashboard` with `{ title, tiles:
     "title": "To do",
     "description": "What's left, by status",
     "sidebar": true,
-    "size": { "w": 12, "h": 8 },
+    "size": { "w": 24, "h": 16 },
     "sources": [
         {
             "id": "prs",
@@ -62,52 +65,126 @@ A **dashboard** is only a layout of apps: `save_dashboard` with `{ title, tiles:
     - `{ id, kind: "records", app }`: another app's records.
 - **signal**: present, the user's changes on the page are events of the signal `app:<name>`. A workflow whose Start has `"signal": "app:<name>"` takes them; otherwise `wake: true` wakes `agent` (sedge by default) with them. Leave it out when nobody needs to hear.
 - **allow**: what the page may ask beyond its own records and sources: `ask` (ask sedge a question, answered as text), `workflows` it may start, MCP `tools` it may call (`server/tool`). Ask for only what the page uses; the user sees all of it before saying yes.
-- **theme**: `"sedge"` (default) or `"own"` (below).
+- **theme**: `"sedge"` (default: sedge's look, light and dark) or `"own"` when the user asks for a look of their own or a brand's: then give the app a `theme.css` that sets shadcn's variables (`--background`, `--primary`, `--chart-1`… on `:root` and `.dark`), imported from `app.tsx`, and still follow light and dark.
 - **sidebar**: `false` for an app that only lives on dashboards.
 - **icon** and **color**: always give one emoji that stands for it (`"🎹"`, `"📊"`, `"♟️"`) and a `#rrggbb` for its tile on the Apps page, so it's easy to find among many. Dashboards take them too.
 
-## The page
+## The app
 
-Write the page's body: markup, a `<style>`, and a `<script type="module">`. (A whole document works too; its head and body are used.)
+`app.tsx` exports the app's component as its default. Other files sit beside it (`parts/chart.tsx`, `lib/sum.ts`) and are imported as `@app/parts/chart`. Everything else comes from sedge:
 
-- **Load what you need from the web.** A library from a CDN at a fixed version (`<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js">`, `import … from "https://esm.sh/chess.js@1.0.0"`), its styles and fonts, WebAssembly, a worker, `fetch` of public data: the page reaches anything. A worker from another site starts from a `blob:` of its code (`new Worker(URL.createObjectURL(new Blob([await (await fetch(url)).text()])))`), since workers must be the page's own. Show a clear message when something can't load (the computer is offline). The user's own data still comes through `sedge`: records, sources, tools.
-- **ui-sdk's elements are all there.** Write the tags (`<ui-select>`, `<ui-dialog>`, `<ui-menu>`…) and don't import them. The helpers that would be imports are on `window.ui`: `ui.definePrimitive`, `ui.createParts`, every behavior (`ui.createSelection`, `ui.createReorder`, `ui.createViewport`, `ui.createResize`, `ui.bindDrag`…), `ui.createAgent`, and by area `ui.number` (`stepFromKey`, `stepBy`, `scrubTo`, `formatNumber`…: arrow keys, Page Up/Down and Home/End on a custom control in one call), `ui.gesture` (`solveSpring`, `createVelocityTracker`, `rubberBand`: motion that feels physical), `ui.color` and `ui.date`.
-- **The platform is yours.** Canvas, SVG, CSS animation, Web Audio and WebAssembly all work. Sound starts silent: create the `AudioContext` (or `resume()` it) inside the first `pointerdown` or `keydown` handler, since WebKit keeps it suspended until a gesture, and check `state === 'running'` before you say it plays. A popover or menu opens at what opened it: use ui-sdk's `<ui-popover>` or `<ui-menu>` with that button as its trigger (they place, flip and keep it on screen), never a panel at a fixed spot. A knob turns like hardware: the value follows the drag's right and up movement together (`value += (dx - dy) * step`, so right or up raises it and turns it clockwise, left or down lowers it; never the angle around its centre), and the up and right arrows raise it, its pointer going from about 7 o'clock at the minimum to 5 o'clock at the maximum (270 degrees, 0 at the top). `crypto.randomUUID()` and `crypto.getRandomValues()` work; `crypto.subtle` doesn't (a page isn't a secure context), and `localStorage` is forgotten when the page reloads: keep what lasts in records. Several screens route in the page: `#/posts/7` links, `location.hash`, `history.pushState`, with back and forward working (listen for `hashchange` or `popstate`). Typeset maths with KaTeX from a CDN, or MathML (`<math>`, drawn natively). A chess engine runs in the page (Stockfish's web build in a worker); something that needs the computer itself runs as an MCP server (`add_mcp_server`) that the page calls through `sedge.tool`.
-- **ui-sdk's docs** are the ui-sdk skill's `docs/` folder: `docs/components.md` is every web component in one file (composition, attributes, events); read the component's own page for more, and the ui-sdk skill for how to build one it doesn't ship. Don't hand-roll a listbox, menu, dialog, tabs or select: ui-sdk has them.
-- **Name every control** (`aria-label`, or the component's label part): people with screen readers and sedge (through `app_page`) find controls by name. Put `data-agent-confirm="what it does"` on anything that deletes, sends, pays or can't be undone.
-
-### `sedge`
-
-```js
-await sedge.ready; // the first records and sources have arrived
-sedge.state; // { records: [{ id, ...data, createdAt, updatedAt }], sources: { <id>: { value, at, error? } } }
-sedge.on('change', (state) => render(state)); // every time records or sources change
-sedge.view; // 'page' or 'tile'; sedge.on('view', ({ view, size }) => …)
-sedge.theme; // 'light' or 'dark'; sedge.on('theme', …)
-sedge.app; // { name, title }
-
-await sedge.put({ title: 'Buy milk', status: 'todo' }); // a new record; returns it with its id
-await sedge.put({ status: 'done' }, { id, merge: true }); // change one, keeping its other fields
-await sedge.remove(id);
-await sedge.refresh('prs'); // ask an MCP source now
-await sedge.emit('Asked for a review', { pr: 12 }); // an event of app:<name> (needs `signal`)
-await sedge.ask('Summarise these cards'); // needs allow.ask; resolves with sedge's answer
-await sedge.run('triage', 'text for the run'); // needs allow.workflows
-await sedge.tool('github/merge_pull_request', { number: 12 }); // needs allow.tools
-await sedge.confirm('Delete all done cards?'); // the user answers yes (true) or no
-sedge.open(); // from a tile: open the app in its own tab
+```tsx
+import { useRecords, useSedge, useSource, useView, ago } from '@/sedge';
+import {
+    Page,
+    PageHeader,
+    StatGrid,
+    Stat,
+    CardGrid,
+    DataTable,
+    Updated,
+    type ColumnDef,
+} from '@/components/sedge';
+import {
+    Card,
+    CardHeader,
+    CardTitle,
+    CardDescription,
+    CardAction,
+    CardContent,
+} from '@/components/ui/card';
+import {
+    ChartContainer,
+    ChartTooltip,
+    ChartTooltipContent,
+    type ChartConfig,
+} from '@/components/ui/chart';
+import {
+    Bar,
+    BarChart,
+    Line,
+    LineChart,
+    Area,
+    AreaChart,
+    CartesianGrid,
+    XAxis,
+    YAxis,
+} from 'recharts';
+import { createAppRouter, RouterProvider } from '@/sedge/router';
+import { createRootRoute, createRoute, Link, Outlet } from '@tanstack/react-router';
+import { Plus } from 'lucide-react';
 ```
 
-Every call can fail (a refused permission, a tool's error): catch it and show it on the page.
+### sedge's hooks
 
-**Records** are yours to shape, with these conventions so the rest of sedge understands them: `title` (what it is, in a line), `status` (`todo`, `doing`, `done`; a workflow waiting on records goes on once each one's `status` is `done` or `failed`), and whatever else the page needs (`due`, `owner`, `notes`). Render from `sedge.state` on every `change` (the records may change from elsewhere at any time): never keep a copy that goes stale.
+```tsx
+const { records, sources, ready, put, remove, refresh, emit, ask, run, tool, confirm, open } =
+    useSedge();
+const cards = useRecords<{ title: string; status: string }>(); // each with id, createdAt, updatedAt
+const prs = useSource<PullRequest[]>('prs'); // { value, at, error, loading, refresh() }
+const { tile, view, size } = useView(); // tile: on a dashboard
 
-### Looks
+await put({ title: 'Buy milk', status: 'todo' }); // a new record; resolves with it, id and all
+await put({ status: 'done' }, { id, merge: true }); // change one, keeping its other fields
+await remove(id);
+await refresh('prs'); // ask an MCP source now
+await emit('Asked for a review', { pr: 12 }); // an event of app:<name> (needs `signal`)
+await ask('Summarise these cards'); // needs allow.ask; resolves with sedge's answer
+await run('triage', 'text for the run'); // needs allow.workflows
+await tool('github/merge_pull_request', { number: 12 }); // needs allow.tools
+await confirm('Delete all done cards?'); // the user answers yes (true) or no
+open(); // from a tile: open the app in its own tab
+```
 
-- With `theme: "sedge"`, the page is already in sedge's look, light and dark, and ui-sdk's components follow it. Use the tokens for your own parts: colors `--sedge-bg`, `--sedge-raised` (cards), `--sedge-sunken` (wells, inputs), `--sedge-fg`, `--sedge-fg2` (secondary), `--sedge-fg3` (hints), `--sedge-border`, `--sedge-hover`, `--sedge-selected`, `--sedge-accent` (sedge's green: primary actions, focus, the one thing that matters), `--sedge-accent-dim`, `--sedge-on-accent`, `--sedge-danger`, `--sedge-warning`; type `--sedge-font`, `--sedge-mono`, sizes `--sedge-text-meta` (11px), `--sedge-text-ui` (12.5px), `--sedge-text-body` (13.5px), `--sedge-text-title` (15px); corners `--sedge-radius-xs|sm|md|lg` (3, 6, 10, 14px: marks inside something, controls, cards and notices, panels; half the height for something fully round), spacing `--sedge-space-1…6` (4, 8, 12, 16, 24, 32px). Never hard-code a color: the tokens change with light and dark.
-- Sedge's look is quiet: neutral greys, one accent, compact type, 1px borders, no gradients or shadows on flat surfaces, no emoji as icons (inline SVG strokes). Dense like a desktop app, not a landing page.
-- With `theme: "own"` (when the user asks for a look of their own, or a brand's), style everything yourself, starting from ui-sdk's `--ui-*` tokens on `:root`. Still follow light and dark: `:root[data-theme="dark"]` and `[data-theme="light"]`.
-- **Tiles**: `:root[data-view="tile"]` is set on a dashboard. A tile is small: show the one number, the short list, the chart; leave out headers the tile already has (its title is above it), and keep secondary controls for the page. `sedge.open()` from a "More" link opens the full app. Make it fit `sedge.size` without scrolling where you can.
+Every call can fail (a refused permission, a tool's error): catch it and show it with shadcn's `Alert`, never swallow it. Render from the hooks: they change whenever records or sources do, from anywhere; never keep a copy that goes stale.
+
+**Records** are yours to shape, with these conventions so the rest of sedge understands them: `title` (what it is, in a line), `status` (`todo`, `doing`, `done`; a workflow waiting on records goes on once each one's `status` is `done` or `failed`), and whatever else the app needs (`due`, `owner`, `notes`).
+
+### sedge's parts
+
+What every data page needs, already aligned, in shadcn's style. Use them before writing layout of your own:
+
+- `<Page>`: the page's frame: width, gutters, rhythm; tight on a tile. Always the outermost element.
+- `<PageHeader title description>`: the title and one line on what it shows; its children (filters, `<Updated>`, a button) sit on the right. Hidden on a tile, which has its title above it.
+- `<StatGrid>` of `<Stat label value change? good? note?>`: the numbers that matter, in a row that divides evenly (never 3 + 1). `change="+12%"` is green going the good way (`good="down"` for errors and costs).
+- `<CardGrid columns={2 | 3}>`: cards side by side on a wide page, stacked on a narrow one; they end together.
+- `<DataTable rows columns filters search sort pageSize numbered empty onRowClick>`: sortable headings, a select per filtered column, search, "N shown", pages. Columns are TanStack Table's `ColumnDef`s (`accessorKey`, `header`, `cell`); `meta: { align: 'right' }` for numbers (tabular, right-aligned), `meta: { nowrap: true }` for dates and ids.
+- `<Updated source="prs" />` (or `at={ms}`): "Updated 3 min. ago", kept current; for a source, its error, and a click refreshes it.
+
+Text selects as in a Mac app: paragraphs, list items, code and fields can be selected, while controls, labels and tables can't (a drag across a table would light each cell's box). Add `select-text` to anything else people will want to copy (an id, an address).
+
+### Charts
+
+shadcn's `ChartContainer` with Recharts inside, its colours from a `ChartConfig` (`color: 'var(--chart-1)'` … `--chart-5`), its height set with a class (`className="aspect-auto h-56 w-full"`). Named things get horizontal bars (`layout="vertical"`, the names on the `YAxis`); time gets a line, an area or columns with dates on the `XAxis` (`tickFormatter` to a short date, `minTickGap` so labels never collide). Counts take `allowDecimals={false}`. One series in the accent, others quiet; a tooltip (`ChartTooltip` with `content={<ChartTooltipContent />}`; without it Recharts draws its own, which sedge only restyles); a legend only with two or more series. The card's title states the finding when there is one ("Most waiting work is Ana's").
+
+### Screens
+
+One screen is one component. Several (a list and a detail) use TanStack Router, its place kept in the page's `#`:
+
+```tsx
+const root = createRootRoute({ component: () => <Outlet /> });
+const list = createRoute({ getParentRoute: () => root, path: '/', component: List });
+const item = createRoute({ getParentRoute: () => root, path: '/items/$id', component: Item });
+const router = createAppRouter(root.addChildren([list, item]));
+export default function App() {
+    return <RouterProvider router={router} />;
+}
+```
+
+### Layout and looks
+
+- **The app is in sedge's look, light and dark**: neutral greys, one green accent, the system font. Use shadcn's semantic classes (`bg-card`, `text-muted-foreground`, `border`), never raw colours (`bg-blue-500`, `#hex`) or `dark:` overrides: the theme switches them. Follow the shadcn skill's rules: `className` for layout, `gap` not `space-*`, full Card composition, `Badge` for statuses, `Empty` for nothing-yet, `Skeleton` while loading, icons from lucide with no sizing classes inside components.
+- **The finding first.** The page opens with its title, the numbers that matter, and the main chart or list, complete, in the first screen. Reference tables go below.
+- **Exact alignment.** One left edge and one width system: `Page` and the grids give it; don't add margins or fixed widths around them. Side-by-side cards end together. A row of stats divides evenly.
+- **Nothing sideways.** It must work at 400px wide, beside a chat at about 700, and on a wide window: tables scroll inside their card, long words wrap, grids stack. Use the page's container sizes (`@xl/page:`, `@3xl/page:`) rather than the window's (`md:`), since a page can be narrow in a wide window.
+- **Tiles.** On a dashboard (`useView().tile`) show the one number, the short list, the chart; `PageHeader` hides itself and filters stay on the page. Make it fit the tile without scrolling where you can, and put a "More" link that calls `open()`.
+- **Words.** Sentence case, short labels in the user's words; no emoji as icons, no tracked capitals, no "Dashboard" as a title.
+- **Name every control** (`aria-label` where it has no visible label): people with screen readers and sedge (through `app_page`) find controls by name. Put `data-agent-confirm="what it does"` on anything that deletes, sends, pays or can't be undone.
+- **Not here**: `fetch` of the user's data (it comes through the hooks), `localStorage` (forgotten on reload: keep what lasts in records), new packages (only what's listed is there), `crypto.subtle` (a page isn't a secure context; `crypto.randomUUID()` works).
+
+### A page of HTML
+
+For a very small tile, or an app made before sedge built React apps, `save_app` also takes `html` instead of `files`: a page's body with ui-sdk's web components, sedge's page blocks (`<sedge-page>`, `<sedge-stats>`, `<sedge-stat>`, `<sedge-card>`, `<sedge-table>`, `<sedge-bars>`, `<sedge-chart>`, `<sedge-updated>`) and the `window.sedge` object (`sedge.ready`, `sedge.state`, `sedge.on('change', …)`, `sedge.put`, …). Prefer files for anything new. The older gallery entries and the examples at the end are pages of HTML: borrow their ideas, write them as React.
 
 ## Workflows and apps
 
@@ -118,13 +195,14 @@ Every call can fail (a refused permission, a tool's error): catch it and show it
 
 ## Checklist
 
-- Renders from `sedge.state` and on `change`; no copy of records kept elsewhere.
+- `app.tsx` default-exports the app; everything it needs is imported from `@/…`, `@app/…` or the packages listed above.
+- It renders from sedge's hooks; no copy of records kept elsewhere.
+- `Page` outermost; `PageHeader`, `StatGrid`, `CardGrid`, `DataTable` where they fit, rather than layout of its own.
 - Every control named; destructive ones marked `data-agent-confirm`.
-- Light and dark both readable (tokens, never hard-coded colors).
-- Looks right as a tile and as a page.
-- Libraries from the web at fixed versions, with a message when they can't load; ui-sdk tags not re-implemented.
-- Errors from `sedge` calls shown on the page, not swallowed.
-- The entry asks for only what the page uses.
+- Semantic colours only; light and dark both read.
+- Looks right as a tile and as a page, at 400px and wide.
+- Errors from sedge's calls shown, not swallowed.
+- The entry asks for only what the app uses.
 
 ## Make it remarkable
 
@@ -135,11 +213,13 @@ People ask sedge for an app because they want something better than a form. Aim 
 - **Drag the thing itself.** Follow the pointer with `pointerdown`, `setPointerCapture` and `pointermove` (or `ui.bindDrag`), and move the card, the piece or the block under it, lifted with a shadow, while its old place shows it's gone. Never HTML's `draggable`: it drags a faded snapshot of the whole element, its background and labels included, and leaves the original where it was. On a board, drag like lichess: the piece alone, full size and opaque, centred under the pointer from the first move; its square tinted and empty; dots on the squares it may go to; the square under it outlined; a drop elsewhere sends it back, and a click on the piece then on a square still works.
 - **Give it a point of view.** One idea in large type (the hours booked, the tasks done, the current frame), the rest quiet. Mono labels in small caps, hairline borders, hatching for "away" or "unknown", one accent for the thing that matters. With `theme: "own"`, go further: a cockpit's glow, a drum machine's lit pads, in light and dark.
 - **Let it move.** Needles on a spring, cards that arrive, a shimmer while sedge answers, a playhead that runs. Keep it purposeful and honour `prefers-reduced-motion`.
-- **Use sedge.** A sheet whose cells sedge fills (`sedge.ask`), a board of what sedge is doing (an `inbox` source), a beat sedge writes into records. The app is sedge's surface, not a static page.
+- **Use sedge.** A sheet whose cells sedge fills (`ask`), a board of what sedge is doing (an `inbox` source), a beat sedge writes into records. The app is sedge's surface, not a static page.
 
 ## Gallery
 
-Complete apps to start from, each a folder beside this file: `gallery/<name>/app.json` (what it is, its entry and sample records) and `gallery/<name>/page.html`. Read the closest one before you write, and borrow freely: layout, controls, motion, how it renders from `sedge.state`.
+Complete apps to start from, each a folder beside this file with `gallery/<name>/app.json` (what it is, its entry and sample records) and either `src/` (a React app) or `page.html` (an older page of HTML: borrow its ideas, write it as React). Read the closest one before you write, and borrow freely.
+
+- **`releases`** (React): what's on main but not shipped. A header with Updated, four stats, two charts side by side, a table with filters, search and sorting. Start here for any data page or dashboard: numbers, charts, tables, lists.
 
 - **`cockpit`**: an instrument cluster of sedge itself. SVG gauges with needles on a spring, warning lamps, an LCD ticker; reads `inbox`, `outbox` and `runs`. Its own look. Start here for gauges, meters, a status display, anything "dashboard-y".
 - **`week`**: a week planner. Blocks you drag across days and stretch from their bottom edge, snapping to quarter hours; arrow keys; hatched time away; the hours booked in large type. Start here for calendars, schedules, rosters, bookings.
@@ -151,9 +231,11 @@ Complete apps to start from, each a folder beside this file: `gallery/<name>/app
 
 ## Examples
 
+These are pages of HTML, from before apps were React: read them for how an app behaves (dragging a card, a form a workflow waits on, a tile from a source) and write that as React with the parts above.
+
 ### A Kanban board
 
-Entry: `{ "title": "To do", "signal": {}, "size": { "w": 16, "h": 10 } }`
+Entry: `{ "title": "To do", "signal": {}, "size": { "w": 32, "h": 20 } }`
 
 ```html
 <style>
@@ -367,7 +449,7 @@ Entry: `{ "title": "To do", "signal": {}, "size": { "w": 16, "h": 10 } }`
 
 ### A tile from an MCP tool
 
-Entry: `{ "title": "Open PRs", "sidebar": false, "size": { "w": 4, "h": 3 }, "sources": [{ "id": "prs", "kind": "mcp", "server": "github", "tool": "list_pull_requests", "arguments": "{\"owner\":\"acme\",\"repo\":\"web\",\"state\":\"open\"}", "every": "5m" }] }`
+Entry: `{ "title": "Open PRs", "sidebar": false, "size": { "w": 8, "h": 6 }, "sources": [{ "id": "prs", "kind": "mcp", "server": "github", "tool": "list_pull_requests", "arguments": "{\"owner\":\"acme\",\"repo\":\"web\",\"state\":\"open\"}", "every": "5m" }] }`
 
 ```html
 <style>

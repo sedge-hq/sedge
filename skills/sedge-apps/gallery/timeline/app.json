@@ -3,7 +3,7 @@
     "entry": {
         "title": "Cut",
         "description": "A launch video's edit, on a timeline",
-        "size": { "w": 20, "h": 12 },
+        "size": { "w": 40, "h": 24 },
         "icon": "film"
     },
     "records": [

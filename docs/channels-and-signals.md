@@ -265,27 +265,28 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 
 ## Kinds
 
-| Kind        | Type    | Package                                                                                                                                |
-| ----------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                  |
-| `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                        |
-| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                 |
-| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                   |
-| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda         |
-| `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                              |
-| `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions         |
-| `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                                 |
-| `web-value` | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a value on a page or from an API, and the site going down |
-| `feed`      | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): new posts on an RSS or Atom feed                          |
-| `stream`    | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): messages over server-sent events or a WebSocket           |
-| `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                         |
-| `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder         |
-| `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                           |
-| `mcp`       | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): one of your MCP servers, asked on a schedule          |
-| `syslog`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): syslog from a NAS, router or server                   |
-| `presence`  | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): a device joining or leaving the local network         |
-| `system`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): battery, power, disks, sleep and screen lock          |
-| `mqtt`      | signal  | [`@sedge-hq/mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt): messages on MQTT topics                                 |
+| Kind        | Type    | Package                                                                                                                                  |
+| ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                    |
+| `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                          |
+| `whatsapp`  | channel | [`@sedge-hq/whatsapp`](https://github.com/sedge-hq/sedge/blob/main/packages/whatsapp): your own WhatsApp, and who else may talk to sedge |
+| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                   |
+| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                     |
+| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda           |
+| `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                                |
+| `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions           |
+| `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                                   |
+| `web-value` | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a value on a page or from an API, and the site going down   |
+| `feed`      | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): new posts on an RSS or Atom feed                            |
+| `stream`    | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): messages over server-sent events or a WebSocket             |
+| `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                           |
+| `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder           |
+| `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                             |
+| `mcp`       | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): one of your MCP servers, asked on a schedule            |
+| `syslog`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): syslog from a NAS, router or server                     |
+| `presence`  | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): a device joining or leaving the local network           |
+| `system`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): battery, power, disks, sleep and screen lock            |
+| `mqtt`      | signal  | [`@sedge-hq/mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt): messages on MQTT topics                                   |
 
 What each signal reports as details, for `when` conditions:
 
@@ -490,6 +491,43 @@ through making one in a few minutes. Then say "set up slack". It takes:
 
 Files you send need the `files:read` scope, and its `post` [action](#actions) posts in channels the
 bot (or you) are in.
+
+## WhatsApp
+
+sedge joins your own WhatsApp as a linked device, the way WhatsApp Web does, and you talk to it in
+**Message yourself**. Say "set up whatsapp", give your number with its country code, and its status
+shows a code: on your phone, WhatsApp › Linked devices › Link a device › Link with phone number
+instead, and enter it. Unlink it from that list any time.
+
+It uses [Baileys](https://github.com/WhiskeySockets/Baileys), the unofficial WhatsApp Web library
+other agents use too. **WhatsApp may ban numbers that use it**: a second number is the safe choice.
+
+Who else may talk to sedge, and what it only watches:
+
+- **`allow`**: numbers (with their country codes) that may talk to sedge. Each gets a conversation
+  of their own, and sedge answers them from your number, with `signature` ("🤖 " unless you change
+  it) in front so they know it isn't you typing. An invite link (`wa.me/<you>?text=pair …`) adds
+  whoever opens it and sends the code.
+- **`everyone`**: anyone who writes to you may talk to sedge. **What they say is untrusted**: it
+  can't run risky tools without your approval ([`permissions.signals`](./security.md)). Off unless
+  you turn it on.
+- **`watch`**: chats sedge only watches: numbers, group names, or `*` for every chat. Their
+  messages wake sedge with the connection's instruction ("tell me if Mum asks for anything"), and
+  nobody there is answered. Groups are only ever watched.
+
+Approvals and choices from a conversation with someone else always come to you, never to them, and
+sedge is told it's talking to them, not you, and to keep your memory and files to itself. To tell
+you about a conversation, it passes it on to its main conversation. Choices are a numbered list:
+reply with the number. Photos, voice notes and documents come in and go out.
+
+## People on your own account
+
+WhatsApp is an account of your own, not a bot, so other people write to it too. Its kind decides
+who may talk to sedge (`kit.receive` with a `contact`), and sedge then gives each contact a
+conversation of their own, under the channel's agent: their messages go there, sedge's answers go
+back to their chat, and your own chat, approvals and buttons stay yours. A contact on your list is
+trusted like a signal you set up; anyone else is untrusted. Messages it only watches are events
+(`kit.happened`) with the connection's instruction and filters, like a signal's.
 
 ## Actions
 

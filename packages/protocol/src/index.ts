@@ -590,7 +590,7 @@ export type AppSnapshotInfo = typeof AppSnapshotInfo.Type;
 export const PageRequestInfo = Schema.Struct({
     id: Schema.String,
     app: Schema.String,
-    op: Schema.Literals(['snapshot', 'query', 'act']),
+    op: Schema.Literals(['snapshot', 'query', 'act', 'check']),
     input: Schema.Unknown,
 });
 
@@ -1069,13 +1069,52 @@ export class SedgeRpcs extends RpcGroup.make(
     /** An app's entry and its page. */
     Rpc.make('App', {
         payload: { name: Schema.String },
-        success: Schema.Struct({ entry: Schema.Unknown, html: Schema.String }),
+        success: Schema.Struct({
+            entry: Schema.Unknown,
+            html: Schema.String,
+            /** An app made of files (React and the app SDK): its files, by path in its src. */
+            files: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+        }),
         error: AgentError,
     }),
-    /** Creates or replaces an app: its entry and its page; refused, with why, when wrong. */
+    /**
+     * Creates or replaces an app: its entry and its page, or its files (React and the app SDK),
+     * which are built into its page; refused, with why, when wrong or when they don't build.
+     */
     Rpc.make('SaveApp', {
-        payload: { name: Schema.String, entry: Schema.Unknown, html: Schema.String },
+        payload: {
+            name: Schema.String,
+            entry: Schema.Unknown,
+            html: Schema.String,
+            files: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+        },
         success: AppInfo,
+        error: AgentError,
+    }),
+    /** An app's versions, newest first: when, by whom, and what changed, for its History. */
+    Rpc.make('AppVersions', {
+        payload: { name: Schema.String },
+        success: Schema.Array(
+            Schema.Struct({
+                at: Schema.Number,
+                by: Schema.String,
+                note: Schema.String,
+                title: Schema.String,
+                kind: Schema.Literals(['files', 'page']),
+            }),
+        ),
+        error: AgentError,
+    }),
+    /** Goes back to one of an app's versions: saved again as its newest, by you. */
+    Rpc.make('RevertApp', {
+        payload: { name: Schema.String, at: Schema.Number },
+        success: AppInfo,
+        error: AgentError,
+    }),
+    /** Builds an app's files without keeping anything: what fails, so it's fixed before anyone is asked. */
+    Rpc.make('BuildApp', {
+        payload: { files: Schema.Record(Schema.String, Schema.String) },
+        success: Schema.Struct({ errors: Schema.Array(Schema.String) }),
         error: AgentError,
     }),
     /** Removes an app with its page and records, and takes it off every dashboard. */
@@ -1119,7 +1158,7 @@ export class SedgeRpcs extends RpcGroup.make(
     Rpc.make('AskPage', {
         payload: {
             app: Schema.String,
-            op: Schema.Literals(['snapshot', 'query', 'act']),
+            op: Schema.Literals(['snapshot', 'query', 'act', 'check']),
             input: Schema.Unknown,
         },
         success: Schema.Unknown,

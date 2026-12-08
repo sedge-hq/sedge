@@ -108,12 +108,15 @@ export function IconButton(props: {
     label: string;
     size?: number;
     disabled?: boolean;
+    /** On: a mode it turns on and off (pointing at a part of a page). */
+    active?: boolean;
 }) {
     const hover = signal(false);
     const box = () => z((props.size ?? 14) + 12);
     return (
         <Press
             accessibilityLabel={props.label}
+            accessibilityState={props.active === undefined ? undefined : { selected: props.active }}
             disabled={props.disabled}
             onPress={props.onPress}
             // The icon's own colour follows the pointer too, which a style of the button can't do.
@@ -129,10 +132,14 @@ export function IconButton(props: {
                 borderRadius: R.sm,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: 'transparent',
+                backgroundColor: props.active ? C().selected : 'transparent',
             }}
         >
-            <Icon name={props.name} size={props.size ?? 14} color={hover() ? C().fg : C().fg2} />
+            <Icon
+                name={props.name}
+                size={props.size ?? 14}
+                color={props.active ? SEDGE : hover() ? C().fg : C().fg2}
+            />
         </Press>
     );
 }
@@ -763,6 +770,38 @@ export type DropEvent = {
         status: 'read' | 'tooLarge';
     }>;
 };
+
+/** A file or a part of a page that went with a message: a label with an icon, not a button. */
+export function Tag(props: { label: string; icon: IconName }) {
+    return (
+        <View
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.xs + 2,
+                height: z(30),
+                paddingHorizontal: S.sm + 2,
+                borderRadius: R.md,
+                borderWidth: 1,
+                borderColor: C().border,
+                backgroundColor: C().raised,
+            }}
+        >
+            <Icon name={props.icon} size={14} color={C().fg2} />
+            <Text
+                style={{
+                    fontSize: T.ui,
+                    color: C().fg,
+                    numberOfLines: 1,
+                    textOverflow: 'ellipsis',
+                    maxWidth: z(220),
+                }}
+            >
+                {props.label}
+            </Text>
+        </View>
+    );
+}
 
 export function Chip(props: {
     label: string;
