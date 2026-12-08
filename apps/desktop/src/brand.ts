@@ -52,8 +52,10 @@ export function kindMark(name: string): string {
     if (n.includes('telegram')) return 'telegram';
     if (n.includes('github')) return 'github';
     if (n.includes('slack')) return 'chat';
+    if (n.includes('whatsapp')) return 'whatsapp';
+    if (n.includes('imessage')) return 'imessage';
     if (n.includes('discord')) return 'discord';
-    if (n.includes('ntfy')) return 'bell';
+    if (n.includes('ntfy')) return 'ntfy';
     if (n.includes('mqtt')) return 'mqtt';
     if (n.includes('gmail')) return 'gmail';
     if (n.includes('calendar')) return 'calendar';

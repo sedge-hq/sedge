@@ -278,6 +278,7 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 | `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                    |
 | `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                          |
 | `whatsapp`  | channel | [`@sedge-hq/whatsapp`](https://github.com/sedge-hq/sedge/blob/main/packages/whatsapp): your own WhatsApp, and who else may talk to sedge |
+| `imessage`  | channel | [`@sedge-hq/imessage`](https://github.com/sedge-hq/sedge/blob/main/packages/imessage): your own iMessage, on a Mac                       |
 | `discord`   | channel | [`@sedge-hq/discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord): DM your bot                                         |
 | `ntfy`      | channel | [`@sedge-hq/ntfy`](https://github.com/sedge-hq/sedge/blob/main/packages/ntfy): push notifications on your phone, replies and approvals   |
 | `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                   |
@@ -581,9 +582,25 @@ sedge is told it's talking to them, not you, and to keep your memory and files t
 you about a conversation, it passes it on to its main conversation. Choices are a numbered list:
 reply with the number. Photos, voice notes and documents come in and go out.
 
+## iMessage
+
+On a Mac signed in to iMessage, you talk to sedge in your chat with yourself in Messages. Say "set
+up imessage" and give **`handle`**, the phone number (with its country code) or Apple ID email you
+message yourself at. It needs two permissions once:
+
+- **Full Disk Access** for sedge (System Settings › Privacy & Security › Full Disk Access), so it
+  can read Messages' history. It only reads it; until it can, its status says so and it tries again
+  every 30 seconds.
+- **Automation of Messages**, which macOS asks for the first time sedge sends.
+
+`allow`, `everyone`, `watch` and `signature` work as WhatsApp's do, with phone numbers or emails,
+and an invite pairs someone who sends `pair <code>`. Choices are a numbered list: reply with the
+number. Photos and files go both ways. Messages sent by a script are plain text, so sedge's
+Markdown shows without its marks, and there's no typing indicator.
+
 ## People on your own account
 
-WhatsApp is an account of your own, not a bot, so other people write to it too. Its kind decides
+WhatsApp and iMessage are accounts of your own, not bots, so other people write to them too. Each one's kind decides
 who may talk to sedge (`kit.receive` with a `contact`), and sedge then gives each contact a
 conversation of their own, under the channel's agent: their messages go there, sedge's answers go
 back to their chat, and your own chat, approvals and buttons stay yours. A contact on your list is

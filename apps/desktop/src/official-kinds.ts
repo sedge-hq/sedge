@@ -35,6 +35,14 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         summary: 'your WhatsApp: message yourself to talk to sedge, and choose who else may',
     },
     {
+        package: 'imessage',
+        type: 'channel',
+        name: 'imessage',
+        title: 'iMessage',
+        summary:
+            'your iMessage, on a Mac: message yourself to talk to sedge, and choose who else may',
+    },
+    {
         package: 'discord',
         type: 'channel',
         name: 'discord',

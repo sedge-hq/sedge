@@ -202,6 +202,19 @@
         "vitest": "5.1.2",
       },
     },
+    "packages/imessage": {
+      "name": "@sedge-hq/imessage",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sedge-hq/kit": "workspace:*",
+      },
+      "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
     "packages/kit": {
       "name": "@sedge-hq/kit",
       "version": "0.7.0",
@@ -881,6 +894,8 @@
     "@sedge-hq/discord": ["@sedge-hq/discord@workspace:packages/discord"],
 
     "@sedge-hq/github": ["@sedge-hq/github@workspace:packages/github"],
+
+    "@sedge-hq/imessage": ["@sedge-hq/imessage@workspace:packages/imessage"],
 
     "@sedge-hq/kit": ["@sedge-hq/kit@workspace:packages/kit"],
 

@@ -55,6 +55,7 @@ it('what is installed is used, what is not is fetched, and your own kinds are th
         ['Telegram', 'telegram'],
         ['Slack', 'here'],
         ['WhatsApp', 'whatsapp'],
+        ['iMessage', 'imessage'],
         ['Discord', 'discord'],
         ['ntfy', 'ntfy'],
         ['Email', 'mail'],
