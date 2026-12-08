@@ -28,7 +28,7 @@ sedge pi …             # the agent's own commands (packages, mcp, config, …)
 Reach it from your phone: in `sedge`, say "set up telegram". It asks for the bot token in a
 hidden field, keeps it in your keychain, and gives you a link that pairs your account.
 
-**Channels** are how you and sedge talk (Telegram, Slack, email). **Signals** wake it when something happens
+**Channels** are how you and sedge talk (Telegram, Slack, ntfy push notifications, email). **Signals** wake it when something happens
 elsewhere (CI, GitHub, new mail, your calendar, a page or feed, a webhook, a folder, a command's output, an MQTT topic), and
 you say what it should do then: "tell me when my CI fails". Conditions, throttles and an optional
 cheap triage model keep a noisy signal from waking it for nothing; a fixed reaction can handle

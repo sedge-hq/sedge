@@ -1,9 +1,9 @@
 ---
 title: Channels and signals
-description: Talk to sedge from Telegram or Slack, and wake it when something happens elsewhere.
+description: Talk to sedge from Telegram, Slack or ntfy, and wake it when something happens elsewhere.
 ---
 
-- A **channel** is a conversation between you and sedge: Telegram, Slack, or whatever else you can imagine.
+- A **channel** is a conversation between you and sedge: Telegram, Slack, ntfy, or whatever else you can imagine.
   Your messages wake it; its answers and questions come back there.
 - A **signal** is something happening elsewhere: CI failed, a feed changed, a price moved. It
   wakes sedge with your instruction for what to do then.
@@ -32,8 +32,9 @@ triage and labels), `disconnect`, `invite`,
 
 A channel answers only accounts you paired. Connecting one gives you an **invite** with a one-time
 code: on Telegram a link (`https://t.me/<your bot>?start=<code>`) to open on your phone; on Slack
-a message to send the bot (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
-bot, with or without a code, gets no answer at all.
+a message to send the bot (`pair <code>`); on ntfy a message to publish to the topic (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
+bot, with or without a code, gets no answer at all. ntfy has no accounts, only a topic: what's
+paired is the topic, so anyone who can publish to it is you ([ntfy](#ntfy)).
 
 To pair another account, or after a link expired, ask for a new invite (`invite` tool).
 
@@ -269,6 +270,7 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 | ----------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                  |
 | `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                        |
+| `ntfy`      | channel | [`@sedge-hq/ntfy`](https://github.com/sedge-hq/sedge/blob/main/packages/ntfy): push notifications on your phone, replies and approvals |
 | `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                 |
 | `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                   |
 | `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda         |
@@ -309,7 +311,7 @@ What each signal reports as details, for `when` conditions:
 | `command`   | none: use `text`, the lines it printed                                                                                                              |
 
 Install a package with `sedge install <name>`: an official short name (`telegram`, `slack`,
-`github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
+`ntfy`, `github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
 or the path of a package folder. A folder is packed the way it would be published, along
 with the workspace packages it depends on, so you can try a package before it's on npm.
 
@@ -490,6 +492,34 @@ through making one in a few minutes. Then say "set up slack". It takes:
 
 Files you send need the `files:read` scope, and its `post` [action](#actions) posts in channels the
 bot (or you) are in.
+
+## ntfy
+
+[ntfy](https://ntfy.sh) puts what sedge says on your phone as push notifications, with no account
+and no bot to make: on ntfy.sh, or on a server of your own. Install the ntfy app
+([Android and iOS](https://docs.ntfy.sh/subscribe/phone/)) or use the web app
+([ntfy.sh/app](https://ntfy.sh/app)), then say "set up ntfy". It takes:
+
+- **`topic`**: the name you and sedge share. Pick one nobody could guess (sedge suggests a random
+  one, and refuses one shorter than 16 characters without a token).
+- **`server`**: your own server's address. Default: `https://ntfy.sh`.
+- **`token`**: an access token (`tk_…`) for a protected topic.
+
+Subscribe to the topic in the app and publish the invite's `pair <code>` to it (Android's app has a
+message bar under a topic, and so does the web app). After that, what you publish reaches sedge,
+up to three choices are buttons (more are a numbered list you answer by number), its files come
+as attachments where the server takes them, and files you attach are saved for the agent.
+Messages are Markdown, rendered in the web app and shown as written on phones. It resumes from the
+last message it saw, so nothing you publish while it's off is lost (ntfy.sh keeps messages for 12
+hours).
+
+**The topic is the lock.** ntfy has no senders: anyone who knows a topic's name on ntfy.sh can read
+what's published to it and publish to it. Before pairing, sedge ignores everything on the topic
+but the code; after it, every message and every button press there is yours, approvals included.
+Keep the name as secret as a password, or use a
+[protected topic](https://docs.ntfy.sh/config/#access-control) with a token that can only read
+and write that topic: the buttons carry the token, so whoever can read the topic sees it. sedge's
+own messages are titled "sedge", which is how it tells them from yours.
 
 ## Actions
 

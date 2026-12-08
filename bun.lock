@@ -252,6 +252,19 @@
         "vitest": "5.1.2",
       },
     },
+    "packages/ntfy": {
+      "name": "@sedge-hq/ntfy",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sedge-hq/kit": "workspace:*",
+      },
+      "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
     "packages/oauth": {
       "name": "@sedge-hq/oauth",
       "version": "0.2.1",
@@ -830,6 +843,8 @@
     "@sedge-hq/mail": ["@sedge-hq/mail@workspace:packages/mail"],
 
     "@sedge-hq/mqtt": ["@sedge-hq/mqtt@workspace:packages/mqtt"],
+
+    "@sedge-hq/ntfy": ["@sedge-hq/ntfy@workspace:packages/ntfy"],
 
     "@sedge-hq/oauth": ["@sedge-hq/oauth@workspace:packages/oauth"],
 

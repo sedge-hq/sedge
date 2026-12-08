@@ -83,6 +83,7 @@ signing secret is in the job.
 | `packages/kit`      | [`@sedge-hq/kit`](./kit.md), published.                                     |
 | `packages/telegram` | `@sedge-hq/telegram`, the reference channel, published.                     |
 | `packages/slack`    | `@sedge-hq/slack`, published.                                               |
+| `packages/ntfy`     | `@sedge-hq/ntfy`: push notifications, replies and approvals, published.     |
 | `packages/github`   | `@sedge-hq/github`: CI failures, reviews and mentions, published.           |
 | `packages/web`      | `@sedge-hq/web`: page changes, values, feeds and streams, published.        |
 | `packages/local`    | `@sedge-hq/local`: webhook, files, command, syslog, presence, system.       |

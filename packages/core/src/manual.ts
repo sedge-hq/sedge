@@ -332,7 +332,7 @@ const SYNONYMS: ReadonlyArray<ReadonlyArray<string>> = [
     ['filter', 'match', 'ignore', 'condition', 'regex'],
     ['triage', 'label', 'classify', 'cheap', 'wakeon'],
     ['signal', 'trigger', 'watch', 'monitor', 'alert', 'notify'],
-    ['channel', 'telegram', 'slack', 'phone', 'chat'],
+    ['channel', 'telegram', 'slack', 'ntfy', 'push', 'phone', 'chat'],
     ['install', 'package', 'plugin', 'npm', 'kind'],
     ['uninstall', 'remove', 'delete', 'disconnect'],
     ['daemon', 'background', 'service', 'restart', 'start', 'stop'],
