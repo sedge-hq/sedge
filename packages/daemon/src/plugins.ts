@@ -31,7 +31,7 @@ const result = await Bun.build({
     plugins: [{
         name: 'own-files',
         setup(build) {
-            build.onLoad({ filter: /[\\/]node_modules[\\/].*\\.[cm]?js$/ }, async ({ path }) => {
+            build.onLoad({ filter: /[\\\\/]node_modules[\\\\/].*\\.[cm]?js$/ }, async ({ path }) => {
                 const contents = await Bun.file(path).text();
                 const own = contents.includes('import.meta.url') && contents.includes('new URL(');
                 return {
@@ -57,8 +57,9 @@ if (!result.success) {
  */
 export const bundle = async (path: string, cacheDir: string): Promise<string> => {
     const { mtimeMs } = await stat(path);
-    // `2`: bundles made before dependencies kept finding their own files are made again.
-    const key = createHash('sha256').update(`2\n${path}\n${mtimeMs}`).digest('hex').slice(0, 16);
+    // `3`: bundles made before dependencies kept finding their own files (on Windows too) are
+    // made again.
+    const key = createHash('sha256').update(`3\n${path}\n${mtimeMs}`).digest('hex').slice(0, 16);
     const out = join(cacheDir, `${key}.js`);
     if (
         await stat(out).then(

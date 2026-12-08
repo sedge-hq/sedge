@@ -11,7 +11,7 @@
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { existsSync, realpathSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const sdk = import.meta.dir;
 // Real paths: on macOS a temporary folder is reached through a link, and Bun reports the real one.
@@ -32,11 +32,13 @@ if (!existsSync(join(src, 'app.tsx')))
 
 const appCss = new Set<string>();
 const fromSdk = (spec: string) => Bun.resolveSync(spec, join(sdk, 'src'));
+/** A path in the app's own terms, with / on every platform. */
+const within = (root: string, path: string) => relative(root, path).split(sep).join('/');
 const named = (path: string) =>
     path.startsWith(app)
-        ? relative(app, path)
+        ? within(app, path)
         : path.startsWith(sdk)
-          ? `(sdk) ${relative(sdk, path)}`
+          ? `(sdk) ${within(sdk, path)}`
           : path;
 
 const result = await Bun.build({

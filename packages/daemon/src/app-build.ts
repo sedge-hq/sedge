@@ -2,7 +2,7 @@ import { isCompiled, type SedgePaths } from '@sedge-hq/core';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, normalize, relative, resolve, sep } from 'node:path';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -97,7 +97,8 @@ export const filesProblems = (files: AppFiles): Array<string> => {
     if (!names.includes('app.tsx'))
         problems.push('It needs `app.tsx`: the app, its component as the default export.');
     for (const name of names) {
-        const clean = normalize(name);
+        // An app's file names use / on every platform, as the model writes them.
+        const clean = posix.normalize(name);
         if (!FILE.test(name) || clean !== name || clean.startsWith('..'))
             problems.push(
                 `"${name}" isn't a file an app can have: a path inside its src (letters, digits, dots and dashes), ending in .tsx, .ts, .css or .json.`,
