@@ -7,6 +7,7 @@ import { BRANDS, type Brand } from './brand-icons.gen';
 /** Neutral line icons, in the app's own style. */
 const NEUTRAL: Record<string, string> = {
     chat: '<path d="M4 5h16v11H9l-5 4Z"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     local: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
@@ -52,6 +53,7 @@ export function kindMark(name: string): string {
     if (n.includes('github')) return 'github';
     if (n.includes('slack')) return 'chat';
     if (n.includes('discord')) return 'discord';
+    if (n.includes('ntfy')) return 'bell';
     if (n.includes('mqtt')) return 'mqtt';
     if (n.includes('gmail')) return 'gmail';
     if (n.includes('calendar')) return 'calendar';

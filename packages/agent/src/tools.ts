@@ -507,7 +507,7 @@ export const setupExtension = (host: AgentHost, runFor: (conversationId: number)
                 name: 'install',
                 deferred,
                 description:
-                    'Set up sedge: install a package of channels and signals from npm: an official short name (telegram, slack, github, web, local, mqtt, mail, calendar) or a package’s name. Needs the user’s approval.',
+                    'Set up sedge: install a package of channels and signals from npm: an official short name (telegram, slack, ntfy, github, web, local, mqtt, mail, calendar) or a package’s name. Needs the user’s approval.',
                 parameters: obj({ name: str() }),
                 execute: setUp('install'),
             }),

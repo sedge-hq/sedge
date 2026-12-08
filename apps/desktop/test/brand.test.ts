@@ -21,6 +21,8 @@ describe('brand marks', () => {
     it('uses a neutral icon for what has no licensed mark', () => {
         // Slack and OpenAI aren't in Simple Icons: no brand path, the app's own line icon.
         expect(kindMark('slack')).toBe('chat');
+        // Nor is ntfy: a bell.
+        expect(kindMark('ntfy')).toBe('bell');
         expect(providerMark('openai')).toBeNull();
         expect(providerMark('xai')).toBeNull();
         expect(svg(markSource('chat', '#fff'))).toContain('stroke="#fff"');
@@ -41,6 +43,7 @@ describe('brand marks', () => {
             'telegram',
             'slack',
             'discord',
+            'ntfy',
             'mail',
             'github',
             'web',

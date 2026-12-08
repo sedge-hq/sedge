@@ -42,6 +42,13 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         summary: 'your Discord: DM your bot, and sedge answers there',
     },
     {
+        package: 'ntfy',
+        type: 'channel',
+        name: 'ntfy',
+        title: 'ntfy',
+        summary: 'ntfy: push notifications on your phone, and your replies and approvals back',
+    },
+    {
         package: 'mail',
         type: 'channel',
         name: 'email',

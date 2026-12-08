@@ -9,6 +9,7 @@ export const OFFICIAL = new Set([
     'slack',
     'whatsapp',
     'discord',
+    'ntfy',
     'github',
     'web',
     'local',

@@ -86,6 +86,7 @@ const FIRST_PARTY: Array<[string, Item['kind'], string]> = [
     ['telegram', 'channel', 'Chat with sedge on Telegram, with approve and deny buttons.'],
     ['slack', 'channel', 'Chat with sedge in Slack.'],
     ['discord', 'channel', 'Chat with sedge in a DM with your Discord bot.'],
+    ['ntfy', 'channel', 'Push notifications on your phone, with replies and approve buttons.'],
     ['mail', 'channel', 'Mail: new messages wake sedge; it can send.'],
     ['github', 'signal', 'CI runs, pull requests and issues.'],
     ['web', 'signal', 'Pages and feeds that change.'],
@@ -211,7 +212,7 @@ function items(): Item[] {
     const own: Item[] = FIRST_PARTY.map(([n, kind, line]) => ({
         id: n,
         name:
-            ({ github: 'GitHub', mqtt: 'MQTT' } as Record<string, string>)[n] ??
+            ({ github: 'GitHub', mqtt: 'MQTT', ntfy: 'ntfy' } as Record<string, string>)[n] ??
             n[0]!.toUpperCase() + n.slice(1),
         logo: kindMark(n),
         line,
