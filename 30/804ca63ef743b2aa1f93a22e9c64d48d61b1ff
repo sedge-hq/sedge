@@ -1,0 +1,81 @@
+.changeset/ntfy-channel.md
+  s_79607b76467848::t_bc5b73dc7d4c7f 1-6
+apps/desktop/test/brand.test.ts
+  s_79607b76467848::t_f3826205dc1e59 24-25,45
+docs/channels-and-signals.md
+  s_79607b76467848::t_53e7b3822550a7 3,6,35,273,314,496-522
+  s_79607b76467848::t_bb30767b11f7b4 36-37
+  s_79607b76467848::t_de1fc2dcd18686 523
+packages/ntfy/vitest.config.ts
+  s_79607b76467848::t_33b76f6f7b5aff 1-3
+apps/desktop/test/official-kinds.test.ts
+  s_79607b76467848::t_f3826205dc1e59 57
+packages/core/src/manual.ts
+  s_79607b76467848::t_f3826205dc1e59 335
+packages/ntfy/package.json
+  s_79607b76467848::t_db031b60cb3317 1-48
+README.md
+  s_79607b76467848::t_f3826205dc1e59 31
+packages/agent/src/tools.ts
+  s_79607b76467848::t_f3826205dc1e59 510
+apps/desktop/src/screens/connectors.tsx
+  s_79607b76467848::t_7c21c25adf5771 88
+  s_79607b76467848::t_77fdd51b137dc0 214
+packages/ntfy/src/ntfy.test.ts
+  s_79607b76467848::t_72408a66d951f7 141
+  s_79607b76467848::t_237b34ec09e6dd 412
+  s_79607b76467848::t_57913418bbc0d3 1-140,142-148,152-184,186-333,337-411,413-419,424-501,504-517
+  s_79607b76467848::t_c4982677e3ca52 185,334-336,420-423,502-503
+  s_79607b76467848::t_34a8b481961270 149-151
+apps/desktop/src/official-kinds.ts
+  s_79607b76467848::t_f3826205dc1e59 31-36
+  s_79607b76467848::t_57b9a5f5712a4e 30
+apps/desktop/src/brand.ts
+  s_79607b76467848::t_f3826205dc1e59 10,55
+packages/ntfy/README.md
+  s_79607b76467848::t_42856ca01fd23c 45-47
+  s_79607b76467848::t_3728dd41b2d60f 7-13
+  s_79607b76467848::t_3d4fc3d125a259 1-6,14-44,48-54
+packages/ntfy/src/api.ts
+  s_79607b76467848::t_a0efe75f461b53 208
+  s_79607b76467848::t_c4982677e3ca52 124-126,157,168,175
+  s_79607b76467848::t_72408a66d951f7 202,210-211,231
+  s_79607b76467848::t_1754b6c9c0c167 1-123,127-156,158-167,169-174,176-201,203-207,209,212-230,232-237
+docs/development.md
+  s_79607b76467848::t_f3826205dc1e59 86
+docs/security.md
+  s_79607b76467848::t_bb30767b11f7b4 200-204
+packages/ntfy/tsconfig.json
+  s_79607b76467848::t_d0f7acb9af6b92 1
+packages/protocol/src/setup-words.ts
+  s_79607b76467848::t_f3826205dc1e59 10
+packages/ntfy/src/ntfy.ts
+  s_79607b76467848::t_81c943a7efd04a 1-275
+  s_79607b76467848::t_9ffea1b292f495 276
+apps/cli/src/connection-tools.test.ts
+  s_79607b76467848::t_f3826205dc1e59 79
+apps/cli/src/connection-tools.ts
+  s_79607b76467848::t_f3826205dc1e59 565
+apps/cli/src/guide.ts
+  s_79607b76467848::t_f3826205dc1e59 27
+scripts/release.ts
+  s_79607b76467848::t_f3826205dc1e59 56,64
+bun.lock
+  s_79607b76467848::t_fc6d3623b11854 255-267,847-848
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30804ca63ef743b2aa1f93a22e9c64d48d61b1ff",
+  "prompts": {},
+  "sessions": {
+    "s_79607b76467848": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59b3d2a5-1d0e-491d-82c7-8ac4c42e4459",
+        "model": "unknown"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
