@@ -13,7 +13,7 @@
         "build": "TURBO_TELEMETRY_DISABLED=1 turbo run build",
         "build:all": "bun scripts/build.ts --all",
         "typecheck": "tsc --noEmit && TURBO_TELEMETRY_DISABLED=1 turbo run typecheck && bun install --cwd app-sdk --frozen-lockfile --silent && bun run --cwd app-sdk typecheck",
-        "lint": "oxlint --deny-warnings --ignore-pattern 'apps/desktop/**' --ignore-pattern 'app-sdk/src/components/ui/**' .",
+        "lint": "bun install --cwd app-sdk --frozen-lockfile --silent && oxlint --deny-warnings --ignore-pattern 'apps/desktop/**' --ignore-pattern 'app-sdk/src/components/ui/**' .",
         "lint:fix": "oxlint --fix .",
         "format": "oxfmt --write .",
         "format:check": "oxfmt --check .",
