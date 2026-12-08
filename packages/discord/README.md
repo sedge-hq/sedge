@@ -1,0 +1,30 @@
+# @sedge-hq/discord
+
+Discord for [sedge](https://sedge.sh): DM your agent's bot, and it answers there, with buttons for
+its questions and approvals.
+
+It connects to Discord's Gateway, so nothing has to be reachable from the internet. Make a bot of
+your own in the [Discord Developer Portal](https://discord.com/developers/applications):
+
+1. **New Application**, named as you like.
+2. **Bot**: Reset Token, and copy the token. No privileged intents are needed: DMs carry their
+   text without Message Content.
+3. **Installation**: Discord lets you DM a bot you share a server with. Under Guild Install add
+   the `bot` scope, open the install link and add the bot to a server you're in (a private one of
+   your own will do); it needs no permissions there. Or tick **User Install** and add it to your
+   account; if its profile then offers no way to message it, use a server.
+
+Then in `sedge`, say "set up discord": it asks for the token in a hidden field, keeps it in your
+keychain, and shows you a code. Send the bot `pair <code>` in a DM (the invite links its profile):
+that pairs your account, and nobody else gets answers. Messages in servers never reach sedge.
+
+Or by hand: `sedge install discord`. Settings: `token` (secret), and `api` for a proxy in front
+of Discord's API.
+
+It shows "typing…" while sedge works, keeps its Markdown (Discord renders most of it), splits long
+answers, turns choices into buttons and sends files as attachments. Photos, documents and voice
+messages you send are saved for the agent. Reply to a message and the agent gets that message with
+yours. See
+[Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md).
+
+MIT

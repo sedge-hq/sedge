@@ -7,6 +7,7 @@ import type { ConnectionInfo, KindInfo } from './index';
 export const OFFICIAL = new Set([
     'telegram',
     'slack',
+    'discord',
     'github',
     'web',
     'local',

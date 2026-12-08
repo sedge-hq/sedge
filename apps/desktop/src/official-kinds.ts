@@ -28,6 +28,13 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         summary: 'your Slack: message sedge in a DM, and it answers there',
     },
     {
+        package: 'discord',
+        type: 'channel',
+        name: 'discord',
+        title: 'Discord',
+        summary: 'your Discord: DM your bot, and sedge answers there',
+    },
+    {
         package: 'mail',
         type: 'channel',
         name: 'email',

@@ -54,6 +54,7 @@ it('what is installed is used, what is not is fetched, and your own kinds are th
     expect(choices.map((c) => [c.title, c.package ?? 'here'])).toEqual([
         ['Telegram', 'telegram'],
         ['Slack', 'here'],
+        ['Discord', 'discord'],
         ['Email', 'mail'],
         ['pager', 'here'],
     ]);
