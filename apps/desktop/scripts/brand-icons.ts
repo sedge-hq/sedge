@@ -22,6 +22,7 @@ const SLUGS = [
     'alibabacloud',
     'cloudflare',
     'deepseek',
+    'discord',
     'github',
     'gmail',
     'google',

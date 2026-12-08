@@ -1,9 +1,9 @@
 ---
 title: Channels and signals
-description: Talk to sedge from Telegram or Slack, and wake it when something happens elsewhere.
+description: Talk to sedge from Telegram, Slack or Discord, and wake it when something happens elsewhere.
 ---
 
-- A **channel** is a conversation between you and sedge: Telegram, Slack, or whatever else you can imagine.
+- A **channel** is a conversation between you and sedge: Telegram, Slack, Discord, or whatever else you can imagine.
   Your messages wake it; its answers and questions come back there.
 - A **signal** is something happening elsewhere: CI failed, a feed changed, a price moved. It
   wakes sedge with your instruction for what to do then.
@@ -32,7 +32,7 @@ triage and labels), `disconnect`, `invite`,
 
 A channel answers only accounts you paired. Connecting one gives you an **invite** with a one-time
 code: on Telegram a link (`https://t.me/<your bot>?start=<code>`) to open on your phone; on Slack
-a message to send the bot (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
+and Discord a message to send the bot in a DM (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
 bot, with or without a code, gets no answer at all.
 
 To pair another account, or after a link expired, ask for a new invite (`invite` tool).
@@ -43,7 +43,7 @@ To pair another account, or after a link expired, ask for a new invite (`invite`
 - **Formatting**: messages are Markdown, rendered as far as the channel can.
 - **Choices**: a message can carry buttons. Your pick comes back to sedge as an event. Approvals
   use this: Approve / Deny.
-- **Replies**: reply to a message (Telegram's Reply, a thread in Slack) and sedge gets that message
+- **Replies**: reply to a message (Telegram's and Discord's Reply, a thread in Slack) and sedge gets that message
   with yours: "what was this about?" says what "this" is. It's told which agent sent it, the files
   that went with it, and on Telegram the part you selected, if you quoted only some. The agent your
   channel belongs to answers, also when another one wrote the message.
@@ -270,6 +270,7 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 | `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                    |
 | `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                          |
 | `whatsapp`  | channel | [`@sedge-hq/whatsapp`](https://github.com/sedge-hq/sedge/blob/main/packages/whatsapp): your own WhatsApp, and who else may talk to sedge |
+| `discord`   | channel | [`@sedge-hq/discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord): DM your bot                                         |
 | `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                   |
 | `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                     |
 | `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda           |
@@ -310,7 +311,7 @@ What each signal reports as details, for `when` conditions:
 | `command`   | none: use `text`, the lines it printed                                                                                                              |
 
 Install a package with `sedge install <name>`: an official short name (`telegram`, `slack`,
-`github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
+`discord`, `github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
 or the path of a package folder. A folder is packed the way it would be published, along
 with the workspace packages it depends on, so you can try a package before it's on npm.
 
@@ -491,6 +492,28 @@ through making one in a few minutes. Then say "set up slack". It takes:
 
 Files you send need the `files:read` scope, and its `post` [action](#actions) posts in channels the
 bot (or you) are in.
+
+## Discord
+
+Discord connects to its Gateway, so nothing has to be reachable from the internet. It needs a bot
+of your own, made in a few minutes in the
+[Discord Developer Portal](https://discord.com/developers/applications):
+
+1. **New Application**, named as you like.
+2. Under **Bot**, Reset Token and copy it. No privileged intents: DMs carry their text without
+   Message Content.
+3. Make sure you can DM it: Discord lets you message a bot you share a server with. Under
+   **Installation**, add the `bot` scope to Guild Install, open the install link and add it to a
+   server you're in (a private one of your own will do; it needs no permissions there). Or tick
+   User Install and add it to your account.
+
+Then say "set up discord". It takes **`token`** (the bot token, kept in your keychain) and, for a
+proxy in front of Discord's API, `api`. The invite tells you to send the bot `pair <code>` and
+links its profile, where Message opens the DM. Only DMs reach sedge: messages in servers the bot
+is in, and from anyone not paired, get no answer.
+
+Long answers are split at Discord's 2000 characters, choices are buttons, and files go as
+attachments; files you send are saved like Telegram's.
 
 ## WhatsApp
 

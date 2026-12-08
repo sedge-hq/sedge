@@ -85,6 +85,7 @@ type Item = {
 const FIRST_PARTY: Array<[string, Item['kind'], string]> = [
     ['telegram', 'channel', 'Chat with sedge on Telegram, with approve and deny buttons.'],
     ['slack', 'channel', 'Chat with sedge in Slack.'],
+    ['discord', 'channel', 'Chat with sedge in a DM with your Discord bot.'],
     ['mail', 'channel', 'Mail: new messages wake sedge; it can send.'],
     ['github', 'signal', 'CI runs, pull requests and issues.'],
     ['web', 'signal', 'Pages and feeds that change.'],

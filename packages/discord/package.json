@@ -1,0 +1,50 @@
+{
+    "name": "@sedge-hq/discord",
+    "version": "0.0.0",
+    "description": "Discord for sedge: DM your agent's bot, and it answers there.",
+    "keywords": [
+        "agent",
+        "bot",
+        "discord",
+        "sedge",
+        "sedge-kit"
+    ],
+    "homepage": "https://sedge.sh",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sedge-hq/sedge.git",
+        "directory": "packages/discord"
+    },
+    "files": [
+        "src",
+        "!src/**/*.test.ts"
+    ],
+    "type": "module",
+    "exports": {
+        ".": "./src/discord.ts",
+        "./bot": "./src/bot.ts",
+        "./gateway": "./src/gateway.ts"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit",
+        "test": "bun --bun vitest run --passWithNoTests"
+    },
+    "dependencies": {
+        "@sedge-hq/kit": "workspace:*"
+    },
+    "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2"
+    },
+    "sedge": {
+        "plugins": [
+            "./src/discord.ts"
+        ]
+    }
+}

@@ -40,6 +40,7 @@ describe('brand marks', () => {
         for (const kind of [
             'telegram',
             'slack',
+            'discord',
             'mail',
             'github',
             'web',
@@ -50,5 +51,6 @@ describe('brand marks', () => {
             expect(markSource(kindMark(kind), '#000')).toMatch(/^data:image\/svg\+xml/);
         expect(kindMark('telegram') in BRANDS).toBe(true);
         expect(kindMark('mqtt') in BRANDS).toBe(true);
+        expect(kindMark('discord') in BRANDS).toBe(true);
     });
 });

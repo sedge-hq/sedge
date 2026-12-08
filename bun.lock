@@ -175,6 +175,19 @@
         "vitest": "5.1.2",
       },
     },
+    "packages/discord": {
+      "name": "@sedge-hq/discord",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sedge-hq/kit": "workspace:*",
+      },
+      "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
     "packages/github": {
       "name": "@sedge-hq/github",
       "version": "0.2.1",
@@ -851,6 +864,8 @@
     "@sedge-hq/db": ["@sedge-hq/db@workspace:packages/db"],
 
     "@sedge-hq/desktop": ["@sedge-hq/desktop@workspace:apps/desktop"],
+
+    "@sedge-hq/discord": ["@sedge-hq/discord@workspace:packages/discord"],
 
     "@sedge-hq/github": ["@sedge-hq/github@workspace:packages/github"],
 

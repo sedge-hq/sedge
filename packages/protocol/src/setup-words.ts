@@ -8,6 +8,7 @@ export const OFFICIAL = new Set([
     'telegram',
     'slack',
     'whatsapp',
+    'discord',
     'github',
     'web',
     'local',
