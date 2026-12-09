@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/ntfy",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "description": "ntfy for sedge: its messages as push notifications on your phone, and your replies and approvals back, with no account.",
     "keywords": [
         "notifications",

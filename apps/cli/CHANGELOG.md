@@ -1,5 +1,36 @@
 # sedge
 
+## 0.23.0
+
+### Minor Changes
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Dashboards are finer and smoother: the grid is 48 columns wide (cells about 25 points), so tiles move and resize in smaller steps, and dashboards and app sizes from the 24-column grid are converted once so they look as they did. Tiles slide out of the way as you move or resize one and settle into place when you let go, the grid you drop onto reaches the bottom of the board, and picking a tile up no longer stalls on drawing it.
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - New official channel: `@sedge-hq/discord`. DM a Discord bot of your own and sedge answers there:
+  say "set up discord" (or `sedge install discord`), give it the bot token, and send the bot
+  `pair <code>` with the code sedge shows you. It connects to Discord's Gateway, so nothing has to be
+  reachable from the internet. Only DMs from your paired account reach sedge; messages in servers and
+  from anyone else get no answer. It shows typing while sedge works, splits long answers, turns
+  choices into buttons, sends and receives files, and passes on the message you replied to. The
+  desktop app offers it under New channel.
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - New official channel, `@sedge-hq/ntfy` (`sedge install ntfy`): what sedge tells you arrives as a push notification on your phone through ntfy, on ntfy.sh or a server of your own, with no account. Publish to the topic to write to sedge; up to three choices are buttons (approve or deny from the notification), more are a numbered list you answer by number; files go both ways as attachments. It pairs when you publish `pair <code>` to the topic, resumes where it left off after a restart or a dropped connection, and refuses a topic short enough to guess unless a token protects it, since on ntfy.sh the topic's name is the lock. The desktop app offers it under New channel.
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Point at a part of an app to ask about it: **Point** in an app's bar (or the bar of an app beside a chat) outlines the part under the pointer with what it is, ↑ and ↓ widen and narrow it, and a click puts it above your message to sedge, which gets what it is, where, its text and enough of its code to find it. Shift-click picks more than one; Esc stops.
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Apps are React now: sedge writes them with shadcn/ui on ui-sdk, Tailwind, TanStack Router and Table, Recharts and its own parts (a header, stats, cards side by side, a table with filters and search), and builds them with Bun when they're saved, so they come out aligned whichever model writes them. An app that doesn't build goes back to sedge with the file and line before you're asked. Once it's open beside the chat, sedge checks its layout at its width, 700 and 400 points (things past the edge, cut-off text, overlapping or misaligned blocks, script errors) and fixes what it finds. An app's bar shows when it was updated, its Sources (where each part of its data comes from, how it stays current and what it holds), its History (every version sedge saved, and going back to one), and exports its records as CSV or JSON or the page as HTML. sedge ships shadcn's skill beside ui-sdk's.
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - A WhatsApp channel on your own number: talk to sedge in Message yourself, let the numbers you list (or pair with an invite) talk to it too, each in a conversation of its own, open it to everyone (untrusted) if you want, and have it watch chats and groups for you without answering anyone there. Approvals always come to you. It uses Baileys, an unofficial WhatsApp Web library, so a second number is the safe choice.
+
+### Patch Changes
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - In an app's page, text selects as in a Mac app: what's there to read or copy (text, code, fields) but not buttons, labels or tables, where a drag lit each cell's box. A chart's plain Recharts tooltip now takes the page's colours instead of a white box.
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - WhatsApp, iMessage and ntfy show their own marks in the app, like Telegram's and Discord's.
+
+- [#89](https://github.com/sedge-hq/sedge/pull/89) [`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `imessage` is now an official package sedge offers to install: on a Mac, message yourself in
+  Messages to talk to sedge, and choose who else may.
+
 ## 0.22.0
 
 ### Minor Changes

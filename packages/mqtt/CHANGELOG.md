@@ -1,5 +1,12 @@
 # @sedge-hq/mqtt
 
+## 0.3.4
+
+### Patch Changes
+
+- Updated dependencies [[`0817f76`](https://github.com/sedge-hq/sedge/commit/0817f765242cd9caf3d084a4854841dd4c18d010)]:
+  - @sedge-hq/kit@0.8.0
+
 ## 0.3.3
 
 ### Patch Changes

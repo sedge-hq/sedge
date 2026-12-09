@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/discord",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "description": "Discord for sedge: DM your agent's bot, and it answers there.",
     "keywords": [
         "agent",
