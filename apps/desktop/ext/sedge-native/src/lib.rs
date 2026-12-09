@@ -8,6 +8,8 @@
 //!   daemon's socket for a sedge home).
 //! - `Dock`: the macOS Dock icon at run time.
 //! - `Display`: Windows' DPI awareness, DPIs and window sizes, for the log.
+//! - `Pty`: shells in a pseudo-terminal, for the terminal panel (`pty.rs`).
+//! - `Ghostty`: on macOS, the terminal panel drawn by Ghostty itself (`ghostty.rs`).
 
 use nsh_core::prelude::*;
 use std::collections::HashMap;
@@ -15,9 +17,14 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
+mod pty;
+use pty::Pty;
+mod ghostty;
+use ghostty::Ghostty;
+
 #[native_module("sedge-native")]
 fn native(registry: &mut Registry) {
-    registry.module::<Lines>().module::<Proc>().module::<Paths>().module::<Dock>().module::<Display>();
+    registry.module::<Lines>().module::<Proc>().module::<Paths>().module::<Dock>().module::<Display>().module::<Pty>().module::<Ghostty>();
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -63,6 +63,19 @@ if (BUILD.dev !== dev)
             ? 'src/build.gen.ts is not a dev build.'
             : 'src/build.gen.ts is a dev build; a release must be configured with dev off.',
     );
+// On macOS Ghostty draws the terminal: its library must be built (scripts/ghostty.ts) before the app's
+// program is compiled, for every architecture the app is for, or the app would quietly draw it with
+// ghostty-web instead.
+const ghostty = join(here, 'ext', 'sedge-native', 'ghostty');
+if (os === 'macos') {
+    const lib = join(ghostty, 'lib', 'libghostty-internal.a');
+    const fix = `bun scripts/ghostty.ts${arch === 'universal' ? ' --arch universal' : ''}`;
+    if (!existsSync(lib)) throw new Error(`Ghostty isn't built: run \`${fix}\` first`);
+    const has = (await new Response(Bun.spawn(['lipo', '-archs', lib]).stdout).text()).split(/\s+/);
+    const wants = arch === 'universal' ? ['arm64', 'x86_64'] : [arch === 'x64' ? 'x86_64' : arch];
+    for (const a of wants)
+        if (!has.includes(a)) throw new Error(`Ghostty is built without ${a}: run \`${fix}\``);
+}
 const nsh = process.env.NSH ?? 'nsh';
 const build = join(out, 'build');
 await sh([
@@ -173,6 +186,12 @@ const bundleSedge = async (dest: string) => {
 if (os === 'macos') {
     const app = join(build, 'Sedge.app');
     await bundleSedge(join(app, 'Contents', 'Resources', 'sedge'));
+    // What Ghostty reads as it runs: its shell integration (Resources/ghostty, which the native
+    // module points it at) and its terminfo beside that, where Ghostty looks for it.
+    for (const dir of ['ghostty', 'terminfo'])
+        await cp(join(ghostty, 'share', dir), join(app, 'Contents', 'Resources', dir), {
+            recursive: true,
+        });
     const sign = dev ? null : signing();
     // sedge's helper also goes beside the app's own program, signed as the app: the notifications it
     // shows while the app is closed are then the app's (packages/daemon/src/helper.ts).

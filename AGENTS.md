@@ -87,5 +87,10 @@
   it quits, and only an app's notifications have an icon. Both go through the helper app
   (`packages/daemon/helper`, `packages/daemon/src/helper.ts`), from source after
   `bun scripts/helper.ts`.
+- The desktop app's terminal (`src/terminal-panel.tsx`) is Ghostty itself on macOS: libghostty,
+  built by `bun apps/desktop/scripts/ghostty.ts` from the commit pinned in `packages/core/src/pins.ts`
+  (not in git), linked into `ext/sedge-native` (`src/ghostty/`) and laid over the panel as a view of
+  its own. Elsewhere, or without it, ghostty-web draws a `Pty` shell in a web view. Its embedding API
+  isn't stable: a new pin means reading `ghostty.h` again.
 - The release build (`scripts/build.ts`) ships pi's assets beside the binary and a package.json
   naming the app `sedge`. If pi adds an asset or a worker entrypoint, mirror it there.

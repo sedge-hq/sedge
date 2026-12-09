@@ -35,6 +35,12 @@ export type Prefs = {
     manualClosed?: string[];
     /** Side panels' widths as dragged, by kind (`app`, `dashboard`, `workflows`), at 100 %. */
     panelWidths?: Record<string, number>;
+    /** The terminal panel's height as dragged, at 100 %. */
+    terminalHeight?: number;
+    /** The terminal's cursor: a block (the default), a bar or an underline. */
+    terminalCursor?: 'block' | 'bar' | 'underline';
+    /** Whether the terminal's cursor blinks (default: it does). */
+    terminalBlink?: boolean;
     /** Projects, apps and dashboards pinned to the top of their sidebar sections (pins.ts). */
     pinned?: {
         projects?: string[];

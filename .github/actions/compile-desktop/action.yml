@@ -36,14 +36,42 @@ runs:
               mkdir -p "${CARGO_HOME:-$HOME/.cargo}"
               printf '[profile.dev.package."*"]\nopt-level = 0\ndebug = false\n' \
                   >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+        # macOS: Ghostty draws the terminal, linked into the program, so its library comes first
+        # (apps/desktop/scripts/ghostty.ts: the pinned Ghostty, built with the pinned Zig, for both
+        # Mac architectures when the app is universal). Building it takes minutes and Xcode's Metal
+        # Toolchain, so it's kept by its pins.
+        - id: ghostty
+          if: runner.os == 'macOS'
+          shell: bash
+          run: |
+              case "${{ inputs.args }}" in *universal*) arch=universal ;; *) arch=native ;; esac
+              pins=$(git ls-files -s packages/core/src/pins.ts apps/desktop/scripts/ghostty.ts | git hash-object --stdin)
+              echo "arch=$arch" >> "$GITHUB_OUTPUT"
+              echo "key=ghostty-$RUNNER_ARCH-$arch-${pins:0:16}" >> "$GITHUB_OUTPUT"
+        - if: runner.os == 'macOS'
+          id: ghostty-cache
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: apps/desktop/ext/sedge-native/ghostty
+              key: ${{ steps.ghostty.outputs.key }}
+        - if: runner.os == 'macOS' && steps.ghostty-cache.outputs.cache-hit != 'true'
+          shell: bash
+          working-directory: apps/desktop
+          run: bun scripts/ghostty.ts --arch ${{ steps.ghostty.outputs.arch }} --metal
+        - if: runner.os == 'macOS' && steps.ghostty-cache.outputs.cache-hit != 'true'
+          uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: apps/desktop/ext/sedge-native/ghostty
+              key: ${{ steps.ghostty.outputs.key }}
         - id: key
           shell: bash
           run: |
-              # Everything Cargo compiles from, by content: the module, and what picks NSH's version
-              # and the crates NSH writes around the module.
+              # Everything Cargo compiles from, by content: the module, what picks NSH's version and
+              # the crates NSH writes around the module, and the Ghostty linked into it (its pins).
               tools=$({ rustc -vV; git ls-files -s .github/actions/install-nsh; } | git hash-object --stdin)
               sources=$(git ls-files -s apps/desktop/ext apps/desktop/nsh.lock \
-                  apps/desktop/nsh.base.json apps/desktop/scripts/manifest.ts | git hash-object --stdin)
+                  apps/desktop/nsh.base.json apps/desktop/scripts/manifest.ts \
+                  packages/core/src/pins.ts apps/desktop/scripts/ghostty.ts | git hash-object --stdin)
               echo "tools=desktop-$RUNNER_OS-$RUNNER_ARCH-${tools:0:16}" >> "$GITHUB_OUTPUT"
               echo "sources=${sources:0:16}" >> "$GITHUB_OUTPUT"
         - id: cache

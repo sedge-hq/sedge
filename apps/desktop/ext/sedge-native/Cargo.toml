@@ -8,8 +8,14 @@ publish = false
 
 [dependencies]
 nsh-core = "0.8.1"
+# Shells in a pseudo-terminal (ConPTY on Windows) for the terminal panel: wezterm's, MIT.
+portable-pty = "0.9.0"
 # The daemon's named pipe on Windows is named from a SHA-256 of the sedge home (packages/core paths).
 sha2 = "0.10"
+
+# Your account's home and login shell for the terminal (getpwuid_r); portable-pty uses it already.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # The daemon's named pipe with overlapped I/O, and the display's DPI for the log. The version
 # nsh's own crates already use.
@@ -30,3 +36,26 @@ windows-sys = { version = "0.59", features = [
 # activation policy at launch (`macos.activationPolicy`). Same objc2 as nsh-platform-macos.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
+# The terminal's view and its input when Ghostty draws it (ghostty.rs): the versions NSH's own
+# macOS crates use.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "NSApplication",
+    "NSEvent",
+    "NSPasteboard",
+    "NSResponder",
+    "NSView",
+    "NSWindow",
+    "NSGraphics",
+    "NSTextInputClient",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSString",
+    "NSGeometry",
+    "NSArray",
+    "NSObject",
+    "NSRange",
+    "NSAttributedString",
+] }

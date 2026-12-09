@@ -68,6 +68,17 @@ compile it again when the module, NSH or Rust changes; that action pins the Rust
 release: GitHub gives a run on `main` only what runs on `main` saved. Releases save it before any
 signing secret is in the job.
 
+On macOS the terminal panel is Ghostty itself, linked into that program: `bun
+apps/desktop/scripts/ghostty.ts` builds Ghostty's embedding library (libghostty) from the commit
+`GHOSTTY_COMMIT` in `packages/core/src/pins.ts` pins, with the Zig version it pins (downloaded and
+checked against its checksum), into `apps/desktop/ext/sedge-native/ghostty`, which isn't in git. It
+needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`, or `--metal`) and
+takes a few minutes the first time; `--arch universal` builds it for Intel too, as a release needs.
+Without it a dev build's terminal draws with ghostty-web, as it does on Windows and Linux; packaging
+the macOS app refuses to. CI builds it in `compile-desktop` and keeps it by its pins. libghostty's
+embedding API isn't a stable one: after changing the pin, read `ghostty.h` again against
+`apps/desktop/ext/sedge-native/src/ghostty/imp.rs`, whose tests check the structs' sizes.
+
 ## The repository
 
 | Path                | What                                                                                                                                                                                                                 |
