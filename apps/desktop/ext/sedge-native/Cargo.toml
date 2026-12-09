@@ -48,6 +48,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSView",
     "NSWindow",
     "NSGraphics",
+    "NSTextInputClient",
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
@@ -55,4 +56,6 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSGeometry",
     "NSArray",
     "NSObject",
+    "NSRange",
+    "NSAttributedString",
 ] }

@@ -259,6 +259,14 @@ export async function evalInTerminal(script: string) {
     console.log(`terminal eval: ${JSON.stringify(result?.value ?? null)}`);
 }
 
+/** DEV: presses keys in the terminal in front through the input method (Ghostty, macOS). */
+export async function pressInTerminal(keys: Array<[number, string, string, number]>) {
+    const term = terms().find((t) => t.key === active());
+    if (term?.ghost == null) return;
+    for (const [code, chars, raw, flags] of keys)
+        await Ghostty.press(term.ghost, code, chars, raw, flags);
+}
+
 /** Ends every shell: the app is quitting. */
 export function endTerminals() {
     for (const term of terms()) {

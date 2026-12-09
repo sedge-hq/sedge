@@ -92,6 +92,16 @@ impl Ghostty {
         let _ = (id, text);
     }
 
+    /// Presses a key in a terminal through the input method, as typing it would (the app's dev
+    /// checks): its macOS key code, the characters it gives, without modifiers, and the modifiers
+    /// (NSEventModifierFlags).
+    pub async fn press(id: u32, key_code: u32, characters: String, unmodified: String, flags: f64) {
+        #[cfg(all(target_os = "macos", ghostty))]
+        let _ = run_on_main_thread(move || imp::press(id, key_code as u16, characters, unmodified, flags as u64)).await;
+        #[cfg(not(all(target_os = "macos", ghostty)))]
+        let _ = (id, key_code, characters, unmodified, flags);
+    }
+
     /// What a terminal shows, as text (the app's dev checks).
     pub async fn text(id: u32) -> Option<String> {
         #[cfg(all(target_os = "macos", ghostty))]

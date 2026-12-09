@@ -6,10 +6,10 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::{Condvar, LazyLock, Mutex};
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSPasteboard, NSResponder, NSView};
-use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize, NSString};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSPasteboard, NSResponder, NSTextInputClient, NSView};
+use objc2_foundation::{NSArray, NSObject, NSPoint, NSRange, NSRect, NSSize, NSString};
 
 // ---------------------------------------------------------------------------------------------
 // ghostty.h, as far as we use it (sizes checked in the tests below)
@@ -187,6 +187,8 @@ unsafe extern "C" {
     fn ghostty_surface_refresh(surface: Surface);
     fn ghostty_surface_key(surface: Surface, key: InputKey) -> bool;
     fn ghostty_surface_text(surface: Surface, text: *const c_char, len: usize);
+    fn ghostty_surface_preedit(surface: Surface, text: *const c_char, len: usize);
+    fn ghostty_surface_ime_point(surface: Surface, x: *mut f64, y: *mut f64, width: *mut f64, height: *mut f64);
     fn ghostty_surface_mouse_button(surface: Surface, state: i32, button: i32, mods: i32) -> bool;
     fn ghostty_surface_mouse_pos(surface: Surface, x: f64, y: f64, mods: i32);
     fn ghostty_surface_mouse_scroll(surface: Surface, x: f64, y: f64, mods: i32);
@@ -393,6 +395,11 @@ extern "C" fn close_surface(userdata: *mut c_void, _process_alive: bool) {
 
 pub(super) struct Ivars {
     id: Cell<u32>,
+    /// Text an input method is composing (a dead key's accent, Japanese before it's converted):
+    /// Ghostty shows it at the cursor until it's committed.
+    marked: RefCell<String>,
+    /// While a key is being interpreted: the text the input method committed for it.
+    committed: RefCell<Option<Vec<String>>>,
 }
 
 fn mods_of(flags: NSEventModifierFlags) -> i32 {
@@ -495,16 +502,41 @@ define_class!(
             true
         }
 
+        /// A key goes through the input method first (dead keys, Japanese, Chinese, emoji), as
+        /// Ghostty's own view does: what it commits is the key's text; while it composes, Ghostty
+        /// shows the text being composed.
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            let Some(s) = self.surface() else { return };
-            let action = if event.isARepeat() { ACTION_REPEAT } else { ACTION_PRESS };
-            let mut key = key_event(event, action);
-            let text = key_text(event).and_then(|t| CString::new(t).ok());
-            if let Some(t) = &text {
-                key.text = t.as_ptr();
+            if self.surface().is_none() {
+                return;
             }
-            unsafe { ghostty_surface_key(s, key) };
+            let action = if event.isARepeat() { ACTION_REPEAT } else { ACTION_PRESS };
+            let composing_before = !self.ivars().marked.borrow().is_empty();
+            *self.ivars().committed.borrow_mut() = Some(Vec::new());
+            let events = NSArray::from_slice(&[event]);
+            self.interpretKeyEvents(&events);
+            let committed = self.ivars().committed.borrow_mut().take().unwrap_or_default();
+            self.sync_preedit(composing_before);
+            let composing = !self.ivars().marked.borrow().is_empty() || composing_before;
+            if composing_before && !committed.is_empty() {
+                // The key ended a composition (Return on Japanese, a letter after a dead key):
+                // the text it made, as typed text.
+                for text in committed.iter().filter(|t| !control_while_composing(t, composing)) {
+                    self.commit_text(action, text);
+                }
+                return;
+            }
+            if !committed.is_empty() {
+                for text in committed.iter().filter(|t| !control_while_composing(t, composing)) {
+                    self.key(event, action, Some(text.as_str()), false);
+                }
+                return;
+            }
+            let chars = event.characters().map(|c| c.to_string()).unwrap_or_default();
+            if control_while_composing(&chars, composing) {
+                return;
+            }
+            self.key(event, action, key_text(event).as_deref(), composing);
         }
 
         #[unsafe(method(keyUp:))]
@@ -516,6 +548,9 @@ define_class!(
         #[unsafe(method(flagsChanged:))]
         fn flags_changed(&self, event: &NSEvent) {
             let Some(s) = self.surface() else { return };
+            if !self.ivars().marked.borrow().is_empty() {
+                return;
+            }
             let bit = match event.keyCode() {
                 0x39 => MODS_CAPS,
                 0x38 | 0x3C => MODS_SHIFT,
@@ -618,11 +653,110 @@ define_class!(
             self.resize();
         }
     }
+
+    unsafe impl NSTextInputClient for TermView {
+        #[unsafe(method(hasMarkedText))]
+        fn has_marked_text(&self) -> bool {
+            !self.ivars().marked.borrow().is_empty()
+        }
+
+        #[unsafe(method(markedRange))]
+        fn marked_range(&self) -> NSRange {
+            let len = self.ivars().marked.borrow().encode_utf16().count();
+            if len == 0 { NSRange::new(NOT_FOUND, 0) } else { NSRange::new(0, len) }
+        }
+
+        #[unsafe(method(selectedRange))]
+        fn selected_range(&self) -> NSRange {
+            NSRange::new(NOT_FOUND, 0)
+        }
+
+        #[unsafe(method(setMarkedText:selectedRange:replacementRange:))]
+        fn set_marked_text(&self, string: &AnyObject, _selected: NSRange, _replacement: NSRange) {
+            *self.ivars().marked.borrow_mut() = text_of(string);
+            // Inside a key, keyDown sends it once the key is done.
+            if self.ivars().committed.borrow().is_none() {
+                self.sync_preedit(true);
+            }
+        }
+
+        #[unsafe(method(unmarkText))]
+        fn unmark_text(&self) {
+            self.clear_marked();
+        }
+
+        #[unsafe(method(validAttributesForMarkedText))]
+        fn valid_attributes(&self) -> *mut NSArray<NSString> {
+            Retained::autorelease_return(NSArray::new())
+        }
+
+        #[unsafe(method(attributedSubstringForProposedRange:actualRange:))]
+        fn attributed_substring(&self, _range: NSRange, _actual: *mut NSRange) -> *mut AnyObject {
+            std::ptr::null_mut()
+        }
+
+        #[unsafe(method(characterIndexForPoint:))]
+        fn character_index(&self, _point: NSPoint) -> usize {
+            0
+        }
+
+        /// Where the input method puts its candidates: at the terminal's cursor.
+        #[unsafe(method(firstRectForCharacterRange:actualRange:))]
+        fn first_rect(&self, _range: NSRange, _actual: *mut NSRange) -> NSRect {
+            let (mut x, mut y, mut w, mut h) = (0.0, 0.0, 0.0, 0.0);
+            if let Some(s) = self.surface() {
+                unsafe { ghostty_surface_ime_point(s, &mut x, &mut y, &mut w, &mut h) };
+            }
+            let frame = self.frame();
+            let in_view = NSRect::new(NSPoint::new(x, frame.size.height - y), NSSize::new(w, h));
+            let in_window = self.convertRect_toView(in_view, None);
+            match self.window() {
+                Some(window) => window.convertRectToScreen(in_window),
+                None => in_window,
+            }
+        }
+
+        #[unsafe(method(insertText:replacementRange:))]
+        fn insert_text(&self, string: &AnyObject, _replacement: NSRange) {
+            let text = text_of(string);
+            self.clear_marked();
+            if let Some(list) = self.ivars().committed.borrow_mut().as_mut() {
+                list.push(text);
+                return;
+            }
+            // Committed outside a key (the emoji picker, dictation): as typed text.
+            if !text.is_empty() {
+                self.commit_text(ACTION_PRESS, &text);
+            }
+        }
+
+        #[unsafe(method(doCommandBySelector:))]
+        fn do_command(&self, _selector: Sel) {
+            // Return, arrows, ⌃-keys: Ghostty encodes them itself from the key (keyDown).
+        }
+    }
 );
+
+/// NSNotFound.
+const NOT_FOUND: usize = isize::MAX as usize;
+
+/// The text of what an input method hands over: an NSString or an NSAttributedString.
+fn text_of(string: &AnyObject) -> String {
+    let attributed: bool = unsafe { msg_send![string, isKindOfClass: objc2::class!(NSAttributedString)] };
+    let plain: *mut NSString = if attributed { unsafe { msg_send![string, string] } } else { string as *const AnyObject as *mut NSString };
+    if plain.is_null() { String::new() } else { unsafe { &*plain }.to_string() }
+}
+
+/// A control character while text is being composed: the input method's own (Return to commit,
+/// Escape to cancel), not something to type.
+fn control_while_composing(text: &str, composing: bool) -> bool {
+    let mut chars = text.chars();
+    composing && matches!((chars.next(), chars.next()), (Some(c), None) if (c as u32) < 0x20)
+}
 
 impl TermView {
     fn new(mtm: MainThreadMarker, id: u32) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Ivars { id: Cell::new(id) });
+        let this = Self::alloc(mtm).set_ivars(Ivars { id: Cell::new(id), marked: RefCell::new(String::new()), committed: RefCell::new(None) });
         unsafe { msg_send![super(this), initWithFrame: NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(10.0, 10.0))] }
     }
 
@@ -654,6 +788,46 @@ impl TermView {
         let at = self.convertPoint_fromView(event.locationInWindow(), None);
         let height = self.frame().size.height;
         unsafe { ghostty_surface_mouse_pos(s, at.x, height - at.y, mods_of(event.modifierFlags())) };
+    }
+
+    /// A key, with `text` as what it typed.
+    fn key(&self, event: &NSEvent, action: i32, text: Option<&str>, composing: bool) {
+        let Some(s) = self.surface() else { return };
+        let mut key = key_event(event, action);
+        key.composing = composing;
+        // A control character isn't text: Ghostty encodes the key itself.
+        let text = text.filter(|t| !t.starts_with(|c: char| (c as u32) < 0x20)).and_then(|t| CString::new(t).ok());
+        if let Some(t) = &text {
+            key.text = t.as_ptr();
+        }
+        unsafe { ghostty_surface_key(s, key) };
+    }
+
+    /// Text an input method committed, as typed text with no key behind it.
+    fn commit_text(&self, action: i32, text: &str) {
+        let Some(s) = self.surface() else { return };
+        let Ok(text) = CString::new(text) else { return };
+        let key = InputKey { action, mods: 0, consumed_mods: 0, keycode: 0, text: text.as_ptr(), unshifted_codepoint: 0, composing: false };
+        unsafe { ghostty_surface_key(s, key) };
+    }
+
+    /// Ends a composition: nothing is being composed any more.
+    fn clear_marked(&self) {
+        if !self.ivars().marked.borrow().is_empty() {
+            self.ivars().marked.borrow_mut().clear();
+            self.sync_preedit(true);
+        }
+    }
+
+    /// Shows what's being composed at the cursor, or takes it away (when `clear` and there's none).
+    fn sync_preedit(&self, clear: bool) {
+        let Some(s) = self.surface() else { return };
+        let marked = self.ivars().marked.borrow().clone();
+        if !marked.is_empty() {
+            unsafe { ghostty_surface_preedit(s, marked.as_ptr() as *const c_char, marked.len()) };
+        } else if clear {
+            unsafe { ghostty_surface_preedit(s, std::ptr::null(), 0) };
+        }
     }
 
     fn binding(&self, action: &str) {
@@ -851,6 +1025,41 @@ pub(super) fn configure(config: String) {
         }
         ghostty_config_free(cfg);
     }
+}
+
+/// A key press made into an event and handed to the view as a typed one would be: through the
+/// input method and the keyboard layout (the app's dev checks of composed text).
+pub(super) fn press(id: u32, key_code: u16, characters: String, unmodified: String, flags: u64) {
+    with_view(id, |view| {
+        let Some(window) = view.window() else { return };
+        window.makeFirstResponder(Some(view));
+        let chars = NSString::from_str(&characters);
+        let raw = NSString::from_str(&unmodified);
+        let number = window.windowNumber();
+        for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
+            let event: Option<Retained<NSEvent>> = unsafe {
+                msg_send![
+                    objc2::class!(NSEvent),
+                    keyEventWithType: kind,
+                    location: NSPoint::new(0.0, 0.0),
+                    modifierFlags: NSEventModifierFlags(flags as usize),
+                    timestamp: 0.0f64,
+                    windowNumber: number,
+                    context: std::ptr::null_mut::<AnyObject>(),
+                    characters: &*chars,
+                    charactersIgnoringModifiers: &*raw,
+                    isARepeat: false,
+                    keyCode: key_code
+                ]
+            };
+            let Some(event) = event else { return };
+            if kind == NSEventType::KeyDown {
+                let _: () = unsafe { msg_send![view, keyDown: &*event] };
+            } else {
+                let _: () = unsafe { msg_send![view, keyUp: &*event] };
+            }
+        }
+    });
 }
 
 pub(super) fn type_text(id: u32, text: String) {

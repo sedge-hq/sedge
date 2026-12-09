@@ -10,6 +10,7 @@ import { bindKeys } from './src/keys';
 import {
     endTerminals,
     evalInTerminal,
+    pressInTerminal,
     newTerminal,
     TerminalPanel,
     terminalCovered,
@@ -845,6 +846,8 @@ type DemoCmd = {
     terminalType?: string;
     /** Runs a script in the terminal's page and logs the result. */
     terminalEval?: string;
+    /** Presses keys in the terminal through the input method (Ghostty, macOS): key code, characters, unmodified, modifier flags. */
+    terminalPress?: Array<[number, string, string, number]>;
     /** Answers the open question cards in every chat (`save_app`'s "Make the app…?"). */
     answer?: string;
     /** Opens an app with Ask sedge beside it and sends `text` from its panel. */
@@ -1012,6 +1015,7 @@ async function devCommand() {
     if (cmd.terminalIn) newTerminal(cmd.terminalIn);
     if (cmd.terminalType) typeInTerminal(cmd.terminalType);
     if (cmd.terminalEval) void evalInTerminal(cmd.terminalEval);
+    if (cmd.terminalPress) await pressInTerminal(cmd.terminalPress);
     if (cmd.askApp) {
         const { app, text } = cmd.askApp;
         askAboutApp(app);
