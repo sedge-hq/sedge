@@ -33,6 +33,9 @@ const choice = signal<{
     onPick: (value: string) => void;
 } | null>(null);
 
+/** A chooser is open (models or a list): what's under it, a terminal Ghostty draws, hides. */
+export const choosing = () => open() !== null || choice() !== null;
+
 export function chooseModel(
     options: ModelOption[],
     current: string | null,

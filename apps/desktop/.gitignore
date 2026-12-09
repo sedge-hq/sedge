@@ -4,3 +4,6 @@ src/build.gen.ts
 target/
 out/
 sedge-bin/
+# libghostty, built by scripts/ghostty.ts from a pinned Ghostty (macOS only): too big for git.
+ext/sedge-native/ghostty/
+.ghostty/

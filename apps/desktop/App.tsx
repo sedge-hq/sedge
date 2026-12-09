@@ -7,6 +7,16 @@ import fs from 'fs/promises';
 import { effect, mount, Scroll, signal, Text, View } from 'nsh';
 import { fuzzyFilter } from './src/fuzzy';
 import { bindKeys } from './src/keys';
+import {
+    endTerminals,
+    evalInTerminal,
+    newTerminal,
+    TerminalPanel,
+    terminalCovered,
+    terminalOpen,
+    toggleTerminal,
+    typeInTerminal,
+} from './src/terminal-panel';
 import { listScroller } from './src/list-scroll';
 import { logDisplay } from './src/display-log';
 import { isMaintenance } from './src/launch';
@@ -19,7 +29,7 @@ import { meta, toast } from './src/chatmeta';
 import { setZoom, stepZoom } from './src/zoom';
 import { config } from './src/config';
 import { Icon, type IconName } from './src/glyphs';
-import { closePopovers, devKeys, ModelPicker } from './src/modelpicker';
+import { choosing, closePopovers, devKeys, ModelPicker } from './src/modelpicker';
 import { pickModel } from './src/pickers';
 import {
     ensureDaemon,
@@ -346,6 +356,7 @@ step('quit', () =>
         // The chat process ends with the app, and isn't started again.
         console.log('quit: ending the chats');
         for (const chat of sessions()) chat.stop();
+        endTerminals();
         if (prefs().quitStopsSedge) stoppingWithTheApp();
         if (prefs().quitStopsSedge)
             await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
@@ -465,6 +476,11 @@ effect(() => {
                         shortcut: 'mod+\\',
                         onSelect: () => sidebarOpen.set(!sidebarOpen()),
                     },
+                    {
+                        label: terminalOpen() ? 'Hide Terminal' : 'Show Terminal',
+                        shortcut: 'ctrl+`',
+                        onSelect: toggleTerminal,
+                    },
                     { type: 'separator' },
                     { label: 'Zoom In', shortcut: 'mod+=', onSelect: () => stepZoom(1) },
                     { label: 'Zoom Out', shortcut: 'mod+minus', onSelect: () => stepZoom(-1) },
@@ -530,6 +546,8 @@ effect(() => {
 bindKeys(
     {
         'ctrl+tab': () => stepTab(1),
+        // In a terminal too: the same key hides it.
+        'ctrl+`': toggleTerminal,
         'ctrl+shift+tab': () => stepTab(-1),
         // Bound here too: macOS has a menu item of its own for it, which would win over ours.
         'mod+shift+t': reopenTab,
@@ -819,6 +837,14 @@ function Toast() {
 // file in the app data folder (dev builds only) drives the same handlers the buttons, inputs and tray menu call.
 type DemoCmd = {
     pi?: string;
+    /** The terminal panel: shows or hides it, or opens another terminal. */
+    terminal?: 'toggle' | 'new';
+    /** Opens a terminal in this folder. */
+    terminalIn?: string;
+    /** Types into the terminal in front, as the keyboard would. */
+    terminalType?: string;
+    /** Runs a script in the terminal's page and logs the result. */
+    terminalEval?: string;
     /** Answers the open question cards in every chat (`save_app`'s "Make the app…?"). */
     answer?: string;
     /** Opens an app with Ask sedge beside it and sends `text` from its panel. */
@@ -981,6 +1007,11 @@ async function devCommand() {
             ),
         );
     if (cmd.asking !== undefined) asking.set(cmd.asking);
+    if (cmd.terminal === 'toggle') toggleTerminal();
+    if (cmd.terminal === 'new') newTerminal();
+    if (cmd.terminalIn) newTerminal(cmd.terminalIn);
+    if (cmd.terminalType) typeInTerminal(cmd.terminalType);
+    if (cmd.terminalEval) void evalInTerminal(cmd.terminalEval);
     if (cmd.askApp) {
         const { app, text } = cmd.askApp;
         askAboutApp(app);
@@ -1187,6 +1218,24 @@ async function devCommand() {
     if (cmd.decide) await decide(cmd.decide.id, cmd.decide.approve);
 }
 
+// Ghostty draws the terminal in a view of its own, over the app's: whatever the app shows over
+// everything hides it while it's open.
+effect(() =>
+    terminalCovered.set(
+        switcherOpen() ||
+            archivedOpen() ||
+            !!flow() ||
+            !!accountSheet() ||
+            !!kindChooser() ||
+            !!connectForm() ||
+            onboardingOpen() ||
+            !!endpointForm() ||
+            !!newAgentSheet() ||
+            !!lookFor() ||
+            choosing(),
+    ),
+);
+
 function App() {
     return (
         <View style={{ flex: 1, flexDirection: 'row' }}>
@@ -1194,53 +1243,56 @@ function App() {
                 <Sidebar onNewChat={newChat} onSettings={openSettings} />
             </If>
             <View style={{ flex: 1, backgroundColor: C().bg }}>
-                {() => {
-                    // Each chat has a screen of its own: nothing of one shows in the next.
-                    if (screen() === 'chat') front();
-                    switch (screen()) {
-                        case 'conversations':
-                            return <Conversations />;
-                        case 'chat':
-                            return <Chat />;
-                        case 'channels':
-                            return <Channels />;
-                        case 'signals':
-                            return <Signals />;
-                        case 'workflows':
-                            return <Workflows />;
-                        case 'memory':
-                            return <Memory />;
-                        case 'settings':
-                            return <Settings />;
-                        case 'activity':
-                            return <Activity />;
-                        case 'connectors':
-                            return <Connectors />;
-                        case 'configuration':
-                            // An old tab of Configuration: it's a section of Settings now.
-                            return (settingsSection.set('Advanced'), (<Settings />));
-                        case 'models':
-                            return <Models />;
-                        case 'agent':
-                            return <AgentPage />;
-                        case 'manual':
-                            return <Manual />;
-                        case 'overview':
-                            return <Overview />;
-                        case 'browser':
-                            return <BrowserScreen />;
-                        case 'apps':
-                            return <AppsPage />;
-                        case 'agents':
-                            return <AgentsPage />;
-                    }
-                    const page = screen();
-                    const app = pageApp(page);
-                    if (app) return <AppScreen name={app} />;
-                    const board = pageDashboard(page);
-                    if (board) return <DashboardScreen name={board} />;
-                    return null;
-                }}
+                <View style={{ flex: 1 }}>
+                    {() => {
+                        // Each chat has a screen of its own: nothing of one shows in the next.
+                        if (screen() === 'chat') front();
+                        switch (screen()) {
+                            case 'conversations':
+                                return <Conversations />;
+                            case 'chat':
+                                return <Chat />;
+                            case 'channels':
+                                return <Channels />;
+                            case 'signals':
+                                return <Signals />;
+                            case 'workflows':
+                                return <Workflows />;
+                            case 'memory':
+                                return <Memory />;
+                            case 'settings':
+                                return <Settings />;
+                            case 'activity':
+                                return <Activity />;
+                            case 'connectors':
+                                return <Connectors />;
+                            case 'configuration':
+                                // An old tab of Configuration: it's a section of Settings now.
+                                return (settingsSection.set('Advanced'), (<Settings />));
+                            case 'models':
+                                return <Models />;
+                            case 'agent':
+                                return <AgentPage />;
+                            case 'manual':
+                                return <Manual />;
+                            case 'overview':
+                                return <Overview />;
+                            case 'browser':
+                                return <BrowserScreen />;
+                            case 'apps':
+                                return <AppsPage />;
+                            case 'agents':
+                                return <AgentsPage />;
+                        }
+                        const page = screen();
+                        const app = pageApp(page);
+                        if (app) return <AppScreen name={app} />;
+                        const board = pageDashboard(page);
+                        if (board) return <DashboardScreen name={board} />;
+                        return null;
+                    }}
+                </View>
+                <TerminalPanel />
             </View>
             <If when={switcherOpen()}>
                 <Switcher />

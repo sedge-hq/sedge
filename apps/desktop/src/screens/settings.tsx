@@ -670,6 +670,35 @@ function settings(): Setting[] {
         },
         {
             section: 'Appearance',
+            title: 'Terminal cursor',
+            detail: `How the cursor looks in the terminal (${key('ctrl+`')}).`,
+            keywords: 'caret beam block underline shell',
+            control: () => (
+                <Segmented
+                    options={[
+                        ['block', 'Block'],
+                        ['bar', 'Bar'],
+                        ['underline', 'Underline'],
+                    ]}
+                    value={() => prefs().terminalCursor ?? 'block'}
+                    onChange={(v) => setPref('terminalCursor', v)}
+                />
+            ),
+        },
+        {
+            section: 'Appearance',
+            title: 'Blinking terminal cursor',
+            detail: 'Off: the cursor stays still.',
+            keywords: 'caret blink terminal shell',
+            control: () => (
+                <Switch
+                    on={() => prefs().terminalBlink ?? true}
+                    onChange={(on) => setPref('terminalBlink', on)}
+                />
+            ),
+        },
+        {
+            section: 'Appearance',
             title: 'App icon',
             detail: words.iconPlaces,
             keywords: 'dock menu bar tray taskbar notification area',

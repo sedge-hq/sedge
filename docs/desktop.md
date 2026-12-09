@@ -211,6 +211,7 @@ open the app.
 | ⌘\          | Ctrl+\                   | Hide or show the sidebar                          |
 | ⌘K          | Ctrl+K                   | Search everything, or start something             |
 | ⇧⌘W         | Ctrl+Shift+W             | Close the window                                  |
+| ⌃\`         | Ctrl+\`                  | Show or hide the terminal                         |
 
 ⌘K finds open tabs, apps and dashboards (by their emoji too), chats, pages, projects (a new chat
 in one), agents, workflows and conversations, and starts things: a new chat, app (from scratch or a
@@ -275,11 +276,40 @@ Only commands you type can ask you. The shell commands sedge runs have nobody to
 `sudo` there still fails.
 
 Output has no colours, and a program that draws the whole screen or a menu to move through (`vim`,
-`top`) needs your own terminal. On Windows, commands can't ask for input yet.
+`top`) needs a terminal: the app's own (below) or yours. On Windows, commands can't ask for input yet.
 
 In the terminal, `!` commands ask the same way, in a dialog that opens when the command prints a
 question or hides what you type; Esc closes it, and Esc again stops the command. One that waits
 without asking (`cat`) can't be answered there.
+
+## Terminal
+
+⌃\` (Ctrl+\` on Windows and Linux, or **View → Show Terminal**) opens a terminal under whatever is
+open, as an editor has one. It's your own shell, as your account has it (your login shell, home
+folder and profile, as Terminal does), in the project of the chat in front, or in your home folder
+when there's none: ⌃\` from a project's chat shows that project's terminal, or opens one there.
+
+On macOS it's Ghostty itself (libghostty, Ghostty's embedding library) drawing the terminal: its
+rendering, its font with the Nerd Font symbols built in (the icons of `eza --icons`, `lsd` and
+fancy prompts), full-screen programs (`vim`, `htop`), and images with the kitty graphics protocol
+(`kitten icat`, `yazi`'s previews). Your own Ghostty config (`~/.config/ghostty/config`) applies on
+top of the app's colours, size and cursor. On Windows and Linux it draws with ghostty-web
+(libghostty's terminal core in a web page): colours and full-screen programs work, the icons come
+from a Nerd Font when you have one installed, and images don't show.
+
+**+** opens another, each with a tab of its own above it, named by the folder its shell is in (`~`
+for your home), or by the title of a program running in it (Claude Code, `vim`) until you're back
+at the prompt. × or `exit` ends a shell and closes its tab, and the panel closes with the last one.
+⌃\` again, or the arrow at the right, hides the panel without ending anything: the shells go on, and
+what they printed is there when it opens again. Drag its top edge to make it taller or shorter. ⌘C
+copies what you selected (Ctrl+Shift+C on Windows and Linux), ⌘-click opens a link in your browser,
+and quitting the app ends the shells. **Settings → Appearance** has its cursor: a block, a bar or an
+underline, blinking or still.
+
+While you're typing in it, Esc goes to the shell, and so do the app's Control shortcuts on Windows
+and Linux (Ctrl+W deletes a word, Ctrl+K cuts a line): ⌃Tab and ⌃\` stay the app's.
+
+The terminal is the desktop app's: `sedge` in a terminal is a terminal already.
 
 ## Approvals
 
