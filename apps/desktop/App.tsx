@@ -67,6 +67,7 @@ import {
     actionsFor,
     attach,
     attachFrom,
+    besidePointing,
     Chat,
     chatAttachments,
     chatDraft,
@@ -89,7 +90,7 @@ import {
     testRequest,
 } from './src/screens/signals';
 import { Conversations, post, selected } from './src/screens/conversations';
-import { AppScreen, askAboutApp, asking } from './src/screens/app-screen';
+import { AppScreen, askAboutApp, asking, pointing } from './src/screens/app-screen';
 import { sendIn } from './src/screens/workflow-chat';
 import { Browser as BrowserScreen } from './src/screens/browser';
 import { DashboardScreen } from './src/screens/dashboard';
@@ -110,7 +111,7 @@ import {
     DASHBOARD_STARTERS,
     WORKFLOW_STARTERS,
 } from '../../packages/core/src/starters';
-import { watchPages } from './src/app-view';
+import { devClickIn, devProbe, watchPages } from './src/app-view';
 import {
     loadWorkflows,
     openWorkflow,
@@ -185,6 +186,7 @@ import {
     startTabs,
     tabs,
 } from './src/tabs';
+import { appPanel } from './src/app-panels';
 import { orderedTabs, PAGES, stepTab, tabAt, tabEmoji, tabIcon, tabTitle } from './src/open-tabs';
 import { endpointForm, EndpointSheet, openEndpoint } from './src/screens/endpoints';
 import { finding, openFinder } from './src/screens/local-models';
@@ -884,6 +886,19 @@ type DemoCmd = {
     newTab?: boolean;
     /** DEV ONLY: a new chat with this in its composer, as a starter puts it there. */
     startChat?: string;
+    /** An app's Sources or History panel, or none. */
+    appPanel?: 'sources' | 'history' | null;
+    /**
+     * Points at an app's page: in its tab, or beside the chat. `on` turns pointing on or off, and
+     * `click` clicks there (in the page's points), as a person does.
+     */
+    point?: {
+        app: string;
+        where?: 'tab' | 'beside';
+        on?: boolean;
+        click?: { x: number; y: number; shift?: boolean };
+        probe?: boolean;
+    };
     workflow?: string;
     workflowNode?: string;
     workflowPane?: 'step' | 'runs' | 'chat';
@@ -1071,6 +1086,14 @@ async function devCommand() {
     if (cmd.newTab) newTab();
     // A starter's prompt in a new chat, as New app, New dashboard and New workflow's starters do.
     if (cmd.startChat) startChat(cmd.startChat);
+    if (cmd.appPanel !== undefined) appPanel.set(cmd.appPanel);
+    if (cmd.point) {
+        const { app, where, on, click } = cmd.point;
+        const set = where === 'beside' ? besidePointing : pointing;
+        if (on !== undefined) set.set(on);
+        if (click) setTimeout(() => devClickIn(app, click.x, click.y, click.shift), 300);
+        if (cmd.point.probe) devProbe(app);
+    }
     if (cmd.switcher !== undefined) switcherOpen.set(cmd.switcher);
     if (cmd.look !== undefined) lookFor.set(cmd.look);
     if (cmd.newAgent === true) askNewAgent();

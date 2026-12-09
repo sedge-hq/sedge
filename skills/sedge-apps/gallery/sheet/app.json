@@ -3,7 +3,7 @@
     "entry": {
         "title": "Feedback",
         "description": "Customer feedback, triaged with sedge",
-        "size": { "w": 20, "h": 10 },
+        "size": { "w": 40, "h": 20 },
         "icon": "table",
         "allow": { "ask": true }
     },

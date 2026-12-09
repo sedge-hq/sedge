@@ -120,6 +120,11 @@ A channel must:
     - `to` is the `from` of the message being answered, or undefined for the user's usual chat.
     - Return the ids of the messages it became, each unique on your channel (a chat's id in front,
       where messages are counted per chat), if the user can reply to one.
+- **Say who wrote**, on a channel that is the user's own account (WhatsApp, iMessage): a message
+  from someone else the user let talk to sedge carries `contact: { name, trusted }`. sedge answers
+  them in a conversation of their own, at `from`, and keeps approvals and buttons with the user;
+  `trusted: false` (anyone may write) makes their words untrusted. A chat the channel only watches
+  goes to `kit.happened` instead, as a signal's event would.
 - **Say what they reply to**, where your platform shows replies: `repliedTo: { id, text, fromUser,
   selected }` with the message. `id` is the one `deliver` gave back, by which sedge finds what it
   sent; `text` is for a message it has no record of, `fromUser` for one of the user's own, and
@@ -278,6 +283,7 @@ config.json.
 | `kit.sleep(duration)`                               | Waits (`'5 seconds'`, `'1 minute'`, or ms); ends early on stop.            |
 | `kit.receive(event)`                                | Channels: hand sedge a message or a pick.                                  |
 | `kit.claim(code, account)`                          | Channels: pair the account that sent this invite code.                     |
+| `kit.happened(happening)`                           | Channels: an event from a chat it only watches, like a signal's.           |
 | `kit.save(name, bytes)`                             | Keep a file that came in where sedge keeps them; its path, for `files`.    |
 | `kit.mcp.call(server, tool, args?)`                 | Call a tool of one of the user's MCP servers, named as in `mcp.json`.      |
 | `kit.mcp.read(server, uri)`, `.tools(server)`       | Read a server's resource as text; list a server's tools.                   |

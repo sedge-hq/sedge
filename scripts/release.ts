@@ -53,7 +53,7 @@ const released = () =>
     onNpm(CLI_PACKAGE, version) || (!!process.env.GITHUB_ACTIONS && tagged(`v${version}`));
 
 /*
- * The kit and the packages built on it (`@sedge-hq/kit`, then oauth, telegram, slack, github, web, local, mqtt, mail and calendar) version on their own,
+ * The kit and the packages built on it (`@sedge-hq/kit`, then oauth, telegram, slack, whatsapp, imessage, discord, ntfy, github, web, local, mqtt, mail and calendar) version on their own,
  * kit first since the others depend on it.
  */
 const PACKAGES = [
@@ -61,6 +61,10 @@ const PACKAGES = [
     'packages/oauth',
     'packages/telegram',
     'packages/slack',
+    'packages/whatsapp',
+    'packages/imessage',
+    'packages/discord',
+    'packages/ntfy',
     'packages/github',
     'packages/web',
     'packages/local',

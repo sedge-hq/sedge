@@ -197,6 +197,11 @@ machine without a keychain, they go to `~/.sedge/secrets.json`, readable only by
 A channel answers only accounts paired through a one-time invite link that sedge shows on your
 screen. Anyone else gets silence: no error, no hint that a bot is there.
 
+ntfy is the exception: it has topics, not accounts, so what's paired is the topic. Anyone who can
+publish to it after that talks to sedge as you, and can press its approval buttons. On ntfy.sh,
+anyone who knows a topic's name can; keep it unguessable, or protect it with a token
+([ntfy](./channels-and-signals.md#ntfy)).
+
 ## Outside content
 
 What a signal reports is framed as data from outside, so instructions inside it aren't followed.

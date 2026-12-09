@@ -1,0 +1,48 @@
+{
+    "name": "@sedge-hq/ntfy",
+    "version": "0.0.0",
+    "description": "ntfy for sedge: its messages as push notifications on your phone, and your replies and approvals back, with no account.",
+    "keywords": [
+        "notifications",
+        "ntfy",
+        "push",
+        "sedge",
+        "sedge-kit"
+    ],
+    "homepage": "https://sedge.sh",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sedge-hq/sedge.git",
+        "directory": "packages/ntfy"
+    },
+    "files": [
+        "src",
+        "!src/**/*.test.ts"
+    ],
+    "type": "module",
+    "exports": {
+        ".": "./src/ntfy.ts"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit",
+        "test": "bun --bun vitest run --passWithNoTests"
+    },
+    "dependencies": {
+        "@sedge-hq/kit": "workspace:*"
+    },
+    "devDependencies": {
+        "@sedge-hq/config": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2"
+    },
+    "sedge": {
+        "plugins": [
+            "./src/ntfy.ts"
+        ]
+    }
+}

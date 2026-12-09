@@ -4,10 +4,7 @@
         "title": "Cockpit",
         "description": "How busy sedge is, as an instrument cluster",
         "theme": "own",
-        "size": {
-            "w": 12,
-            "h": 6
-        },
+        "size": { "w": 24, "h": 12 },
         "icon": "gauge",
         "sources": [
             {

@@ -4,7 +4,13 @@ import { dirname } from 'node:path';
 import { THINKING_LEVELS } from './model';
 import type { SedgePaths } from './paths';
 import { WorkflowSchema } from './workflow';
-import { AppEntry, DashboardEntry } from './apps';
+import {
+    AppEntry,
+    DASHBOARD_COLUMNS,
+    DashboardEntry,
+    OLD_DASHBOARD_COLUMNS,
+    type DashboardTile,
+} from './apps';
 
 const Policy = Schema.Literals(['allow', 'ask', 'deny']);
 export type Policy = typeof Policy.Type;
@@ -267,6 +273,11 @@ export const SedgeConfig = Schema.Struct({
     /** Dashboards by name: apps laid out on a grid, each a tile. */
     dashboards: Schema.optional(Schema.Record(Schema.String, DashboardEntry)),
     /**
+     * The columns of the grid the dashboards' tiles and apps' sizes are on. Set by sedge (48);
+     * missing, they're on the 24 columns dashboards had before, and sedge converts them.
+     */
+    dashboardColumns: Schema.optional(Schema.Number),
+    /**
      * Accounts signed in to with OAuth (Google, Microsoft), by name. Connections name the account
      * they use in a sign-in setting, so one sign-in serves several. Added by signing in.
      */
@@ -352,6 +363,43 @@ export const SedgeConfig = Schema.Struct({
     ),
 });
 export type SedgeConfig = typeof SedgeConfig.Type;
+
+/**
+ * The config with its dashboards and app sizes on today's grid: from the 24 columns they had before,
+ * every tile's place and size and every app's size doubled, so each looks as it did. The same config
+ * when they're there already.
+ */
+export const onFinerGrid = (config: SedgeConfig): SedgeConfig => {
+    if (config.dashboardColumns === DASHBOARD_COLUMNS) return config;
+    const by = DASHBOARD_COLUMNS / OLD_DASHBOARD_COLUMNS;
+    const tile = (t: DashboardTile) => ({
+        ...t,
+        x: t.x * by,
+        y: t.y * by,
+        w: t.w * by,
+        h: t.h * by,
+    });
+    return {
+        ...config,
+        dashboardColumns: DASHBOARD_COLUMNS,
+        ...(config.apps && {
+            apps: Object.fromEntries(
+                Object.entries(config.apps).map(([name, app]) => [
+                    name,
+                    app.size ? { ...app, size: { w: app.size.w * by, h: app.size.h * by } } : app,
+                ]),
+            ),
+        }),
+        ...(config.dashboards && {
+            dashboards: Object.fromEntries(
+                Object.entries(config.dashboards).map(([name, board]) => [
+                    name,
+                    { ...board, tiles: board.tiles.map(tile) },
+                ]),
+            ),
+        }),
+    };
+};
 
 export const loadConfig = async (paths: SedgePaths): Promise<SedgeConfig> => {
     const text = await readFile(paths.config, 'utf8').catch(() => '{}');

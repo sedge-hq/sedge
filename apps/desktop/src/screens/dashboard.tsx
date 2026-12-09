@@ -1,8 +1,19 @@
-// A dashboard: apps as tiles on a grid of square cells, 24 columns wide (dashboard-grid.ts). Drag a tile by its header
+// A dashboard: apps as tiles on a grid of square cells, 48 columns wide (dashboard-grid.ts). Drag a tile by its header
 // to move it and by its corner to resize it; the others make room as you go, and the layout is saved
 // when you let go. Each tile is its app's page in the tile view (app-view.tsx), live. Add a tile from
 // your apps, or ask sedge beside it for one it makes ("a tile with my open PRs, every 5 minutes").
-import { Scroll, signal, Text, View, type Signal } from 'nsh';
+import {
+    Canvas,
+    effect,
+    Scroll,
+    signal,
+    Text,
+    untracked,
+    View,
+    type LayoutAnimationAnimation,
+    type Signal,
+    type ViewRef,
+} from 'nsh';
 import { AlertDialog, Input } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { AppView, reloadApp } from '../app-view';
@@ -91,7 +102,7 @@ export function reloadDashboard(name: string) {
     for (const app of new Set((dashboards()[name]?.tiles ?? []).map((t) => t.app))) reloadApp(app);
 }
 /** Between cells, in points. Cells are square: a row is as tall as a column is wide. */
-const GAP = 8;
+const GAP = 6;
 const PAD = 16;
 
 const INTERVALS = [
@@ -109,7 +120,7 @@ const context = (name: string, board: Dashboard | undefined) =>
         apps()
             .map((a) => `${a.name} ("${a.entry.title}")`)
             .join(', ') || 'none yet'
-    }. Answer what the user says, and change the dashboard only when they ask for that. To add a tile, make an app with save_app (following the sedge-apps skill; sidebar false if it only lives here, and a size), then save_dashboard "${name}" with it added where it fits (a grid of square cells 24 columns wide, about 50 points each; a half-width tile is w 12). To change a tile, change its app.]`;
+    }. Answer what the user says, and change the dashboard only when they ask for that. To add a tile, make an app with save_app (following the sedge-apps skill; sidebar false if it only lives here, and a size), then save_dashboard "${name}" with it added where it fits (a grid of square cells 48 columns wide, about 25 points each; a half-width tile is w 24). To change a tile, change its app.]`;
 
 /** Sets how often an app's MCP sources are asked: its entry, saved again. */
 async function setEvery(app: string, every: string) {
@@ -141,7 +152,7 @@ export function DashboardScreen(props: { name: string }) {
     const title = signal('');
 
     const tiles = () => preview() ?? board()?.tiles ?? [];
-    const cell = () => Math.max(24, (width() - PAD * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
+    const cell = () => Math.max(12, (width() - PAD * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
     const leftOf = (x: number) => PAD + x * (cell() + GAP);
     const topOf = (y: number) => PAD + y * (cell() + GAP);
     const span = (n: number, unit: number) => n * unit + (n - 1) * GAP;
@@ -369,7 +380,7 @@ export function DashboardScreen(props: { name: string }) {
                                     row={(n) => grid.topOf(n) - GAP / 2}
                                 />
                                 <If when={dragging()}>
-                                    <Guides grid={grid} rows={rowsOf(tiles()) + 8} />
+                                    <Guides grid={grid} />
                                 </If>
                                 <Each of={tiles()} key={(t: Cell) => t.app}>
                                     {(tile, index) => (
@@ -481,6 +492,9 @@ function ScrollGrid(props: { height: number; children: any }) {
 
 type Drag = { index: number; left: number; top: number; w?: number; h?: number };
 
+/** How tiles move into place: quick, and without overshooting cells. */
+const SLIDE: LayoutAnimationAnimation = { type: 'spring', springDamping: 0.9, duration: 220 };
+
 interface Grid {
     cell: () => number;
     leftOf: (x: number) => number;
@@ -497,7 +511,7 @@ interface Grid {
  * The grid, faintly, while a tile moves or resizes: every cell, and an outline where the tile will
  * land when it's let go.
  */
-function Guides(props: { grid: Grid; rows: number }) {
+function Guides(props: { grid: Grid }) {
     const g = props.grid;
     const landing = () => {
         const index = g.dragging()?.index;
@@ -505,28 +519,21 @@ function Guides(props: { grid: Grid; rows: number }) {
     };
     return (
         <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
-            <Each of={Array.from({ length: props.rows }, (_, y) => y)} key={(y: number) => `r${y}`}>
-                {(y) => (
-                    <Each
-                        of={Array.from({ length: COLUMNS }, (_, x) => x)}
-                        key={(x: number) => `c${x}`}
-                    >
-                        {(x) => (
-                            <View
-                                style={{
-                                    position: 'absolute',
-                                    left: g.leftOf(x()),
-                                    top: g.topOf(y()),
-                                    width: g.cell(),
-                                    height: g.cell(),
-                                    borderRadius: R.sm,
-                                    backgroundColor: C().hover,
-                                }}
-                            />
-                        )}
-                    </Each>
-                )}
-            </Each>
+            {/* Every cell, drawn at once: a view each made picking a tile up stall. */}
+            <Canvas
+                style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
+                draw={(cx, size) => {
+                    cx.clearRect(0, 0, size.width, size.height);
+                    cx.fillStyle = C().hover;
+                    const side = g.cell();
+                    for (let y = 0; g.topOf(y) < size.height; y++)
+                        for (let x = 0; x < COLUMNS; x++) {
+                            cx.beginPath();
+                            cx.roundRect(g.leftOf(x), g.topOf(y), side, side, R.sm);
+                            cx.fill();
+                        }
+                }}
+            />
             <If when={landing()}>
                 <View
                     testID="landing"
@@ -571,8 +578,19 @@ function Tile(props: {
             ? g.dragging()!.h!
             : g.span(props.tile().h, g.cell());
     const app = () => appOf(props.tile().app);
+    let box: ViewRef | undefined;
+    // Made room for, or moved by a save: it slides to its new cell rather than jumping there.
+    let was = '';
+    effect(() => {
+        const t = props.tile();
+        const at = `${t.x},${t.y},${t.w},${t.h}`;
+        if (was && at !== was && !untracked(mine)) box?.animateLayout(SLIDE);
+        was = at;
+    });
     let from = { left: 0, top: 0, w: 0, h: 0, base: [] as Cell[] };
     const done = () => {
+        // Let go: it settles from under the pointer into its cell.
+        box?.animateLayout(SLIDE);
         const next = g.preview();
         g.dragging.set(null);
         g.preview.set(null);
@@ -626,6 +644,7 @@ function Tile(props: {
     });
     return (
         <View
+            ref={(r) => (box = r)}
             testID={`tile:${props.tile().app}`}
             style={{
                 position: 'absolute',

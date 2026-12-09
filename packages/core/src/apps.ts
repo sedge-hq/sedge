@@ -105,7 +105,7 @@ export const AppEntry = Schema.Struct({
      * page brings its own design system; sedge's tokens are still there to use.
      */
     theme: Schema.optional(Schema.Literals(['sedge', 'own'])),
-    /** Its size when it's put on a dashboard, in square grid cells (24 columns wide); 8 × 6 by default. */
+    /** Its size when it's put on a dashboard, in square grid cells (48 columns wide); 16 × 12 by default. */
     size: Schema.optional(Schema.Struct({ w: Schema.Number, h: Schema.Number })),
     /** An emoji that stands for it in the sidebar, its tab and the Apps page (🎹, 📊, ♟️). */
     icon: Schema.optional(Schema.String),
@@ -211,9 +211,14 @@ export interface SourceValue {
 }
 
 /** Grid columns of a dashboard; its cells are square. */
-export const DASHBOARD_COLUMNS = 24;
+export const DASHBOARD_COLUMNS = 48;
 /** The tallest a tile can be, in rows. */
-export const DASHBOARD_ROWS = 96;
+export const DASHBOARD_ROWS = 192;
+/**
+ * The columns dashboards had before: a config without `dashboardColumns` has its tiles and app
+ * sizes on this grid, twice as coarse (`onFinerGrid` in config.ts).
+ */
+export const OLD_DASHBOARD_COLUMNS = 24;
 
 /** What's wrong with an app's entry, in words; empty when nothing is. */
 export const appProblems = (

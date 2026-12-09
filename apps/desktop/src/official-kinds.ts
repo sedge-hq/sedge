@@ -28,6 +28,35 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         summary: 'your Slack: message sedge in a DM, and it answers there',
     },
     {
+        package: 'whatsapp',
+        type: 'channel',
+        name: 'whatsapp',
+        title: 'WhatsApp',
+        summary: 'your WhatsApp: message yourself to talk to sedge, and choose who else may',
+    },
+    {
+        package: 'imessage',
+        type: 'channel',
+        name: 'imessage',
+        title: 'iMessage',
+        summary:
+            'your iMessage, on a Mac: message yourself to talk to sedge, and choose who else may',
+    },
+    {
+        package: 'discord',
+        type: 'channel',
+        name: 'discord',
+        title: 'Discord',
+        summary: 'your Discord: DM your bot, and sedge answers there',
+    },
+    {
+        package: 'ntfy',
+        type: 'channel',
+        name: 'ntfy',
+        title: 'ntfy',
+        summary: 'ntfy: push notifications on your phone, and your replies and approvals back',
+    },
+    {
         package: 'mail',
         type: 'channel',
         name: 'email',

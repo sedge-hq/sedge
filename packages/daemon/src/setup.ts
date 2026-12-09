@@ -20,7 +20,7 @@ import {
     packageSpec,
     signalChanges,
 } from '@sedge-hq/protocol';
-import { Effect, Option } from 'effect';
+import { Cause, Effect, Option } from 'effect';
 import { AppChanges } from './app-changes';
 import {
     checkApp,
@@ -37,6 +37,8 @@ import { agentEntry, permissionsFor } from './agent-settings';
 import { Agents, type AgentSettingsChange } from './agents';
 import { Connections, type SignalChanges } from './connections';
 import { LiveConfig } from './live-config';
+import { appFilesOf, buildApp, removeAppFiles, saveAppFiles } from './app-build';
+import { keepVersion } from './app-versions';
 import { privateGuard } from './private';
 import { Settings } from './settings';
 import { agentOf, MAIN, subagentOf } from './threads';
@@ -478,19 +480,51 @@ export const makeSetup = Effect.gen(function* () {
                         ? `\n\nWorkflows use it:\n${using.map((u) => `- ${u}`).join('\n')}\nIf the page now writes different values than these expect (a status renamed, a field moved), change the workflows too (save_workflow), and the records that have the old values.`
                         : '';
                 };
-                const html = typeof input.html === 'string' ? input.html : '';
-                const checked = checkApp(config, name, input.entry, html);
+                const files = appFilesOf(input.files);
+                let html = typeof input.html === 'string' ? input.html : '';
+                // Files are built first: one that doesn't build goes back before anyone is asked.
+                if (files) {
+                    const built = yield* Effect.promise(() => buildApp(paths, files)).pipe(
+                        Effect.catchCause((cause) =>
+                            Effect.succeed({
+                                ok: false as const,
+                                errors: [String(Cause.squash(cause))],
+                            }),
+                        ),
+                    );
+                    if (!built.ok)
+                        return {
+                            refused: `Not saved, and the user wasn't asked: it doesn't build.\n${built.errors.join('\n')}\nFix it and call save_app again with all its files.`,
+                        };
+                    html = built.html;
+                }
+                const checked = checkApp(config, name, input.entry, html, files !== undefined);
                 if ('problem' in checked)
                     return {
-                        refused: `Not saved, and the user wasn't asked: ${checked.problem} Fix it and call save_app again with the whole page.`,
+                        refused: `Not saved, and the user wasn't asked: ${checked.problem} Fix it and call save_app again with the whole ${files ? 'set of files' : 'page'}.`,
                     };
                 const existing = config.apps?.[name];
                 return {
                     title: `${existing ? 'Change' : 'Make'} the app "${checked.entry.title}"`,
-                    detail: describeApp(name, checked.entry, html),
+                    detail: describeApp(
+                        name,
+                        checked.entry,
+                        files ? Object.values(files).join('\n') : html,
+                    ),
                     run: () =>
                         Effect.tryPromise({
-                            try: () => writeApp(paths, name, checked.entry, html),
+                            try: async () => {
+                                await writeApp(paths, name, checked.entry, html);
+                                await (files
+                                    ? saveAppFiles(paths, name, files)
+                                    : removeAppFiles(paths, name));
+                                await keepVersion(paths, name, {
+                                    by: me,
+                                    note: existing ? 'Changed' : 'Made',
+                                    entry: checked.entry,
+                                    ...(files ? { files } : { html }),
+                                });
+                            },
                             catch: (e) => (e instanceof Error ? e : new Error(String(e))),
                         }).pipe(
                             Effect.andThen(appChanged(name)),

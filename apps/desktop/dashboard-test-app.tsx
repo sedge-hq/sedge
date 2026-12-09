@@ -14,8 +14,8 @@ dashboards.set({
     home: {
         title: 'Home',
         tiles: [
-            { app: 'todo', x: 0, y: 0, w: 12, h: 6 },
-            { app: 'prs', x: 12, y: 0, w: 6, h: 3 },
+            { app: 'todo', x: 0, y: 0, w: 24, h: 12 },
+            { app: 'prs', x: 24, y: 0, w: 12, h: 6 },
         ],
     },
 });

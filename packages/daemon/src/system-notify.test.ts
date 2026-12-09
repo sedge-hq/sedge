@@ -173,7 +173,8 @@ describe('running it', () => {
     });
 
     /** What runs for two notices when the helper ends with `code`. */
-    const withHelper = async (code: number) => {
+    // Runs until what's expected has run (notices are shown in turn), however slow the machine.
+    const withHelper = async (code: number, expected: number) => {
         const ran: Array<string> = [];
         await Effect.runPromise(
             Effect.scoped(
@@ -194,6 +195,8 @@ describe('running it', () => {
                     );
                     yield* notifier.show({ title: 'one', body: '' });
                     yield* notifier.show({ title: 'two', body: '' });
+                    for (let waited = 0; ran.length < expected && waited < 2000; waited += 10)
+                        yield* Effect.sleep('10 millis');
                     yield* Effect.sleep('30 millis');
                 }),
             ),
@@ -202,7 +205,7 @@ describe('running it', () => {
     };
 
     it('asks once whether it may, and shows the notices another way until it’s answered', async () => {
-        expect(await withHelper(4)).toEqual([
+        expect(await withHelper(4, 5)).toEqual([
             'helper show',
             'helper ask',
             'osascript one',
@@ -212,13 +215,13 @@ describe('running it', () => {
     });
 
     it('shows them another way when its helper fails, but not when the user said no', async () => {
-        expect(await withHelper(1)).toEqual([
+        expect(await withHelper(1, 4)).toEqual([
             'helper show',
             'osascript one',
             'helper show',
             'osascript two',
         ]);
-        expect(await withHelper(3)).toEqual(['helper show', 'helper show']);
+        expect(await withHelper(3, 2)).toEqual(['helper show', 'helper show']);
     });
 
     it('shows nothing where there’s no notifier', async () => {

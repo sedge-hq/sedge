@@ -1,4 +1,4 @@
-// A dashboard's grid as plain data: tiles in square cells, 24 columns wide and as many rows as they
+// A dashboard's grid as plain data: tiles in square cells, 48 columns wide and as many rows as they
 // need.
 // Moving or resizing one keeps it where it's put and makes room: what it now overlaps moves down,
 // and everything then floats up into the gaps, so the board stays tight. Dropped onto another tile,
@@ -12,11 +12,12 @@ export interface Cell {
     readonly h: number;
 }
 
-export const COLUMNS = 24;
+/** As the daemon has it (DASHBOARD_COLUMNS in packages/core/src/apps.ts): a test keeps them one. */
+export const COLUMNS = 48;
 /** The tallest a tile can be, in rows. */
-export const MAX_ROWS = 96;
+export const MAX_ROWS = 192;
 /** A new tile's size: a third of the width, three quarters as tall. */
-export const DEFAULT_SIZE = { w: 8, h: 6 };
+export const DEFAULT_SIZE = { w: 16, h: 12 };
 
 const overlaps = (a: Cell, b: Cell) =>
     a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;

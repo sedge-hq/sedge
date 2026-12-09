@@ -149,7 +149,7 @@ export interface AgentHost {
     readonly appPage: (
         run: RunContext,
         app: string,
-        op: 'snapshot' | 'query' | 'act',
+        op: 'snapshot' | 'query' | 'act' | 'check',
         input: unknown,
     ) => Promise<string>;
     /** One agent-browser command in sedge's browser session; what it said. */

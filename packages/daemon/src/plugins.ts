@@ -13,13 +13,53 @@ export interface Kind {
 }
 
 /**
+ * How a plugin is bundled, run by the binary itself as Bun: like `bun build --target=bun`, except
+ * that a dependency which finds its own files beside its code (`new URL('./wasm/x.wasm',
+ * import.meta.url)`, as Baileys' WASM does) still finds them where it's installed, not beside the
+ * bundle.
+ */
+const BUILD = `
+const { dirname, basename } = require('node:path');
+const { pathToFileURL } = require('node:url');
+const [entry, outfile] = process.argv.slice(-2);
+const result = await Bun.build({
+    entrypoints: [entry],
+    target: 'bun',
+    format: 'esm',
+    outdir: dirname(outfile),
+    naming: basename(outfile),
+    plugins: [{
+        name: 'own-files',
+        setup(build) {
+            build.onLoad({ filter: /[\\\\/]node_modules[\\\\/].*\\.[cm]?js$/ }, async ({ path }) => {
+                const contents = await Bun.file(path).text();
+                const own = contents.includes('import.meta.url') && contents.includes('new URL(');
+                return {
+                    contents: own
+                        ? contents.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(path).href))
+                        : contents,
+                    loader: 'js',
+                };
+            });
+        },
+    }],
+});
+if (!result.success) {
+    for (const log of result.logs) console.error(String(log));
+    process.exit(1);
+}
+`;
+
+/**
  * A compiled sedge binary cannot resolve npm packages for a module it loads from disk, so every
  * plugin is bundled with its dependencies into one file first, by the binary itself running as
  * Bun. Bundles are cached by the module's path and modification time.
  */
 export const bundle = async (path: string, cacheDir: string): Promise<string> => {
     const { mtimeMs } = await stat(path);
-    const key = createHash('sha256').update(`${path}\n${mtimeMs}`).digest('hex').slice(0, 16);
+    // `3`: bundles made before dependencies kept finding their own files (on Windows too) are
+    // made again.
+    const key = createHash('sha256').update(`3\n${path}\n${mtimeMs}`).digest('hex').slice(0, 16);
     const out = join(cacheDir, `${key}.js`);
     if (
         await stat(out).then(
@@ -29,10 +69,11 @@ export const bundle = async (path: string, cacheDir: string): Promise<string> =>
     )
         return out;
     await mkdir(cacheDir, { recursive: true });
-    const proc = Bun.spawn(
-        [process.execPath, 'build', path, '--target=bun', '--format=esm', `--outfile=${out}`],
-        { env: { ...process.env, BUN_BE_BUN: '1' }, stdout: 'ignore', stderr: 'pipe' },
-    );
+    const proc = Bun.spawn([process.execPath, '-e', BUILD, path, out], {
+        env: { ...process.env, BUN_BE_BUN: '1' },
+        stdout: 'ignore',
+        stderr: 'pipe',
+    });
     const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
     if (code !== 0) throw new Error(`could not bundle ${path}: ${stderr.trim()}`);
     return out;

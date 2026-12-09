@@ -283,7 +283,7 @@ const skill = await Bun.file(join(repo, 'skills/sedge-apps/SKILL.md')).text();
 const board = /```html\n([\s\S]*?)```/.exec(skill)![1]!;
 await sedge.saveApp(
     'releases',
-    { title: 'Release 0.20', signal: {}, size: { w: 16, h: 10 } },
+    { title: 'Release 0.20', signal: {}, size: { w: 32, h: 20 } },
     board,
 );
 for (const [title, status] of [
@@ -299,7 +299,7 @@ await sedge.saveApp(
     {
         title: 'CI failures',
         sidebar: false,
-        size: { w: 8, h: 6 },
+        size: { w: 16, h: 12 },
         sources: [{ id: 'ci', kind: 'signal', signal: 'ci', keep: 6 }],
     },
     `<style>
@@ -323,8 +323,8 @@ await sedge.saveApp(
 await sedge.saveDashboard('ops', {
     title: 'Ops',
     tiles: [
-        { app: 'releases', x: 0, y: 0, w: 15, h: 10 },
-        { app: 'ci-failures', x: 15, y: 0, w: 9, h: 6 },
+        { app: 'releases', x: 0, y: 0, w: 30, h: 20 },
+        { app: 'ci-failures', x: 30, y: 0, w: 18, h: 12 },
     ],
     background: { fill: 'aurora', pattern: 'dots' },
 });

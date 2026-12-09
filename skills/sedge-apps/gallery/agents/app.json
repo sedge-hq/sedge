@@ -3,7 +3,7 @@
     "entry": {
         "title": "Agents",
         "description": "What sedge is doing, live",
-        "size": { "w": 16, "h": 10 },
+        "size": { "w": 32, "h": 20 },
         "icon": "agent",
         "sources": [{ "id": "work", "kind": "inbox", "keep": 100 }]
     },

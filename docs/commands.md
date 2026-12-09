@@ -142,11 +142,11 @@ Ask in your own words; these are what it uses.
 | `apps`               | Your [apps](./apps.md) and dashboards.                                                         |
 | `app`                | One app's entry and page, to change it or answer about it.                                     |
 | `app_records`        | An app's records (the cards of a board, the rows of a table).                                  |
-| `save_app`           | Make or replace an app: its entry and its page (you confirm).                                  |
+| `save_app`           | Make or replace an app: its entry and its files, built first, or a page (you confirm).         |
 | `remove_app`         | Remove an app with its page and records (you confirm).                                         |
 | `save_dashboard`     | Make or change a dashboard of apps (you confirm).                                              |
 | `post_to_app`        | Put a record into an app, or change one.                                                       |
-| `app_page`           | Read and use an app that's open in the desktop app (ui-sdk's agent bridge).                    |
+| `app_page`           | Read, use or check the layout of an app open in the desktop app (ui-sdk's agent bridge).       |
 | `add_mcp_server`     | Add an MCP server to `mcp.json`, its keys to the keychain (you confirm and type them).         |
 | `remove_mcp_server`  | Remove an MCP server and its keys (you confirm).                                               |
 | `web_fetch`          | Read a web page as Markdown, or an API's JSON.                                                 |

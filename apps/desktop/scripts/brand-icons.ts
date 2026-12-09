@@ -22,6 +22,7 @@ const SLUGS = [
     'alibabacloud',
     'cloudflare',
     'deepseek',
+    'discord',
     'github',
     'gmail',
     'google',
@@ -29,16 +30,19 @@ const SLUGS = [
     'googlecloud',
     'googlegemini',
     'huggingface',
+    'imessage',
     'minimax',
     'mistralai',
     'moonshotai',
     'mqtt',
+    'ntfy',
     'nvidia',
     'ollama',
     'openrouter',
     'perplexity',
     'telegram',
     'vercel',
+    'whatsapp',
 ];
 
 const out: string[] = [];

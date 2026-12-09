@@ -3,7 +3,7 @@
     "entry": {
         "title": "Canvas",
         "description": "Shapes on a canvas; ask sedge to sketch",
-        "size": { "w": 20, "h": 12 },
+        "size": { "w": 40, "h": 24 },
         "icon": "shapes"
     },
     "records": [

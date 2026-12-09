@@ -185,6 +185,20 @@ export interface RepliedTo {
     readonly selected?: string;
 }
 
+/**
+ * Someone other than the user, writing on a channel that is the user's own account (WhatsApp or
+ * iMessage as you): a person the user let talk to sedge.
+ */
+export interface Contact {
+    /** How the agent should name them: their name, else their number or address. */
+    readonly name: string;
+    /**
+     * On the user's own list. Anyone else (a channel open to everyone) is untrusted: their words
+     * can't run risky tools without the user's approval.
+     */
+    readonly trusted?: boolean;
+}
+
 /** A message from the user on a channel. `from` is who wrote, `key` drops repeats. */
 export interface Message {
     readonly _tag: 'Message';
@@ -195,6 +209,11 @@ export interface Message {
     readonly files?: ReadonlyArray<ReceivedFile>;
     /** The message they wrote it as a reply to. */
     readonly repliedTo?: RepliedTo;
+    /**
+     * Written by a contact, not the user. sedge answers them in a conversation of their own and
+     * sends that answer back to `from`; the user's own chat, approvals and buttons stay the user's.
+     */
+    readonly contact?: Contact;
 }
 
 /** The user picked one of the choices a reply offered (approve/deny, for example). */
@@ -255,6 +274,11 @@ export interface ChannelKit extends Kit {
      * waiting for: that account is the user's from now on. Codes are one-time and expire.
      */
     readonly claim: (code: string, account: string) => Effect.Effect<boolean>;
+    /**
+     * Something happened that isn't anyone talking to sedge (a message in a chat it only watches):
+     * it wakes the agent the way a signal's event does, with the channel's instruction and filters.
+     */
+    readonly happened: (happening: Happening) => Effect.Effect<void>;
 }
 
 /** The ids of the messages a reply became, each unique on its channel; or nothing. */
@@ -697,6 +721,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
             const kit: ChannelKit = {
                 ...kitFor(host),
                 claim: (code, account) => Effect.promise(() => host.claim(code, account)),
+                happened: (happening) => Effect.promise(() => host.happened(happening)),
             };
             let current: Connection | undefined;
             const waiters: Array<(c: Connection) => void> = [];

@@ -4,7 +4,7 @@
         "title": "Beats",
         "description": "A drum machine; ask sedge for a groove",
         "theme": "own",
-        "size": { "w": 16, "h": 8 },
+        "size": { "w": 32, "h": 16 },
         "icon": "music"
     },
     "records": [

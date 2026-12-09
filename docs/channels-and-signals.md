@@ -1,9 +1,14 @@
 ---
 title: Channels and signals
-description: Talk to sedge from Telegram or Slack, and wake it when something happens elsewhere.
+description: Talk to sedge from Telegram, Slack or Discord, and wake it when something happens elsewhere.
 ---
 
-- A **channel** is a conversation between you and sedge: Telegram, Slack, or whatever else you can imagine.
+- A **channel** is a conversation between you and sedge: Telegram, Slack, Discord, or whatever else you can imagine.
+
+description: Talk to sedge from Telegram, Slack or ntfy, and wake it when something happens elsewhere.
+---
+
+- A **channel** is a conversation between you and sedge: Telegram, Slack, ntfy, or whatever else you can imagine.
   Your messages wake it; its answers and questions come back there.
 - A **signal** is something happening elsewhere: CI failed, a feed changed, a price moved. It
   wakes sedge with your instruction for what to do then.
@@ -32,8 +37,11 @@ triage and labels), `disconnect`, `invite`,
 
 A channel answers only accounts you paired. Connecting one gives you an **invite** with a one-time
 code: on Telegram a link (`https://t.me/<your bot>?start=<code>`) to open on your phone; on Slack
-a message to send the bot (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
+and Discord a message to send the bot in a DM (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
 bot, with or without a code, gets no answer at all.
+a message to send the bot (`pair <code>`); on ntfy a message to publish to the topic (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
+bot, with or without a code, gets no answer at all. ntfy has no accounts, only a topic: what's
+paired is the topic, so anyone who can publish to it is you ([ntfy](#ntfy)).
 
 To pair another account, or after a link expired, ask for a new invite (`invite` tool).
 
@@ -43,7 +51,7 @@ To pair another account, or after a link expired, ask for a new invite (`invite`
 - **Formatting**: messages are Markdown, rendered as far as the channel can.
 - **Choices**: a message can carry buttons. Your pick comes back to sedge as an event. Approvals
   use this: Approve / Deny.
-- **Replies**: reply to a message (Telegram's Reply, a thread in Slack) and sedge gets that message
+- **Replies**: reply to a message (Telegram's and Discord's Reply, a thread in Slack) and sedge gets that message
   with yours: "what was this about?" says what "this" is. It's told which agent sent it, the files
   that went with it, and on Telegram the part you selected, if you quoted only some. The agent your
   channel belongs to answers, also when another one wrote the message.
@@ -265,27 +273,31 @@ MCP tools or writing files outside its own folder, unless you loosen `permission
 
 ## Kinds
 
-| Kind        | Type    | Package                                                                                                                                |
-| ----------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                  |
-| `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                        |
-| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                 |
-| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                   |
-| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda         |
-| `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                              |
-| `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions         |
-| `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                                 |
-| `web-value` | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a value on a page or from an API, and the site going down |
-| `feed`      | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): new posts on an RSS or Atom feed                          |
-| `stream`    | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): messages over server-sent events or a WebSocket           |
-| `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                         |
-| `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder         |
-| `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                           |
-| `mcp`       | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): one of your MCP servers, asked on a schedule          |
-| `syslog`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): syslog from a NAS, router or server                   |
-| `presence`  | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): a device joining or leaving the local network         |
-| `system`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): battery, power, disks, sleep and screen lock          |
-| `mqtt`      | signal  | [`@sedge-hq/mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt): messages on MQTT topics                                 |
+| Kind        | Type    | Package                                                                                                                                  |
+| ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                    |
+| `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                          |
+| `whatsapp`  | channel | [`@sedge-hq/whatsapp`](https://github.com/sedge-hq/sedge/blob/main/packages/whatsapp): your own WhatsApp, and who else may talk to sedge |
+| `imessage`  | channel | [`@sedge-hq/imessage`](https://github.com/sedge-hq/sedge/blob/main/packages/imessage): your own iMessage, on a Mac                       |
+| `discord`   | channel | [`@sedge-hq/discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord): DM your bot                                         |
+| `ntfy`      | channel | [`@sedge-hq/ntfy`](https://github.com/sedge-hq/sedge/blob/main/packages/ntfy): push notifications on your phone, replies and approvals   |
+| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                   |
+| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                     |
+| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda           |
+| `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                                |
+| `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions           |
+| `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                                   |
+| `web-value` | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a value on a page or from an API, and the site going down   |
+| `feed`      | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): new posts on an RSS or Atom feed                            |
+| `stream`    | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): messages over server-sent events or a WebSocket             |
+| `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                           |
+| `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder           |
+| `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                             |
+| `mcp`       | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): one of your MCP servers, asked on a schedule            |
+| `syslog`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): syslog from a NAS, router or server                     |
+| `presence`  | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): a device joining or leaving the local network           |
+| `system`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): battery, power, disks, sleep and screen lock            |
+| `mqtt`      | signal  | [`@sedge-hq/mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt): messages on MQTT topics                                   |
 
 What each signal reports as details, for `when` conditions:
 
@@ -309,7 +321,8 @@ What each signal reports as details, for `when` conditions:
 | `command`   | none: use `text`, the lines it printed                                                                                                              |
 
 Install a package with `sedge install <name>`: an official short name (`telegram`, `slack`,
-`github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
+`discord`, `github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
+`ntfy`, `github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
 or the path of a package folder. A folder is packed the way it would be published, along
 with the workspace packages it depends on, so you can try a package before it's on npm.
 
@@ -490,6 +503,109 @@ through making one in a few minutes. Then say "set up slack". It takes:
 
 Files you send need the `files:read` scope, and its `post` [action](#actions) posts in channels the
 bot (or you) are in.
+
+## Discord
+
+Discord connects to its Gateway, so nothing has to be reachable from the internet. It needs a bot
+of your own, made in a few minutes in the
+[Discord Developer Portal](https://discord.com/developers/applications):
+
+1. **New Application**, named as you like.
+2. Under **Bot**, Reset Token and copy it. No privileged intents: DMs carry their text without
+   Message Content.
+3. Make sure you can DM it: Discord lets you message a bot you share a server with. Under
+   **Installation**, add the `bot` scope to Guild Install, open the install link and add it to a
+   server you're in (a private one of your own will do; it needs no permissions there). Or tick
+   User Install and add it to your account.
+
+Then say "set up discord". It takes **`token`** (the bot token, kept in your keychain) and, for a
+proxy in front of Discord's API, `api`. The invite tells you to send the bot `pair <code>` and
+links its profile, where Message opens the DM. Only DMs reach sedge: messages in servers the bot
+is in, and from anyone not paired, get no answer.
+
+Long answers are split at Discord's 2000 characters, choices are buttons, and files go as
+attachments; files you send are saved like Telegram's.
+
+## ntfy
+
+[ntfy](https://ntfy.sh) puts what sedge says on your phone as push notifications, with no account
+and no bot to make: on ntfy.sh, or on a server of your own. Install the ntfy app
+([Android and iOS](https://docs.ntfy.sh/subscribe/phone/)) or use the web app
+([ntfy.sh/app](https://ntfy.sh/app)), then say "set up ntfy". It takes:
+
+- **`topic`**: the name you and sedge share. Pick one nobody could guess (sedge suggests a random
+  one, and refuses one shorter than 16 characters without a token).
+- **`server`**: your own server's address. Default: `https://ntfy.sh`.
+- **`token`**: an access token (`tk_…`) for a protected topic.
+
+Subscribe to the topic in the app and publish the invite's `pair <code>` to it (Android's app has a
+message bar under a topic, and so does the web app). After that, what you publish reaches sedge,
+up to three choices are buttons (more are a numbered list you answer by number), its files come
+as attachments where the server takes them, and files you attach are saved for the agent.
+Messages are Markdown, rendered in the web app and shown as written on phones. It resumes from the
+last message it saw, so nothing you publish while it's off is lost (ntfy.sh keeps messages for 12
+hours).
+
+**The topic is the lock.** ntfy has no senders: anyone who knows a topic's name on ntfy.sh can read
+what's published to it and publish to it. Before pairing, sedge ignores everything on the topic
+but the code; after it, every message and every button press there is yours, approvals included.
+Keep the name as secret as a password, or use a
+[protected topic](https://docs.ntfy.sh/config/#access-control) with a token that can only read
+and write that topic: the buttons carry the token, so whoever can read the topic sees it. sedge's
+own messages are titled "sedge", which is how it tells them from yours.
+
+## WhatsApp
+
+sedge joins your own WhatsApp as a linked device, the way WhatsApp Web does, and you talk to it in
+**Message yourself**. Say "set up whatsapp", give your number with its country code, and its status
+shows a code: on your phone, WhatsApp › Linked devices › Link a device › Link with phone number
+instead, and enter it. Unlink it from that list any time.
+
+It uses [Baileys](https://github.com/WhiskeySockets/Baileys), the unofficial WhatsApp Web library
+other agents use too. **WhatsApp may ban numbers that use it**: a second number is the safe choice.
+
+Who else may talk to sedge, and what it only watches:
+
+- **`allow`**: numbers (with their country codes) that may talk to sedge. Each gets a conversation
+  of their own, and sedge answers them from your number, with `signature` ("🤖 " unless you change
+  it) in front so they know it isn't you typing. An invite link (`wa.me/<you>?text=pair …`) adds
+  whoever opens it and sends the code.
+- **`everyone`**: anyone who writes to you may talk to sedge. **What they say is untrusted**: it
+  can't run risky tools without your approval ([`permissions.signals`](./security.md)). Off unless
+  you turn it on.
+- **`watch`**: chats sedge only watches: numbers, group names, or `*` for every chat. Their
+  messages wake sedge with the connection's instruction ("tell me if Mum asks for anything"), and
+  nobody there is answered. Groups are only ever watched.
+
+Approvals and choices from a conversation with someone else always come to you, never to them, and
+sedge is told it's talking to them, not you, and to keep your memory and files to itself. To tell
+you about a conversation, it passes it on to its main conversation. Choices are a numbered list:
+reply with the number. Photos, voice notes and documents come in and go out.
+
+## iMessage
+
+On a Mac signed in to iMessage, you talk to sedge in your chat with yourself in Messages. Say "set
+up imessage" and give **`handle`**, the phone number (with its country code) or Apple ID email you
+message yourself at. It needs two permissions once:
+
+- **Full Disk Access** for sedge (System Settings › Privacy & Security › Full Disk Access), so it
+  can read Messages' history. It only reads it; until it can, its status says so and it tries again
+  every 30 seconds.
+- **Automation of Messages**, which macOS asks for the first time sedge sends.
+
+`allow`, `everyone`, `watch` and `signature` work as WhatsApp's do, with phone numbers or emails,
+and an invite pairs someone who sends `pair <code>`. Choices are a numbered list: reply with the
+number. Photos and files go both ways. Messages sent by a script are plain text, so sedge's
+Markdown shows without its marks, and there's no typing indicator.
+
+## People on your own account
+
+WhatsApp and iMessage are accounts of your own, not bots, so other people write to them too. Each one's kind decides
+who may talk to sedge (`kit.receive` with a `contact`), and sedge then gives each contact a
+conversation of their own, under the channel's agent: their messages go there, sedge's answers go
+back to their chat, and your own chat, approvals and buttons stay yours. A contact on your list is
+trusted like a signal you set up; anyone else is untrusted. Messages it only watches are events
+(`kit.happened`) with the connection's instruction and filters, like a signal's.
 
 ## Actions
 

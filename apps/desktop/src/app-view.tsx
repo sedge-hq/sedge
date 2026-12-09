@@ -6,6 +6,8 @@
 import { cleanup, colorScheme, effect, signal, Text, untracked, View, WebView } from 'nsh';
 import type { WebViewRef } from 'nsh';
 import { pageDocument } from './app-page';
+import { pointedPart, type PointedPart } from './point';
+import { snapshots as openSnapshots } from './app-panels';
 import { apps, type AppEntry, type AppSnapshot } from './apps';
 import { chooseOption } from './modelpicker';
 import { daemon, failure } from './store';
@@ -54,6 +56,29 @@ export function watchPages() {
     void go();
 }
 
+/** DEV ONLY: each app's web view shown last, for the dev command that clicks in a page. */
+const devViews = new Map<string, WebViewRef>();
+/**
+ * DEV ONLY: the pointer moved to (`x`, `y`) of an app's page and clicked there (`shift` held), as
+ * events in the page: the web view takes no input from the app without the `input` capability.
+ */
+export const devClickIn = (name: string, x: number, y: number, shift = false) =>
+    devViews.get(name)?.injectJavaScript(
+        `(() => { const at = { clientX: ${x}, clientY: ${y}, bubbles: true, cancelable: true, shiftKey: ${shift} };
+        const el = document.elementFromPoint(${x}, ${y}); if (!el) return;
+        for (const type of ['mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+          el.dispatchEvent(new MouseEvent(type, at)); })()`,
+    );
+
+/** DEV ONLY: logs what pointing holds in an app's page (point.js). */
+export const devProbe = (name: string) =>
+    void devViews
+        .get(name)
+        ?.evaluate(
+            `JSON.stringify({ point: window.__sedgePoint({}), marks: [...document.querySelectorAll('[data-sedge-point]')].map((m) => m.style.cssText.slice(0, 160)) })`,
+        )
+        .then((r) => console.log(`dev probe: ${JSON.stringify(r.value)}`));
+
 /** Reloads asked for, by app: each open view of it starts its page again when its count goes up. */
 const reloads = signal<Record<string, number>>({});
 
@@ -81,6 +106,20 @@ export function AppView(props: {
     onOpen?: () => void;
     /** Ask sedge to fix what went wrong. */
     onFix?: (error: string) => void;
+    /**
+     * Look at the page's layout once it's up and settled (page-kit/check.js), and say what's
+     * wrong: for an app a chat just saved.
+     */
+    onChecked?: (result: {
+        problems: ReadonlyArray<string>;
+        widths: ReadonlyArray<number>;
+    }) => void;
+    /** Pointing at a part of the page is on (point.js): a click picks the part under the pointer. */
+    pointing?: () => boolean;
+    /** The parts picked that keep their outline (by the page's id): the rest lose it. */
+    pointed?: () => ReadonlyArray<number>;
+    /** A part was picked (`more`: shift-click, beside the others), or null: pointing ended. */
+    onPoint?: (part: PointedPart | null, more: boolean) => void;
 }) {
     const doc = signal<string | null>(null);
     const problem = signal('');
@@ -139,6 +178,7 @@ export function AppView(props: {
                     // Saved again (by sedge, a workflow or you): the new page, now.
                     if (last && snapshot.page !== last.page) void load();
                     last = snapshot;
+                    openSnapshots.set({ ...openSnapshots(), [props.name]: snapshot });
                     post({ kind: 'state', state: shaped(snapshot) });
                 },
                 (id) => (streamId = id),
@@ -173,6 +213,18 @@ export function AppView(props: {
     effect(() => {
         const theme = colorScheme() === 'dark' ? 'dark' : 'light';
         untracked(() => post({ kind: 'theme', theme }));
+    });
+
+    /** Whether the page points, and which picked parts stay outlined. */
+    const pointMessage = () => ({
+        kind: 'point',
+        on: props.pointing?.() ?? false,
+        keep: [...(props.pointed?.() ?? [])],
+    });
+    effect(() => {
+        if (!loaded()) return;
+        const message = pointMessage();
+        untracked(() => post(message));
     });
 
     // Sedge's requests to this page, through ui-sdk's agent bridge.
@@ -259,6 +311,11 @@ export function AppView(props: {
             }
             case 'open':
                 return props.onOpen?.();
+            case 'point': {
+                const raw = (message as { part?: unknown }).part;
+                const more = (message as { more?: unknown }).more === true;
+                return props.onPoint?.(raw === null ? null : pointedPart(raw), more);
+            }
             case 'error':
                 pageErrors.set({ ...pageErrors(), [props.name]: message.text ?? 'it failed' });
                 return;
@@ -278,7 +335,10 @@ export function AppView(props: {
         >
             <If when={doc()}>
                 <WebView
-                    ref={(r) => (ref = r)}
+                    ref={(r) => {
+                        ref = r;
+                        devViews.set(props.name, r);
+                    }}
                     html={doc()!}
                     incognito
                     allowNavigation={[]}
@@ -294,6 +354,19 @@ export function AppView(props: {
                         post({ kind: 'theme', theme: colorScheme() === 'dark' ? 'dark' : 'light' });
                         post({ kind: 'view', view: props.view, size });
                         if (last) post({ kind: 'state', state: shaped(last) });
+                        // Looked at once it has drawn its data and charts have animated in.
+                        const onChecked = props.onChecked;
+                        if (onChecked)
+                            setTimeout(() => {
+                                if (ended) return;
+                                ask('check', {}).then(
+                                    (result) =>
+                                        onChecked(
+                                            result as { problems: string[]; widths: number[] },
+                                        ),
+                                    () => undefined,
+                                );
+                            }, 2500);
                     }}
                     onMessage={(e) => void onMessage(e.data)}
                     // A change of the page's own # isn't a problem: the page stays (its routing,

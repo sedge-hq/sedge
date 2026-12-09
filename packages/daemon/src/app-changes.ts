@@ -75,7 +75,7 @@ export interface WrittenRecord {
 export interface PageRequest {
     readonly id: string;
     readonly app: string;
-    readonly op: 'snapshot' | 'query' | 'act';
+    readonly op: 'snapshot' | 'query' | 'act' | 'check';
     readonly input: unknown;
 }
 

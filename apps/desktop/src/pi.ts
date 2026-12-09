@@ -184,6 +184,12 @@ export class PiSession {
     readonly items = signal<Item[]>([]);
     /** The app open beside this chat (one it made, or one you opened from its card). */
     readonly beside = signal<Made | null>(null);
+    /**
+     * An app this chat just saved, to look at once its page is up (BesideApp): what's wrong with
+     * its layout goes back to the chat to fix. `rounds` counts the looks in a row that found
+     * something, so it doesn't go on forever.
+     */
+    readonly checking = signal<{ name: string; rounds: number } | null>(null);
     readonly busy = signal(false);
     /** What's queued while a run goes (queue_update): steering first, then follow-ups. */
     readonly queue = signal<{ steering: string[]; followUp: string[] }>({
@@ -940,7 +946,14 @@ export class PiSession {
                     // An app sedge just saved here opens beside the chat, as it's made and changed.
                     const call = this.items().find((i) => i.id === r.toolCallId);
                     const made = call?.kind === 'tool' ? madeBy(call) : null;
-                    if (made?.kind === 'app') this.beside.set(made);
+                    if (made?.kind === 'app') {
+                        this.beside.set(made);
+                        const was = this.checking();
+                        this.checking.set({
+                            name: made.name,
+                            rounds: was?.name === made.name ? was.rounds : 0,
+                        });
+                    }
                     // An MCP server added or removed here: this chat reads mcp.json again once
                     // the turn ends, so /mcp (and its sign-in) knows it.
                     if (

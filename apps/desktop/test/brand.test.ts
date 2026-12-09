@@ -26,6 +26,19 @@ describe('brand marks', () => {
         expect(svg(markSource('chat', '#fff'))).toContain('stroke="#fff"');
     });
 
+    it('draws each chat channel with its own mark', () => {
+        for (const [kind, mark] of [
+            ['telegram', 'telegram'],
+            ['whatsapp', 'whatsapp'],
+            ['imessage', 'imessage'],
+            ['discord', 'discord'],
+            ['ntfy', 'ntfy'],
+        ] as const) {
+            expect(kindMark(kind)).toBe(mark);
+            expect(svg(markSource(kindMark(kind), '#fff'))).toContain(BRANDS[mark].path);
+        }
+    });
+
     it('maps the providers sedge signs in to onto their marks', () => {
         expect(providerMark('anthropic')).toBe('anthropic');
         expect(providerMark('google')).toBe('googlegemini');
@@ -40,6 +53,8 @@ describe('brand marks', () => {
         for (const kind of [
             'telegram',
             'slack',
+            'discord',
+            'ntfy',
             'mail',
             'github',
             'web',
@@ -50,5 +65,6 @@ describe('brand marks', () => {
             expect(markSource(kindMark(kind), '#000')).toMatch(/^data:image\/svg\+xml/);
         expect(kindMark('telegram') in BRANDS).toBe(true);
         expect(kindMark('mqtt') in BRANDS).toBe(true);
+        expect(kindMark('discord') in BRANDS).toBe(true);
     });
 });

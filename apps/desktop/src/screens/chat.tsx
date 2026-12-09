@@ -76,12 +76,13 @@ import { bindDraft, drafts, saveDraft } from '../drafts';
 import { onboardingOpen } from '../onboarding';
 import { draftKey, front } from '../sessions';
 import { pi } from '../store';
-import { withoutContext } from '../ask-places';
+import { pointedLabels, withoutContext } from '../ask-places';
+import { chipLabel, pointedContext, type PointedPart } from '../point';
 import { besideFor, chatMoved } from '../tabs';
 import { switcherOpen } from '../sidebar';
 import { C, R, S, SEDGE, T, z, DANGER, DANGER_EDGE } from '../theme';
 import { SecretField } from '../secret-field';
-import { Button, Chip, Composer, Header, IconButton, tip } from '../ui';
+import { Button, Chip, Composer, Header, IconButton, Tag, tip } from '../ui';
 
 /** The readable column. */
 const COLUMN = 760;
@@ -110,6 +111,11 @@ const composer: { field?: InputRef } = {};
 /** Files and images going with the next message; kept with the draft. */
 export const chatAttachments = signal<Attachment[]>([]);
 bindDraft(chatKey, chatDraft, caret, chatAttachments);
+
+/** Pointing at a part of the app beside the chat: the next click on its page picks one. */
+export const besidePointing = signal(false);
+/** Parts of the app beside the chat pointed at, going with the next message. */
+export const chatPointed = signal<{ app: string; parts: PointedPart[] } | null>(null);
 
 /** What `startChat` last put in the composer. */
 let started = '';
@@ -509,9 +515,35 @@ function MadeCard(props: { made: () => Made; about?: boolean }) {
     );
 }
 
+/** Looks in a row that may each send problems back: then it's the user's to judge. */
+const CHECK_ROUNDS = 2;
+
+/**
+ * What the layout check found on an app this chat just saved: sent back to the chat to fix, like
+ * a person looking at it would, at most twice in a row.
+ */
+function looked(name: string, problems: ReadonlyArray<string>, widths: ReadonlyArray<number>) {
+    const pending = pi.checking();
+    if (!pending || pending.name !== name) return;
+    if (!problems.length || pending.rounds >= CHECK_ROUNDS) {
+        pi.checking.set(null);
+        return;
+    }
+    pi.checking.set({ name, rounds: pending.rounds + 1 });
+    const where = widths.length ? ` (at ${widths.join(', ')} points wide)` : '';
+    pi.prompt(
+        `[Checked: sedge looked at the app "${name}" beside this chat${where}, and a person would see this is wrong:\n${problems.map((p) => `- ${p}`).join('\n')}\nFix it (read it with \`app\` if you need to) and save it again; say nothing about this check unless you can't fix something.]`,
+    );
+}
+
 /** The app open beside the chat: live, so each change sedge saves shows as it's made. */
 function BesideApp(props: { name: string }) {
     const app = () => appOf(props.name);
+    // Closing it (or showing another app) stops pointing, and lets go of its parts.
+    cleanup(() => {
+        besidePointing.set(false);
+        if (chatPointed()?.app === props.name) chatPointed.set(null);
+    });
     // Just made: the list of apps may not have it yet.
     if (!app()) void loadApps();
     return (
@@ -542,6 +574,16 @@ function BesideApp(props: { name: string }) {
                     >
                         {app()?.entry.title ?? props.name}
                     </Text>
+                    <View
+                        tooltip={tip('Point at a part of the page to ask about it (Esc to stop)')}
+                    >
+                        <IconButton
+                            name="pick"
+                            label="Point at a part"
+                            active={besidePointing()}
+                            onPress={() => besidePointing.set(!besidePointing())}
+                        />
+                    </View>
                     <View tooltip={tip('Reload the app')}>
                         <IconButton
                             name="retry"
@@ -565,8 +607,32 @@ function BesideApp(props: { name: string }) {
                         name={props.name}
                         view="page"
                         onOpen={() => openApp(props.name)}
+                        pointing={besidePointing}
+                        pointed={() =>
+                            chatPointed()?.app === props.name
+                                ? chatPointed()!.parts.map((p) => p.id)
+                                : []
+                        }
+                        onPoint={(part, more) => {
+                            // The part first: stopping says which parts keep their outline.
+                            if (part) {
+                                const had = chatPointed();
+                                const parts = had?.app === props.name ? had.parts : [];
+                                chatPointed.set({
+                                    app: props.name,
+                                    parts: [...parts.filter((p) => p.id !== part.id), part],
+                                });
+                            }
+                            if (!more) besidePointing.set(false);
+                            if (part) composer.field?.focus();
+                        }}
                         onFix={(error) =>
                             chatDraft.set(`The app's page shows this error: ${error}\nFix it.`)
+                        }
+                        onChecked={
+                            pi.checking()?.name === props.name
+                                ? (result) => looked(props.name, result.problems, result.widths)
+                                : undefined
                         }
                     />
                 </If>
@@ -645,6 +711,21 @@ function ChatItem(props: { item: () => Item }) {
                                 )}
                             >
                                 {(f) => <FileChip name={f()} />}
+                            </Each>
+                        </View>
+                    </If>
+                    <If when={pointedLabels(it().text).length}>
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                flexWrap: 'wrap',
+                                justifyContent: 'flex-end',
+                                gap: S.sm,
+                                maxWidth: '82%',
+                            }}
+                        >
+                            <Each of={pointedLabels(it().text)}>
+                                {(label) => <Tag icon="pick" label={label()} />}
                             </Each>
                         </View>
                     </If>
@@ -1037,34 +1118,7 @@ type UserItem = Extract<Item, { kind: 'user' }>;
 
 /** A file that went with a message: its icon and name. */
 function FileChip(props: { name: string }) {
-    return (
-        <View
-            style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: S.xs + 2,
-                height: z(30),
-                paddingHorizontal: S.sm + 2,
-                borderRadius: R.md,
-                borderWidth: 1,
-                borderColor: C().border,
-                backgroundColor: C().raised,
-            }}
-        >
-            <Icon name="file" size={14} color={C().fg2} />
-            <Text
-                style={{
-                    fontSize: T.ui,
-                    color: C().fg,
-                    numberOfLines: 1,
-                    textOverflow: 'ellipsis',
-                    maxWidth: z(220),
-                }}
-            >
-                {props.name}
-            </Text>
-        </View>
-    );
+    return <Tag icon="file" label={props.name} />;
 }
 
 /** One attachment in the composer: a thumbnail (click to see it) or a file chip, and × to remove. */
@@ -1167,16 +1221,22 @@ const SOURCE_COLOR: Record<NonNullable<Suggestion['source']>, string> = {
 
 /** What Return does: resend an edit (forking before it), or send / queue / steer the text. */
 export async function sendComposer(text: string, other = false) {
-    const trimmed = text.trim();
-    const atts = /^[/!]/.test(trimmed)
-        ? []
-        : chatAttachments().filter((a) => a.kind !== 'unsupported');
+    let trimmed = text.trim();
+    const command = /^[/!]/.test(trimmed);
+    const atts = command ? [] : chatAttachments().filter((a) => a.kind !== 'unsupported');
+    const pointed = command || editing() ? null : chatPointed();
+    if (pointed && !trimmed) return showToast('Say what you want to know or change about it.');
     if (!trimmed && !atts.length) return;
     const problem = problemWith(atts);
     if (problem) return showToast(problem);
     // Whatever comes to the front meanwhile, this goes to the chat it was typed in.
     const chat = front();
     chatDraft.set('');
+    if (pointed) {
+        chatPointed.set(null);
+        const app = appOf(pointed.app);
+        trimmed = `${pointedContext(pointed.parts, { name: pointed.app, title: app?.entry.title ?? pointed.app })}\n\n${trimmed}`;
+    }
     if (atts.length || chatAttachments().length) chatAttachments.set([]);
     const edit = editing();
     if (edit) {
@@ -1999,8 +2059,39 @@ export function Chat() {
                         onChange={(v) => draft.set(v)}
                         canSend={() => chatAttachments().some((a) => a.kind !== 'unsupported')}
                         above={
-                            <If when={chatAttachments().length > 0}>
+                            <If when={chatAttachments().length > 0 || chatPointed()}>
                                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                                    <Each
+                                        of={chatPointed()?.parts ?? []}
+                                        key={(p: PointedPart) => p.id}
+                                    >
+                                        {(p) => (
+                                            <View
+                                                tooltip={tip(
+                                                    'Your message is about this part. Remove it',
+                                                )}
+                                            >
+                                                <Chip
+                                                    icon="pick"
+                                                    label={`${chipLabel(p())} ×`}
+                                                    active
+                                                    onPress={() => {
+                                                        const left = (
+                                                            chatPointed()?.parts ?? []
+                                                        ).filter((x) => x.id !== p().id);
+                                                        chatPointed.set(
+                                                            left.length
+                                                                ? {
+                                                                      app: chatPointed()!.app,
+                                                                      parts: left,
+                                                                  }
+                                                                : null,
+                                                        );
+                                                    }}
+                                                />
+                                            </View>
+                                        )}
+                                    </Each>
                                     <Each of={chatAttachments()} key={(a: Attachment) => a.id}>
                                         {(a) => (
                                             <AttachmentChip

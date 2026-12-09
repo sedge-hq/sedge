@@ -22,8 +22,15 @@ dashboard: a money cockpit, a trip planner, mission control for your agents…),
 where the data comes from, sets up what's missing (it can install a package, connect a signal or
 [add an MCP server](./mcp-and-skills.md#add-mcp-servers)), builds the page and shows you what it
 will make: what the app reads, what it may do, and whether your changes become events. It's made
-when you say yes. A page that can't work (buttons with no script behind them, a call `sedge` doesn't
-have) goes back to sedge with what's wrong before you're asked.
+when you say yes. An app that doesn't build (a typo, an import that isn't there) goes back to sedge
+with the file and line before you're asked, and sedge fixes it.
+
+Once it's saved and open beside the chat, sedge looks at it the way you would: at the width it has,
+then as if it were 700 and 400 points wide. Anything past the edge, text cut off, blocks that
+overlap or sit a few points off one line, text too small to read, a script error or an empty page
+goes back to the chat, and sedge fixes it and saves again (at most twice in a row; after that it's
+yours to judge). You can ask for the same look any time ("check the spending app's layout"):
+it's `app_page` with `check`.
 
 In the desktop app, an app sedge makes in a chat opens beside the chat as soon as it's saved, and
 the chat shows a card for it: **Open** shows it beside the chat again, the other button opens it in
@@ -55,8 +62,16 @@ dashboard) to rename it in place, put it on a dashboard, ask sedge about it, rel
 
 ## What an app is
 
-Each app is a page built with [ui-sdk](https://ui-sdk.dev)'s components, in sedge's look (light and
-dark) or a look of its own when you ask for one. It runs in a web view that can load anything from
+Each app is a small React app that sedge writes and builds: [shadcn/ui](https://ui.shadcn.com)'s
+components on [ui-sdk](https://ui-sdk.dev), Tailwind, TanStack Router and Table, Recharts and
+lucide icons, plus sedge's own parts for what every data page needs (a header, stats in a row that
+divides evenly, cards side by side, a table with filters, search and sorting, "Updated 3 min. ago").
+Sedge writes only the app's own files; everything else is there already, the same for every app,
+which is why apps come out tidy and aligned whichever model writes them. It's built with Bun (which
+sedge is) when it's saved, in about a tenth of a second; the parts it's built from (the app SDK) are
+installed into sedge's home the first time, which needs the internet once. A small tile or an app
+from before can also be a single page of HTML. Either way it's in sedge's look (light and dark) or a
+look of its own when you ask for one. In sedge's look, as in a Mac app, you can select what's there to read or copy (text, code, fields) but not buttons, labels or tables. It runs in a web view that can load anything from
 the web (a library from a CDN, fonts, a chess engine built for the web) but can't navigate away,
 and it reaches sedge only through a bridge, for what you allowed when it was made. The card you
 approve names the hosts a page loads code from. A page can send what it shows anywhere it can
@@ -101,7 +116,7 @@ for the whole thing ("a dashboard of my CI, my open PRs and today's calendar"). 
 one page that lays everything out its own way, ask for an app instead ("a dashboard page of my CI
 and my PRs"): an app can read several sources.
 
-The grid is made of square cells, 24 columns wide (about 50 points each). Drag a tile by its top to move it and by its
+The grid is made of square cells, 48 columns wide (about 25 points each). Dashboards made when it was 24 columns wide are moved onto it once, every tile doubled, so they look as they did. Drag a tile by its top to move it and by its
 corner to resize it; the others make room, and the grid shows where it will land. A tile's menu
 opens it in a tab, refreshes it, sets how often it asks for new data, or takes it off the
 dashboard (the app stays). An app can be on several dashboards: change it once and every tile
@@ -120,6 +135,37 @@ and a pattern over it (the grid's own cells, dots or lines). sedge's colours and
 light and a dark version; yours are the same in both, with the pattern drawn to show on them. Sedge can
 set the fill and the pattern when you ask; the picture is yours to choose, and sedge changing the
 dashboard keeps it.
+
+## Its bar
+
+At the top of an app's tab:
+
+- **Updated 3 min. ago**: when anything it shows last changed (a record, a source, its page).
+- **Sources**: where its data comes from. Its records, and each source: what it is (an MCP tool, a
+  signal, workflow runs…), how it stays current (asked every 5 minutes while it's open, or live as
+  events come in), when it last did or why it couldn't, and what it holds now. An MCP source has a
+  button to ask it now. To read something else, or on another schedule, or when a signal fires, ask
+  sedge.
+- **History**: every version sedge saved, newest first, with who saved it (sedge, another agent, or
+  you going back) and when. **Go back** makes an older version the current one again; its records
+  stay as they are, and what it was stays in the history. The last 50 versions are kept.
+- **Point** (the pointer in a dashed box): click a part of the page to ask about it. See
+  [Point at a part](#point-at-a-part).
+- **Ask sedge**, and **More**: put it on a dashboard, its icon and colour, **Export** (its records as
+  CSV or JSON, or a copy of the page as HTML that opens in any browser with what it showed, and
+  changes nothing), and remove it. Exports go to your Downloads folder.
+
+## Point at a part
+
+To ask about one part of an app ("make this chart taller", "why is this empty?"), click **Point** in
+its bar, or in the bar of an app open beside a chat. The part under the pointer is outlined with what
+it is (`chart "Spending by month"`, `stat "Picked with changes"`); **↑** widens it to the part around
+it and **↓** goes back. Click to pick it: Ask sedge opens with the part above your message (beside a
+chat, it goes in the chat's box), and it keeps a dashed outline until you send. Shift-click picks
+more than one, and **Esc** stops pointing.
+
+Sedge gets what you pointed at with your message: what it is and where, its text, its classes and the
+start of its HTML, enough to find it in the app's files. Your message shows the parts as chips.
 
 ## Keeping current
 
@@ -145,6 +191,8 @@ works the same.
 
 ## Where they live
 
-An app's entry is in `config.json` under [`apps`](./configuration.md), its page in `apps/<name>.html`
-in sedge's home, and its records in sedge's database. Dashboards are under `dashboards`. Agents'
+An app's entry is in `config.json` under [`apps`](./configuration.md), its files in
+`apps/<name>/src` and its built page in `apps/<name>.html` in sedge's home, its versions in
+`apps/.history/<name>`, and its records in sedge's database. The app SDK is installed in
+`app-sdk/` there. Dashboards are under `dashboards`. Agents'
 file tools can't write into the apps folder: apps are made through `save_app`, which asks you.

@@ -135,6 +135,12 @@ for (const { os, cpu } of targets) {
     await cp(join(pi, 'README.md'), join(bin, 'README.md'));
     // The skills sedge ships (core's builtin-skills.ts finds them here).
     await cp(join(root, 'skills'), join(bin, 'skills'), { recursive: true });
+    // The app SDK, without its node_modules: the daemon installs it into sedge's home the first
+    // time an app is built (app-build.ts finds it here).
+    await cp(join(root, 'app-sdk'), join(bin, 'app-sdk'), {
+        recursive: true,
+        filter: (path) => !path.split(/[\\/]/).includes('node_modules'),
+    });
     // The browser sedge drives (daemon/browser.ts looks beside sedge first): the pinned build,
     // checked against its checksum. Windows on ARM has none; there sedge says so when asked.
     const browserOs = os === 'windows' ? 'win32' : os;

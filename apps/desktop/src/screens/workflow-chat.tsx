@@ -15,7 +15,7 @@ import {
     type ScrollRef,
     type Signal,
 } from 'nsh';
-import { ASK_CONTEXT } from '../ask-places';
+import { pointedLabels, withoutContext } from '../ask-places';
 import { outlineOf, type Workflow } from '../../../../packages/core/src/workflow-graph';
 import {
     fromFile,
@@ -28,6 +28,7 @@ import {
     type Attachment,
 } from '../attachments';
 import { showToast } from '../chatmeta';
+import { chipLabel, pointedContext, type PointedPart } from '../point';
 import { type Item, type PiSession } from '../pi';
 import {
     MODE_LABEL,
@@ -43,26 +44,55 @@ import { Menu } from 'nsh/desktop';
 import { submit, type SlashUi } from '../slash';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { SecretField } from '../secret-field';
-import { Button, Chip, Composer, Muted, Suggestions, tip } from '../ui';
+import { Button, Chip, Composer, Muted, Suggestions, Tag, tip } from '../ui';
 
-/** Each place's chat, with what's typed and attached in it: started the first time it opens. */
+/**
+ * Each place's chat, with what's typed and attached in it, and the parts of its page you pointed
+ * at: started the first time it opens.
+ */
 const places = new Map<
     string,
-    { session: PiSession; typed: Signal<string>; attached: Signal<Attachment[]> }
+    {
+        session: PiSession;
+        typed: Signal<string>;
+        attached: Signal<Attachment[]>;
+        pointed: Signal<PointedPart[]>;
+    }
 >();
+/** Counts the places started, so reading one that isn't yet follows it once it is. */
+const made = signal(0);
 const placeOf = (key: string) => {
     let place = places.get(key);
     if (!place) {
         const session = makeChat();
         session.start();
-        place = { session, typed: signal(''), attached: signal<Attachment[]>([]) };
+        place = {
+            session,
+            typed: signal(''),
+            attached: signal<Attachment[]>([]),
+            pointed: signal<PointedPart[]>([]),
+        };
         places.set(key, place);
+        made.update((n) => n + 1);
     }
     return place;
 };
 
 /** Puts a message in a place's box, ready to send (an app's "Ask sedge to fix it"). */
 export const draftIn = (key: string, text: string) => placeOf(key).typed.set(text);
+
+/** The parts of the page pointed at for a place's next message. */
+export const pointedIn = (key: string): PointedPart[] => {
+    // Reading doesn't start the place's chat: `made` brings a place started later in.
+    made();
+    return places.get(key)?.pointed() ?? [];
+};
+
+/** Adds a part you pointed at to a place's next message (`more`: beside the ones there already). */
+export const pointIn = (key: string, part: PointedPart, more = false) => {
+    const { pointed } = placeOf(key);
+    pointed.set(more ? [...pointed().filter((p) => p.id !== part.id), part] : [part]);
+};
 
 /** Takes a saved Ask sedge conversation into its place's panel, to carry on from (from history). */
 export const adoptAsk = async (key: string, file: string) => {
@@ -96,9 +126,6 @@ export const sendIn = (key: string, text: string) => {
     return send !== undefined;
 };
 
-/** What each message says first: the context, which the panel doesn't show again. */
-const CONTEXT = ASK_CONTEXT;
-
 /** What sedge is told about the canvas with each message: the workflow open, as it is now. */
 const context = (name: string | null, workflow: Workflow | null, dirty: boolean) =>
     name && workflow
@@ -127,7 +154,7 @@ function Line(props: { item: () => Item; session: PiSession }) {
                                 flexDirection: 'row',
                                 flexWrap: 'wrap',
                                 gap: S.xs,
-                                marginBottom: it().text.replace(CONTEXT, '').trim() ? S.xs : 0,
+                                marginBottom: withoutContext(it().text).trim() ? S.xs : 0,
                             }}
                         >
                             <Each
@@ -149,9 +176,23 @@ function Line(props: { item: () => Item; session: PiSession }) {
                             </Each>
                         </View>
                     </If>
-                    <If when={it().text.replace(CONTEXT, '').trim()}>
+                    <If when={pointedLabels(it().text).length}>
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                flexWrap: 'wrap',
+                                gap: S.xs,
+                                marginBottom: S.xs,
+                            }}
+                        >
+                            <Each of={pointedLabels(it().text)}>
+                                {(label) => <Tag icon="pick" label={label()} />}
+                            </Each>
+                        </View>
+                    </If>
+                    <If when={withoutContext(it().text).trim()}>
                         <Text style={{ fontSize: T.ui, color: C().fg, userSelect: 'text' }}>
-                            {it().text.replace(CONTEXT, '')}
+                            {withoutContext(it().text)}
                         </Text>
                     </If>
                 </View>
@@ -285,7 +326,7 @@ export function AskPanel(props: {
     placeholder: string;
     onSettled: () => void;
 }) {
-    const { session, typed, attached } = placeOf(props.place);
+    const { session, typed, attached, pointed } = placeOf(props.place);
     let list: ScrollRef | undefined;
     let wasBusy = false;
     /** The conversations that worked on this place, newest first (ask-threads.ts). */
@@ -375,9 +416,13 @@ export function AskPanel(props: {
         if (!text && !atts.length) return;
         const problem = problemWith(atts);
         if (problem) return showToast(problem);
+        if (!text && pointed().length)
+            return showToast('Say what you want to know or change about it.');
         typed.set('');
         attached.set([]);
-        const said = `${props.context()}\n\n${text}`;
+        const parts = pointed();
+        pointed.set([]);
+        const said = [props.context(), pointedContext(parts), text].filter(Boolean).join('\n\n');
         if (!atts.length) return session.prompt(said);
         const { message, images } = toPrompt(said, atts);
         session.prompt(message, 'followUp', images);
@@ -476,8 +521,26 @@ export function AskPanel(props: {
                 }}
                 onDrop={(e) => void readDropped(e).then(attach)}
                 above={
-                    <If when={attached().length}>
+                    <If when={attached().length || pointed().length}>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.xs }}>
+                            <Each of={pointed()} key={(p: PointedPart) => p.id}>
+                                {(p) => (
+                                    <View
+                                        tooltip={tip('Your question is about this part. Remove it')}
+                                    >
+                                        <Chip
+                                            icon="pick"
+                                            label={`${chipLabel(p())} ×`}
+                                            active
+                                            onPress={() =>
+                                                pointed.set(
+                                                    pointed().filter((x) => x.id !== p().id),
+                                                )
+                                            }
+                                        />
+                                    </View>
+                                )}
+                            </Each>
                             <Each of={attached()} key={(a: Attachment) => a.id}>
                                 {(a) => (
                                     <View tooltip={tip(a().problem ?? 'Remove it')}>

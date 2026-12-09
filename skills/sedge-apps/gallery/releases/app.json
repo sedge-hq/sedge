@@ -1,0 +1,180 @@
+{
+    "about": "What's on main but not shipped yet: the commits on main that aren't on production, who they're from and how old the oldest is, as stats, two charts and a table with filters and search. Built from sedge's parts (Page, PageHeader, StatGrid, Stat, CardGrid, DataTable, Updated) and shadcn's Card and Chart. Start here for any data page or dashboard: stats, charts, tables, lists.",
+    "entry": {
+        "title": "Not shipped",
+        "description": "Commits on main that aren't on production",
+        "size": { "w": 32, "h": 24 },
+        "icon": "📦",
+        "color": "#4c8dff"
+    },
+    "records": [
+        {
+            "title": "feat(reports): export to CSV",
+            "date": "2026-10-21",
+            "sha": "7a97c64",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "fix(ui): align the filter bar on small screens",
+            "date": "2026-10-21",
+            "sha": "ccea71f",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "chore(deps): update the image pipeline",
+            "date": "2026-10-22",
+            "sha": "46d4ac7",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "feat(billing): add usage-based plans",
+            "date": "2026-10-23",
+            "sha": "d4341aa",
+            "author": "Ben Okafor",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(ui): align the filter bar on small screens",
+            "date": "2026-10-24",
+            "sha": "4a25e46",
+            "author": "Chen Wei",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(mail): wrap long subjects",
+            "date": "2026-10-25",
+            "sha": "5660022",
+            "author": "Chen Wei",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(sync): retry when the network drops",
+            "date": "2026-10-26",
+            "sha": "47adec2",
+            "author": "Chen Wei",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(ui): align the filter bar on small screens",
+            "date": "2026-10-27",
+            "sha": "9286a17",
+            "author": "Ben Okafor",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(mail): wrap long subjects",
+            "date": "2026-10-28",
+            "sha": "49c7b59",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "feat(billing): add usage-based plans",
+            "date": "2026-10-29",
+            "sha": "14c15c9",
+            "author": "Chen Wei",
+            "status": "Not on production"
+        },
+        {
+            "title": "fix(sync): retry when the network drops",
+            "date": "2026-10-30",
+            "sha": "b36cc9a",
+            "author": "Chen Wei",
+            "status": "Not on production"
+        },
+        {
+            "title": "feat(search): rank recent results higher",
+            "date": "2026-10-31",
+            "sha": "a2909cb",
+            "author": "Ben Okafor",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(mail): wrap long subjects",
+            "date": "2026-11-01",
+            "sha": "52175b7",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "feat(billing): add usage-based plans",
+            "date": "2026-11-02",
+            "sha": "b54a230",
+            "author": "Chen Wei",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "refactor(api): split the orders service",
+            "date": "2026-11-03",
+            "sha": "4a7a030",
+            "author": "Ana Ruiz",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(ui): align the filter bar on small screens",
+            "date": "2026-11-04",
+            "sha": "bc20f62",
+            "author": "Ben Okafor",
+            "status": "Not on production"
+        },
+        {
+            "title": "chore(deps): update the image pipeline",
+            "date": "2026-11-04",
+            "sha": "f74c381",
+            "author": "Chen Wei",
+            "status": "Not on production"
+        },
+        {
+            "title": "fix(mail): wrap long subjects",
+            "date": "2026-11-06",
+            "sha": "ae17584",
+            "author": "Chen Wei",
+            "status": "Not on production"
+        },
+        {
+            "title": "fix(ui): align the filter bar on small screens",
+            "date": "2026-11-07",
+            "sha": "22ed938",
+            "author": "Chen Wei",
+            "status": "Not on production"
+        },
+        {
+            "title": "feat(billing): add usage-based plans",
+            "date": "2026-11-08",
+            "sha": "5d02db4",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "chore(deps): update the image pipeline",
+            "date": "2026-11-09",
+            "sha": "ff47889",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "feat(reports): export to CSV",
+            "date": "2026-11-11",
+            "sha": "eaa1b29",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        },
+        {
+            "title": "refactor(api): split the orders service",
+            "date": "2026-11-11",
+            "sha": "9874f88",
+            "author": "Ana Ruiz",
+            "status": "Picked with changes"
+        },
+        {
+            "title": "fix(mail): wrap long subjects",
+            "date": "2026-11-11",
+            "sha": "3fc24ec",
+            "author": "Ana Ruiz",
+            "status": "Not on production"
+        }
+    ]
+}

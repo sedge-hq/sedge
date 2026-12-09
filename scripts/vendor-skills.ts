@@ -10,7 +10,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_BROWSER_VERSION, UI_SDK_VERSION } from '../packages/core/src/pins';
+import { AGENT_BROWSER_VERSION, SHADCN_VERSION, UI_SDK_VERSION } from '../packages/core/src/pins';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const skills = join(root, 'skills');
@@ -71,6 +71,64 @@ await writeFile(
     ),
 );
 
+// shadcn's skill lives in its repository, not its package: the files of the release sedge pins.
+const SHADCN_FILES = [
+    'SKILL.md',
+    'customization.md',
+    'rules/base-vs-radix.md',
+    'rules/chat.md',
+    'rules/composition.md',
+    'rules/forms.md',
+    'rules/icons.md',
+    'rules/styling.md',
+    'rules/ui-sdk.md',
+];
+const shadcnRaw = (path: string) =>
+    `https://raw.githubusercontent.com/shadcn-ui/ui/${encodeURIComponent(`shadcn@${SHADCN_VERSION}`)}/${path}`;
+const shadcn = join(skills, 'shadcn');
+await rm(shadcn, { recursive: true, force: true });
+for (const file of SHADCN_FILES) {
+    const response = await fetch(shadcnRaw(`skills/shadcn/${file}`));
+    if (!response.ok) throw new Error(`shadcn's skill: ${file} (${response.status})`);
+    await mkdir(dirname(join(shadcn, file)), { recursive: true });
+    await writeFile(join(shadcn, file), await response.text());
+}
+await writeFile(join(shadcn, 'LICENSE'), await (await fetch(shadcnRaw('LICENSE.md'))).text());
+// The project it would ask the CLI about is sedge's app SDK: said here, so nothing runs.
+const sdkDir = join(root, 'app-sdk');
+const components = (
+    await Array.fromAsync(new Bun.Glob('*.tsx').scan(join(sdkDir, 'src/components/ui')))
+)
+    .map((f) => f.replace(/\.tsx$/, ''))
+    .sort();
+const info = {
+    base: 'ui-sdk',
+    style: JSON.parse(await readFile(join(sdkDir, 'components.json'), 'utf8')).style,
+    framework: 'React 19, bundled by sedge (no Vite, no Next.js)',
+    tailwind: "v4, CSS variables (sedge's light and dark)",
+    iconLibrary: 'lucide-react',
+    aliases: {
+        ui: '@/components/ui',
+        utils: '@/lib/utils',
+        hooks: '@/hooks',
+        sedge: '@/components/sedge',
+        app: '@app',
+    },
+    installed: components,
+};
+const shadcnSkill = (await readFile(join(shadcn, 'SKILL.md'), 'utf8')).replace(
+    /```json\n!`npx shadcn@latest info --json`\n```/,
+    `\`\`\`json\n${JSON.stringify(info, null, 2)}\n\`\`\``,
+);
+await writeFile(
+    join(shadcn, 'SKILL.md'),
+    withNote(
+        shadcnSkill.replace(/^allowed-tools:.*\n/m, ''),
+        `> **In sedge** (shadcn ${SHADCN_VERSION}, base \`ui-sdk\`): you write sedge's apps, and the sedge-apps skill says how. Every component below is installed already, from \`@/components/ui/<name>\`; there is no shadcn CLI, npm or shell step: don't run \`shadcn\`, \`npx\` or \`bunx\`, and don't add packages. The project's context is the JSON below, written for you. Where this skill links to cli.md, mcp.md or registry.md, skip it. Follow its rules (and rules/ui-sdk.md for the base) for everything you write.`,
+    ),
+);
+
 await mkdir(skills, { recursive: true });
 console.log(`skills/ui-sdk from @ui-sdk/core and @ui-sdk/web ${UI_SDK_VERSION}`);
+console.log(`skills/shadcn from shadcn-ui/ui at shadcn@${SHADCN_VERSION}`);
 console.log(`skills/agent-browser from agent-browser ${AGENT_BROWSER_VERSION}`);

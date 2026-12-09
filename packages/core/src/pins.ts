@@ -5,3 +5,5 @@
  */
 export const UI_SDK_VERSION = '0.1.0-beta.24';
 export const AGENT_BROWSER_VERSION = '0.45.0';
+/** shadcn/ui, whose skill sedge ships (from its repository at this release) for apps built with the app SDK. */
+export const SHADCN_VERSION = '4.24.1';
