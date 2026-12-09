@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/imessage",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "description": "iMessage for sedge, on a Mac: message yourself to talk to your agent, and let the people you choose talk to it too.",
     "keywords": [
         "agent",

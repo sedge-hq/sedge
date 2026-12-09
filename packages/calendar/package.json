@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/calendar",
-    "version": "0.1.3",
+    "version": "0.1.4",
     "description": "Calendars for sedge: a word before each meeting, and the day ahead each morning.",
     "keywords": [
         "calendar",

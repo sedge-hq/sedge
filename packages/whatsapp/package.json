@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/whatsapp",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "description": "WhatsApp for sedge: message your agent from your own WhatsApp, and let the people you choose talk to it too.",
     "keywords": [
         "agent",
