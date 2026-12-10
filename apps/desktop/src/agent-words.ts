@@ -55,6 +55,7 @@ export const KNOWN_TOOLS = [
     'ls',
     'run_in_background',
     'recall',
+    'history',
     'manual',
     'act',
     'set_timer',

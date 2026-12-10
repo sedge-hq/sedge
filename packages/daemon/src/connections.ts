@@ -143,6 +143,15 @@ export interface SignalVerdict {
     /** The inbox event it became, when it reached the agent. */
     readonly externalId?: string;
 }
+/**
+ * Whether a signal's events go to a conversation of its own: `thread: "own"`, or a model of its own
+ * with no `thread`. A conversation that changed model from run to run would lose its prompt cache
+ * each time (and, on some models, the reasoning of earlier turns), so a signal that runs on another
+ * model keeps to its own.
+ */
+const ownThread = (entry: { readonly thread?: string | undefined }, model: string | undefined) =>
+    entry.thread === 'own' || (entry.thread === undefined && model !== undefined);
+
 const RECENT = 25;
 const recentKey = (name: string) => `recent:${name}`;
 const endedKey = (name: string) => `ended:${name}`;
@@ -816,12 +825,16 @@ export class Connections extends Context.Service<
                                 return;
                             }
                             const owner = entry.agent ?? MAIN;
-                            const thread =
-                                entry.thread === 'own'
-                                    ? signalThread(owner, name)
-                                    : entry.thread === 'each'
-                                      ? eventThread(owner, name, randomUUID().slice(0, 8))
-                                      : threadOf(owner);
+                            // Its model is set in the config (`set_model`), not on the running entry.
+                            const model =
+                                entry.thread === undefined
+                                    ? (await loadConfig(paths)).connections?.[name]?.model
+                                    : undefined;
+                            const thread = ownThread(entry, model)
+                                ? signalThread(owner, name)
+                                : entry.thread === 'each'
+                                  ? eventThread(owner, name, randomUUID().slice(0, 8))
+                                  : threadOf(owner);
                             const reacted = entry.reaction
                                 ? await react(name, entry.reaction, happening, threadOf(owner))
                                 : undefined;
@@ -1473,8 +1486,9 @@ export class Connections extends Context.Service<
                                 `triage: a cheap model would read it with the instruction and decide${entry.labels?.length ? `, labelling it ${entry.labels.join(' / ')}${entry.wakeOn?.length ? ` (wakes on ${entry.wakeOn.join(', ')})` : ''}` : ''}.`,
                             );
                         const owner = entry.agent ?? MAIN;
+                        const model = (await loadConfig(paths)).connections?.[name]?.model;
                         steps.push(
-                            `It would wake ${owner}${entry.thread === 'own' ? ", in the signal's own conversation" : entry.thread === 'each' ? ', in a fresh conversation for this event' : ''}, with the instruction: ${entry.instruction ?? 'tell them if it matters to them'}.`,
+                            `It would wake ${owner}${ownThread(entry, model) ? `, in the signal's own conversation${entry.thread === 'own' ? '' : ' (it has a model of its own)'}` : entry.thread === 'each' ? ', in a fresh conversation for this event' : ''}, with the instruction: ${entry.instruction ?? 'tell them if it matters to them'}.`,
                         );
                         if (entry.once) steps.push('once: the signal would then turn itself off.');
                         return steps;

@@ -38,6 +38,7 @@ type Run = {
     tools: Array<{ name: string; ms: number; error: boolean }>;
     tokens?: number;
     cost?: number;
+    cacheRead?: number;
 };
 type Timer = {
     id: string;
@@ -174,7 +175,7 @@ function RunLine(props: { run: () => Run }) {
         <Line
             dot={r().ok ? SEDGE : DANGER}
             title={`${threadLabel(r().thread)} · ${r().sources.join(', ')}`}
-            detail={`${secs(r().finishedAt - r().startedAt)} · ${r().tools.length} tool call${r().tools.length === 1 ? '' : 's'}${r().tokens ? ` · ${r().tokens} tokens` : ''}${r().cost ? ` · $${(r().cost ?? 0).toFixed(4)}` : ''}${r().error ? ` · ${r().error}` : ''}`}
+            detail={`${secs(r().finishedAt - r().startedAt)} · ${r().tools.length} tool call${r().tools.length === 1 ? '' : 's'}${r().tokens ? ` · ${r().tokens} tokens${r().cacheRead ? ` (${Math.round(((r().cacheRead ?? 0) / (r().tokens ?? 1)) * 100)}% from cache)` : ''}` : ''}${r().cost ? ` · $${(r().cost ?? 0).toFixed(4)}` : ''}${r().error ? ` · ${r().error}` : ''}`}
             at={r().startedAt}
             onPress={() => unfolded.set({ ...unfolded(), [r().id]: !open() })}
             expanded={

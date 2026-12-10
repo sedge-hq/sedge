@@ -91,6 +91,7 @@ export const SEDGE_TOOLS = new Set([
     'subagents',
     'set_goal',
     'get_state',
+    'history',
     'set_state',
     'set_timer',
     'list_timers',
@@ -119,7 +120,16 @@ export const sedgeExtension = (
 ) =>
     defineExtension({
         name: 'sedge',
-        sections: [section('sedge', (input) => host.systemPrompt(runFor(input.conversationId)))],
+        sections: [
+            section('sedge', (input) => host.systemPrompt(runFor(input.conversationId))),
+            // What changes between runs, apart, so a change sends only its own section again.
+            ...(['run', 'agents', 'memory'] as const).map((key) =>
+                section(key, async (input) => {
+                    const parts = await host.runSections?.(runFor(input.conversationId));
+                    return parts?.[key];
+                }),
+            ),
+        ],
         hooks: [
             hook(ToolTask, {
                 beforeTool: async (call, api) => {
@@ -173,6 +183,26 @@ export const sedgeExtension = (
                 execute: async (args, api) =>
                     text(await host.manual(runFor(api.conversationId), args)),
             }),
+            ...(host.history
+                ? [
+                      defineTool({
+                          name: 'history',
+                          description:
+                              "What became of events that never reached you: a signal's filters, throttle, triage or reaction can handle an event without waking anyone, and workflows run on their own. With `signal`, its last events (up to 25) and what happened to each; with `workflow`, its last 10 runs and their steps; with neither, your signals and the workflows, each with its latest. For what was said in conversations, use recall instead.",
+                          parameters: obj({
+                              signal: opt(str({ description: "A signal's name." })),
+                              workflow: opt(str({ description: "A workflow's name." })),
+                          }),
+                          execute: async (args, api) =>
+                              text(
+                                  await host.history!(
+                                      runFor(api.conversationId),
+                                      args as { signal?: string; workflow?: string },
+                                  ),
+                              ),
+                      }),
+                  ]
+                : []),
             defineTool({
                 name: 'get_state',
                 description:
@@ -709,6 +739,11 @@ export const skillsExtension = (render: (conversationId: number) => string | und
 // ── Read-only search, which durable's coding tools leave to bash ───────────────────────────────
 
 const SKIP = new Set(['node_modules', '.git']);
+/** How much `ls`, `find` and `grep` return at most; each says when it left something out. */
+const LS_LIMIT = 500;
+const FIND_LIMIT = 1000;
+const GREP_FILE_LIMIT = 1_000_000;
+const GREP_LINE = 300;
 const cwdOf = (api: ToolExecutionApi) =>
     (api.env as { cwd?: string } | undefined)?.cwd ?? process.cwd();
 const under = (api: ToolExecutionApi, path?: string) =>
@@ -747,11 +782,20 @@ export const searchTools = (hidden: (path: string) => boolean = () => false) =>
                         (error: Error) => error,
                     );
                     if (entries instanceof Error) return text(entries.message, true);
-                    const lines = entries
-                        .slice(0, 500)
+                    const all = entries
                         .map((e) => (e.isDirectory() ? `${e.name}/` : e.name))
                         .sort();
-                    return text(lines.join('\n') || '(empty)');
+                    const shown = all.slice(0, LS_LIMIT);
+                    return text(
+                        [
+                            shown.join('\n') || '(empty)',
+                            ...(all.length > shown.length
+                                ? [
+                                      `(${all.length - shown.length} more not listed: use find with a pattern to narrow it down.)`,
+                                  ]
+                                : []),
+                        ].join('\n'),
+                    );
                 },
             }),
             defineTool({
@@ -763,11 +807,24 @@ export const searchTools = (hidden: (path: string) => boolean = () => false) =>
                     const root = under(api, args.path);
                     if (hidden(root)) return text(`${root} is hidden by the sandbox.`, true);
                     const found: Array<string> = [];
+                    let more = false;
                     for await (const path of walk(root, new Bun.Glob(args.pattern), root, hidden)) {
+                        if (found.length >= FIND_LIMIT) {
+                            more = true;
+                            break;
+                        }
                         found.push(relative(root, path));
-                        if (found.length >= 1000) break;
                     }
-                    return text(found.join('\n') || 'No files match.');
+                    return text(
+                        [
+                            found.join('\n') || 'No files match.',
+                            ...(more
+                                ? [
+                                      `(Stopped at ${FIND_LIMIT} files; there are more. Narrow the pattern or the path.)`,
+                                  ]
+                                : []),
+                        ].join('\n'),
+                    );
                 },
             }),
             defineTool({
@@ -798,20 +855,42 @@ export const searchTools = (hidden: (path: string) => boolean = () => false) =>
                         ? [root]
                         : walk(root, new Bun.Glob(args.glob ?? '**/*'), root, hidden);
                     const matches: Array<string> = [];
-                    for await (const file of files) {
-                        if ((await stat(file)).size > 1_000_000) continue;
+                    const tooBig: Array<string> = [];
+                    let more = false;
+                    search: for await (const file of files) {
+                        const name = single ? file : relative(root, file);
+                        if ((await stat(file)).size > GREP_FILE_LIMIT) {
+                            tooBig.push(name);
+                            continue;
+                        }
                         const content = await readFile(file, 'utf8').catch(() => '');
                         if (content.includes('\u0000')) continue;
                         for (const [i, line] of content.split('\n').entries()) {
                             if (!regex.test(line)) continue;
+                            if (matches.length >= limit) {
+                                more = true;
+                                break search;
+                            }
                             matches.push(
-                                `${single ? file : relative(root, file)}:${i + 1}: ${line.slice(0, 300)}`,
+                                `${name}:${i + 1}: ${line.length > GREP_LINE ? `${line.slice(0, GREP_LINE)}… (line cut)` : line}`,
                             );
-                            if (matches.length >= limit) break;
                         }
-                        if (matches.length >= limit) break;
                     }
-                    return text(matches.join('\n') || 'No matches.');
+                    return text(
+                        [
+                            matches.join('\n') || 'No matches.',
+                            ...(more
+                                ? [
+                                      `(Stopped at ${limit} matches; there are more. Narrow the pattern or glob, or raise limit.)`,
+                                  ]
+                                : []),
+                            ...(tooBig.length
+                                ? [
+                                      `(Not searched, over 1 MB: ${tooBig.slice(0, 10).join(', ')}${tooBig.length > 10 ? ` and ${tooBig.length - 10} more` : ''}. Read them in parts with read, or search them with bash.)`,
+                                  ]
+                                : []),
+                        ].join('\n'),
+                    );
                 },
             }),
         ],

@@ -14,8 +14,9 @@ skipped never started one; they show in the inbox as skipped):
 - which agent ran, and what woke it (a Telegram message, a signal, a timer);
 - how long it took, and whether it worked; if not, why;
 - each tool call, with how long it took and whether it failed;
-- the tokens it used, and their cost at the model's listed price, when it lists one (see
-  [Limits and costs](./limits.md)).
+- the tokens it used, how many of them the provider read from its prompt cache (cheaper, and
+  shown as a share: "82% from cache"), and their cost at the model's listed price, when it lists
+  one (see [Limits and costs](./limits.md)).
 
 `sedge dash runs` (or `/sedge runs` in the TUI) lists them, newest first. Select one for its tool
 calls on a timeline.
@@ -27,6 +28,10 @@ calls on a timeline.
 Everything the daemon logs is kept: its own lines, and whatever pi, MCP servers, channels and
 signals print. `sedge dash logs` shows them, newest first; `l` steps through levels (all, info,
 warn, error).
+
+When a cheap model's answer can't be read (the judge in auto mode, triage, a workflow's Decide
+node), sedge takes the safe side (it asks you, wakes the agent, or decides `unsure`) and logs a
+warning naming the model. If that keeps happening, pick another `triageModel` or `judgeModel`.
 
 ![sedge dash: the log, at warn and above](./screenshots/dash-logs.svg)
 

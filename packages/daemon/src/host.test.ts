@@ -1,7 +1,7 @@
 import { describeCall, saveConfig, type SedgeConfig, sedgePaths } from '@sedge-hq/core';
-import { Approvals, StoresLive } from '@sedge-hq/db';
+import { Approvals, Inbox, StoresLive } from '@sedge-hq/db';
 import { Effect, Layer, ManagedRuntime } from 'effect';
-import { mkdtemp, readFile, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -147,6 +147,26 @@ const hostWith = async (config: SedgeConfig) => {
             Connections.of({
                 canReach: () => Effect.succeed(true),
                 actions: Effect.succeed([]),
+                contactOf: () => Effect.succeed(undefined),
+                list: Effect.succeed([
+                    { name: 'ci', kind: 'github', type: 'signal', agent: 'main', running: true },
+                ]),
+                recent: (name: string) =>
+                    name === 'ci'
+                        ? Effect.succeed([
+                              {
+                                  at: Date.now(),
+                                  text: 'Build 12 passed on main',
+                                  outcome: 'went to the inbox',
+                                  externalId: 'build-12',
+                              },
+                              {
+                                  at: Date.now() - 60_000,
+                                  text: 'Build 11 started',
+                                  outcome: 'ignored: matches `ignore`',
+                              },
+                          ])
+                        : Effect.fail(new Error(`There's no signal "${name}".`)),
                 assign: () => Effect.void,
             } as never),
         ),
@@ -356,5 +376,88 @@ describe('how sedge decides what asks', () => {
         });
         expect((await pending()).map((a) => a.summary)).toContain('bash: make deploy');
         await runtime.dispose();
+    });
+});
+
+describe('the system prompt', () => {
+    it('stays the same whoever wakes a run; what changes goes in sections of its own', async () => {
+        const { host, runtime, paths } = await hostWith({});
+        const terminal = { thread: 'main', sources: ['cli'], cwd: paths.workspace };
+        const timer = { thread: 'main', sources: ['timer'], cwd: paths.workspace };
+        const signal = { ...timer, sources: ['ci'], untrusted: true };
+
+        const prompts = await Promise.all([terminal, timer, signal].map(host.systemPrompt));
+        const before = await host.runSections!(timer);
+        await mkdir(join(paths.memory), { recursive: true });
+        await writeFile(join(paths.memory, 'MEMORY.md'), '- The user deploys on Fridays.\n');
+        const after = await host.runSections!(timer);
+        const remembered = await host.systemPrompt(timer);
+        const sections = await Promise.all([terminal, signal].map((r) => host.runSections!(r)));
+        await runtime.dispose();
+
+        // One prompt for the conversation, so a provider's prompt cache keeps working.
+        expect(new Set([...prompts, remembered]).size).toBe(1);
+        // Who watches and outside content are this run's facts.
+        expect(sections[0]!.run).toContain('started this run from their terminal');
+        expect(before!.run).toContain('Nobody watches this run');
+        expect(sections[1]!.run).toContain('includes outside content');
+        // A memory note changes only the memory section.
+        expect(before!.memory).not.toContain('deploys on Fridays');
+        expect(after!.memory).toContain('deploys on Fridays');
+        expect(after!.run).toBe(before!.run);
+    });
+
+    it('names only the tools the run is offered', async () => {
+        const { host, runtime, paths } = await hostWith({});
+        const hidden = new Set(['send_message', 'subagent', 'set_timer']);
+        const run = {
+            thread: 'main',
+            sources: ['timer'],
+            cwd: paths.workspace,
+            hideTool: (tool: string) => hidden.has(tool),
+        };
+        const prompt = await host.systemPrompt(run);
+        const sections = await host.runSections!(run);
+        const offered = await host.systemPrompt({ ...run, hideTool: undefined });
+        await runtime.dispose();
+
+        expect(prompt).not.toContain('subagent');
+        expect(prompt).not.toContain('set_timer');
+        expect(sections!.run).not.toContain('send_message');
+        expect(sections!.run).toContain("can't message the user");
+        expect(offered).toContain('(subagent)');
+        expect(offered).toContain('set_timer');
+    });
+});
+
+describe('the history tool', () => {
+    it("says what became of a signal's events that never reached the agent", async () => {
+        const { host, runtime, paths } = await hostWith({});
+        await runtime.runPromise(
+            Effect.gen(function* () {
+                const inbox = yield* Inbox;
+                const item = yield* inbox.enqueue({
+                    source: 'ci',
+                    externalId: 'build-12',
+                    thread: 'main',
+                    prompt: 'Build 12 passed on main',
+                    cwd: paths.workspace,
+                });
+                yield* inbox.finish([item!.id], { result: 'Skipped by triage: routine' });
+            }),
+        );
+        const run = { thread: 'main', sources: ['cli'], cwd: paths.workspace };
+        const ci = await host.history!(run, { signal: 'ci' });
+        const all = await host.history!(run, {});
+        const missing = await host.history!(run, { signal: 'nope' });
+        await runtime.dispose();
+
+        expect(ci).toContain(
+            'Build 12 passed on main — went to the inbox → Skipped by triage: routine',
+        );
+        expect(ci).toContain('Build 11 started — ignored: matches `ignore`');
+        expect(ci).toContain('data from outside');
+        expect(all).toMatch(/- ci \(github\): .*went to the inbox/);
+        expect(missing).toBe('There\'s no signal "nope".');
     });
 });

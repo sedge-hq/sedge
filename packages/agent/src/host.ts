@@ -12,6 +12,8 @@ export interface RunContext {
     readonly untrusted?: boolean | undefined;
     /** What it was asked to do: the events that woke it, as data (for the judge). */
     readonly task?: string | undefined;
+    /** Tools the run's agent may not use, which its prompt then doesn't mention either. */
+    readonly hideTool?: ((toolName: string) => boolean) | undefined;
 }
 
 export interface TimerSpec {
@@ -62,8 +64,31 @@ export type ToolDecision =
  * package stays free of storage; the daemon implements this over its stores.
  */
 export interface AgentHost {
-    /** Sedge's part of the system prompt: memory and how to behave. Re-read before each request. */
+    /**
+     * Sedge's part of the system prompt: who the agent is and how it works, the same for every run of
+     * a conversation. Re-read before each request; pi-durable sends what changed as a new system
+     * message, so earlier turns (and the provider's prompt cache) stay as they were.
+     */
     readonly systemPrompt: (run: RunContext) => Promise<string>;
+    /**
+     * What changes from run to run, each its own section so only the one that changed is sent again:
+     * `run` (who watches it, outside content), `agents` (the other agents, the actions on offer) and
+     * `memory` (the memory index). Never empty, so the sections keep their order. None for subagents,
+     * whose prompt has it all.
+     */
+    readonly runSections?: (
+        run: RunContext,
+    ) => Promise<
+        { readonly run: string; readonly agents: string; readonly memory: string } | undefined
+    >;
+    /**
+     * What became of events that never reached a conversation: a signal's last events (filtered,
+     * throttled, skipped by triage, handled by a reaction) or a workflow's last runs.
+     */
+    readonly history?: (
+        run: RunContext,
+        args: { readonly signal?: string; readonly workflow?: string },
+    ) => Promise<string>;
     readonly send: (run: RunContext, message: Outgoing) => Promise<string>;
     /** Puts a message in another agent's inbox; its answer comes back the same way. */
     readonly tell: (run: RunContext, agent: string, message: string) => Promise<string>;

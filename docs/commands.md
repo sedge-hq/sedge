@@ -180,9 +180,10 @@ Ask in your own words; these are what it uses.
 | `web_fetch`                                     | Read a web page as Markdown; in runs woken by outside content, it asks as MCP tools do.        |
 | `browser`                                       | Drive sedge's [browser](./browser.md); it asks as MCP tools do.                                |
 | `recall`                                        | Search all past conversations.                                                                 |
+| `history`                                       | What became of a signal's last events, or a workflow's last runs, that never woke an agent.    |
 | `tool_search`                                   | Find tools of MCP servers, and the ones that set sedge up.                                     |
 | `read`, `write`, `edit`, `bash`                 | Files and the shell (see [Security](./security.md)).                                           |
-| `ls`, `find`, `grep`                            | Look around without the shell.                                                                 |
+| `ls`, `find`, `grep`                            | Look around without the shell; each says when it left results out.                             |
 
 On Windows the shell tool is `powershell` instead of `bash`. A [subagent](./agents.md#subagents)
 has all of these except `send_message`, `tell`, `subagent`, `subagents`, `set_goal`, `run_in_background`, `set_state`, the timer tools and the ones that set sedge up; it does have `web_fetch` and `browser`. `act`

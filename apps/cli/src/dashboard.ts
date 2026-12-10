@@ -143,7 +143,7 @@ const loadRows = async (
                     ...(run.tokens === undefined
                         ? []
                         : [
-                              `${paint.dim('used')} ${run.tokens.toLocaleString()} tokens${run.cost ? ` ${paint.dim('·')} ${usd(run.cost)}` : ''}`,
+                              `${paint.dim('used')} ${run.tokens.toLocaleString()} tokens${run.cacheRead && run.tokens ? ` ${paint.dim(`(${Math.round((run.cacheRead / run.tokens) * 100)}% from cache)`)}` : ''}${run.cost ? ` ${paint.dim('·')} ${usd(run.cost)}` : ''}`,
                           ]),
                     ...(run.error ? ['', paint.error(run.error)] : []),
                     ...(run.tools.length

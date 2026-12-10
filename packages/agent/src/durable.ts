@@ -139,6 +139,12 @@ export const withImages = async (item: Item, images: ImageProcessor | undefined)
 export interface Spent {
     readonly tokens: number;
     readonly cost: number;
+    /**
+     * Of those tokens, the input read from the provider's prompt cache and written to it, when the
+     * provider reports them: a cache that stops working shows here before it shows in the cost.
+     */
+    readonly cacheRead?: number;
+    readonly cacheWrite?: number;
 }
 
 export interface RunRequest extends RunContext {
@@ -184,6 +190,23 @@ export const openDurable = async (options: DurableOptions) => {
     const threadOf = (id: number) =>
         [...threads.entries()].find(([, value]) => value === id)?.[0] ?? MAIN;
 
+    /**
+     * A small model's answer that couldn't be read: the safe default was taken (ask, wake, unsure),
+     * which costs a question or a run. Logged, so a model that keeps doing it can be changed.
+     */
+    const unclear = <T extends { readonly unclear?: boolean | undefined; readonly reason: string }>(
+        what: string,
+        result: T,
+        model?: string,
+    ): T => {
+        if (result.unclear)
+            options.report(
+                `${what}: ${model ?? 'the model'} gave no answer that could be read (${result.reason}); took the safe default`,
+                'warn',
+            );
+        return result;
+    };
+
     // What each conversation's current run is about. A run the harness resumes after a restart has
     // no entry: it counts as unattended, the safe assumption.
     const runs = new Map<string, RunContext>();
@@ -196,13 +219,17 @@ export const openDurable = async (options: DurableOptions) => {
         const cheap = await triageModel(options.models, await options.model(options.workspace));
         const model = judgeModel(options.models, decision.judge.model, cheap);
         if (!model) return decision.judge.otherwise();
-        const verdict = await judgeCall(options.models, model as never, {
-            tool: toolName,
-            call: decision.judge.call,
-            task: current.task,
-            untrusted: current.untrusted,
-            cwd: current.cwd,
-        });
+        const verdict = unclear(
+            'judge',
+            await judgeCall(options.models, model as never, {
+                tool: toolName,
+                call: decision.judge.call,
+                task: current.task,
+                untrusted: current.untrusted,
+                cwd: current.cwd,
+            }),
+            `${model.provider}/${model.id}`,
+        );
         decision.judge.onVerdict?.(verdict);
         if (verdict.verdict === 'allow') return { allow: true };
         if (verdict.verdict === 'deny')
@@ -413,12 +440,21 @@ export const openDurable = async (options: DurableOptions) => {
         const usage = await harness.snapshot(UsageDoc, conversation.id, ctx);
         let tokens = 0;
         let cost = 0;
+        let cacheRead = 0;
+        let cacheWrite = 0;
         for (const model of Object.values(usage?.models ?? {})) {
-            const counted = model as { totalTokens?: number; cost?: { total?: number } };
+            const counted = model as {
+                totalTokens?: number;
+                cacheRead?: number;
+                cacheWrite?: number;
+                cost?: { total?: number };
+            };
             tokens += counted.totalTokens ?? 0;
             cost += counted.cost?.total ?? 0;
+            cacheRead += counted.cacheRead ?? 0;
+            cacheWrite += counted.cacheWrite ?? 0;
         }
-        return { tokens, cost };
+        return { tokens, cost, cacheRead, cacheWrite };
     };
 
     const run = async (
@@ -435,6 +471,7 @@ export const openDurable = async (options: DurableOptions) => {
             cwd: input.cwd,
             untrusted: input.untrusted ?? false,
             task: input.items.map((item) => item.text).join('\n\n'),
+            ...(input.hideTool ? { hideTool: input.hideTool } : {}),
         });
         active.set(input.thread, conversation);
         // One run per conversation at a time, so the change in its totals is this run's own.
@@ -520,9 +557,13 @@ export const openDurable = async (options: DurableOptions) => {
             active.delete(input.thread);
             if (input.onSpent) {
                 const after = await spentSoFar(conversation).catch(() => before);
+                const used = (key: keyof Spent) =>
+                    Math.max(0, (after[key] ?? 0) - (before[key] ?? 0));
                 input.onSpent({
-                    tokens: Math.max(0, after.tokens - before.tokens),
-                    cost: Math.max(0, after.cost - before.cost),
+                    tokens: used('tokens'),
+                    cost: used('cost'),
+                    cacheRead: used('cacheRead'),
+                    cacheWrite: used('cacheWrite'),
                 });
             }
         }
@@ -540,7 +581,11 @@ export const openDurable = async (options: DurableOptions) => {
             true,
         );
         if (!model) return { wake: true, reason: 'no model to triage with' };
-        return triage(options.models, model, events);
+        return unclear(
+            'triage',
+            await triage(options.models, model, events),
+            `${model.provider}/${model.id}`,
+        );
     };
 
     /** A few-word title for a conversation that starts with `text`, from a small model. */
@@ -606,7 +651,11 @@ export const openDurable = async (options: DurableOptions) => {
             const cheap = await triageModel(options.models, await options.model(options.workspace));
             const model = judgeModel(options.models, override, cheap);
             if (!model) return { verdict: 'ask', reason: 'no model to judge with' };
-            return judgeCall(options.models, model as never, call);
+            return unclear(
+                'judge',
+                await judgeCall(options.models, model as never, call),
+                `${model.provider}/${model.id}`,
+            );
         },
         /** A workflow's Decide node: one of `answers`, with `model` or the judge's, then the cheap one. */
         decide: async (
@@ -616,7 +665,11 @@ export const openDurable = async (options: DurableOptions) => {
             const cheap = await triageModel(options.models, await options.model(options.workspace));
             const model = judgeModel(options.models, override, cheap);
             if (!model) return { answer: 'unsure', reason: 'no model to decide with', model: '' };
-            return decideAnswer(options.models, model as never, input);
+            return unclear(
+                'decide',
+                await decideAnswer(options.models, model as never, input),
+                `${model.provider}/${model.id}`,
+            );
         },
         /** Decision models you can use: they judge, triage and decide, never chat. */
         decisionModels: async () =>

@@ -294,6 +294,17 @@ describe('the inbox worker', () => {
         expect(report?.prompt).toBe('Subagent ab12cd34 answered:\n\nFound 3 flaky tests.');
     }, 20_000);
 
+    it('tells the agent when a subagent ended without an answer, rather than pass on nothing', async () => {
+        const { runtime, enqueue, settled } = await setup(async (input) =>
+            input.subagent ? '  ' : 'Thanks.',
+        );
+        await enqueue(subagentThread('main', 'cd34'), 'Find the flaky tests.', 'agent:main');
+        const items = await settled(2);
+        await runtime.dispose();
+        const report = items.find((item) => item.thread === 'main');
+        expect(report?.prompt).toContain('Subagent cd34 finished without an answer');
+    }, 20_000);
+
     it('lets triage skip a signal’s events without waking the agent, and says why', async () => {
         const ran: Array<string> = [];
         const asked: Array<ReadonlyArray<string>> = [];
@@ -660,6 +671,37 @@ describe('working toward a goal', () => {
         await runtime.dispose();
         expect(rounds).toHaveLength(3);
         expect(rounds[2]).toContain("You've had all 2 rounds");
+    }, 20_000);
+
+    it("stops, and says why, when the judge's answer can't be read", async () => {
+        const rounds: Array<string> = [];
+        const { runtime, enqueue, settled, noticed } = await setup(
+            async (input) => {
+                rounds.push(input.items.map((item) => item.text).join(' | '));
+                return 'Still failing.';
+            },
+            {
+                sources: new Set(),
+                // A judge that ran out of room: no label came back.
+                decide: async () => ({ wake: true, reason: 'unclear answer: ', unclear: true }),
+            },
+        );
+        await runtime.runPromise(
+            Effect.gen(function* () {
+                yield* (yield* Kv).set(
+                    goalKey('main'),
+                    JSON.stringify({ goal: 'ship it', rounds: 10, used: 0, at: 1 }),
+                );
+            }),
+        );
+        await enqueue('main', 'Ship it.');
+        await settled(1);
+        const notices = await noticed();
+        await runtime.dispose();
+        // One round, not ten: the user hears that the judge couldn't be read.
+        expect(rounds).toHaveLength(1);
+        expect(notices.map((n) => [n.title, n.verdict])).toEqual([['Goal blocked', 'blocked']]);
+        expect(notices[0]!.body).toContain("couldn't be read");
     }, 20_000);
 });
 
