@@ -1,0 +1,93 @@
+packages/daemon/src/runtime.ts
+  s_79607b76467848::t_c1a42628c126ec 1
+  s_79607b76467848::t_032a3cfe96865c 278,439-446
+  s_79607b76467848::t_1b2279214dc24a 368-372
+packages/daemon/src/telemetry.ts
+  s_79607b76467848::t_032a3cfe96865c 41-43
+packages/agent/src/durable.ts
+  s_79607b76467848::t_fe34fc7571c2fb 193-209,222-232,584-588,654-658,668-672
+  s_79607b76467848::t_8d90ffb56c98ae 474
+  s_79607b76467848::t_ed5e8cce2d0772 142-147,443-444,446-451,454-455,457,560-561,563-566
+apps/desktop/src/screens/activity.tsx
+  s_79607b76467848::t_16b1cd8dc0c71e 178
+  s_79607b76467848::t_c06b2b133db3eb 41
+docs/agents.md
+  s_79607b76467848::t_609f3b4bdbc650 93-94
+packages/agent/src/host.ts
+  s_79607b76467848::t_8d90ffb56c98ae 15-16,67-71,73-81
+  s_79607b76467848::t_0a246babfe34c4 82-89
+  s_79607b76467848::t_06f1a4ed69e2e2 90-91
+docs/channels-and-signals.md
+  s_79607b76467848::t_609f3b4bdbc650 245-248,261-262
+.changeset/harness-fit.md
+  s_79607b76467848::t_5691a990df8f8e 1-5
+packages/daemon/src/host.test.ts
+  s_79607b76467848::t_9b731b3626015c 405
+  s_79607b76467848::t_8d7ed8cae52389 4,150,381-404,406-429
+  s_79607b76467848::t_87dbd0a88a3c9e 2,151-169,430-461
+  s_79607b76467848::t_a4f5a47c8a043e 462-463
+packages/agent/src/tools.ts
+  s_79607b76467848::t_8d90ffb56c98ae 123-132
+  s_79607b76467848::t_0a246babfe34c4 94,186-205
+  s_79607b76467848::t_a5a9dc2cf0dab6 742-746,785,788-798,810,812-815,818-827,858-865,870-873,875,879-893
+apps/desktop/src/agent-words.ts
+  s_79607b76467848::t_6928f4ebfd6757 58
+docs/commands.md
+  s_79607b76467848::t_609f3b4bdbc650 183,186
+apps/cli/src/dashboard.ts
+  s_79607b76467848::t_16b1cd8dc0c71e 146
+docs/logs-and-runs.md
+  s_79607b76467848::t_609f3b4bdbc650 17-19,32-34
+  s_79607b76467848::t_900cfeffa25362 35
+packages/agent/src/pi-extensions.ts
+  s_79607b76467848::t_6928f4ebfd6757 27
+packages/daemon/src/connections.test.ts
+  s_79607b76467848::t_f05a6292903cd1 200-201,211-218,220
+  s_79607b76467848::t_2aec91094eb290 202-210
+  s_79607b76467848::t_55de785c176edd 1
+  s_79607b76467848::t_8e63ddf6d0ee0f 219
+packages/daemon/src/connections.ts
+  s_79607b76467848::t_2aec91094eb290 152-153,828-837,1489,1491
+  s_79607b76467848::t_c89dd11ac99e3e 146-151,154
+packages/daemon/src/goals.ts
+  s_79607b76467848::t_c1c59750e1a718 27-29,54-59,71
+packages/daemon/src/host.ts
+  s_79607b76467848::t_cd816c7f612266 439-446,451,465-477,480,484-485,487-507,509-517,603
+  s_79607b76467848::t_0a246babfe34c4 21-30,201-202,518,521-598,604
+  s_79607b76467848::t_3326ad83781aad 508
+  s_79607b76467848::t_a0d2d65ebab0e2 520
+  s_79607b76467848::t_1c2c6f36f22f90 519
+docs/memory.md
+  s_79607b76467848::t_609f3b4bdbc650 11-12
+packages/agent/src/judge.ts
+  s_79607b76467848::t_b3707887c858df 2,26-27,90-96,119,130-131
+  s_79607b76467848::t_754416d7e592c3 132-135
+packages/agent/src/triage.ts
+  s_79607b76467848::t_b3707887c858df 12-13,30-45,107,130,193,266,284-285,330-336,361,378-380,424
+packages/daemon/src/runtime.test.ts
+  s_79607b76467848::t_c1c59750e1a718 675-705
+  s_79607b76467848::t_768dc97c2e7f9a 297-307
+packages/protocol/src/index.ts
+  s_79607b76467848::t_032a3cfe96865c 452-454
+packages/agent/src/tools.test.ts
+  s_79607b76467848::t_57a5917ba14af2 43-70
+packages/agent/src/judge.test.ts
+  s_79607b76467848::t_009ba2b92d209c 81-94,98-99
+  s_79607b76467848::t_979f8adc44dfe3 4,95-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "861d06f7458c1e143f00009f6ffa6bb526cec932",
+  "prompts": {},
+  "sessions": {
+    "s_79607b76467848": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59b3d2a5-1d0e-491d-82c7-8ac4c42e4459",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
