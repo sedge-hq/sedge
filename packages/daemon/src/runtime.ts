@@ -1,4 +1,4 @@
-import { Agent, type Item, type Triage } from '@sedge-hq/agent';
+import { Agent, type Item, type Spent, type Triage } from '@sedge-hq/agent';
 import { splitModel, updateConfig } from '@sedge-hq/core';
 import { Inbox, Kv, Outbox, Timers, type InboxItem } from '@sedge-hq/db';
 import { type AgentEvent, type AgentRunError, Completion } from '@sedge-hq/protocol';
@@ -275,7 +275,7 @@ export class Runtime extends Context.Service<
 
                     // Each tool call's timing, and what the run used, for its record.
                     const startedAt = Date.now();
-                    let used: { tokens: number; cost: number } | undefined;
+                    let used: Spent | undefined;
                     const open = new Map<string, number>();
                     const tools: Array<ToolTiming> = [];
                     const timeTools = (event: AgentEvent) => {
@@ -365,9 +365,11 @@ export class Runtime extends Context.Service<
                             source: `subagent:${sub.id}`,
                             externalId: `report:${last.id}`,
                             thread: sub.parent,
-                            prompt: outcome.ok
-                                ? `Subagent ${sub.id} answered:\n\n${outcome.text}`
-                                : `Subagent ${sub.id} failed: ${outcome.text}`,
+                            prompt: !outcome.ok
+                                ? `Subagent ${sub.id} failed: ${outcome.text}`
+                                : outcome.text.trim()
+                                  ? `Subagent ${sub.id} answered:\n\n${outcome.text}`
+                                  : `Subagent ${sub.id} finished without an answer: it ended without writing one. Start it again with a task that says what to send back, or do it yourself.`,
                             cwd: last.cwd,
                             untrusted,
                         });
@@ -434,7 +436,14 @@ export class Runtime extends Context.Service<
                             ok: outcome.ok,
                             ...(outcome.ok ? {} : { error: outcome.text }),
                             tools,
-                            ...(used ? { tokens: used.tokens, cost: used.cost } : {}),
+                            ...(used
+                                ? {
+                                      tokens: used.tokens,
+                                      cost: used.cost,
+                                      ...(used.cacheRead ? { cacheRead: used.cacheRead } : {}),
+                                      ...(used.cacheWrite ? { cacheWrite: used.cacheWrite } : {}),
+                                  }
+                                : {}),
                         });
                     if (outcome.ok) {
                         for (const itemId of itemIds) {

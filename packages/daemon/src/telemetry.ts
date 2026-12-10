@@ -38,6 +38,9 @@ export interface RunRecord {
     readonly tokens?: number;
     /** What those tokens cost at the model's listed price, in USD; 0 when it lists none. */
     readonly cost?: number;
+    /** Of the input, what the provider read from its prompt cache, and wrote to it. */
+    readonly cacheRead?: number;
+    readonly cacheWrite?: number;
 }
 
 export type Level = 'debug' | 'info' | 'warn' | 'error';

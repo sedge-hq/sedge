@@ -242,6 +242,10 @@ events are handled in a conversation of their own (`main#signal:<name>`, or
 there matters beyond the signal, that conversation passes it to its agent's main one with `tell`.
 Messages it sends you come from the agent as usual.
 
+A signal with a **model of its own** (`set_model`, or `model` on the connection) and no `thread`
+gets a conversation of its own the same way: a conversation that changed model from run to run
+would lose its prompt cache, and on some models the reasoning of its earlier turns.
+
 With **`thread: "each"`**, every event gets a fresh conversation of its own, so one isn't judged by
 the ones before it: a camera clip, a support email, a form submission. The memory is shared, so
 what the agent learns still carries over.
@@ -254,7 +258,8 @@ throttled, remembered or handled by its reaction, and, for those that woke the a
 agent reads it with `signal_events`. To check a setup before anything happens, it tries an event
 with `test_signal`, which walks it through the filters, the throttle and what would come next
 without doing any of it. From a terminal, `sedge events <signal>` prints the same, and `-f` keeps
-printing as events come in.
+printing as events come in. The daemon's own agents read it with `history`, so they can tell you
+too, and see what a workflow did.
 
 A script, a cron job or another program can raise an event itself with
 `sedge emit <signal> "<text>" --details '{"status":"failed"}'`: it goes through the signal's

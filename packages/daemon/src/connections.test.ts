@@ -1,4 +1,4 @@
-import { loadConfig, saveConfig, sedgePaths } from '@sedge-hq/core';
+import { loadConfig, saveConfig, sedgePaths, updateConfig } from '@sedge-hq/core';
 import { Inbox, Outbox, StoresLive } from '@sedge-hq/db';
 import type { Host } from '@sedge-hq/kit/effect';
 import { Effect, Layer, ManagedRuntime } from 'effect';
@@ -194,6 +194,27 @@ describe('a signal', () => {
         const [item] = await t.inbox();
         expect(item?.thread).toBe('main#signal:feed');
         expect(agentOf(item!.thread)).toBe('main');
+        await t.runtime.dispose();
+    });
+
+    it('with a model of its own gets a conversation of its own, so the main one keeps its model', async () => {
+        const t = await setup();
+        await t.connect('cameras');
+        // As set_model sets it: in the config, after the signal started.
+        await updateConfig(t.paths, (config) => ({
+            ...config,
+            connections: {
+                ...config.connections,
+                cameras: { ...config.connections!.cameras!, model: 'anthropic/claude-haiku-5-5' },
+            },
+        }));
+        await t.fire('cameras', 'someone at the door');
+        const [item] = await t.inbox();
+        expect(item?.thread).toBe('main#signal:cameras');
+        const steps = await t.use((c) => c.test('cameras', { text: 'a cat' }));
+        expect(steps.at(-1)).toContain(
+            "in the signal's own conversation (it has a model of its own)",
+        );
         await t.runtime.dispose();
     });
 

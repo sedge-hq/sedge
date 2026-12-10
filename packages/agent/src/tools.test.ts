@@ -40,4 +40,32 @@ describe('the search tools', () => {
         );
         expect(direct).not.toContain('DECOY-SECRET');
     });
+
+    it('say when they leave something out, so the model never takes a cut list for all of it', async () => {
+        const root = await realpath(await mkdtemp(join(tmpdir(), 'sedge-search-')));
+        // 505 files: ls shows 500, and the first 500 by name, not by directory order.
+        await Promise.all(
+            Array.from({ length: 505 }, (_, i) =>
+                writeFile(join(root, `f${String(i).padStart(3, '0')}.txt`), 'needle\n'),
+            ),
+        );
+        await writeFile(join(root, 'big.log'), `${'x'.repeat(1_000_001)}\nneedle`);
+        await writeFile(join(root, 'long.txt'), `needle ${'y'.repeat(400)}`);
+
+        const listed = await call(() => false, 'ls', {}, root);
+        expect(listed).toContain('f000.txt');
+        expect(listed).not.toContain('f504.txt');
+        expect(listed).toContain('more not listed');
+
+        const found = await call(() => false, 'find', { pattern: '**/*.txt' }, root);
+        expect(found).not.toContain('Stopped at');
+
+        const grep = await call(() => false, 'grep', { pattern: 'needle', limit: 3 }, root);
+        expect(grep.split('\n').filter((line) => line.includes(': needle'))).toHaveLength(3);
+        expect(grep).toContain('Stopped at 3 matches');
+        const all = await call(() => false, 'grep', { pattern: 'needle', limit: 1000 }, root);
+        expect(all).toContain('Not searched, over 1 MB: big.log');
+        expect(all).toContain('(line cut)');
+        expect(all).not.toContain('Stopped at');
+    });
 });

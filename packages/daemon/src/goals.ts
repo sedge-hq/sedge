@@ -24,7 +24,9 @@ export const readGoal = (kv: Kv['Service'], thread: string) =>
 
 /**
  * Whether a round's answer reached the goal, by one cheap model call (triage's, with three labels).
- * When the judge can't tell, or fails, the work goes on: the round limit still ends it.
+ * An answer the judge gave but that can't be read stops the goal as blocked, saying so: going on
+ * would spend every round left on a verdict nobody gave. A judge that can't be reached this once
+ * lets the work go on, and the round limit still ends it.
  */
 export const judgeGoal = (
     agent: Agent['Service'],
@@ -49,6 +51,12 @@ export const judgeGoal = (
         .pipe(
             Effect.map((triage) => {
                 const label = triage.labels?.[0];
+                if (label === undefined)
+                    return {
+                        verdict: 'blocked' as const,
+                        reason: `the judge's answer couldn't be read, so the goal stopped here (${triage.reason})`,
+                        ...(triage.spent ? { spent: triage.spent } : {}),
+                    };
                 const verdict: Verdict =
                     label === 'met' || label === 'blocked' ? label : 'continue';
                 return {
@@ -60,7 +68,7 @@ export const judgeGoal = (
             Effect.catch((error: AgentRunError) =>
                 Effect.succeed({
                     verdict: 'continue' as const,
-                    reason: `the judge couldn't decide (${error.message})`,
+                    reason: `the judge couldn't be reached this round (${error.message})`,
                 }),
             ),
         );

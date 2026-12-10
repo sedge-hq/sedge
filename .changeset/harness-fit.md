@@ -1,0 +1,5 @@
+---
+'@sedge-hq/sedge': minor
+---
+
+The daemon's agents cost less and know more about what happened. Their system prompt stays the same from run to run, so the provider's prompt cache keeps working; who's watching, outside content, the other agents and the memory index each have a part of their own, sent again only when it changes. A new `history` tool shows what became of a signal's events that never woke an agent (filtered, throttled, skipped by triage, handled by a reaction) and how a workflow's runs went. Runs show how much of their input came from the prompt cache. The cheap models that judge, triage and decide get room to think, and an answer from them that can't be read is logged; a goal whose judge can't be read stops and says so instead of using up its rounds. `ls`, `find` and `grep` say when they leave results out, a subagent that ends without an answer says so, the prompt only names tools an agent is offered, and a signal with a model of its own gets a conversation of its own.

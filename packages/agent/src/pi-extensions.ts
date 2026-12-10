@@ -24,6 +24,7 @@ const TAKEN = new Set([
     'tell',
     'subagent',
     'get_state',
+    'history',
     'set_state',
     'set_timer',
     'list_timers',

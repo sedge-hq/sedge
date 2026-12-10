@@ -90,7 +90,8 @@ An agent can keep at something until it's done (`set_goal`: "until the tests pas
 report is in the shared folder"). After each of its turns, a cheap model (triage's) reads the
 answer and judges whether the goal is met, blocked (it needs you), or should go on; until then the
 agent is woken for another round, up to `rounds` (10 by default). It tells you when it's met or
-stuck. In the TUI, `/goal <what done looks like>` does the same for the session you're in; Esc or
+stuck. When the judge's answer can't be read, the goal stops there as blocked and says so, rather
+than spend the rounds left. In the TUI, `/goal <what done looks like>` does the same for the session you're in; Esc or
 `/goal stop` ends it.
 
 ## Background commands

@@ -8,7 +8,8 @@ sedge's memory is a folder of files: `~/.sedge/memory`. It follows
 
 ## What's loaded, and what isn't
 
-- **`MEMORY.md`** is loaded into every run, only its first 200 lines (or 25 KB). It's an index:
+- **`MEMORY.md`** is loaded into every run, only its first 200 lines (or 25 KB), in a part of the
+  prompt of its own: when it changes, only that part is sent again. It's an index:
   what sedge knows and where to find it, plus anything it needs every time (your standing
   instructions, current goals). Keeping it short keeps it cheap and keeps it followed.
 - **Everything else** in the folder is organized by sedge itself and read when a task calls for

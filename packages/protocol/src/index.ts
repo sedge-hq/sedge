@@ -449,6 +449,9 @@ export class RunInfo extends Schema.Class<RunInfo>('sedge/protocol/RunInfo')({
     /** Tokens the run used, and their cost at the model's listed price (USD). */
     tokens: Schema.optional(Schema.Number),
     cost: Schema.optional(Schema.Number),
+    /** Of the input, the tokens read from the provider's prompt cache, and written to it. */
+    cacheRead: Schema.optional(Schema.Number),
+    cacheWrite: Schema.optional(Schema.Number),
 }) {}
 
 /** One line of the daemon's log. */

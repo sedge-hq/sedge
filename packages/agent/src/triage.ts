@@ -9,6 +9,8 @@ export interface Triage {
     readonly spent?: { readonly tokens: number; readonly cost: number } | undefined;
     /** For each event that offered labels, the one picked, by the event's place in the list. */
     readonly labels?: ReadonlyArray<string | undefined> | undefined;
+    /** The model's answer couldn't be read, so the safe default was taken (it wakes). */
+    readonly unclear?: boolean | undefined;
 }
 
 /** An event to triage: its text, and the labels to pick one from, when its signal has them. */
@@ -24,6 +26,22 @@ const LABELS = `Some events list labels. For each of those, first write a line w
 
 /** Words in the names of a provider's small, cheap models. */
 const SMALL = /haiku|mini|nano|flash|lite|small|tiny/i;
+
+/** Room for a model that thinks before a short answer: its thinking counts toward `maxTokens`. */
+const THINKING_ROOM = 4096;
+
+/**
+ * Options for a short answer from `model`. One that thinks gets room for it on top of the answer
+ * (a limit is only a ceiling, so one that doesn't think pays nothing for it), and where its thinking
+ * can't be turned off it's asked for as little as it does: left alone, it would think at length.
+ */
+export const brief = (model: Model<Api>, maxTokens: number) =>
+    model.reasoning
+        ? {
+              maxTokens: maxTokens + THINKING_ROOM,
+              ...(model.thinkingLevelMap?.off === null ? { reasoning: 'minimal' as const } : {}),
+          }
+        : { maxTokens };
 
 const price = (model: Model<Api>) => {
     const cost = model.cost as { input?: number; output?: number };
@@ -86,7 +104,7 @@ export const triage = async (
             systemPrompt: labelled ? `${PROMPT}\n\n${LABELS}` : PROMPT,
             messages: [{ role: 'user', content, timestamp: Date.now() }],
         },
-        { maxTokens: 200 + items.length * 20 },
+        brief(model, 200 + items.length * 20),
     );
     const text = answer.content
         .flatMap((part) => (part.type === 'text' ? [part.text] : []))
@@ -109,6 +127,7 @@ export const triage = async (
     if (!verdict)
         return {
             wake: true,
+            unclear: true,
             reason: `unclear answer: ${text.slice(0, 200)}`,
             model: name,
             spent,
@@ -171,6 +190,7 @@ const decide = async (
         if (wake?.type !== 'bool' || result.stopReason === 'error')
             return {
                 wake: true,
+                unclear: true,
                 reason: `no clear answer${result.errorMessage ? `: ${result.errorMessage}` : ''}`,
                 model: name,
                 spent,
@@ -243,7 +263,7 @@ export const title = async (models: Models, model: Model<Api>, text: string) => 
                 },
             ],
         },
-        { maxTokens: 40 },
+        brief(model, 40),
     );
     const said = cleanTitle(
         answer.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(''),
@@ -261,6 +281,8 @@ export interface Decision {
     readonly reason: string;
     readonly model: string;
     readonly spent?: { readonly tokens: number; readonly cost: number } | undefined;
+    /** The model's answer couldn't be read, so it counts as `unsure`. */
+    readonly unclear?: boolean | undefined;
 }
 
 /** A decision model's pick under this sure is `unsure`. */
@@ -305,10 +327,13 @@ export const decideAnswer = async (
             };
             const answer = result.answers.answer;
             if (answer?.type !== 'choice' || result.stopReason === 'error')
-                return unsure(
-                    `no clear answer${result.errorMessage ? `: ${result.errorMessage}` : ''}`,
-                    spent,
-                );
+                return {
+                    ...unsure(
+                        `no clear answer${result.errorMessage ? `: ${result.errorMessage}` : ''}`,
+                        spent,
+                    ),
+                    unclear: true,
+                };
             if (answer.confidence < SURE_ENOUGH || !input.answers.includes(answer.choice))
                 return unsure(
                     `${answer.choice}, but only ${Math.round(answer.confidence * 100)}% sure`,
@@ -333,7 +358,7 @@ export const decideAnswer = async (
                     },
                 ],
             },
-            { maxTokens: 120 },
+            brief(model, 120),
         );
         const spent = {
             tokens: reply.usage?.totalTokens ?? 0,
@@ -350,12 +375,9 @@ export const decideAnswer = async (
             .toLowerCase();
         const picked = input.answers.find((a) => a.toLowerCase() === said);
         if (!picked)
-            return unsure(
-                said === 'unsure'
-                    ? (line?.[2] ?? '').trim() || 'unsure'
-                    : `unclear answer: ${text.slice(0, 120)}`,
-                spent,
-            );
+            return said === 'unsure'
+                ? unsure((line?.[2] ?? '').trim() || 'unsure', spent)
+                : { ...unsure(`unclear answer: ${text.slice(0, 120)}`, spent), unclear: true };
         return {
             answer: picked,
             reason: (line?.[2] ?? '').trim() || '(no reason given)',
@@ -399,7 +421,7 @@ export const sampleEvent = async (models: Models, model: Model<Api>, about: stri
             systemPrompt: SAMPLE,
             messages: [{ role: 'user', content: about.slice(0, 12_000), timestamp: Date.now() }],
         },
-        { maxTokens: 600 },
+        brief(model, 600),
     );
     const said = answer.content
         .flatMap((part) => (part.type === 'text' ? [part.text] : []))

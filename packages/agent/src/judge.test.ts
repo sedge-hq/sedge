@@ -1,6 +1,7 @@
 import type { Models } from '@earendil-works/pi-ai';
 import { describe, expect, it } from 'vitest';
 import { judgeCall } from './judge';
+import { brief } from './triage';
 
 const call = { tool: 'bash', call: 'bash: rm -rf build', task: 'clean the build', cwd: '/w' };
 const chat = { provider: 'p', id: 'small' } as never;
@@ -75,5 +76,24 @@ describe('the judge', () => {
             answer: { type: 'choice', choice: 'maybe', confidence: 0.99, probabilities: {} },
         });
         expect((await judgeCall(odd.models, decision, call)).verdict).toBe('ask');
+    });
+});
+
+describe('short answers from a cheap model', () => {
+    const model = (fields: Record<string, unknown>) => fields as never;
+
+    it('leave a model that thinks room to, so its answer isn’t cut off before it starts', () => {
+        // Thinking counts toward the limit even when its text isn't returned.
+        expect(brief(model({ reasoning: false }), 120)).toEqual({ maxTokens: 120 });
+        const thinking = brief(model({ reasoning: true, thinkingLevelMap: {} }), 120);
+        expect(thinking.maxTokens).toBeGreaterThan(2000);
+        expect(thinking).not.toHaveProperty('reasoning');
+    });
+
+    it('ask one that always thinks for as little as it does', () => {
+        // Left alone, such a model would think at length before a one-line verdict.
+        expect(
+            brief(model({ reasoning: true, thinkingLevelMap: { off: null } }), 120),
+        ).toMatchObject({ reasoning: 'minimal' });
     });
 });
