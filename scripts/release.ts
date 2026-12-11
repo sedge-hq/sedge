@@ -43,6 +43,27 @@ const onNpm = (name: string, version: string) =>
         .stdout.toString()
         .trim() === version;
 
+/**
+ * `npm publish`, where a version npm already has but doesn't show yet (it takes minutes after a
+ * publish, or it's staged) counts as published: npm refuses it again, in one wording or another.
+ */
+const npmPublish = (args: Array<string>, cwd: string, name: string) => {
+    console.log(`$ npm publish ${args.join(' ')}`);
+    const publish = Bun.spawnSync(['npm', 'publish', ...args], {
+        cwd,
+        stdout: 'inherit',
+        stderr: 'pipe',
+    });
+    const stderr = publish.stderr.toString();
+    process.stderr.write(stderr);
+    if (publish.exitCode === 0) return;
+    if (/cannot publish over (the )?previously (published|staged)/i.test(stderr)) {
+        console.log(`${name} is on npm already, not shown yet.`);
+        return;
+    }
+    throw new Error(`Publishing ${name} failed`);
+};
+
 // A tag means this version went out already, even if npm doesn't show it yet (a staged publish
 // waiting for approval): publishing again would fail, and so would tagging.
 const tagged = (tag: string) =>
@@ -103,7 +124,7 @@ if (released()) {
             console.log(`${pkg}@${version} is on npm already.`);
             return;
         }
-        await run(['npm', 'publish', '--access', 'public', ...provenance], dir);
+        npmPublish(['--access', 'public', ...provenance], dir, `${pkg}@${version}`);
     };
     // Binaries first, the launcher last. npm can take minutes to show a new version to installs;
     // one in that gap gets the launcher without its binary, and the launcher says to reinstall.
@@ -155,19 +176,10 @@ for (const dir of PACKAGES) {
     });
     const tarball = pack.stdout.toString().trim().split('\n').pop()!;
     // bun prints the tarball's path, absolute in newer versions; resolve takes either.
-    const cmd = ['npm', 'publish', resolve(out, tarball), '--access', 'public', ...provenance];
-    console.log(`$ ${cmd.join(' ')}`);
-    const publish = Bun.spawnSync(cmd, { cwd: root, stdout: 'inherit', stderr: 'pipe' });
-    const stderr = publish.stderr.toString();
-    process.stderr.write(stderr);
-    // A version npm already has, but doesn't show yet (it takes minutes after a publish, or it's
-    // staged for approval): npm refuses it again, in one wording or another, and that is not a
-    // failure.
-    if (
-        publish.exitCode !== 0 &&
-        !/cannot publish over (the )?previously (published|staged)/i.test(stderr)
-    ) {
-        throw new Error(`Publishing ${pkg.name}@${pkg.version} failed`);
-    }
+    npmPublish(
+        [resolve(out, tarball), '--access', 'public', ...provenance],
+        root,
+        `${pkg.name}@${pkg.version}`,
+    );
     console.log(`Released ${pkg.name}@${pkg.version}`);
 }
