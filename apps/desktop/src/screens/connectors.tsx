@@ -15,6 +15,7 @@ import {
     accounts,
     connections,
     daemon,
+    icons,
     kinds,
     refresh,
     refreshSettings,
@@ -26,6 +27,7 @@ import { showToast } from '../chatmeta';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Header, Muted, tip } from '../ui';
 import { addAccount } from '../accounts';
+import { accountFor } from '../connect-words';
 import { kindMark, markSource } from '../brand';
 import { Extensions } from './extensions';
 import { Skills } from './skills';
@@ -68,6 +70,25 @@ export const connectorsTab = signal<Tab>('All');
 /** A card's mark: the brand from Simple Icons, Microsoft's squares, or a neutral icon (brand.ts). */
 const logo = (name: string) => markSource(name, C().fg);
 
+/** A card's mark at `size`: the emoji sedge gave it, else its brand or plain icon. */
+function Mark(props: { item: () => Item; size: number }) {
+    return (
+        <If
+            when={props.item().icon}
+            else={
+                <Image
+                    src={logo(props.item().logo)}
+                    style={{ width: z(props.size), height: z(props.size) }}
+                />
+            }
+        >
+            <Text style={{ fontSize: z(props.size - 2), lineHeight: z(props.size + 2) }}>
+                {props.item().icon ?? ''}
+            </Text>
+        </If>
+    );
+}
+
 type Item = {
     id: string;
     name: string;
@@ -80,6 +101,8 @@ type Item = {
     /** npm package or CLI target. */
     pkg?: string;
     detail?: string;
+    /** The emoji sedge gave it (`set_icon`), shown instead of its mark. */
+    icon?: string;
 };
 
 const FIRST_PARTY: Array<[string, Item['kind'], string]> = [
@@ -221,6 +244,7 @@ function items(): Item[] {
         kind,
         pkg: n,
         state: connected(n) ? 'Connected' : kindNamed(n) ? 'Installed' : undefined,
+        icon: icons()[`kind:${kindNamed(n)?.name ?? n}`],
     }));
     const yours: Item[] = kinds()
         .filter((k) => k.origin === 'yours')
@@ -233,6 +257,7 @@ function items(): Item[] {
             section: 'Installed',
             kind: k.type as Item['kind'],
             state: connected(k.name) ? 'Connected' : 'Installed',
+            icon: icons()[`kind:${k.name}`],
         }));
     const comm: Item[] = community().map((h) => ({
         id: h.name,
@@ -255,6 +280,7 @@ function items(): Item[] {
         kind: 'mcp',
         state:
             m.status === 'Failed' ? 'Failed' : m.status === 'Connected' ? 'Connected' : 'Installed',
+        icon: icons()[`mcp:${m.name}`],
     }));
     const ext: Item[] = [
         ...piInstalled().map((n) => ({
@@ -267,6 +293,7 @@ function items(): Item[] {
             kind: 'extension' as const,
             pkg: n,
             state: 'Installed' as const,
+            icon: icons()[`extension:${n}`],
         })),
         ...piHits()
             .filter((h) => !piInstalled().includes(h.name))
@@ -287,7 +314,11 @@ function items(): Item[] {
             name: a.title,
             // Google's or Microsoft's mark; a custom sign-in (any other OAuth service) a neutral key.
             logo: /google|microsoft|outlook/i.test(a.provider) ? kindMark(a.provider) : 'key',
-            line: a.address ?? a.provider,
+            // Who it is, and what it's for: two X accounts read apart.
+            line: [a.address ?? a.provider, accountFor(a, kinds()).join(', ')]
+                .filter(Boolean)
+                .join(' · for '),
+            icon: icons()[`account:${a.name}`],
             publisher: '',
             section: 'Configured' as const,
             kind: 'account' as const,
@@ -396,7 +427,7 @@ function CardView(props: { item: () => Item }) {
                         borderColor: C().border,
                     }}
                 >
-                    <Image src={logo(i().logo)} style={{ width: z(18), height: z(18) }} />
+                    <Mark item={i} size={18} />
                 </View>
                 <View style={{ flex: 1, gap: z(1) }}>
                     <Text
@@ -515,7 +546,7 @@ function Sheet() {
                         borderColor: C().border,
                     }}
                 >
-                    <Image src={logo(i().logo)} style={{ width: z(24), height: z(24) }} />
+                    <Mark item={i} size={24} />
                 </View>
                 <View style={{ flex: 1, gap: z(2) }}>
                     <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>

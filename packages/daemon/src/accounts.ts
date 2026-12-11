@@ -41,6 +41,7 @@ export const makeAccounts = (
             readonly provider: ProviderInfo;
             readonly client: Client;
             readonly signIn: SignIn;
+            readonly for?: ReadonlyArray<string> | undefined;
         }
     >();
     // One refresh at a time per account: a provider that rotates refresh tokens hands out one.
@@ -133,6 +134,7 @@ export const makeAccounts = (
         readonly provider: ProviderInfo;
         readonly clientId?: string | undefined;
         readonly clientSecret?: string | undefined;
+        readonly for?: ReadonlyArray<string> | undefined;
     }) => {
         const { name, provider } = input;
         if (!NAME.test(name))
@@ -165,7 +167,13 @@ export const makeAccounts = (
         const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
         const signIn = startSignIn({ ...provider, scopes }, client);
         const id = randomUUID();
-        signIns.set(id, { name, provider: { ...provider, scopes }, client, signIn });
+        signIns.set(id, {
+            name,
+            provider: { ...provider, scopes },
+            client,
+            signIn,
+            for: input.for,
+        });
         // Forgotten if nobody comes for it.
         signIn.done
             .catch(() => undefined)
@@ -179,6 +187,8 @@ export const makeAccounts = (
         const tokens = await pending.signIn.done;
         signIns.delete(id);
         const { name, provider, client } = pending;
+        // What it's for: the kinds it was signed in for now, and before.
+        const kinds = [...new Set([...((await all())[name]?.for ?? []), ...(pending.for ?? [])])];
         const granted = tokens.scopes;
         const previous = (await all())[name];
         const entry: AccountEntry = {
@@ -207,6 +217,7 @@ export const makeAccounts = (
             ...(provider.scopeSeparator ? { scopeSeparator: provider.scopeSeparator } : {}),
             ...(provider.tokenPath ? { tokenPath: provider.tokenPath } : {}),
             ...(provider.identity ? { identity: provider.identity } : {}),
+            ...(kinds.length ? { for: kinds } : {}),
         };
         await secrets.set(
             key(name),

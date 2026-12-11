@@ -126,7 +126,9 @@ offers a channel to reach you on.
   hands it that channel or signal: a name and what it's for.
 - **Activity**, MCP servers and extensions, each on its own page.
 - **Connectors**: the channels and signals you can add, your MCP servers, extensions, skills
-  ([add skills](./mcp-and-skills.md#add-skills)) and accounts.
+  ([add skills](./mcp-and-skills.md#add-skills)) and accounts. Each card shows its brand's mark,
+  or an emoji sedge gave it (ask it to: `set_icon`), so a channel it made for you doesn't look like
+  every other; an account's card says who it is and what it's for (`81NARY · for x-publisher`).
   Install gets a package from npm and then offers its settings; Uninstall removes one that isn't
   connected. A package that isn't sedge's own, and any extension, says who published it and asks
   first. Asking sedge in a chat, or `sedge install` in a terminal, does the same. The ⓘ beside the

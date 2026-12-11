@@ -1,7 +1,7 @@
 // The add and edit forms of Channels and Signals, as data: which fields a kind asks for, what's
 // missing, and the Connect or UpdateSignal request the form makes. No NSH imports, so the tests
 // can run it.
-import type { ConnectionInfo, FieldInfo, KindInfo } from './store';
+import type { Account, ConnectionInfo, FieldInfo, KindInfo } from './store';
 
 /** The screen that shows a connection: one whose kind is missing is on both. */
 export const screenOf = (type: ConnectionInfo['type']): 'channels' | 'signals' =>
@@ -204,3 +204,20 @@ export function parseValue(text: string): unknown {
 /** A named value as its field shows it: a string as itself, anything else as JSON. */
 export const valueText = (value: unknown) =>
     typeof value === 'string' ? value : JSON.stringify(value);
+
+/**
+ * What an account is for, on its card: the kinds it was signed in for, or else the kinds that sign
+ * in with its provider, or else the connections that use it. Empty when nothing says.
+ */
+export const accountFor = (
+    account: Pick<Account, 'provider' | 'usedBy' | 'for'>,
+    kinds: ReadonlyArray<Pick<KindInfo, 'name' | 'fields'>>,
+): string[] => {
+    if (account.for?.length) return [...account.for];
+    const byProvider = kinds
+        .filter((k) =>
+            k.fields.some((f) => (f.account ?? []).some((p) => p.name === account.provider)),
+        )
+        .map((k) => k.name);
+    return byProvider.length ? byProvider : [...account.usedBy];
+};

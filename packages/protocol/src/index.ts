@@ -178,6 +178,8 @@ export class AccountInfo extends Schema.Class<AccountInfo>('sedge/protocol/Accou
     scopes: Schema.Array(Schema.String),
     /** The connections that use it. */
     usedBy: Schema.Array(Schema.String),
+    /** The channel and signal kinds it was signed in for. */
+    for: Schema.optional(Schema.Array(Schema.String)),
     /** Why it can't give tokens now (signed out by the provider), when it can't. */
     problem: Schema.optional(Schema.String),
 }) {}
@@ -1534,6 +1536,8 @@ export class SedgeRpcs extends RpcGroup.make(
             provider: ProviderInfo,
             clientId: Schema.optional(Schema.String),
             clientSecret: Schema.optional(Schema.String),
+            /** The kinds it's for, kept with the account to say what it's for. */
+            for: Schema.optional(Schema.Array(Schema.String)),
         },
         success: Schema.Struct({ id: Schema.String, url: Schema.String }),
         error: ConnectionError,

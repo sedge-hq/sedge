@@ -616,6 +616,59 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
     });
 
     pi.registerTool({
+        name: 'set_icon',
+        label: 'Set icon',
+        description:
+            "Give a connector an emoji, shown on its card in the desktop app: a channel or signal kind (a new one you made, say), an MCP server, an account or a pi extension. Pick one that says what it's for (🐦 for X, 📬 for mail). An empty icon takes it away.",
+        promptSnippet: 'Give a channel, signal, MCP server or account an icon',
+        parameters: Type.Object({
+            type: Type.Union(
+                [
+                    Type.Literal('kind'),
+                    Type.Literal('mcp'),
+                    Type.Literal('account'),
+                    Type.Literal('extension'),
+                ],
+                { description: 'kind for a channel or signal kind; else what it is.' },
+            ),
+            name: Type.String({
+                description: "Its name: the kind's, the server's, the account's or the package's.",
+            }),
+            icon: Type.String({ description: 'One emoji, or empty to take it away.' }),
+        }),
+        execute: async (_id, params) => {
+            if (params.type === 'kind') {
+                const kinds = await withDaemon(({ client }) => client.Kinds());
+                if (!kinds.some((k) => k.name === params.name))
+                    return text(
+                        `No kind is called "${params.name}". Kinds: ${kinds.map((k) => k.name).join(', ') || 'none'}.`,
+                    );
+            }
+            if (params.type === 'account') {
+                const accounts = await withDaemon(({ client }) => client.Accounts());
+                if (!accounts.some((a) => a.name === params.name))
+                    return text(
+                        `No account is called "${params.name}". Accounts: ${accounts.map((a) => a.name).join(', ') || 'none'}.`,
+                    );
+            }
+            const icon = params.icon.trim();
+            const done = await withDaemon(({ client }) =>
+                client
+                    .UpdateConfig({
+                        changes: { icons: { [`${params.type}:${params.name}`]: icon || null } },
+                    })
+                    .pipe(Effect.result),
+            );
+            if (done._tag === 'Failure') return text(`No icon set: ${message(done.failure)}`);
+            return text(
+                icon
+                    ? `${params.name} shows ${icon} on its card in the desktop app.`
+                    : `${params.name} shows its own mark again.`,
+            );
+        },
+    });
+
+    pi.registerTool({
         name: 'find_packages',
         label: 'Find packages',
         description:

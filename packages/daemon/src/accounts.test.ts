@@ -154,7 +154,12 @@ describe('accounts', () => {
             ).toMatch(/^No client ID for Fake/);
 
             const { id, url } = await use((c) =>
-                c.startSignIn({ name: 'work', provider: fake.provider, clientId: 'client-1' }),
+                c.startSignIn({
+                    name: 'work',
+                    provider: fake.provider,
+                    clientId: 'client-1',
+                    for: ['signer'],
+                }),
             );
             // What the browser does.
             expect(await (await fetch(url)).text()).toContain('Signed in to sedge');
@@ -164,6 +169,8 @@ describe('accounts', () => {
                 provider: 'fake',
                 address: 'me@home.test',
                 scopes: ['openid', 'mail'],
+                // What it was signed in for: its card says so, before anything uses it.
+                for: ['signer'],
             });
             // The refresh token is in the keychain (a file here), not in the config.
             expect(await readFile(paths.config, 'utf8')).not.toContain('refresh-1');

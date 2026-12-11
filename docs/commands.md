@@ -104,6 +104,7 @@ Ask in your own words; these are what it uses.
 | `connect`            | Connect a channel or signal, for an agent if you name one; asks for secrets in a hidden field. |
 | `invite`             | A new one-time pairing link for a channel.                                                     |
 | `update_signal`      | Change a signal's instruction, filters, windows or triage (you confirm).                       |
+| `set_icon`           | Give a channel or signal kind, MCP server, account or extension an emoji for its card.         |
 | `disconnect`         | Stop one and delete its settings and secrets (you confirm).                                    |
 | `create_signal`      | Register a signal or channel module it wrote (you review it first).                            |
 | `agents`             | The daemon's agents, what each handles, and how each is doing.                                 |

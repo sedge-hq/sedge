@@ -231,7 +231,14 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
 
             const start = (client?: { clientId: string; clientSecret?: string }) =>
                 withDaemon(({ client: rpc }) =>
-                    rpc.StartSignIn({ name: params.name, provider, ...client }).pipe(Effect.result),
+                    rpc
+                        .StartSignIn({
+                            name: params.name,
+                            provider,
+                            ...client,
+                            ...(found.kinds.length ? { for: [...found.kinds] } : {}),
+                        })
+                        .pipe(Effect.result),
                 );
             let started = await start();
             if (started._tag === 'Failure' && message(started.failure).startsWith('No client ID')) {
