@@ -11,10 +11,12 @@ import { Icon } from '../glyphs';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import {
     chatDefault,
+    differsFromSedge,
     loadChatDefault,
     modelName,
     pickChatModel,
     setChatDefault,
+    useSedgeDefault,
 } from '../chat-default';
 import {
     byFamiliarity,
@@ -755,8 +757,18 @@ export function Models() {
                                     </Text>
                                     <Text
                                         style={{ fontSize: T.meta, color: C().fg2 }}
-                                    >{`${modelName(chatDefault().model, pi.models())} · ${(THINKING_WORDS[chatDefault().thinking ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. What a new chat starts on, here and in the terminal; change one chat from its composer.`}</Text>
+                                    >{`${modelName(chatDefault().model, pi.models())} · ${(THINKING_WORDS[chatDefault().thinking ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. What a new chat starts on, here and in the terminal; change one chat from its composer.${differsFromSedge(chatDefault(), models()?.daemon) ? " Not the same as sedge's default model." : ''}`}</Text>
                                 </View>
+                                <If when={differsFromSedge(chatDefault(), models()?.daemon)}>
+                                    <Button
+                                        label="Use sedge's"
+                                        onPress={() =>
+                                            void useSedgeDefault(models()?.daemon).catch((e) =>
+                                                note.set({ text: messageOf(e), tone: 'error' }),
+                                            )
+                                        }
+                                    />
+                                </If>
                                 <Button
                                     label="Change"
                                     onPress={() =>

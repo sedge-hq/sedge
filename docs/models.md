@@ -23,8 +23,10 @@ account.
 
 Then choose sedge's default model. Agents, signals and channels use it unless they have their own
 ([Configuration](./configuration.md)). Chats have a default of their own: what a new chat starts on,
-in the app and the TUI. Set it under Models → New chats in the app (or Settings → Chat), with its
-thinking level; a chat that's open and still empty moves to it at once. One chat can change its own
+in the app and the TUI. Set it under Models → New chats in the app (or Settings → Models, right
+under sedge's default model), with its thinking level; a chat that's open and still empty moves to it
+at once. When the two differ, the app says so beside them, and **Use sedge's** starts new chats on
+sedge's default model too. One chat can change its own
 model with `/model` in the TUI, or the model button by the message box in the app.
 
 ## Run a model on your own computer

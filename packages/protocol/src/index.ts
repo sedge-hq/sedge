@@ -638,6 +638,12 @@ export const SignInMethod = Schema.Struct({
 });
 
 /** A model provider pi knows, how you can sign in to it, and whether you are. */
+/** What new chats start on: `provider/model` and a thinking level, each null when pi has none. */
+export const ChatDefaultInfo = Schema.Struct({
+    model: Schema.NullOr(Schema.String),
+    thinking: Schema.NullOr(Schema.String),
+});
+
 export const ModelProvider = Schema.Struct({
     id: Schema.String,
     name: Schema.String,
@@ -968,6 +974,20 @@ export class SedgeRpcs extends RpcGroup.make(
             reason: Schema.String,
             model: Schema.optional(Schema.String),
         }),
+        error: AgentError,
+    }),
+    /**
+     * What new chats start on (the desktop app's and the terminal's): pi's default model, as
+     * `provider/model`, and thinking level. Apart from sedge's default model, which is the daemon's.
+     */
+    Rpc.make('ChatDefault', { success: ChatDefaultInfo, error: AgentError }),
+    /** Changes what new chats start on: the model, the thinking level or both. */
+    Rpc.make('SetChatDefault', {
+        payload: {
+            model: Schema.optional(Schema.String),
+            thinking: Schema.optional(Schema.String),
+        },
+        success: ChatDefaultInfo,
         error: AgentError,
     }),
     /**

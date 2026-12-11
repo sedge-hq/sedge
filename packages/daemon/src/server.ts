@@ -500,6 +500,32 @@ const HandlersLive = SedgeRpcs.toLayer(
                         connections: pick(config.connections),
                     };
                 }),
+            ChatDefault: () =>
+                agent.chatDefault.pipe(
+                    Effect.mapError((error) => new AgentError({ message: error.message })),
+                ),
+            SetChatDefault: ({ model, thinking }) =>
+                Effect.gen(function* () {
+                    if (model) {
+                        // As for SetModel: a model you aren't logged in to would only fail later.
+                        const available = yield* agent.models.pipe(
+                            Effect.catch(() =>
+                                Effect.succeed([] as ReadonlyArray<{ id: string; name: string }>),
+                            ),
+                        );
+                        if (available.length > 0 && !available.some((m) => m.id === model))
+                            return yield* new AgentError({
+                                message: `"${model}" isn't a model you're logged in to.`,
+                            });
+                    }
+                    return yield* agent.setChatDefault({ model, thinking });
+                }).pipe(
+                    Effect.mapError((error) =>
+                        error instanceof AgentError
+                            ? error
+                            : new AgentError({ message: error.message }),
+                    ),
+                ),
             SetModel: ({ agent: name, connection, model }) =>
                 Effect.gen(function* () {
                     if (!model) return;

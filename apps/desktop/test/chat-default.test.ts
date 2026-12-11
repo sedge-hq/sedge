@@ -1,11 +1,7 @@
-// The default for new chats lives in pi's settings, beside everything else there; changing it
-// moves the open chats that are still empty onto it (a new chat often reuses one), and no other.
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+// The default for new chats lives in pi's settings, which the daemon reads and changes (the app's
+// sandbox keeps it out of pi's folder); changing it moves the open chats that are still empty onto
+// it (a new chat often reuses one), and no other.
 import { describe, expect, test, vi } from 'vitest';
-
-const agentDir = await mkdtemp(join(tmpdir(), 'sedge-chat-default-'));
 
 vi.mock('nsh', () => ({
     signal<T>(value: T) {
@@ -17,7 +13,7 @@ vi.mock('nsh', () => ({
 vi.mock('sedge-native', () => ({ Proc: {}, Paths: {} }));
 vi.mock('../src/config', () => ({
     config: {
-        agentDir,
+        agentDir: '/a',
         sep: '/',
         sedge: { command: 'sedge', prefix: [] },
         workspace: '/w',
@@ -25,8 +21,31 @@ vi.mock('../src/config', () => ({
     },
     sessionFolder: () => '/w/sessions',
 }));
+/** A stand-in daemon keeping pi's default as SetChatDefault would. */
+const daemonCalls: Array<[string, unknown]> = [];
+let saved = {
+    model: 'anthropic/claude-opus-5-5' as string | null,
+    thinking: 'high' as string | null,
+};
+vi.mock('../src/store', () => ({
+    daemon: {
+        call: async (tag: string, payload: { model?: string; thinking?: string } = {}) => {
+            daemonCalls.push([tag, payload]);
+            if (tag === 'SetChatDefault') {
+                if (payload.model === 'nope/none')
+                    throw new Error("isn't a model you're logged in to");
+                saved = {
+                    model: payload.model ?? saved.model,
+                    thinking: payload.thinking ?? saved.thinking,
+                };
+            }
+            return saved;
+        },
+    },
+}));
 
-const { setChatDefault, chatDefault } = await import('../src/chat-default');
+const { setChatDefault, chatDefault, loadChatDefault, differsFromSedge, useSedgeDefault } =
+    await import('../src/chat-default');
 const { makeChat } = await import('../src/sessions');
 
 /** An open chat with a stand-in pi that answers set_model and set_thinking_level. */
@@ -52,40 +71,48 @@ function chat(said: boolean) {
 }
 
 describe('the default for new chats', () => {
-    test("is saved in pi's settings, keeping the rest, and moves only empty chats", async () => {
-        await writeFile(
-            join(agentDir, 'settings.json'),
-            JSON.stringify({
-                defaultProvider: 'anthropic',
-                defaultModel: 'claude-opus-5-5',
-                packages: ['npm:x'],
-            }),
-        );
+    test("is read from the daemon, which has pi's settings", async () => {
+        await loadChatDefault();
+        expect(chatDefault()).toEqual({ model: 'anthropic/claude-opus-5-5', thinking: 'high' });
+    });
+
+    test('is changed through the daemon, and moves only empty chats', async () => {
         const empty = chat(false);
         const talking = chat(true);
 
         await setChatDefault({ model: 'openai-codex/gpt-6.2-astra' });
 
-        expect(JSON.parse(await readFile(join(agentDir, 'settings.json'), 'utf8'))).toEqual({
-            defaultProvider: 'openai-codex',
-            defaultModel: 'gpt-6.2-astra',
-            packages: ['npm:x'],
-        });
+        expect(daemonCalls.at(-1)).toEqual([
+            'SetChatDefault',
+            { model: 'openai-codex/gpt-6.2-astra' },
+        ]);
         expect(chatDefault().model).toBe('openai-codex/gpt-6.2-astra');
         expect(empty.c.model()).toBe('openai-codex/gpt-6.2-astra');
         expect(talking.sent).toEqual([]);
         expect(talking.c.model()).toBe('anthropic/claude-opus-5-5');
     });
 
-    test('a thinking level is saved without touching the model', async () => {
-        await setChatDefault({ thinking: 'low' });
-        const saved = JSON.parse(await readFile(join(agentDir, 'settings.json'), 'utf8'));
-        expect(saved).toMatchObject({ defaultModel: 'gpt-6.2-astra', defaultThinkingLevel: 'low' });
+    test('a change the daemon refuses fails, and the default stays as it was', async () => {
+        const before = chatDefault();
+        await expect(setChatDefault({ model: 'nope/none' })).rejects.toThrow(/logged in/);
+        expect(chatDefault()).toEqual(before);
     });
 
-    test("a settings file pi can't read isn't written over", async () => {
-        await writeFile(join(agentDir, 'settings.json'), '{ broken');
-        await expect(setChatDefault({ model: 'a/b' })).rejects.toThrow(/couldn't be read/);
-        expect(await readFile(join(agentDir, 'settings.json'), 'utf8')).toBe('{ broken');
+    test("says when new chats don't start on sedge's default, and can match it", async () => {
+        saved = { model: 'anthropic/claude-opus-5-5', thinking: 'high' };
+        await loadChatDefault();
+        const sedge = 'openai-codex/gpt-6.2-astra:medium';
+        expect(differsFromSedge(chatDefault(), sedge)).toBe(true);
+        // A thinking level only counts when sedge's default names one.
+        expect(differsFromSedge(chatDefault(), 'anthropic/claude-opus-5-5')).toBe(false);
+        expect(differsFromSedge(chatDefault(), 'anthropic/claude-opus-5-5:low')).toBe(true);
+        expect(differsFromSedge(chatDefault(), null)).toBe(false);
+
+        await useSedgeDefault(sedge);
+        expect(daemonCalls.at(-1)).toEqual([
+            'SetChatDefault',
+            { model: 'openai-codex/gpt-6.2-astra', thinking: 'medium' },
+        ]);
+        expect(differsFromSedge(chatDefault(), sedge)).toBe(false);
     });
 });
