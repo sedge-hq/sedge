@@ -31,6 +31,7 @@ jobs:
         permissions:
             contents: write # the PR's branch
             pull-requests: write
+            actions: write # approves the release PR's checks
         outputs:
             publish: ${{ steps.unpublished.outputs.publish }}
         steps:
@@ -49,6 +50,30 @@ jobs:
                   commit: 'chore: release'
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            # github-actions[bot] opens the release PR, and GitHub counts it as a first-time
+            # contributor: its checks wait for an approval nobody gives, then expire as failures.
+            # This job pushed the PR's commit itself, so it approves them.
+            - name: Let the release PR's checks run
+              if: steps.changesets.outputs.pullRequestNumber
+              continue-on-error: true
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PR: ${{ steps.changesets.outputs.pullRequestNumber }}
+              run: |
+                  sha=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
+                  approved=" "
+                  # The runs appear a few seconds after the push; CI's and, when the lockfile
+                  # changed, the desktop app's.
+                  for _ in $(seq 1 18); do
+                      sleep 5
+                      for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$sha&status=action_required" --jq '.workflow_runs[].id'); do
+                          case "$approved" in *" $id "*) continue ;; esac
+                          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" > /dev/null
+                          echo "approved run $id"
+                          approved="$approved$id "
+                      done
+                  done
+                  [ "$approved" != " " ] || echo "no run of $sha was waiting for approval"
             - name: Is there a version to publish?
               id: unpublished
               if: steps.changesets.outputs.hasChangesets == 'false'
