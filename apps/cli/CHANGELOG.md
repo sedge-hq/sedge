@@ -1,5 +1,13 @@
 # sedge
 
+## 0.25.2
+
+### Patch Changes
+
+- [#98](https://github.com/sedge-hq/sedge/pull/98) [`7e17ba6`](https://github.com/sedge-hq/sedge/commit/7e17ba689ef5a6f18a6734486997a436ae6c86ab) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app: a message you edit and resend, a Retry, or a branch goes to the model and thinking
+  level you picked, instead of back to the one the chat started with. Picking GPT after Claude
+  refused, then resending, now asks GPT.
+
 ## 0.25.1
 
 ### Patch Changes
