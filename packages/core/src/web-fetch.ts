@@ -3,7 +3,8 @@ import { NodeHtmlMarkdown } from 'node-html-markdown';
 /**
  * Reading a web page for an agent (`web_fetch`): the daemon's agent, its subagents and chats use it
  * to read docs, a page someone linked, or an API's JSON. Pages come back as Markdown, so headings,
- * links, lists and code survive; JSON and text come back as they are. Only http and https, one
+ * links, lists and code survive: asked for as Markdown, and made from the HTML when that's all a
+ * site has; JSON and text come back as they are. Only http and https, one
  * request with a time limit, and the answer cut to `limit` characters (where it continues from
  * `offset`). What comes back is someone else's words: the caller marks it as such.
  */
@@ -76,7 +77,9 @@ export async function fetchPage(
         signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
         headers: {
             'user-agent': 'sedge (https://sedge.sh)',
-            accept: 'text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.5',
+            // Markdown first: a site that has its pages as Markdown for agents sends them, cleaner
+            // than anything made from their HTML.
+            accept: 'text/markdown,text/html;q=0.9,application/xhtml+xml;q=0.9,application/json;q=0.9,text/plain;q=0.8,*/*;q=0.5',
         },
     }).catch((error: Error) => {
         throw new Error(
@@ -101,7 +104,13 @@ export async function fetchPage(
     }
     const body = (await response.text()).slice(0, MAX_BYTES);
     const html = type.includes('html') || (type === '' && /^\s*<(!doctype|html)/i.test(body));
-    const page = html ? pageMarkdown(body, response.url) : { title: undefined, text: body };
+    const page = html
+        ? pageMarkdown(body, response.url)
+        : {
+              // A Markdown page's title is its first heading.
+              title: type === 'text/markdown' ? /^#\s+(.+)$/m.exec(body)?.[1]?.trim() : undefined,
+              text: body,
+          };
     const offset = Math.max(0, options.offset ?? 0);
     const limit = Math.max(1, options.limit ?? FETCH_LIMIT);
     return {
