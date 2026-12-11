@@ -87,6 +87,8 @@ offers a channel to reach you on.
   message down (a usage limit, a key that stopped working), the chat says so in the provider's
   words, with Retry beside it. Pick another model before Retry, or before resending a message
   you edited, and the new branch goes to that model.
+  When a tool asks you something, its choices are listed one per line, and one that wants your own
+  words (a question's "Type something.") opens a field in the chat for it.
 - **Projects**: a folder per project, its chats, its own skills and prompts, a panel with its files
   and its changes since the last commit (each file's diff, with the changed words marked), and
   rewinding a chat (and its files) to before a message.

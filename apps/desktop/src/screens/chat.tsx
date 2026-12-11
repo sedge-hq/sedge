@@ -81,7 +81,7 @@ import { chipLabel, pointedContext, type PointedPart } from '../point';
 import { besideFor, chatMoved } from '../tabs';
 import { switcherOpen } from '../sidebar';
 import { C, R, S, SEDGE, T, z, DANGER, DANGER_EDGE } from '../theme';
-import { SecretField } from '../secret-field';
+import { SecretField, TextField } from '../secret-field';
 import { Button, Chip, Composer, Header, IconButton, Tag, tip } from '../ui';
 
 /** The readable column. */
@@ -894,19 +894,25 @@ function ChatItem(props: { item: () => Item }) {
                         when={it().answered}
                         else={
                             <If
-                                when={it().method === 'secret'}
+                                when={it().method === 'secret' || it().method === 'text'}
                                 else={
+                                    // A question's choices one per line; Yes and No side by side.
                                     <View
-                                        style={{
-                                            flexDirection: 'row',
-                                            flexWrap: 'wrap',
-                                            gap: S.sm,
-                                        }}
+                                        style={
+                                            it().method === 'select'
+                                                ? { gap: S.sm, alignItems: 'flex-start' }
+                                                : {
+                                                      flexDirection: 'row',
+                                                      flexWrap: 'wrap',
+                                                      gap: S.sm,
+                                                  }
+                                        }
                                     >
                                         <Each of={it().options as string[]}>
                                             {(o, i) => (
                                                 <Button
                                                     label={o()}
+                                                    wrap
                                                     tone={i() === 0 ? 'primary' : 'plain'}
                                                     onPress={() =>
                                                         pi.answer(
@@ -923,15 +929,34 @@ function ChatItem(props: { item: () => Item }) {
                                     </View>
                                 }
                             >
-                                <SecretField
-                                    optional={(it() as { optional?: boolean }).optional}
-                                    onAnswer={(value) =>
-                                        pi.answer(
-                                            props.item() as Extract<Item, { kind: 'dialog' }>,
-                                            value,
-                                        )
+                                <If
+                                    when={it().method === 'secret'}
+                                    else={
+                                        <TextField
+                                            placeholder={it().placeholder}
+                                            prefill={it().prefill}
+                                            onAnswer={(value) =>
+                                                pi.answer(
+                                                    props.item() as Extract<
+                                                        Item,
+                                                        { kind: 'dialog' }
+                                                    >,
+                                                    value,
+                                                )
+                                            }
+                                        />
                                     }
-                                />
+                                >
+                                    <SecretField
+                                        optional={(it() as { optional?: boolean }).optional}
+                                        onAnswer={(value) =>
+                                            pi.answer(
+                                                props.item() as Extract<Item, { kind: 'dialog' }>,
+                                                value,
+                                            )
+                                        }
+                                    />
+                                </If>
                             </If>
                         }
                     >

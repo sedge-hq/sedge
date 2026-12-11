@@ -76,6 +76,9 @@ export type Item =
           toolId?: string;
           /** `secret`: saving it empty is an answer. */
           optional?: boolean;
+          /** `text`: the field's placeholder, and what it starts with (an `editor`'s prefill). */
+          placeholder?: string;
+          prefill?: string;
           at: number;
       };
 
@@ -157,6 +160,9 @@ type PiRecord = {
     notifyType?: string;
     title?: string;
     options?: string[];
+    /** An `input`'s placeholder; an `editor`'s starting text. */
+    placeholder?: string;
+    prefill?: string;
     statusKey?: string;
     statusText?: string;
     delta?: string;
@@ -1087,8 +1093,22 @@ export class PiSession {
                     this.mcpSignIn = r.id!;
                     return;
                 }
-                // Free text dialogs aren't built yet: decline, so pi doesn't wait.
-                if (r.method === 'input' || r.method === 'editor') this.decline(r.id!);
+                // Anything else a tool asks to have typed (a question's "Type something."): a
+                // field in the chat, its answer going to the tool.
+                if (r.method === 'input' || r.method === 'editor') {
+                    const [title, ...detail] = (r.title ?? 'Type your answer').split('\n');
+                    this.push({
+                        kind: 'dialog',
+                        id: r.id!,
+                        method: 'text',
+                        title: title!,
+                        detail: detail.join('\n').trim() || undefined,
+                        options: [],
+                        ...(r.placeholder ? { placeholder: r.placeholder } : {}),
+                        ...(r.method === 'editor' && r.prefill ? { prefill: r.prefill } : {}),
+                        at: Date.now(),
+                    });
+                }
                 return;
         }
     }
