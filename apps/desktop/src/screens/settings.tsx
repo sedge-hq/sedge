@@ -10,6 +10,13 @@ import { Icon, type IconName } from '../glyphs';
 import { iconStyle } from '../icons';
 import { chooseOption } from '../modelpicker';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
+import {
+    chatDefault,
+    loadChatDefault,
+    modelName,
+    pickChatModel,
+    setChatDefault,
+} from '../chat-default';
 import { key, prefs, setPref, words } from '../prefs';
 import { screen } from '../shell';
 import {
@@ -245,17 +252,7 @@ const SECTIONS: Array<[string, IconName]> = [
 export const openConfiguration = () => (settingsSection.set('Advanced'), screen.set('settings'));
 
 const pickPiModel = () =>
-    pickModel(
-        pi.models().map((m) => `${m.provider}/${m.id}`),
-        pi.model(),
-        (id) => {
-            if (!id) return;
-            const [provider, ...rest] = id.split('/');
-            void pi
-                .setModel(provider!, rest.join('/'))
-                .catch((e) => pi.fail('switch the model', e));
-        },
-    );
+    pickChatModel(pi.models(), pickModel, (e) => pi.fail('change the default for new chats', e));
 
 function modelSetting(
     section: string,
@@ -587,29 +584,37 @@ function settings(): Setting[] {
         },
         {
             section: 'Chat',
-            title: 'Model for chats',
-            detail: 'The model new messages in this window use. Change it for one chat from the composer.',
-            keywords: 'model',
-            control: () => <RowAction label={`${pi.modelName()} ▾`} onPress={pickPiModel} />,
+            title: 'Model for new chats',
+            detail: "What a new chat starts on, here and in the terminal. Change one chat from its composer; sedge's agents have their own under Models.",
+            keywords: 'model default',
+            control: () => (
+                <RowAction
+                    label={`${modelName(chatDefault().model, pi.models())} ▾`}
+                    onPress={pickPiModel}
+                />
+            ),
         },
         {
             section: 'Chat',
-            title: 'Thinking',
-            detail: 'How long the model thinks before it answers. Longer is slower and costs more.',
-            control: () => (
-                <RowAction
-                    label={`${(THINKING_WORDS[pi.thinking()] ?? pi.thinking()).split(':')[0]} ▾`}
-                    onPress={() =>
-                        pickThinking(
-                            pi.thinking(),
-                            (l) =>
-                                void pi
-                                    .setThinking(l)
-                                    .catch((e) => pi.fail('change the thinking level', e)),
-                        )
-                    }
-                />
-            ),
+            title: 'Thinking in new chats',
+            detail: 'How long the model thinks before it answers, in a new chat. Longer is slower and costs more.',
+            control: () => {
+                const level = chatDefault().thinking ?? pi.thinking();
+                return (
+                    <RowAction
+                        label={`${(THINKING_WORDS[level] ?? level).split(':')[0]} ▾`}
+                        onPress={() =>
+                            pickThinking(
+                                level,
+                                (l) =>
+                                    void setChatDefault({ thinking: l }).catch((e) =>
+                                        pi.fail('change the thinking level for new chats', e),
+                                    ),
+                            )
+                        }
+                    />
+                );
+            },
         },
         // Appearance
         {
@@ -1230,6 +1235,7 @@ export function Group(props: { title?: string; items: () => Setting[] }) {
 }
 
 export function Settings() {
+    void loadChatDefault();
     void refreshSettings();
     void loadProviders();
     loadConfig();
