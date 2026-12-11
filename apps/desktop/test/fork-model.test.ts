@@ -10,11 +10,9 @@ vi.mock('nsh', () => ({
         return read;
     },
 }));
-// Nor is the native module: nothing here starts a process or reads a file.
-vi.mock('sedge-native', () => ({
-    Proc: {},
-    Paths: new Proxy({}, { get: () => () => null }),
-}));
+// Nor are the native module and the build's config: nothing here starts a process or reads a file.
+vi.mock('sedge-native', () => ({ Proc: {}, Paths: {} }));
+vi.mock('../src/config', () => ({ config: {} }));
 
 const { PiSession } = await import('../src/pi');
 type PiSession = InstanceType<typeof PiSession>;
