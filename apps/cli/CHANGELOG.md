@@ -1,5 +1,11 @@
 # sedge
 
+## 0.25.1
+
+### Patch Changes
+
+- [#96](https://github.com/sedge-hq/sedge/pull/96) [`d266a45`](https://github.com/sedge-hq/sedge/commit/d266a4500f8374ba6a06cc727fe39718fdd002c0) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app's chats show when the model's provider turns a message down (a usage limit, a key that stopped working), in the provider's words, instead of the reply quietly disappearing.
+
 ## 0.25.0
 
 ### Minor Changes
