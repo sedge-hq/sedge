@@ -23,7 +23,8 @@ describe('the words for where the app runs', () => {
         expect(keyLabel('mod+,', 'linux')).toBe('Ctrl+,');
         expect(keyLabel('mod+enter', 'windows')).toBe('Ctrl+Enter');
         expect(keyLabel('mod+\\', 'windows')).toBe('Ctrl+\\');
-        expect(platformWords('windows').sendHint).toBe('Enter send · Shift+Enter new line');
+        expect(platformWords('windows').enter).toBe('Enter');
+        expect(platformWords('macos').enter).toBe('↩');
     });
 });
 
