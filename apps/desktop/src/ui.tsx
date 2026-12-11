@@ -546,7 +546,7 @@ export function Composer(props: {
     banner?: () => string | null;
     /** The readable column the field lines up with. */
     maxWidth?: number;
-    /** The quiet key hint beside the chips (default: send / new line, or queue while busy). */
+    /** The quiet key hint beside the chips, where it says what keys do now (default: none, or queue while busy). */
     hint?: () => string;
     /** Where to put the caret (a restored draft's), and where the user leaves it. */
     caretTo?: () => number | null;
@@ -574,6 +574,9 @@ export function Composer(props: {
     const dragging = signal(false);
     const height = signal(LINE);
     const empty = () => (!props.value().trim() && !props.canSend?.()) || !!props.disabled?.();
+    // Return sends and the arrow button says so: the hint is only for keys that do something else.
+    const hint = () =>
+        props.hint?.() ?? (props.busy?.() ? `${words.enter} queue · ${key('escape')} stops` : '');
     const send = () => {
         if (!empty()) props.onSend(props.value());
     };
@@ -682,7 +685,7 @@ export function Composer(props: {
                         }}
                     >
                         {props.chips}
-                        <If when={focused() || props.busy?.()}>
+                        <If when={(focused() || props.busy?.()) && !!hint()}>
                             <Text
                                 style={{
                                     fontSize: z(11),
@@ -692,10 +695,7 @@ export function Composer(props: {
                                     flexShrink: 1,
                                 }}
                             >
-                                {props.hint?.() ??
-                                    (props.busy?.()
-                                        ? `${words.enter} queue · ${key('escape')} stops`
-                                        : words.sendHint)}
+                                {hint()}
                             </Text>
                         </If>
                     </View>

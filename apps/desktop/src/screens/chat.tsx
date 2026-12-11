@@ -2175,7 +2175,7 @@ export function Chat() {
                                     : `↑↓ choose · ${words.enter} runs · tab completes · ${key('escape')} closes`
                                 : pi.busy()
                                   ? busyHint()
-                                  : words.sendHint
+                                  : ''
                         }
                         caretTo={caret.restore}
                         onCaret={(where, end) => {

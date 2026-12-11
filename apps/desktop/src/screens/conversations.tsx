@@ -669,7 +669,7 @@ export function Conversations() {
                 hint={() =>
                     busy()
                         ? `${words.enter} queue for after this run · steering isn't available in background conversations`
-                        : words.sendHint
+                        : ''
                 }
                 chips={
                     <>

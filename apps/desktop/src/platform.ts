@@ -23,8 +23,6 @@ export function platformWords(os: Os) {
         fileManager: mac ? 'Finder' : windows ? 'File Explorer' : 'the file manager',
         /** Return or Enter, as the keyboard says. */
         enter: mac ? '↩' : 'Enter',
-        /** The composer's hint. */
-        sendHint: mac ? '↩ send · ⇧↩ new line' : 'Enter send · Shift+Enter new line',
     };
 }
 
