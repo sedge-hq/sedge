@@ -10,6 +10,7 @@ import {
 import { AgentRunError, type AgentEvent } from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Semaphore } from 'effect';
 import { join } from 'node:path';
+import { type ChatDefault, readChatDefault, writeChatDefault } from './chat-default';
 import type { Durable, Item, ModelChoice, Spent } from './durable';
 import { reportAt } from './report';
 import type { AgentHost, RunContext } from './host';
@@ -20,6 +21,7 @@ import type { Decision, Triage, TriageEvent } from './triage';
 import type { CallToJudge, Verdict } from './judge';
 import type { McpAnswer, McpServerState } from './mcp';
 
+export { THINKING_LEVELS, type ChatDefault } from './chat-default';
 export type { AgentHost, Outgoing, RunContext, TimerSpec, ToolDecision } from './host';
 export type { Item, ModelChoice, Spent } from './durable';
 export type { Triage, TriageEvent } from './triage';
@@ -269,6 +271,13 @@ export class Agent extends Context.Service<
             ReadonlyArray<{ readonly id: string; readonly name: string }>,
             AgentRunError
         >;
+        /** What new chats start on: pi's default model and thinking level. */
+        readonly chatDefault: Effect.Effect<ChatDefault, AgentRunError>;
+        /** Changes what new chats start on (the model, the thinking level or both). */
+        readonly setChatDefault: (change: {
+            readonly model?: string | undefined;
+            readonly thinking?: string | undefined;
+        }) => Effect.Effect<ChatDefault, AgentRunError>;
         /** The model providers pi knows, how to sign in to each, and whether you are. */
         readonly providers: Effect.Effect<ReadonlyArray<ModelProvider>, AgentRunError>;
         /**
@@ -434,6 +443,24 @@ export class Agent extends Context.Service<
 
                 const providers = attempt(async () => (await open()).providers());
 
+                // pi's settings, read and written without waiting for the agent to open.
+                const piSettings = async () => {
+                    const pi = await config.loadPi();
+                    return { pi, agentDir: config.agentDir ?? pi.getAgentDir() };
+                };
+                const chatDefault = attempt(async () => {
+                    const { pi, agentDir } = await piSettings();
+                    return readChatDefault(pi, agentDir, config.workspace);
+                });
+                const setChatDefault = (change: {
+                    readonly model?: string | undefined;
+                    readonly thinking?: string | undefined;
+                }) =>
+                    attempt(async () => {
+                        const { pi, agentDir } = await piSettings();
+                        return writeChatDefault(pi, agentDir, config.workspace, change);
+                    });
+
                 const signIn = (
                     provider: string,
                     type: AuthType,
@@ -486,6 +513,8 @@ export class Agent extends Context.Service<
                     title,
                     sample,
                     models,
+                    chatDefault,
+                    setChatDefault,
                     providers,
                     signIn,
                     answerSignIn,

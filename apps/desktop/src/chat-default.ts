@@ -1,48 +1,23 @@
 // What new chats start on: pi's own default model and thinking level (defaultProvider,
 // defaultModel and defaultThinkingLevel in its settings.json), which the TUI's new sessions use too.
-// Separate from sedge's default model, which is the daemon's (agents, signals and channels).
-// Changing it moves the chats that are open and empty onto it at once: a new chat often reuses one.
-import fs from 'fs/promises';
+// Separate from sedge's default model, which is the daemon's (agents, signals and channels), and
+// shown beside it. The daemon reads and changes it (ChatDefault, SetChatDefault): the app's sandbox
+// keeps it out of pi's folder. Changing it moves the chats that are open and empty onto it at once:
+// a new chat often reuses one.
 import { signal } from 'nsh';
-import { config } from './config';
-import { readJson, writeJson } from './json-file';
 import { sessions } from './sessions';
+import { daemon } from './store';
 
 export type ChatDefault = { readonly model: string | null; readonly thinking: string | null };
-
-const file = () => `${config.agentDir}${config.sep}settings.json`;
-
-/** The default in pi's settings, as `provider/id`. */
-export const chatDefaultOf = (settings: unknown): ChatDefault => {
-    const s = (settings ?? {}) as Record<string, unknown>;
-    const provider = typeof s.defaultProvider === 'string' ? s.defaultProvider : null;
-    const model = typeof s.defaultModel === 'string' ? s.defaultModel : null;
-    return {
-        model: provider && model ? `${provider}/${model}` : null,
-        thinking: typeof s.defaultThinkingLevel === 'string' ? s.defaultThinkingLevel : null,
-    };
-};
-
-/** pi's settings with a new default, everything else as it was. */
-export const withChatDefault = (
-    settings: unknown,
-    change: { readonly model?: string; readonly thinking?: string },
-): Record<string, unknown> => {
-    const next = { ...((settings ?? {}) as Record<string, unknown>) };
-    if (change.model) {
-        const at = change.model.indexOf('/');
-        next.defaultProvider = change.model.slice(0, at);
-        next.defaultModel = change.model.slice(at + 1);
-    }
-    if (change.thinking) next.defaultThinkingLevel = change.thinking;
-    return next;
-};
 
 export const chatDefault = signal<ChatDefault>({ model: null, thinking: null });
 
 /** Read again where it's shown: the TUI's /model can change it too. */
-export const loadChatDefault = async () =>
-    chatDefault.set(chatDefaultOf(await readJson(file()).catch(() => null)));
+export const loadChatDefault = () =>
+    daemon.call<ChatDefault>('ChatDefault').then(
+        (now) => chatDefault.set(now),
+        () => undefined,
+    );
 
 /** A model's name as pi lists it ("GPT-6.2 Astra"), or its id. */
 export const modelName = (
@@ -73,19 +48,7 @@ export async function setChatDefault(change: {
     readonly model?: string;
     readonly thinking?: string;
 }) {
-    const settings = await readJson(file()).catch(() => null);
-    // A settings file that can't be read is pi's to repair: writing over it would lose the rest.
-    if (
-        settings === null &&
-        (await fs.stat(file()).then(
-            () => true,
-            () => false,
-        ))
-    )
-        throw new Error(`pi's settings (${file()}) couldn't be read, so nothing was changed.`);
-    const next = withChatDefault(settings, change);
-    await writeJson(file(), next, 2);
-    chatDefault.set(chatDefaultOf(next));
+    chatDefault.set(await daemon.call<ChatDefault>('SetChatDefault', change));
     const at = change.model?.indexOf('/') ?? -1;
     await Promise.all(
         sessions()
@@ -102,3 +65,37 @@ export async function setChatDefault(change: {
             }),
     );
 }
+
+/** sedge's default model (`provider/model:level`, as the daemon keeps it) as a chat default. */
+export const fromSedgeDefault = (setting: string | null | undefined): ChatDefault => {
+    if (!setting) return { model: null, thinking: null };
+    const at = setting.lastIndexOf(':');
+    const level = at > 0 ? setting.slice(at + 1) : '';
+    return ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(level)
+        ? { model: setting.slice(0, at), thinking: level }
+        : { model: setting, thinking: null };
+};
+
+/**
+ * Whether new chats start somewhere other than sedge's default: a different model, or a different
+ * thinking level when sedge's default names one. Shown beside both, so they don't drift apart
+ * unnoticed.
+ */
+export const differsFromSedge = (chat: ChatDefault, setting: string | null | undefined) => {
+    const sedge = fromSedgeDefault(setting);
+    return (
+        !!sedge.model &&
+        (sedge.model !== chat.model || (!!sedge.thinking && sedge.thinking !== chat.thinking))
+    );
+};
+
+/** Starts new chats on sedge's default model, and its thinking level if it names one. */
+export const useSedgeDefault = (setting: string | null | undefined) => {
+    const sedge = fromSedgeDefault(setting);
+    return sedge.model
+        ? setChatDefault({
+              model: sedge.model,
+              ...(sedge.thinking ? { thinking: sedge.thinking } : {}),
+          })
+        : Promise.resolve();
+};

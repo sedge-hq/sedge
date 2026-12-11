@@ -101,6 +101,8 @@ const setup = async (
                     Effect.succeed({ text: 'a sample', details: {}, model: 'test/sample' }),
                 judge: () => Effect.succeed({ verdict: 'ask' as const, reason: 'no judge here' }),
                 decisionModels: Effect.succeed([]),
+                chatDefault: Effect.succeed({ model: null, thinking: null }),
+                setChatDefault: () => Effect.succeed({ model: null, thinking: null }),
                 providers: Effect.succeed([]),
                 signIn: () => Effect.die('no sign-ins here'),
                 answerSignIn: () => Effect.succeed(false),

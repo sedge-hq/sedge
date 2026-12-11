@@ -12,10 +12,12 @@ import { chooseOption } from '../modelpicker';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
 import {
     chatDefault,
+    differsFromSedge,
     loadChatDefault,
     modelName,
     pickChatModel,
     setChatDefault,
+    useSedgeDefault,
 } from '../chat-default';
 import { key, prefs, setPref, words } from '../prefs';
 import { screen } from '../shell';
@@ -32,6 +34,8 @@ import {
 } from '../store';
 import { C, R, S, SEDGE, T, z, zoom, ZOOMS } from '../theme';
 import { Header, Muted, RowAction } from '../ui';
+import { showToast } from '../chatmeta';
+import { messageOf } from '../daemon';
 import { setZoom } from '../zoom';
 import { accountUses, addAccount, permissionPoints, signOut, signOutMessage } from '../accounts';
 import { byFamiliarity, providerLine, providerName } from '../provider-words';
@@ -251,8 +255,9 @@ const SECTIONS: Array<[string, IconName]> = [
 /** Settings, at Advanced: where config.json is edited, every setting of it. */
 export const openConfiguration = () => (settingsSection.set('Advanced'), screen.set('settings'));
 
-const pickPiModel = () =>
-    pickChatModel(pi.models(), pickModel, (e) => pi.fail('change the default for new chats', e));
+/** What failed in Settings, as a toast: not a notice in the chat behind it, nor nowhere. */
+const failed = (e: unknown) => showToast(`Couldn't change that: ${messageOf(e)}`);
+const pickPiModel = () => pickChatModel(pi.models(), pickModel, failed);
 
 function modelSetting(
     section: string,
@@ -265,7 +270,7 @@ function modelSetting(
         void daemon
             .call('SetModel', { ...target, model })
             .then(refreshSettings)
-            .catch((e) => daemon.error.set(String(e)));
+            .catch(failed);
     return {
         section,
         title,
@@ -329,7 +334,7 @@ type NoticeKind = 'message' | 'approval' | 'finished' | 'goal' | 'problem';
 const setNotifications = (change: Record<string, unknown>) =>
     void daemon
         .call('UpdateConfig', { changes: { notifications: change } })
-        .then(loadConfig, (e) => daemon.error.set(String(e)));
+        .then(loadConfig, failed);
 
 const KINDS: Array<[NoticeKind, string, string]> = [
     ['approval', 'Approvals', 'A tool call waits for your answer.'],
@@ -483,7 +488,7 @@ function chooseJudge() {
         (judgeModel) =>
             void daemon
                 .call('UpdateConfig', { changes: { judgeModel: judgeModel || null } })
-                .then(loadConfig, (e) => daemon.error.set(String(e))),
+                .then(loadConfig, failed),
     );
 }
 
@@ -581,40 +586,6 @@ function settings(): Setting[] {
                     onChange={(v) => setPref('enterWhileBusy', v)}
                 />
             ),
-        },
-        {
-            section: 'Chat',
-            title: 'Model for new chats',
-            detail: "What a new chat starts on, here and in the terminal. Change one chat from its composer; sedge's agents have their own under Models.",
-            keywords: 'model default',
-            control: () => (
-                <RowAction
-                    label={`${modelName(chatDefault().model, pi.models())} ▾`}
-                    onPress={pickPiModel}
-                />
-            ),
-        },
-        {
-            section: 'Chat',
-            title: 'Thinking in new chats',
-            detail: 'How long the model thinks before it answers, in a new chat. Longer is slower and costs more.',
-            control: () => {
-                const level = chatDefault().thinking ?? pi.thinking();
-                return (
-                    <RowAction
-                        label={`${(THINKING_WORDS[level] ?? level).split(':')[0]} ▾`}
-                        onPress={() =>
-                            pickThinking(
-                                level,
-                                (l) =>
-                                    void setChatDefault({ thinking: l }).catch((e) =>
-                                        pi.fail('change the thinking level for new chats', e),
-                                    ),
-                            )
-                        }
-                    />
-                );
-            },
         },
         // Appearance
         {
@@ -727,6 +698,38 @@ function settings(): Setting[] {
             () => models()?.daemon,
             { agent: null, connection: null },
         ),
+        {
+            section: 'Models',
+            title: 'Model for new chats',
+            detail: `What a new chat starts on, here and in the terminal. Change one chat from its composer.${differsFromSedge(chatDefault(), models()?.daemon) ? " Not the same as sedge's default model." : ''}`,
+            keywords: 'model thinking default chat',
+            control: () => {
+                const level = chatDefault().thinking;
+                return (
+                    <View style={{ flexDirection: 'row', gap: S.sm }}>
+                        <If when={differsFromSedge(chatDefault(), models()?.daemon)}>
+                            <RowAction
+                                label="Use sedge's"
+                                onPress={() => void useSedgeDefault(models()?.daemon).catch(failed)}
+                            />
+                        </If>
+                        <RowAction
+                            label={`${modelName(chatDefault().model, pi.models())} ▾`}
+                            onPress={pickPiModel}
+                        />
+                        <RowAction
+                            label={`${(THINKING_WORDS[level ?? ''] ?? 'Default thinking').split(':')[0]} ▾`}
+                            onPress={() =>
+                                pickThinking(
+                                    level,
+                                    (l) => void setChatDefault({ thinking: l }).catch(failed),
+                                )
+                            }
+                        />
+                    </View>
+                );
+            },
+        },
         ...agents()
             .filter((a) => a.name !== 'main')
             .map((a) =>
@@ -791,7 +794,7 @@ function settings(): Setting[] {
                             (mode) =>
                                 void daemon
                                     .call('UpdateConfig', { changes: { permissions: { mode } } })
-                                    .then(loadConfig, (e) => daemon.error.set(String(e))),
+                                    .then(loadConfig, failed),
                         )
                     }
                 />
@@ -836,7 +839,7 @@ function settings(): Setting[] {
                             (chat) =>
                                 void daemon
                                     .call('UpdateConfig', { changes: { permissions: { chat } } })
-                                    .then(loadConfig, (e) => daemon.error.set(String(e))),
+                                    .then(loadConfig, failed),
                         )
                     }
                 />
@@ -874,7 +877,7 @@ function settings(): Setting[] {
                             (v) =>
                                 void daemon
                                     .call('UpdateConfig', { changes: { permissions: { bash: v } } })
-                                    .then(loadConfig, (e) => daemon.error.set(String(e))),
+                                    .then(loadConfig, failed),
                         )
                     }
                 />
@@ -891,7 +894,7 @@ function settings(): Setting[] {
                     onChange={(on) =>
                         void daemon
                             .call('UpdateConfig', { changes: { dreaming: on } })
-                            .then(loadConfig, (e) => daemon.error.set(String(e)))
+                            .then(loadConfig, failed)
                     }
                 />
             ),
