@@ -7,10 +7,28 @@ import { askSecret } from './secret-dialog';
 
 type WithDaemon = <A, E>(use: (daemon: Daemon['Service']) => Effect.Effect<A, E>) => Promise<A>;
 
-const text = (value: string) => ({
+/** A tool's answer; `failed` marks one that didn't do what it was asked, so the chat shows ✗. */
+const text = (value: string, failed = false) => ({
     content: [{ type: 'text' as const, text: value }],
     details: undefined,
+    ...(failed ? { isError: true } : {}),
 });
+
+/**
+ * Why a sign-in needs the user's own app registration, and what to register: for the model to help
+ * them make one (and call sign_in again) rather than read it as the user saying no.
+ */
+export const needsClientId = (
+    provider: Pick<ProviderInfo, 'title' | 'help' | 'loopback' | 'port' | 'scopes'>,
+    why: string,
+) =>
+    [
+        `Not signed in: ${provider.title} needs a client ID from the user's own app registration with it (sedge has no registration of its own there yet), and ${why}.`,
+        provider.help ??
+            `Register an app with ${provider.title} (a desktop or native app if it asks, with the authorization-code flow) that may ${provider.scopes.join(', ') || 'what sign-in needs'}.`,
+        `Its redirect URI: http://${provider.loopback ?? '127.0.0.1'}${provider.port ? `:${provider.port}` : ''}/${provider.port ? '' : ' (sedge comes back on a free port, which services allow on a loopback address)'}.`,
+        'Help the user make one if they want to, then call sign_in again: they are asked for the client ID (and a secret, if it has one) in a field, never in the chat.',
+    ].join(' ');
 
 const message = (error: unknown) =>
     error && typeof error === 'object' && 'message' in error
@@ -223,7 +241,8 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                     `${provider.title} client ID`,
                     'From your own app registration (see above)',
                 );
-                if (!clientId) return text('The user cancelled; nothing was signed in to.');
+                if (!clientId?.trim())
+                    return text(needsClientId(provider, 'none was given when asked'), true);
                 const clientSecret = await askSecret(
                     ctx,
                     `${provider.title} client secret`,
@@ -236,7 +255,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                 });
             }
             if (started._tag === 'Failure')
-                return text(`Not signed in: ${message(started.failure)}`);
+                return text(`Not signed in: ${message(started.failure)}`, true);
             const { id, url } = started.success;
             const opened = openBrowser(url);
             ctx.ui.notify(
@@ -250,7 +269,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             );
             if (signal?.aborted) return text('Stopped.');
             if (finished._tag === 'Failure')
-                return text(`Not signed in: ${message(finished.failure)}`);
+                return text(`Not signed in: ${message(finished.failure)}`, true);
             const account = finished.success;
             return text(
                 `Signed in to ${account.title}${account.address ? ` as ${account.address}` : ''}; the account is "${account.name}".${account.usedBy.length > 0 ? ` Restarted what uses it: ${account.usedBy.join(', ')}.` : ' Name it in a sign-in setting when connecting.'}`,
