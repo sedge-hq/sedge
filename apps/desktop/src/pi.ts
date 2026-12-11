@@ -745,8 +745,23 @@ export class PiSession {
             cancelled?: boolean;
         };
         if (result.cancelled) throw new Error('an extension cancelled the fork');
-        await this.reload();
+        await this.keepChoices(() => this.reload());
         return result.text ?? '';
+    }
+
+    /**
+     * pi starts a forked or cloned session on the model and thinking level its history last
+     * recorded, so one picked since (say, after the first model refused) would be lost: put back
+     * what was chosen before.
+     */
+    private async keepChoices(replace: () => Promise<void>) {
+        const model = this.model();
+        const thinking = this.thinking();
+        await replace();
+        const at = model.indexOf('/');
+        if (at > 0 && this.model() !== model)
+            await this.setModel(model.slice(0, at), model.slice(at + 1));
+        if (this.thinking() !== thinking) await this.setThinking(thinking);
     }
 
     /** The user message an item answers, or follows. */
@@ -799,7 +814,7 @@ export class PiSession {
         }
         const result = (await this.request('clone')) as { cancelled?: boolean };
         if (result.cancelled) throw new Error('an extension cancelled the clone');
-        await this.reload();
+        await this.keepChoices(() => this.reload());
         return null;
     }
 
