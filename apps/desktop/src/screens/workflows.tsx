@@ -66,6 +66,7 @@ import {
     withNode,
     withoutNode,
     withWire,
+    sourceAt,
     wireCurve,
     type Point,
 } from '../workflow-canvas';
@@ -150,6 +151,8 @@ const over = signal<string | null>(null);
 
 /** A wire being drawn: from which output, to where the pointer is (canvas points). */
 const drawing = signal<{ from: string; out: string; to: Point } | null>(null);
+/** A wire being drawn back from a step's input (`to`) to the step before it, at `from`. */
+const drawingIn = signal<{ to: string; from: Point } | null>(null);
 const runs = signal<Run[]>([]);
 const litRun = signal<string | null>(null);
 /** What the right shows: the selected step, the runs, or the chat with sedge. */
@@ -574,6 +577,22 @@ function NodeCard(props: { id: string }) {
     });
     const lit = () => litSteps().get(props.id);
     const isSelected = () => selected() === props.id;
+    // From its input, a wire back to the step that comes before it (a Repeat's again, say).
+    const input = () => inPort(at());
+    const back = holding({
+        grant: () => drawingIn.set({ to: props.id, from: input() }),
+        move: (dx, dy) =>
+            drawingIn.set({
+                to: props.id,
+                from: { x: input().x + dx / scale(), y: input().y + dy / scale() },
+            }),
+        release: (dx, dy) => {
+            drawingIn.set(null);
+            const point = { x: input().x + dx / scale(), y: input().y + dy / scale() };
+            const source = sourceAt(draft()!, placesOf(draft()!), point, props.id);
+            if (source) change(withWire(draft()!, source.id, source.out, props.id));
+        },
+    });
     return (
         <View
             style={{
@@ -597,7 +616,9 @@ function NodeCard(props: { id: string }) {
             {/* Its input: where wires come in (a Start has none). Filled while a wire is over it. */}
             <If when={node().type !== 'start'}>
                 <View
-                    tooltip="Drop a wire on this step to connect it"
+                    testID={`input:${props.id}`}
+                    {...back.panHandlers}
+                    tooltip="Drop a wire on this step to connect it, or drag from here to the step that comes before"
                     style={{
                         position: 'absolute',
                         left: z(-7),
@@ -768,6 +789,8 @@ function Wires() {
                         went ? 2.5 : 1.5,
                     );
                 }
+                const back = drawingIn();
+                if (back && places[back.to]) curve(back.from, inPort(places[back.to]!), SEDGE, 2);
                 const live = drawing();
                 if (live && w.nodes[live.from])
                     curve(

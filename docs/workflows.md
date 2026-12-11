@@ -31,7 +31,9 @@ all of them, and its title and icon at the top change it there.
 - **Add step**, or right-click empty space › Add step here, adds a step. Drag a step by its
   header to move it; drag the dot of one of its outputs onto another step to wire them, or let go
   on empty space to choose a step to add there, already wired. The dot on a step's left edge is
-  its input: it fills in once a wire leads to it. Drag empty
+  its input: it fills in once a wire leads to it, and dragging from it onto another step wires that
+  step into it (from the output dot you drop on, or the step's first unwired output), which is the
+  easy way to loop a Repeat's `again` back. Drag empty
   space, or scroll, to move around; pinch, or ⌘/Ctrl and scroll, to zoom, and Fit shows it all.
   Right-click empty space for **Tidy up** (lays every step out again), or a step to edit,
   duplicate, unwire or remove it.
