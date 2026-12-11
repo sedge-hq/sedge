@@ -17,6 +17,7 @@ import { readSecretInputTitle } from '../../../packages/core/src/secret-input';
 import { type McpProblem, readAnswer, readProblems } from './mcp-words';
 import { splitSent } from './attachments';
 import { Child } from './run';
+import { modelError } from './model-error';
 
 export type Item =
     /** `entryId`: the session entry pi forks from (get_fork_messages), once known. */
@@ -39,6 +40,8 @@ export type Item =
           done: boolean;
           at: number;
           stop?: string;
+          /** The provider turned the request down: what it said (a usage limit, a bad key). */
+          error?: string;
           thinkStart?: number;
           thinkMs?: number;
       }
@@ -125,6 +128,8 @@ type Message = {
     toolName?: string;
     isError?: boolean;
     stopReason?: string;
+    /** Why a reply ended in an error: the provider's response, as pi kept it. */
+    errorMessage?: string;
     /** A `!` command's (role `bashExecution`). */
     command?: string;
     output?: string;
@@ -676,7 +681,8 @@ export class PiSession {
                     .map((c) => c.thinking ?? '')
                     .join('');
                 const text = textOf(m.content);
-                if (text || thinking)
+                const error = m.stopReason === 'error' ? modelError(m.errorMessage) : undefined;
+                if (text || thinking || error)
                     items.push({
                         kind: 'assistant',
                         id: nextId(),
@@ -685,6 +691,7 @@ export class PiSession {
                         done: true,
                         at,
                         stop: m.stopReason,
+                        ...(error ? { error } : {}),
                     });
                 for (const call of m.content.filter((c) => c.type === 'toolCall'))
                     items.push({
@@ -904,10 +911,13 @@ export class PiSession {
                 if (this.current && m?.role === 'assistant')
                     this.update(this.current, (i) => {
                         const a = i as Extract<Item, { kind: 'assistant' }>;
+                        const error =
+                            m.stopReason === 'error' ? modelError(m.errorMessage) : undefined;
                         return {
                             ...a,
                             done: true,
                             stop: m.stopReason,
+                            ...(error ? { error } : {}),
                             ...(a.thinkStart && !a.thinkMs
                                 ? { thinkMs: Date.now() - a.thinkStart }
                                 : {}),

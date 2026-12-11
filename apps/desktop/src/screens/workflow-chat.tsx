@@ -204,6 +204,12 @@ function Line(props: { item: () => Item; session: PiSession }) {
                 >
                     {it().text}
                 </Text>
+            ) : it().error ? (
+                <Text
+                    style={{ fontSize: T.ui, lineHeight: z(19), color: DANGER, userSelect: 'text' }}
+                >
+                    {`The model didn’t answer: ${it().error}`}
+                </Text>
             ) : null;
         case 'tool':
             return (

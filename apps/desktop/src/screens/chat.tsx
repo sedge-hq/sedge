@@ -793,7 +793,19 @@ function ChatItem(props: { item: () => Item }) {
                     <If when={it().stop === 'aborted'}>
                         <Text style={{ fontSize: T.meta, color: C().fg3 }}>Stopped</Text>
                     </If>
-                    <If when={it().done && it().text}>
+                    <If when={it().error}>
+                        <Text
+                            style={{
+                                fontSize: T.ui,
+                                lineHeight: z(20),
+                                color: DANGER,
+                                userSelect: 'text',
+                            }}
+                        >
+                            {`The model didn’t answer: ${it().error}`}
+                        </Text>
+                    </If>
+                    <If when={it().done && (it().text || it().error)}>
                         <Actions item={props.item} align="flex-start" visible={visible} />
                     </If>
                 </View>
@@ -1273,6 +1285,7 @@ const shownItems = () =>
                 !i.done ||
                 !!i.text ||
                 !!i.thinking ||
+                !!i.error ||
                 i.stop === 'aborted',
         );
 
