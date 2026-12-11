@@ -39,7 +39,9 @@ provider. Then:
 
 An app signs in to a provider with a client ID registered with them. sedge doesn't have its own
 registered yet, so for now you bring one; `sign_in` asks for it (and its secret, if it has one) the
-first time, and accounts with the same provider reuse it.
+first time, and accounts with the same provider reuse it. If you don't have one yet, leave the field
+empty: sedge tells you what to register (the provider's steps below, and the redirect address) and
+asks again when you run the sign-in again.
 
 The browser comes back to sedge on this machine, at a loopback address: `http://127.0.0.1:<port>/`
 or `http://localhost:<port>/`, the port picked each time unless the provider wants a fixed one.
