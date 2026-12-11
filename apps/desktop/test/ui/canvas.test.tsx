@@ -1,6 +1,7 @@
 // The workflow canvas with the mouse, as the user uses it (canvas-test-app.tsx: the canvas alone,
 // with a sample workflow): steps move where they're dragged, a wire drawn from an output onto a
-// step connects them, and one dropped on empty space asks for a step to put there, wired.
+// step connects them (or from an input back to the step before), and one dropped on empty space asks
+// for a step to put there, wired.
 import { describe, expect, open, test } from 'nsh/test';
 
 const desktop = { platform: 'macos', width: 1200, height: 800 } as const;
@@ -31,6 +32,16 @@ describe('the workflow canvas', () => {
         const to = middle(app, 'id:step:how');
         await app.drag('id:port:ask:next', { x: to.x - from.x, y: to.y - from.y });
         // The agent step's settings list where it goes on to.
+        await app.press('id:step:ask');
+        expect(app.texts()).toContain('next → how');
+    });
+
+    test('wires back from an input to the step dropped on, as a loop does', async () => {
+        const app = await open('../../canvas-test-app.tsx', desktop);
+        // From the decision's input, back to the agent step: its next isn't wired yet, so next.
+        const from = middle(app, 'id:input:how');
+        const to = middle(app, 'id:step:ask');
+        await app.drag('id:input:how', { x: to.x - from.x, y: to.y - from.y });
         await app.press('id:step:ask');
         expect(app.texts()).toContain('next → how');
     });

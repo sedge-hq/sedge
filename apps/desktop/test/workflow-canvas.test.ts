@@ -12,6 +12,7 @@ import {
     nodeAt,
     outPort,
     placesOf,
+    sourceAt,
     withNode,
     withoutNode,
     withWire,
@@ -172,5 +173,44 @@ describe('values a step can use', () => {
             '{{event.text}}',
             '{{event.details.}}',
         ]);
+    });
+
+    describe('a wire drawn back from an input', () => {
+        // The loop in the question: the agent looks, a filter keeps failures, repeat goes again.
+        const loop: Workflow = {
+            nodes: {
+                start: { type: 'start', signal: 'ci' },
+                agent: { type: 'agent', prompt: 'Look into it: {{event.text}}' },
+                again: { type: 'repeat', times: 3 },
+            },
+            edges: [
+                { from: 'start', to: 'agent' },
+                { from: 'agent', to: 'again' },
+            ],
+        };
+        const places = placesOf(loop);
+
+        it("dropped on repeat's again dot, wires again back into the earlier step", () => {
+            const at = outPort(loop.nodes.again!, places.again!, 'again');
+            const source = sourceAt(loop, places, { x: at.x + 3, y: at.y - 2 }, 'agent');
+            expect(source).toEqual({ id: 'again', out: 'again' });
+            expect(withWire(loop, source!.id, source!.out, 'agent').edges).toContainEqual({
+                from: 'again',
+                out: 'again',
+                to: 'agent',
+            });
+        });
+
+        it('dropped on a step, takes its first output with no wire yet', () => {
+            const inside = { x: places.agent!.x + 20, y: places.agent!.y + 20 };
+            // agent's next goes to repeat already: failed is free.
+            expect(sourceAt(loop, places, inside, 'again')).toEqual({ id: 'agent', out: 'failed' });
+        });
+
+        it('dropped on nothing, or on the same step, wires nothing', () => {
+            expect(sourceAt(loop, places, { x: -500, y: -500 }, 'agent')).toBeUndefined();
+            const own = { x: places.agent!.x + 20, y: places.agent!.y + 20 };
+            expect(sourceAt(loop, places, own, 'agent')).toBeUndefined();
+        });
     });
 });

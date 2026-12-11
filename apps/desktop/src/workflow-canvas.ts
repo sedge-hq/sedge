@@ -97,6 +97,39 @@ export const nodeAt = (
     });
 };
 
+/** How near an output's dot a drop has to be to land on it. */
+const PORT_REACH = 14;
+
+/**
+ * Where a wire dragged back from step `into`'s input comes from, dropped at `point`: the output
+ * whose dot it's on, or, dropped on a step, that step's first output with no wire yet (its first, if
+ * all have one). None on empty space, on `into` itself, or on a step with no outputs.
+ */
+export const sourceAt = (
+    workflow: Workflow,
+    places: Record<string, Point>,
+    point: Point,
+    into: string,
+): { readonly id: string; readonly out: string } | undefined => {
+    for (const id of Object.keys(workflow.nodes).reverse()) {
+        if (id === into || !places[id]) continue;
+        const node = workflow.nodes[id]!;
+        const out = outputsOf(node).find((o) => {
+            const at = outPort(node, places[id]!, o);
+            return Math.hypot(at.x - point.x, at.y - point.y) <= PORT_REACH;
+        });
+        if (out) return { id, out };
+    }
+    const id = nodeAt(workflow, places, point);
+    if (!id || id === into) return undefined;
+    const outs = outputsOf(workflow.nodes[id]!);
+    const free = outs.find(
+        (o) => !workflow.edges.some((e) => e.from === id && (e.out ?? 'next') === o),
+    );
+    const out = free ?? outs[0];
+    return out ? { id, out } : undefined;
+};
+
 /** A wire's curve, from an output to an input: the two control points of a cubic Bézier. */
 export const wireCurve = (from: Point, to: Point) => {
     const reach = Math.max(60, Math.abs(to.x - from.x) / 2);
