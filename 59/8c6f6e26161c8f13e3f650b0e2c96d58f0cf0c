@@ -1,0 +1,31 @@
+apps/desktop/test/workflow-canvas.test.ts
+  s_79607b76467848::t_f8197e43fab39f 15,177-214
+  s_79607b76467848::t_e755b366eb67c1 215
+docs/workflows.md
+  s_79607b76467848::t_16c0bcc9a5d816 34-36
+apps/desktop/src/screens/workflows.tsx
+  s_79607b76467848::t_fcabdc7157c78c 69,154-155,580-595,619-621,792-793
+apps/desktop/test/ui/canvas.test.tsx
+  s_79607b76467848::t_70881b3ff125cd 3-4,39-44
+  s_79607b76467848::t_8ce6840fe14ae4 45-48
+apps/desktop/src/workflow-canvas.ts
+  s_79607b76467848::t_fcabdc7157c78c 100-132
+.changeset/wire-from-input.md
+  s_79607b76467848::t_16c0bcc9a5d816 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "598c6f6e26161c8f13e3f650b0e2c96d58f0cf0c",
+  "prompts": {},
+  "sessions": {
+    "s_79607b76467848": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59b3d2a5-1d0e-491d-82c7-8ac4c42e4459",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
