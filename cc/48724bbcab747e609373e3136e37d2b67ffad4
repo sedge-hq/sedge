@@ -1,0 +1,30 @@
+.changeset/fork-keeps-model.md
+  s_79607b76467848::t_ab1143cefdd27c 1-7
+docs/desktop.md
+  s_79607b76467848::t_ab1143cefdd27c 88-89
+apps/desktop/test/fork-model.test.ts
+  s_79607b76467848::t_a320a98f8c08d0 13-17
+  s_79607b76467848::t_a8bb597aea6fae 1-2,21-41,43-111
+  s_79607b76467848::t_d95b436df92f56 3-12,18-20
+  s_79607b76467848::t_36bd4ac910ec58 42
+apps/desktop/src/pi.ts
+  s_79607b76467848::t_49fb588ff84367 748,752-764
+  s_79607b76467848::t_d76ca372ff7191 817
+  s_79607b76467848::t_252eabca8b7c0f 765-766
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cc48724bbcab747e609373e3136e37d2b67ffad4",
+  "prompts": {},
+  "sessions": {
+    "s_79607b76467848": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59b3d2a5-1d0e-491d-82c7-8ac4c42e4459",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
