@@ -1,0 +1,60 @@
+packages/core/src/config.ts
+  s_79607b76467848::t_15947151c2f629 238-239,350-355
+packages/daemon/src/config-edit.test.ts
+  s_79607b76467848::t_1167c5a6e2ff12 66-87
+apps/desktop/test/connect-words.test.ts
+  s_79607b76467848::t_86b0a2f9cade6d 3,161-181
+  s_79607b76467848::t_1f23b5d1b15ff9 182
+packages/protocol/src/index.ts
+  s_79607b76467848::t_6637c1c6fefc39 181-182,1539-1540
+apps/cli/src/connection-tools.test.ts
+  s_79607b76467848::t_22ea5f401782af 6-12,93-142
+  s_79607b76467848::t_d35c2319e61ab2 143
+apps/desktop/src/connect-words.ts
+  s_79607b76467848::t_535d1ccf9976bd 4,207-223
+packages/daemon/src/connections.ts
+  s_79607b76467848::t_6637c1c6fefc39 366,494
+packages/daemon/src/accounts.test.ts
+  s_79607b76467848::t_1167c5a6e2ff12 157-162,172-173
+packages/daemon/src/config-edit.ts
+  s_79607b76467848::t_15947151c2f629 1,17,35-44,46-49,85-86
+  s_79607b76467848::t_b4846469a73a44 45
+apps/desktop/src/screens/connectors.tsx
+  s_79607b76467848::t_535d1ccf9976bd 18,30,73-91,104-105,247,260,283,296,317-321,430,549
+apps/desktop/src/store.ts
+  s_79607b76467848::t_535d1ccf9976bd 133-134
+  s_79607b76467848::t_974e910ff4853f 163-164,313-315
+packages/daemon/src/accounts.ts
+  s_79607b76467848::t_6637c1c6fefc39 44,137,170-176,190-191,220
+docs/configuration.md
+  s_79607b76467848::t_0c1f37c556ebe9 54
+apps/cli/src/connection-tools.ts
+  s_79607b76467848::t_5e1768b2bd2322 619-670
+  s_79607b76467848::t_935bf6cdd9826e 618
+packages/core/src/index.ts
+  s_79607b76467848::t_e7a96a1c22139e 78
+docs/desktop.md
+  s_79607b76467848::t_0c1f37c556ebe9 129-131
+docs/commands.md
+  s_79607b76467848::t_0c1f37c556ebe9 107
+.changeset/connector-icons.md
+  s_79607b76467848::t_0c1f37c556ebe9 1-7
+apps/cli/src/account-tools.ts
+  s_79607b76467848::t_6637c1c6fefc39 234-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7080fd998162dad9e01aa2c466ad1f478271804c",
+  "prompts": {},
+  "sessions": {
+    "s_79607b76467848": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59b3d2a5-1d0e-491d-82c7-8ac4c42e4459",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
