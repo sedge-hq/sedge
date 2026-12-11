@@ -1,4 +1,4 @@
-// Models: sedge's default model (Change…), the chat's, and every provider pi knows (the daemon's
+// Models: sedge's default model (Change…), new chats' default, and every provider pi knows (the daemon's
 // ModelProviders), searchable, with how many models each has and whether you're signed in. Signing
 // in runs in the daemon, as the TUI's /login does (StartModelSignIn streams the steps: a page to
 // open, a device code, a key to type, a choice; AnswerModelSignIn answers them), so the app and
@@ -9,6 +9,13 @@ import { markSource, providerMark } from '../brand';
 import { messageOf } from '../daemon';
 import { Icon } from '../glyphs';
 import { pickModel, pickThinking, THINKING_WORDS } from '../pickers';
+import {
+    chatDefault,
+    loadChatDefault,
+    modelName,
+    pickChatModel,
+    setChatDefault,
+} from '../chat-default';
 import {
     byFamiliarity,
     methodName,
@@ -658,6 +665,7 @@ const nameOf = (id: string | null) =>
 
 export function Models() {
     void refreshSettings();
+    void loadChatDefault();
     void loadProviders();
     const list = () => {
         const q = query().trim().toLowerCase();
@@ -743,25 +751,33 @@ export function Models() {
                                     <Text
                                         style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}
                                     >
-                                        Chats in this window
+                                        New chats
                                     </Text>
                                     <Text
                                         style={{ fontSize: T.meta, color: C().fg2 }}
-                                    >{`${pi.modelName()}. Change it for one chat from the composer.`}</Text>
+                                    >{`${modelName(chatDefault().model, pi.models())} · ${(THINKING_WORDS[chatDefault().thinking ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. What a new chat starts on, here and in the terminal; change one chat from its composer.`}</Text>
                                 </View>
                                 <Button
                                     label="Change"
                                     onPress={() =>
-                                        pickModel(
-                                            pi.models().map((m) => `${m.provider}/${m.id}`),
-                                            pi.model(),
-                                            (id) => {
-                                                if (!id) return;
-                                                const [provider, ...rest] = id.split('/');
-                                                void pi
-                                                    .setModel(provider!, rest.join('/'))
-                                                    .catch((e) => pi.fail('switch the model', e));
-                                            },
+                                        pickChatModel(pi.models(), pickModel, (e) =>
+                                            note.set({ text: messageOf(e), tone: 'error' }),
+                                        )
+                                    }
+                                />
+                                <Button
+                                    label="Thinking…"
+                                    onPress={() =>
+                                        pickThinking(
+                                            chatDefault().thinking,
+                                            (level) =>
+                                                void setChatDefault({ thinking: level }).catch(
+                                                    (e) =>
+                                                        note.set({
+                                                            text: messageOf(e),
+                                                            tone: 'error',
+                                                        }),
+                                                ),
                                         )
                                     }
                                 />

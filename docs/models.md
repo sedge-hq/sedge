@@ -22,8 +22,10 @@ For ChatGPT, the app offers **Try another way** when signing in fails: an older 
 account.
 
 Then choose sedge's default model. Agents, signals and channels use it unless they have their own
-([Configuration](./configuration.md)). The chat you're in has its own too: `/model` in the TUI, the
-model button by the message box in the app.
+([Configuration](./configuration.md)). Chats have a default of their own: what a new chat starts on,
+in the app and the TUI. Set it under Models → New chats in the app (or Settings → Chat), with its
+thinking level; a chat that's open and still empty moves to it at once. One chat can change its own
+model with `/model` in the TUI, or the model button by the message box in the app.
 
 ## Run a model on your own computer
 
