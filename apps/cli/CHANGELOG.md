@@ -1,5 +1,15 @@
 # sedge
 
+## 0.26.2
+
+### Patch Changes
+
+- [#112](https://github.com/sedge-hq/sedge/pull/112) [`cd3f090`](https://github.com/sedge-hq/sedge/commit/cd3f09027354391b85c99daa8ec92af959b2512e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - pi 1.10.0 (and pi-durable with it): GPT-6.3 Astra on OpenAI and ChatGPT sign-ins, and pi's fixes
+  since 1.8.0. In the app, the default for new chats comes first under Settings → Models and on the
+  Models page, and its thinking level shows what's set instead of "Default thinking". After the app
+  updates, it restarts its own sedge into the new version even when that sedge had restarted itself
+  before, so what the update added works at once instead of failing with "Unknown request tag".
+
 ## 0.26.1
 
 ### Patch Changes
