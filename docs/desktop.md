@@ -83,7 +83,9 @@ offers a channel to reach you on.
 ## What it does
 
 - **Chats** with sedge, which run tools freely or ask you first, with streaming, tool calls, slash commands, `@` file mentions, queued and
-  steered messages, images and PDFs, and a draft per chat.
+  steered messages, images and PDFs, and a draft per chat. When the model's provider turns a
+  message down (a usage limit, a key that stopped working), the chat says so in the provider's
+  words, with Retry beside it.
 - **Projects**: a folder per project, its chats, its own skills and prompts, a panel with its files
   and its changes since the last commit (each file's diff, with the changed words marked), and
   rewinding a chat (and its files) to before a message.
