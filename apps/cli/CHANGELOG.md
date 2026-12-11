@@ -1,5 +1,38 @@
 # sedge
 
+## 0.26.0
+
+### Minor Changes
+
+- [#108](https://github.com/sedge-hq/sedge/pull/108) [`48f2a28`](https://github.com/sedge-hq/sedge/commit/48f2a2876041f97abfa73649194bf50ea16991e5) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - sedge can give a connector an emoji (`set_icon`): a channel or signal kind it made, an MCP server, an
+  account or an extension, shown on its card in the desktop app (`icons` in config.json). An account's
+  card also says what it was signed in for, so two X accounts read apart (`81NARY · for x-publisher`).
+
+### Patch Changes
+
+- [#106](https://github.com/sedge-hq/sedge/pull/106) [`77aba74`](https://github.com/sedge-hq/sedge/commit/77aba74c6574d72cd0304df5c71dfeb4fc02fcb6) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app: Models → New chats (and Settings → Chat) sets what a new chat starts on, model and
+  thinking level, saved as pi's default so the TUI's new sessions use it too. An open chat that's still
+  empty moves to it at once, so a new chat no longer needs the app restarted to show it.
+
+- [#103](https://github.com/sedge-hq/sedge/pull/103) [`269452a`](https://github.com/sedge-hq/sedge/commit/269452ab50a64d51f7c2b014bbdf156df79636e8) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - `web_fetch` asks for Markdown first (`Accept: text/markdown`), so a site that serves its pages as
+  Markdown for agents sends them as they are, instead of sedge converting their HTML.
+
+- [#101](https://github.com/sedge-hq/sedge/pull/101) [`dbe6176`](https://github.com/sedge-hq/sedge/commit/dbe6176768d62c6aeccb8c965540dc88b90ae0d2) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app: the composer no longer says "↩ send · ⇧↩ new line" under what you type; the send
+  button says it already. The hints for a run in progress and for an open list stay.
+
+- [#102](https://github.com/sedge-hq/sedge/pull/102) [`5e8bae3`](https://github.com/sedge-hq/sedge/commit/5e8bae3f154c011a43569abacbc2212976e92d6c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app: a tool's question lists its choices one per line, and a long choice wraps inside
+  the card instead of running past it. Picking "Type something." (or any tool asking for text) opens
+  a field in the chat to type your answer, instead of asking the same question again.
+
+- [#104](https://github.com/sedge-hq/sedge/pull/104) [`b5eabbd`](https://github.com/sedge-hq/sedge/commit/b5eabbd5d987e9c774b299cbad3392563c4dcd6c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Signing in to a provider sedge has no client ID for (X, say) no longer ends with "the user
+  cancelled" when you have none yet: sedge says what to register with the provider and the redirect
+  address to give it, and asks for the client ID again on the next sign-in. A sign-in that didn't
+  happen shows as not done, rather than "✓ Done".
+
+- [#107](https://github.com/sedge-hq/sedge/pull/107) [`058f694`](https://github.com/sedge-hq/sedge/commit/058f694f7488b9071f29a0bbd397e7112b5bd4a1) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app's workflow canvas: drag from a step's input dot onto another step to wire that step
+  into it, from the output you drop on or its first unwired one. Looping a Repeat's `again` back to an
+  earlier step works from either end.
+
 ## 0.25.2
 
 ### Patch Changes
