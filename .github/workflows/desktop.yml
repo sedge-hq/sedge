@@ -86,6 +86,9 @@ jobs:
               run: cargo test
             - name: Build the app
               working-directory: apps/desktop
+              env:
+                  NSH_VERBOSE: '1'
+                  CARGO_LOG: cargo::core::compiler::fingerprint=info
               run: bun scripts/package.ts ${{ matrix.args }} --out out
             # The built app, started for a while, fails on what its log says went wrong: a bundle
             # that didn't load, a key it can't bind, a file outside its capabilities.

@@ -91,7 +91,11 @@ runs:
         - if: steps.cache.outputs.cache-hit == 'true'
           shell: bash
           run: find apps/desktop/ext -type f -not -path '*/target/*' -exec touch -t 200001010000 {} +
-        - shell: bash
+        # On Linux and Windows the release runner is built again by every `nsh package` (minutes of
+        # fat LTO), so with the cache restored this would only build what the app's own build builds
+        # again. Without it, it compiles what the cache saves.
+        - if: runner.os == 'macOS' || steps.cache.outputs.cache-hit != 'true'
+          shell: bash
           working-directory: apps/desktop
           run: bun scripts/package.ts --compile-only ${{ inputs.args }}
         - if: steps.cache.outputs.cache-hit != 'true'
