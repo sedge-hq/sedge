@@ -63,4 +63,26 @@ describe('changing settings from an app', () => {
             error: expect.stringMatching(/StartSignIn/),
         });
     });
+
+    it("keeps the emoji sedge gives connectors, and refuses words and things that aren't connectors", () => {
+        const applied = applyChanges(config, {
+            icons: { 'kind:x-publisher': '🐦', 'account:x': '🗝️' },
+        });
+        expect(applied).toMatchObject({
+            next: { icons: { 'kind:x-publisher': '🐦', 'account:x': '🗝️' } },
+            restart: [],
+        });
+        if ('next' in applied)
+            expect(
+                applyChanges(applied.next, { icons: { 'kind:x-publisher': null } }),
+            ).toMatchObject({
+                next: { icons: { 'account:x': '🗝️' } },
+            });
+        expect(applyChanges(config, { icons: { 'kind:x-publisher': 'bird' } })).toMatchObject({
+            error: expect.stringMatching(/isn't an icon/),
+        });
+        expect(applyChanges(config, { icons: { 'x-publisher': '🐦' } })).toMatchObject({
+            error: expect.stringMatching(/isn't a connector/),
+        });
+    });
 });

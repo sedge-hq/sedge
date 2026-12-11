@@ -130,6 +130,8 @@ export type Account = {
     address?: string;
     scopes: string[];
     usedBy: string[];
+    /** The channel and signal kinds it was signed in for. */
+    for?: string[];
     problem?: string;
 };
 export type NamedValue = { name: string; value: unknown; at: number; by: string };
@@ -158,6 +160,8 @@ export const status = signal<DaemonStatus | null>(null);
 export const models = signal<Models | null>(null);
 export const stats = signal<Stats | null>(null);
 export const accounts = signal<Account[]>([]);
+/** The emoji sedge gave connectors (`icons` in config.json): `kind:x-publisher` → 🐦. */
+export const icons = signal<Record<string, string>>({});
 export const namedValues = signal<NamedValue[]>([]);
 export const lastRefreshMs = signal(0);
 /** The held tool calls, oldest first. */
@@ -306,6 +310,9 @@ export async function refreshSettings() {
         settle(daemon.call<Account[]>('Accounts'), (v) => accounts.set(v)),
         settle(daemon.call<KindInfo[]>('Kinds'), (v) => kinds.set(v)),
         settle(daemon.call<NamedValue[]>('State'), (v) => namedValues.set(v)),
+        settle(daemon.call<{ config: { icons?: Record<string, string> } }>('ReadConfig'), (v) =>
+            icons.set(v.config.icons ?? {}),
+        ),
     ]);
 }
 

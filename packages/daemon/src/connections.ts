@@ -363,6 +363,7 @@ export class Connections extends Context.Service<
             readonly provider: ProviderInfo;
             readonly clientId?: string | undefined;
             readonly clientSecret?: string | undefined;
+            readonly for?: ReadonlyArray<string> | undefined;
         }) => Effect.Effect<{ readonly id: string; readonly url: string }, ConnectionError>;
         /** Waits for the browser to come back, keeps the account, and restarts what uses it. */
         readonly finishSignIn: (id: string) => Effect.Effect<AccountInfo, ConnectionError>;
@@ -490,6 +491,7 @@ export class Connections extends Context.Service<
                     ...(entry.address ? { address: entry.address } : {}),
                     scopes: entry.scopes,
                     usedBy: usersOf(name),
+                    ...(entry.for?.length ? { for: entry.for } : {}),
                     ...(problem ? { problem } : {}),
                 });
             };

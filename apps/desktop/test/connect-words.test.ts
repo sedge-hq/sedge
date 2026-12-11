@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    accountFor,
     connectRequest,
     emptyForm,
     formFrom,
@@ -155,5 +156,27 @@ describe('where a connection is shown', () => {
         expect(opens(null, 'github')).toBe('signals');
         expect(opens(null, 'google')).toBe('channels');
         expect(opens(null, 'spare')).toBe('signals');
+    });
+});
+
+describe('what an account is for, on its card', () => {
+    const kinds = [
+        { name: 'x-publisher', fields: [] },
+        {
+            name: 'mail',
+            fields: [{ name: 'login', account: [{ name: 'google', title: 'Google' }] }],
+        },
+    ] as unknown as KindInfo[];
+
+    it('names the kinds it was signed in for, so two X accounts read apart', () => {
+        expect(accountFor({ provider: 'x', usedBy: [], for: ['x-publisher'] }, kinds)).toEqual([
+            'x-publisher',
+        ]);
+    });
+
+    it('else the kinds that sign in with its provider, else what uses it', () => {
+        expect(accountFor({ provider: 'google', usedBy: ['inbox'] }, kinds)).toEqual(['mail']);
+        expect(accountFor({ provider: 'x', usedBy: ['my-x'] }, kinds)).toEqual(['my-x']);
+        expect(accountFor({ provider: 'x', usedBy: [] }, kinds)).toEqual([]);
     });
 });

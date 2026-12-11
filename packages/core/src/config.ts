@@ -235,6 +235,8 @@ const AccountEntry = Schema.Struct({
     scopeSeparator: Schema.optional(Schema.String),
     /** Where the token fields sit in the token answer, when not at its top (Slack: `authed_user`). */
     tokenPath: Schema.optional(Schema.String),
+    /** The channel and signal kinds it was signed in for, to say on its card what it's for. */
+    for: Schema.optional(Schema.Array(Schema.String)),
     /** Who signed in, for a provider without an ID token: asked with the new token. */
     identity: Schema.optional(
         Schema.Struct({
@@ -345,6 +347,12 @@ export const SedgeConfig = Schema.Struct({
      * the package they came in (`npm:pi-foo`). None load unless listed; the TUI loads them all.
      */
     piExtensions: Schema.optional(Schema.Array(Schema.String)),
+    /**
+     * An emoji for a connector, shown on its card in the desktop app: by `kind:<name>` (a channel or
+     * signal kind), `mcp:<server>`, `account:<name>` or `extension:<package>`. sedge sets them with
+     * `set_icon`; one it has none for shows its brand mark or a plain one.
+     */
+    icons: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     /** Nightly dreaming, when the agent reviews its conversations and tidies its memory. On by default. */
     dreaming: Schema.optional(Schema.Boolean),
     /**

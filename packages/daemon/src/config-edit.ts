@@ -1,4 +1,4 @@
-import { SedgeConfig } from '@sedge-hq/core';
+import { isEmoji, SedgeConfig } from '@sedge-hq/core';
 import { Cause, Exit, Schema } from 'effect';
 
 /** The settings an app may change with `UpdateConfig`. */
@@ -14,6 +14,7 @@ export const EDITABLE = [
     'notifications',
     'workspace',
     'piExtensions',
+    'icons',
 ] as const;
 
 /** Settings the daemon reads when it starts: a change to one applies after a restart. */
@@ -29,6 +30,21 @@ const MANAGED: Readonly<Record<string, string>> = {
     connections: 'Connect, UpdateSignal and Disconnect',
     agents: 'SaveAgent and RemoveAgent',
     accounts: 'StartSignIn and SignOut',
+};
+
+/** What a connector's icon may be keyed by: `kind:x-publisher`, `mcp:github`, … */
+export const ICON_KEY = /^(kind|mcp|account|extension):\S+$/;
+
+/** Why `icons` in a change can't be taken: a key that names no kind of connector, or no emoji. */
+const iconProblem = (icons: unknown): string | undefined => {
+    if (!isObject(icons)) return undefined;
+    for (const [key, icon] of Object.entries(icons)) {
+        if (!ICON_KEY.test(key))
+            return `"${key}" isn't a connector: write kind:<name>, mcp:<server>, account:<name> or extension:<package>.`;
+        if (icon !== null && (typeof icon !== 'string' || !isEmoji(icon)))
+            return `${JSON.stringify(icon)} isn't an icon: give one emoji (🐦, 📬, 🛰️).`;
+    }
+    return undefined;
 };
 
 /** The settings in `changes` that name a model (checked against the models you're logged in to). */
@@ -66,6 +82,8 @@ export const applyChanges = (
         if (!(EDITABLE as ReadonlyArray<string>).includes(key))
             return { error: `There's no setting "${key}". Settings: ${EDITABLE.join(', ')}.` };
     }
+    const icons = iconProblem(changes.icons);
+    if (icons) return { error: icons };
     const exit = decode(mergePatch(config, changes));
     if (Exit.isFailure(exit)) {
         const why = Cause.pretty(exit.cause)

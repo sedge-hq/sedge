@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { packageSpec } from '@sedge-hq/protocol';
-import { bundleModule, kitPackage, runWithProgress } from './connection-tools';
+import { Effect } from 'effect';
+import {
+    bundleModule,
+    kitPackage,
+    registerConnectionTools,
+    runWithProgress,
+} from './connection-tools';
 
 describe('install progress', () => {
     const script = (body: string) => [process.execPath, '-e', body];
@@ -82,5 +88,56 @@ describe('install names', () => {
         expect(packageSpec('sedge-rss')).toBe('sedge-rss');
         expect(packageSpec('@someone/sedge-x')).toBe('@someone/sedge-x');
         expect(packageSpec('github:someone/repo')).toBe('github:someone/repo');
+    });
+});
+
+describe('set_icon', () => {
+    const tool = () => {
+        const tools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> =
+            [];
+        const changes: unknown[] = [];
+        const daemon = {
+            Kinds: () => Effect.succeed([{ name: 'x-publisher' }]),
+            UpdateConfig: (input: { changes: unknown }) => {
+                changes.push(input.changes);
+                return Effect.succeed({ restart: [] });
+            },
+        };
+        const withDaemon = (
+            use: (d: { client: typeof daemon }) => Effect.Effect<unknown, unknown>,
+        ) => Effect.runPromise(use({ client: daemon }) as Effect.Effect<never>);
+        registerConnectionTools(
+            {
+                registerTool: (t: never) => tools.push(t),
+                registerCommand: () => undefined,
+                on: () => undefined,
+            } as never,
+            withDaemon as never,
+        );
+        const run = async (params: object) =>
+            (
+                (await tools.find((t) => t.name === 'set_icon')!.execute('call', params)) as {
+                    content: Array<{ text: string }>;
+                }
+            ).content[0]!.text;
+        return { run, changes };
+    };
+
+    it('gives a kind sedge made an emoji, and takes it away again', async () => {
+        const { run, changes } = tool();
+        expect(await run({ type: 'kind', name: 'x-publisher', icon: '🐦' })).toContain('🐦');
+        await run({ type: 'kind', name: 'x-publisher', icon: '' });
+        expect(changes).toEqual([
+            { icons: { 'kind:x-publisher': '🐦' } },
+            { icons: { 'kind:x-publisher': null } },
+        ]);
+    });
+
+    it('says which kinds there are when the name is wrong, and changes nothing', async () => {
+        const { run, changes } = tool();
+        expect(await run({ type: 'kind', name: 'x-publsher', icon: '🐦' })).toMatch(
+            /No kind is called "x-publsher"\. Kinds: x-publisher/,
+        );
+        expect(changes).toEqual([]);
     });
 });
