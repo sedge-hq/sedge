@@ -112,7 +112,9 @@ They change only with sedge's version, so they always match what it ships.
 ### Reading the web
 
 `web_fetch` reads a page as Markdown (headings, links, lists and code kept), or an API's JSON, in
-chats, runs and subagents. What it brings back is the page's words, which the agent reads as data.
+chats, runs and subagents. It asks for Markdown first, so a site that serves its pages as Markdown
+for agents sends them as they are; otherwise the HTML is turned into Markdown. What it brings back
+is the page's words, which the agent reads as data.
 In a run woken by outside content it asks first, as MCP tools do.
 
 ## Add skills
