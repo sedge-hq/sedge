@@ -216,14 +216,36 @@ export const stoppingWithTheApp = () => {
 };
 
 async function classify() {
-    const pid = status()?.info.pid;
-    if (pid && pid === prefs().daemonPid) origin.set('app');
-    else origin.set((await serviceLoaded()) ? 'launchd' : 'command');
+    const info = status()?.info;
+    origin.set(
+        originOf({
+            pid: info?.pid,
+            installMethod: info?.installMethod,
+            started: prefs().daemonPid,
+            service: await serviceLoaded(),
+        }),
+    );
     await restartIfOlder();
 }
 
+/**
+ * Who runs the sedge that answered: the app, when it's the one the app started or the app's own
+ * sedge (installMethod), which keeps saying so after it restarted itself under a new pid; its
+ * login service; or else the terminal's.
+ */
+export const originOf = (it: {
+    readonly pid?: number | undefined;
+    readonly installMethod?: string | undefined;
+    readonly started?: number | undefined;
+    readonly service: boolean;
+}): 'app' | 'launchd' | 'command' => {
+    if (it.pid && it.pid === it.started) return 'app';
+    if (it.service) return 'launchd';
+    return it.installMethod === 'app' ? 'app' : 'command';
+};
+
 /** "0.18.0" > "0.17.2". */
-const newer = (a: string, b: string) => {
+export const newer = (a: string, b: string) => {
     const [x, y] = [a, b].map((v) => v.split(/[.-]/).map((n) => Number(n) || 0));
     for (let i = 0; i < 3; i++)
         if ((x![i] ?? 0) !== (y![i] ?? 0)) return (x![i] ?? 0) > (y![i] ?? 0);
@@ -232,8 +254,9 @@ const newer = (a: string, b: string) => {
 
 /**
  * After the app updated, the sedge it started (or its login service, which runs the bundled one)
- * is still the old version: it restarts into the new binary, once its current run is done. A
- * sedge you started from the terminal is yours, and stays.
+ * is still the old version: it restarts into the new binary, once its current run is done. Until
+ * it does, what the new version added fails ("Unknown request tag"). A sedge you started from the
+ * terminal is yours, and stays.
  */
 async function restartIfOlder() {
     const running = status()?.info.version;

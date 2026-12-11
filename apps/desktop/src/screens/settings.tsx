@@ -691,20 +691,15 @@ function settings(): Setting[] {
             ),
         },
         // Models
-        modelSetting(
-            'Models',
-            "sedge's default model",
-            "What sedge's agents use unless one has its own. Signals and channels can have their own too.",
-            () => models()?.daemon,
-            { agent: null, connection: null },
-        ),
+        // What you meet first: what a new chat starts on, then sedge's own default.
         {
             section: 'Models',
             title: 'Model for new chats',
             detail: `What a new chat starts on, here and in the terminal. Change one chat from its composer.${differsFromSedge(chatDefault(), models()?.daemon) ? " Not the same as sedge's default model." : ''}`,
             keywords: 'model thinking default chat',
+            // Read where they're shown, not once: the default loads after the row is drawn.
             control: () => {
-                const level = chatDefault().thinking;
+                const level = () => chatDefault().thinking;
                 return (
                     <View style={{ flexDirection: 'row', gap: S.sm }}>
                         <If when={differsFromSedge(chatDefault(), models()?.daemon)}>
@@ -718,10 +713,10 @@ function settings(): Setting[] {
                             onPress={pickPiModel}
                         />
                         <RowAction
-                            label={`${(THINKING_WORDS[level ?? ''] ?? 'Default thinking').split(':')[0]} ▾`}
+                            label={`${(THINKING_WORDS[level() ?? ''] ?? 'Default thinking').split(':')[0]} ▾`}
                             onPress={() =>
                                 pickThinking(
-                                    level,
+                                    level(),
                                     (l) => void setChatDefault({ thinking: l }).catch(failed),
                                 )
                             }
@@ -730,6 +725,13 @@ function settings(): Setting[] {
                 );
             },
         },
+        modelSetting(
+            'Models',
+            "sedge's default model",
+            "What sedge's agents use unless one has its own. Signals and channels can have their own too.",
+            () => models()?.daemon,
+            { agent: null, connection: null },
+        ),
         ...agents()
             .filter((a) => a.name !== 'main')
             .map((a) =>

@@ -1,4 +1,4 @@
-// Models: sedge's default model (Change…), new chats' default, and every provider pi knows (the daemon's
+// Models: new chats' default, sedge's default model (Change…), and every provider pi knows (the daemon's
 // ModelProviders), searchable, with how many models each has and whether you're signed in. Signing
 // in runs in the daemon, as the TUI's /login does (StartModelSignIn streams the steps: a page to
 // open, a device code, a key to type, a choice; AnswerModelSignIn answers them), so the app and
@@ -707,52 +707,6 @@ export function Models() {
                                     <Text
                                         style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}
                                     >
-                                        sedge's default model
-                                    </Text>
-                                    <Text
-                                        style={{ fontSize: T.meta, color: C().fg2 }}
-                                    >{`${nameOf(daemonSetting().id)} · ${(THINKING_WORDS[daemonSetting().level ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. Agents, signals and channels use it unless they have their own.`}</Text>
-                                </View>
-                                <Button
-                                    label="Change"
-                                    onPress={() =>
-                                        pickModel(
-                                            (models()?.available ?? []).map((m) => m.id),
-                                            daemonSetting().id,
-                                            (id) =>
-                                                id &&
-                                                setDefault(
-                                                    `${id}${daemonSetting().level ? `:${daemonSetting().level}` : ''}`,
-                                                ),
-                                        )
-                                    }
-                                />
-                                <Button
-                                    label="Thinking…"
-                                    onPress={() => {
-                                        const { id } = daemonSetting();
-                                        if (id)
-                                            pickThinking(daemonSetting().level, (level) =>
-                                                setDefault(`${id}:${level}`),
-                                            );
-                                    }}
-                                />
-                            </View>
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: S.lg,
-                                    paddingHorizontal: S.lg,
-                                    paddingVertical: S.md,
-                                    borderTopWidth: 1,
-                                    borderColor: C().border,
-                                }}
-                            >
-                                <View style={{ flex: 1, gap: z(2) }}>
-                                    <Text
-                                        style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}
-                                    >
                                         New chats
                                     </Text>
                                     <Text
@@ -794,6 +748,50 @@ export function Models() {
                                     }
                                 />
                             </View>
+                        </View>
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: S.lg,
+                                paddingHorizontal: S.lg,
+                                paddingVertical: S.md,
+                                borderTopWidth: 1,
+                                borderColor: C().border,
+                            }}
+                        >
+                            <View style={{ flex: 1, gap: z(2) }}>
+                                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                                    sedge's default model
+                                </Text>
+                                <Text
+                                    style={{ fontSize: T.meta, color: C().fg2 }}
+                                >{`${nameOf(daemonSetting().id)} · ${(THINKING_WORDS[daemonSetting().level ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. Agents, signals and channels use it unless they have their own.`}</Text>
+                            </View>
+                            <Button
+                                label="Change"
+                                onPress={() =>
+                                    pickModel(
+                                        (models()?.available ?? []).map((m) => m.id),
+                                        daemonSetting().id,
+                                        (id) =>
+                                            id &&
+                                            setDefault(
+                                                `${id}${daemonSetting().level ? `:${daemonSetting().level}` : ''}`,
+                                            ),
+                                    )
+                                }
+                            />
+                            <Button
+                                label="Thinking…"
+                                onPress={() => {
+                                    const { id } = daemonSetting();
+                                    if (id)
+                                        pickThinking(daemonSetting().level, (level) =>
+                                            setDefault(`${id}:${level}`),
+                                        );
+                                }}
+                            />
                         </View>
                         <LocalModels />
                         <Endpoints onAdded={chooseModelIfNone} />
