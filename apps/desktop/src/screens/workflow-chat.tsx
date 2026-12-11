@@ -43,7 +43,7 @@ import { relative, type Chat } from '../chats';
 import { Menu } from 'nsh/desktop';
 import { submit, type SlashUi } from '../slash';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
-import { SecretField } from '../secret-field';
+import { SecretField, TextField } from '../secret-field';
 import { Button, Chip, Composer, Muted, Suggestions, Tag, tip } from '../ui';
 
 /**
@@ -268,11 +268,31 @@ function Line(props: { item: () => Item; session: PiSession }) {
                                 }
                             />
                         </If>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                        <If when={it().method === 'text'}>
+                            <TextField
+                                placeholder={it().placeholder}
+                                prefill={it().prefill}
+                                onAnswer={(value) =>
+                                    props.session.answer(
+                                        it() as Extract<Item, { kind: 'dialog' }>,
+                                        value,
+                                    )
+                                }
+                            />
+                        </If>
+                        {/* A question's choices one per line; Yes and No side by side. */}
+                        <View
+                            style={
+                                it().method === 'select'
+                                    ? { gap: S.sm, alignItems: 'flex-start' }
+                                    : { flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }
+                            }
+                        >
                             <Each of={it().options} key={(o: string) => o}>
                                 {(o, i) => (
                                     <Button
                                         label={o()}
+                                        wrap
                                         tone={i() === 0 ? 'primary' : 'plain'}
                                         onPress={() =>
                                             props.session.answer(

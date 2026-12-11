@@ -24,6 +24,8 @@ export function Button(props: {
     menu?: boolean;
     /** Shown on hover: for a disabled button, why it can't run. */
     tooltip?: string;
+    /** A long label (a question's choice) wraps inside its row instead of running past it. */
+    wrap?: boolean;
 }) {
     // Read each time: in a row of choices, the picked one's tone moves from button to button.
     const primary = () => props.tone === 'primary';
@@ -40,7 +42,9 @@ export function Button(props: {
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: S.xs + 2,
-                height: z(28),
+                ...(props.wrap
+                    ? { minHeight: z(28), paddingVertical: S.xs, maxWidth: '100%', flexShrink: 1 }
+                    : { height: z(28) }),
                 paddingHorizontal: S.md - 2,
                 borderRadius: R.sm,
                 borderWidth: primary() ? 0 : 1,
@@ -60,6 +64,7 @@ export function Button(props: {
                     fontSize: T.ui,
                     fontWeight: primary() ? '600' : '400',
                     color: primary() ? C().onAccent : danger() ? DANGER : C().fg,
+                    ...(props.wrap ? { flexShrink: 1 } : {}),
                 }}
             >
                 {props.label}
