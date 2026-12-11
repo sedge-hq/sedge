@@ -355,7 +355,8 @@ describe('workflows', () => {
         await t.until(async () => (await t.latest('loop'))?.status === 'failed');
         expect((await t.latest('loop'))!.error).toContain('does a wire loop back?');
         await t.runtime.dispose();
-    });
+        // The loop guard takes its time on a slow Windows runner (31 s once).
+    }, 120_000);
 
     it('goes round a Repeat as many times as it says, then on by done', async () => {
         const flow: Workflow = {

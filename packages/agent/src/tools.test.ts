@@ -67,5 +67,6 @@ describe('the search tools', () => {
         expect(all).toContain('Not searched, over 1 MB: big.log');
         expect(all).toContain('(line cut)');
         expect(all).not.toContain('Stopped at');
-    });
+        // Writing over a thousand files is slow on Windows runners.
+    }, 30_000);
 });
