@@ -414,13 +414,10 @@ export const loadConfig = async (paths: SedgePaths): Promise<SedgeConfig> => {
     return Schema.decodeUnknownSync(SedgeConfig)(JSON.parse(text));
 };
 
-/**
- * Changes to one config file, one at a time in this process: two saves at once (two apps approved
- * together, say) would otherwise share a temporary file, or each write what it read before the other
- * and lose a change.
- */
 const queues = new Map<string, Promise<unknown>>();
-const serially = <A>(file: string, work: () => Promise<A>): Promise<A> => {
+/** Serialize the whole read, change and write operation per path in this process.
+ * Concurrent saves would otherwise start from the same data and lose an update. */
+export const withFileUpdate = <A>(file: string, work: () => Promise<A>): Promise<A> => {
     const run = (queues.get(file) ?? Promise.resolve()).then(work, work);
     queues.set(
         file,
@@ -443,7 +440,7 @@ const write = async (paths: SedgePaths, config: SedgeConfig): Promise<void> => {
  * config, use `updateConfig`: reading it first and saving later can lose what changed between.
  */
 export const saveConfig = (paths: SedgePaths, config: SedgeConfig): Promise<void> =>
-    serially(paths.config, () => write(paths, config));
+    withFileUpdate(paths.config, () => write(paths, config));
 
 /**
  * Reads the config, changes it with `change` and writes it, with no other change in between; the
@@ -453,7 +450,7 @@ export const updateConfig = (
     paths: SedgePaths,
     change: (config: SedgeConfig) => SedgeConfig | Promise<SedgeConfig>,
 ): Promise<SedgeConfig> =>
-    serially(paths.config, async () => {
+    withFileUpdate(paths.config, async () => {
         const next = await change(await loadConfig(paths));
         await write(paths, next);
         return next;

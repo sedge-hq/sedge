@@ -89,6 +89,71 @@ describe('a shared GitHub registration', () => {
             vi.unstubAllEnvs();
         }
     });
+    it('keeps GitHub signals on the same valid token when GitHub rotates a device grant', async () => {
+        vi.stubEnv('SEDGE_GITHUB_CLIENT_ID', 'public-app');
+        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-rotate-device-')));
+        const store = await openSecretStore(paths);
+        const open = () => makeAccounts(paths, store, async () => {});
+        // Each successful refresh invalidates BOTH previous tokens, including any
+        // access token cached by a signal that asked for a different subset.
+        let generation = 0;
+        vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+            if (input === 'https://github.com/login/device/code')
+                return Response.json({
+                    interval: 1,
+                    expires_in: 60,
+                    device_code: 'pending',
+                    user_code: 'ABCD-1234',
+                });
+            if (input === 'https://api.github.com/user') return Response.json({ login: 'garden' });
+            if (input !== 'https://github.com/login/oauth/access_token')
+                throw new Error('Unexpected request');
+            const form = init.body as URLSearchParams;
+            if (form.has('client_secret') || form.get('client_id') !== 'public-app')
+                return Response.json({ error: 'incorrect_client_credentials' });
+            if (form.get('grant_type') === 'refresh_token') {
+                if (form.get('refresh_token') !== 'rotate-' + generation)
+                    return Response.json({ error: 'bad_refresh_token' });
+                generation++;
+            }
+            return Response.json({
+                access_token: 'current-' + generation,
+                refresh_token: 'rotate-' + generation,
+                expires_in: 28800,
+                scope: 'repo,read:org',
+            });
+        });
+        try {
+            const signingIn = open();
+            const flow = await signingIn.start({
+                name: 'work',
+                provider: github(['repo', 'read:org']),
+            });
+            await signingIn.finish(flow.id);
+            const session = open();
+            const [repo, org] = await Promise.all([
+                session.accessToken('work', ['repo']),
+                session.accessToken('work', ['read:org']),
+            ]);
+            expect(repo).toBe('current-' + generation);
+            expect(org).toBe(repo);
+            await session.refused('work');
+            const next = await session.accessToken('work', ['repo']);
+            expect(next).not.toBe(repo);
+            expect(await session.accessToken('work', ['read:org'])).toBe(next);
+            expect(await open().accessToken('work', ['repo'])).not.toBe(next);
+            await expect(session.accessToken('work', ['admin:org'])).rejects.toThrow(
+                /wasn't given/,
+            );
+            expect(JSON.stringify(await loadConfig(paths))).not.toMatch(
+                /current-|rotate-|ABCD-1234/,
+            );
+        } finally {
+            vi.unstubAllGlobals();
+            vi.unstubAllEnvs();
+        }
+    });
+
     it('signs in without developer credentials and keeps codes and tokens out of the config', async () => {
         vi.stubEnv('SEDGE_GITHUB_CLIENT_ID', 'public-app');
         const sent: Record<string, string>[] = [];
@@ -226,6 +291,27 @@ const signer = (id: string) =>
     ).__signers?.[id];
 
 describe('accounts', () => {
+    it('signing out also ends an unfinished sign-in for the same account', async () => {
+        const fake = fakeProvider();
+        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-sign-out-')));
+        const store = await openSecretStore(paths);
+        const accounts = makeAccounts(paths, store, async () => {});
+        const input = { name: 'garden', provider: fake.provider, clientId: 'example' };
+        try {
+            const first = await accounts.start(input);
+            await fetch(first.url);
+            await accounts.finish(first.id);
+            const second = await accounts.start(input);
+            // The browser has returned but the user has not finished sign-in yet.
+            await fetch(second.url);
+            await accounts.remove(input.name);
+            await expect(accounts.finish(second.id)).rejects.toThrow(/waiting|cancel/i);
+            expect((await accounts.all()).garden).toBeUndefined();
+            expect(await store.get('account.garden')).toBeUndefined();
+        } finally {
+            await fake.server.stop(true);
+        }
+    });
     it('sign in once in the browser, keep the refresh token in the keychain, and give connections scoped, refreshed tokens', async () => {
         const fake = fakeProvider();
         const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-accounts-')));

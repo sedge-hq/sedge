@@ -1,7 +1,7 @@
-import type { SedgePaths } from '@sedge-hq/core';
-import { createHash } from 'node:crypto';
+import { withFileUpdate, type SedgePaths } from '@sedge-hq/core';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, readFile, rename, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises';
 
 /**
  * Where tokens and passwords live: the OS keychain (macOS Keychain, libsecret on Linux, Windows
@@ -21,22 +21,57 @@ export interface SecretStore {
 }
 
 const fileStore = (path: string): SecretStore => {
-    const read = async () =>
-        JSON.parse(await readFile(path, 'utf8').catch(() => '{}')) as Record<string, string>;
-    const write = async (values: Record<string, string>) => {
-        const temp = `${path}.${process.pid}.tmp`;
-        await writeFile(temp, JSON.stringify(values), { mode: 0o600 });
-        await chmod(temp, 0o600);
-        await rename(temp, path);
+    const read = async () => {
+        const raw = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return '{}';
+            throw error;
+        });
+        // JSON parse errors can quote the content of a malformed credentials file.
+        let data: unknown;
+        try {
+            data = JSON.parse(raw);
+        } catch {
+            data = null;
+        }
+        if (
+            !data ||
+            typeof data !== 'object' ||
+            Array.isArray(data) ||
+            !Object.values(data).every((value) => typeof value === 'string')
+        ) {
+            throw new Error(
+                'The saved credentials file has an unexpected format. It has been left unchanged.',
+            );
+        }
+        return data as Record<string, string>;
     };
+    // Accounts and MCP use separate store handles. Serialize the entire
+    // read, change and replace cycle for this path across all of them.
+    const update = (change: (values: Record<string, string>) => void) =>
+        withFileUpdate(path, async () => {
+            const values = await read();
+            change(values);
+            const temp = `${path}.${randomUUID()}.tmp`;
+            try {
+                await writeFile(temp, JSON.stringify(values), { mode: 0o600, flag: 'wx' });
+                await chmod(temp, 0o600);
+                await rename(temp, path);
+            } catch (error) {
+                await rm(temp, { force: true }).catch(() => undefined);
+                throw error;
+            }
+        });
     return {
         backend: 'file',
         get: async (name) => (await read())[name],
-        set: async (name, value) => write({ ...(await read()), [name]: value }),
-        delete: async (name) => {
-            const { [name]: _, ...rest } = await read();
-            await write(rest);
-        },
+        set: (name, value) =>
+            update((values) => {
+                values[name] = value;
+            }),
+        delete: (name) =>
+            update((values) => {
+                delete values[name];
+            }),
     };
 };
 
@@ -73,7 +108,7 @@ export const openSecretStore = async (
     // A round trip proves a keychain is there and unlocked. Under a name of this process' own: two
     // that start together would delete each other's. And more than once: a keychain that's busy for a
     // moment, taken for none, would leave every connection without its secrets until the next start.
-    const probe = `sedge.probe.${process.pid}`;
+    const probe = `sedge.probe.${process.pid}.${randomUUID()}`;
     // A machine that keeps them in the file has no keychain, and needn't wait for one.
     const tries = existsSync(paths.secrets) ? 1 : TRIES;
     let problem: unknown = 'it did not give back what was put in';

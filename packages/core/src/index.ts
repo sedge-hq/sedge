@@ -46,6 +46,7 @@ export {
     type Reaction,
     saveConfig,
     updateConfig,
+    withFileUpdate,
     SedgeConfig,
     type Policy,
 } from './config';

@@ -191,10 +191,14 @@ The TUI's own agent is told never to read them.
 
 ## Secrets
 
-Tokens and passwords for channels and signals are typed into a hidden field in the TUI. They go
-straight to the daemon and into your OS keychain (one keychain entry per sedge home); they never
-appear in the chat, the model's context, the config or the logs. `disconnect` deletes them. On a
-machine without a keychain, they go to `~/.sedge/secrets.json`, readable only by you.
+Enter channel and signal credentials in the dedicated fields in the desktop app or terminal.
+sedge passes them directly to the daemon for storage in the OS keychain. Each sedge home has
+its own entries. Disconnecting removes that connection’s secrets. For a shared account,
+disconnect its connections and then [sign out](./accounts.md) to remove the saved sign-in.
+
+Without a keychain, sedge uses `~/.sedge/secrets.json` with owner-only permissions. It updates
+one entry at a time so simultaneous renewals keep the other accounts intact. If it can’t read
+the file, it reports a problem and leaves the file untouched.
 
 ## Who can talk to sedge
 

@@ -22,19 +22,19 @@ and decide which access to grant.
   token, for the scopes their kind declared and only for the accounts their settings name. The
   conversation never sees a token.
 - **Tokens renew themselves.** sedge refreshes an access token before it expires, and keeps the new
-  refresh token when the provider hands one out. A provider whose tokens don't expire (GitHub) gives
-  no refresh token: sedge keeps the token itself in the keychain, and uses it until the provider
-  refuses it.
+  refresh token when the provider hands one out. When a service issues a long-lived token
+  without a refresh token, sedge keeps that token in the keychain until you sign out or
+  the service refuses it.
 - **Signing in again** to the same account adds what new kinds need, or fixes one the provider
   signed out (a revoked app, a changed password). What uses it starts over by itself. When a
   provider refuses a token that can't be renewed, `accounts` says the account needs signing in
   again.
 
-| Tool       | What it does                                              |
-| ---------- | --------------------------------------------------------- |
-| `accounts` | The accounts, who each is with, and what uses it.         |
-| `sign_in`  | Sign in to one (new, or again), in your browser.          |
-| `sign_out` | Forget one and its tokens; disconnect what uses it first. |
+| Tool       | What it does                                                                                 |
+| ---------- | -------------------------------------------------------------------------------------------- |
+| `accounts` | The accounts, who each is with, and what uses it.                                            |
+| `sign_in`  | Sign in to one (new, or again), in your browser.                                             |
+| `sign_out` | Forget an account and its tokens, including pending sign-ins. Disconnect what uses it first. |
 
 See [Privacy](./privacy.md) for what a connection reads, where it goes and how to remove it.
 
@@ -75,7 +75,8 @@ in the permissions you review.
 
 If you see a one-time code, enter it only at [github.com/login/device](https://github.com/login/device).
 Confirm the app and permissions there. You can close the sign-in with **Cancel** to stop waiting.
-The code expires. Start again for a fresh one. Never send the code in a message.
+If the connection times out while you’re entering a code, sedge checks again at longer intervals.
+Once the code expires, start again for a fresh one. Never send the code in a message.
 
 If sedge asks for a client ID, use your own GitHub registration.
 
@@ -87,8 +88,10 @@ If sedge asks for a client ID, use your own GitHub registration.
    This uses a browser redirect to a port on your computer.
 
 The signals ask for the `repo` scope (private repositories, their issues, pull requests and
-Actions). Your login identifies the account. Sedge keeps the token in your keychain and asks you to
-sign in again if you revoke access. [GitHub’s device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)
+Actions). Your login identifies the account. The Sedge registration uses
+[expiring tokens](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#refreshing-an-access-token-with-a-refresh-token).
+sedge renews access for all connections that share the account and asks you to sign in again
+if you revoke access or the refresh token expires. [GitHub’s device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)
 talks directly to GitHub. It needs no server operated by sedge.
 
 ### Slack

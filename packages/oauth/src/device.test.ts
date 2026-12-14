@@ -9,7 +9,7 @@ const challenge = {
     expires_in: 90,
 };
 
-function device(...answers: Record<string, unknown>[]) {
+function device(...answers: Array<Record<string, unknown> | Error>) {
     vi.useFakeTimers();
     const sent: { url: string; body: Record<string, string>; at: number }[] = [];
     const start = Date.now();
@@ -23,7 +23,9 @@ function device(...answers: Record<string, unknown>[]) {
             ),
             at: Date.now() - start,
         });
-        return Response.json(answers.shift() ?? { error: 'unexpected_request' });
+        const answer = answers.shift();
+        if (answer instanceof Error) throw answer;
+        return Response.json(answer ?? { error: 'unexpected_request' });
     });
     return sent;
 }
@@ -68,6 +70,29 @@ describe('GitHub sign-in with a public client ID', () => {
             at: 11000,
         });
         expect(sent[4]?.url).toBe('https://api.github.com/user');
+    });
+    it('explains an unreachable GitHub without showing request contents', async () => {
+        device(new Error('private network details'));
+        await expect(startGitHubDeviceSignIn('shared-app', [])).rejects.toThrow(
+            /^Couldn’t reach GitHub\. Check .*try again\.$/,
+        );
+    });
+    it('keeps the same code during a temporary timeout and reduces polling until GitHub answers', async () => {
+        const sent = device(
+            challenge,
+            new DOMException('The operation timed out.', 'TimeoutError'),
+            Object.assign(new Error('Connection timed out'), { code: 'ETIMEDOUT' }),
+            { access_token: 'private-token' },
+            { login: 'lin' },
+        );
+        const flow = await startGitHubDeviceSignIn('shared-app', []);
+        const done = expect(flow.done).resolves.toMatchObject({ address: 'lin' });
+        await vi.advanceTimersByTimeAsync(14000);
+        await done;
+        expect(sent.slice(0, 4).map((r) => r.at)).toEqual([0, 2000, 6000, 14000]);
+        expect(sent.slice(1, 4).every((r) => r.body.device_code === challenge.device_code)).toBe(
+            true,
+        );
     });
     it('stops immediately on Cancel, before sending a device credential', async () => {
         const sent = device(challenge);

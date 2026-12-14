@@ -7,7 +7,7 @@ export interface Tokens {
     readonly accessToken: string;
     /**
      * When the access token expires, in ms since the epoch. Absent for a token that doesn't expire:
-     * one given with no lifetime and no refresh token (GitHub's).
+     * one given with no lifetime and no refresh token.
      */
     readonly expiresAt?: number;
     /** A new refresh token, when the provider gave one (at sign-in; on refresh, if it rotates them). */
@@ -101,6 +101,14 @@ class PendingDevice extends Error {
     }
 }
 
+const isTimeout = (error: unknown) =>
+    error instanceof Error &&
+    (error.name === 'TimeoutError' || ('code' in error && error.code === 'ETIMEDOUT'));
+
+function unreachable(): never {
+    throw new Error('Couldn’t reach GitHub. Check your internet connection and try again.');
+}
+
 function deviceError(code: unknown) {
     switch (code) {
         case 'authorization_pending':
@@ -139,6 +147,9 @@ const tokenRequest = async (
         signal: signal
             ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
             : AbortSignal.timeout(30_000),
+    }).catch((error: unknown) => {
+        if (form.grant_type === DEVICE_GRANT && !isTimeout(error)) unreachable();
+        throw error;
     });
     interface Fields {
         access_token?: string;
@@ -147,7 +158,10 @@ const tokenRequest = async (
         scope?: string;
         id_token?: string;
     }
-    const top = (await response.json().catch(() => ({}))) as Fields & {
+    const top = (await response.json().catch((error: unknown) => {
+        if (form.grant_type === DEVICE_GRANT && isTimeout(error)) throw error;
+        return {};
+    })) as Fields & {
         ok?: boolean;
         error?: string;
         error_description?: string;
@@ -238,8 +252,8 @@ export const startGitHubDeviceSignIn = async (
         body: new URLSearchParams({ client_id: clientId, scope: provider.scopes.join(' ') }),
         redirect: 'error',
         signal: AbortSignal.timeout(30_000),
-    });
-    const reply = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    }).catch(unreachable);
+    const reply = (await response.json().catch(unreachable)) as Record<string, unknown>;
     const { device_code: device, user_code: code, expires_in: expires, interval = 5 } = reply;
     if (
         !response.ok ||
@@ -292,8 +306,12 @@ export const startGitHubDeviceSignIn = async (
                     return address ? { ...tokens, address } : tokens;
                 } catch (error) {
                     signal.throwIfAborted();
-                    if (!(error instanceof PendingDevice)) throw error;
-                    if (error.slowDown) seconds += 5;
+                    // RFC 8628 §3.5. A network timeout shouldn't discard a code
+                    // someone is already entering. The code's expiry still applies.
+                    if (isTimeout(error)) seconds *= 2;
+                    else if (error instanceof PendingDevice) {
+                        if (error.slowDown) seconds += 5;
+                    } else throw error;
                 }
             }
         } finally {

@@ -12,7 +12,7 @@ See current work above the chat composer, with command details folded until you 
 
 Run freely now applies setup changes, including installs, removals, apps and dashboards, without an extra approval. This includes chats using the default Run freely setting. Use Ask first or Auto to review setup changes. Blocked actions stay blocked and required credentials still need you.
 
-Sign in to GitHub with a one-time code. Builds can carry public desktop client IDs for Google, Microsoft and GitHub so users can sign in without creating their own OAuth apps. Cancelling sign-in stops the pending request. Calendar setup explains how to use a private iCal link separately from a mail account.
+Sign in to GitHub with a one-time code. Connections that share the same GitHub account keep working together when their access token renews. Builds can carry public desktop client IDs for Google, Microsoft and GitHub so users can sign in without creating their own OAuth apps. On computers without a keychain, simultaneous sign-ins and renewals no longer overwrite each other. Cancelling sign-in stops the pending request. Signing out also ends unfinished sign-ins for that account. Calendar setup explains how to use a private iCal link separately from a mail account.
 
 Pausing a signal keeps its place. Removing and reusing a connection name starts fresh, including folder watches, filter history and channel pairings.
 
