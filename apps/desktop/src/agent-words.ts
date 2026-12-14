@@ -1,6 +1,26 @@
 // What an agent's page says about each setting: its value, or sedge's that it falls back to, and
 // the SaveAgent change a control makes. Plain logic with no nsh (test/agent-words.test.ts).
 
+export type BackgroundMode = 'ask' | 'auto' | 'yolo';
+export const backgroundLabel = { ask: 'Ask first', auto: 'Auto', yolo: 'Run freely' };
+export const backgroundOptions = [
+    {
+        value: 'ask',
+        label: 'Ask first',
+        detail: 'Review setup changes and actions that need permission.',
+    },
+    {
+        value: 'auto',
+        label: 'Auto',
+        detail: 'A model checks tool calls. It asks when unsure. You still review setup changes.',
+    },
+    {
+        value: 'yolo',
+        label: 'Run freely (YOLO)',
+        detail: 'Run tools and change settings without asking. Blocked actions stay blocked. You still sign in yourself.',
+    },
+];
+
 export type Policy = 'allow' | 'ask' | 'deny';
 export type Kinds = Partial<
     Record<'message' | 'approval' | 'finished' | 'goal' | 'problem', boolean>
@@ -14,6 +34,7 @@ export type AgentSettings = {
     triageModel?: string | null;
     workspace?: string | null;
     permissions?: {
+        mode?: BackgroundMode;
         bash?: Policy;
         write?: Policy;
         mcp?: Policy;

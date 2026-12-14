@@ -1,0 +1,21 @@
+---
+'@sedge-hq/sedge': minor
+'@sedge-hq/oauth': minor
+'@sedge-hq/calendar': patch
+---
+
+Choose a provider or a local model that fits your computer, pick when sedge should ask, then open a blank chat or an editable draft. Find models, agents and open tabs faster. Keep your place and unsaved work in open app tabs, including when switching between a full tab and a chat preview. Browse, filter and page through extensions, install directly from the list and choose whether to get help setting up. See which model will prepare a guide before sharing package notes and available actions. Local instructions also work without a model call. Reopen setup from Installed or with `/extensions setup` in the terminal. Add package-based MCP servers without installing Node.js or npm.
+
+Filter local models by download size, type and fit, see more results and compare versions. On Apple silicon, browse MLX models and connect to a separate app that runs them. Cancelling a download no longer leaves a file error.
+
+See current work above the chat composer, with command details folded until you want them. While sedge is working, Enter steers the current turn and Command+Enter or Ctrl+Enter queues a follow-up by default.
+
+Run freely now applies setup changes, including installs, removals, apps and dashboards, without an extra approval. This includes chats using the default Run freely setting. Use Ask first or Auto to review setup changes. Blocked actions stay blocked and required credentials still need you.
+
+Sign in to GitHub with a one-time code. Builds can carry public desktop client IDs for Google, Microsoft and GitHub so users can sign in without creating their own OAuth apps. Cancelling sign-in stops the pending request. Calendar setup explains how to use a private iCal link separately from a mail account.
+
+Pausing a signal keeps its place. Removing and reusing a connection name starts fresh, including folder watches, filter history and channel pairings.
+
+Wait for app data before inspecting a page that’s opening, catch button labels that spill into the next control, and fit dashboard tiles and app controls on small screens. Keep the built-in browser in its own session for each sedge home.
+
+Improve first launch on Windows and Linux, including the runtime packaged with the Windows app, Linux compatibility and startup on systems without a login service.

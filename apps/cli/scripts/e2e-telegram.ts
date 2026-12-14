@@ -163,14 +163,14 @@ try {
     });
     if (!(await Effect.runPromise(waitUntil(paths, true)))) fail('daemon did not listen');
     pass(`listening (home ${home})${sandboxed ? ', sandbox on' : ''}`);
-    // What the desktop app would hear, for the whole walk.
-    void Effect.runPromise(
+    // Closing the daemon interrupts this long-lived subscription at the end of the walk.
+    void Effect.runPromiseExit(
         Effect.gen(function* () {
             const { client } = yield* Daemon;
             yield* client
                 .WatchNotices({ surface: 'desktop' })
                 .pipe(Stream.runForEach((notice) => Effect.sync(() => notices.push(notice))));
-        }).pipe(Effect.provide(DaemonLive(paths, { autostart: false })), Effect.ignore),
+        }).pipe(Effect.provide(DaemonLive(paths, { autostart: false }))),
     );
 
     step('sedge install the Telegram package');

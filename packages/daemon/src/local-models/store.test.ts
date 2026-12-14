@@ -48,6 +48,7 @@ let fakeServer: string;
 let hub: ReturnType<typeof Bun.serve>;
 let ranges: Array<string | null>;
 let broken: boolean;
+let offline: boolean;
 const env = { ...process.env };
 
 beforeAll(async () => {
@@ -75,6 +76,7 @@ beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), 'sedge-models-'));
     ranges = [];
     broken = false;
+    offline = false;
     hub = Bun.serve({
         port: 0,
         fetch(request) {
@@ -95,6 +97,7 @@ beforeEach(async () => {
             }
             const range = request.headers.get('range');
             ranges.push(range);
+            if (offline) return new Response(null, { status: 503 });
             const from = range ? Number(/bytes=(\d+)-/.exec(range)![1]) : 0;
             const body = new ReadableStream({
                 async start(controller) {
@@ -166,6 +169,109 @@ test('a model is downloaded, tried, offered to chats, and gone once removed', as
     expect(localProvider(readLocalModels(home))).toBeUndefined();
     expect(existsSync(join(home, 'models', 'maker'))).toBe(false);
     await store.close();
+});
+
+test('cancelling twice during a transfer leaves no partial file or download after restart', async () => {
+    const store = open();
+    try {
+        const id = await store.download(REPO, 'Q4_K_M');
+        await until(async () => (await store.status()).downloads[0]!.received > 100_000);
+        const cancelled = await Promise.allSettled([store.remove(id), store.remove(id)]);
+        expect(cancelled).toEqual([
+            { status: 'fulfilled', value: undefined },
+            { status: 'fulfilled', value: undefined },
+        ]);
+        expect((await store.status()).downloads).toEqual([]);
+        expect(existsSync(join(home, 'models', REPO, 'Tiny-Q4_K_M.gguf.part'))).toBe(false);
+    } finally {
+        await store.close();
+    }
+    const again = open();
+    await again.start();
+    try {
+        expect((await again.status()).downloads).toEqual([]);
+        const id = await again.download(REPO, 'Q4_K_M');
+        await settled(again);
+        expect((await again.status()).models.map((m) => m.id)).toEqual([id]);
+    } finally {
+        await again.close();
+    }
+});
+
+test('cancelling several downloads together keeps only the paused one after restart', async () => {
+    const store = open();
+    const keep = await store.download(REPO, 'Q4_K_M');
+    await store.pause(keep);
+    try {
+        const ids = await Promise.all(
+            ['Alpha', 'Beta', 'Gamma'].map((name) =>
+                store.download('maker/' + name + '-GGUF', 'Q4_K_M'),
+            ),
+        );
+        await Promise.all(ids.map((id) => store.remove(id)));
+        expect((await store.status()).downloads).toMatchObject([{ id: keep, state: 'paused' }]);
+    } finally {
+        await store.close();
+    }
+    const again = open();
+    await again.start();
+    try {
+        expect((await again.status()).downloads).toMatchObject([{ id: keep, state: 'paused' }]);
+    } finally {
+        await again.close();
+    }
+});
+
+test('two download clicks share one transfer and cancelling it stops both', async () => {
+    const store = open();
+    try {
+        const [id] = await Promise.all([
+            store.download(REPO, 'Q4_K_M'),
+            store.download(REPO, 'Q4_K_M'),
+        ]);
+        await until(async () => (await store.status()).downloads[0]!.received > 100_000);
+        expect(ranges).toEqual([null]);
+        await store.remove(id);
+        expect((await store.status()).downloads).toEqual([]);
+    } finally {
+        await store.close();
+    }
+});
+
+test('cancel during a connection retry stops immediately, even before starting again', async () => {
+    const store = open();
+    try {
+        offline = true;
+        const id = await store.download(REPO, 'Q4_K_M');
+        await until(() => ranges.length > 0);
+        await Bun.sleep(60);
+        const cancelled = await Promise.race([
+            store.remove(id).then(() => true),
+            Bun.sleep(1200).then(() => false),
+        ]);
+        expect(cancelled).toBe(true);
+        expect((await store.status()).downloads).toEqual([]);
+        expect(ranges).toHaveLength(1);
+    } finally {
+        await store.close();
+    }
+});
+
+test('starting again immediately after Cancel keeps only the new transfer', async () => {
+    const store = open();
+    try {
+        const id = await store.download(REPO, 'Q4_K_M');
+        await until(() => ranges.length > 0);
+        const [, again] = await Promise.all([store.remove(id), store.download(REPO, 'Q4_K_M')]);
+        expect(again).toBe(id);
+        await settled(store);
+        const status = await store.status();
+        expect(status.downloads).toEqual([]);
+        expect(status.models.map((m) => m.id)).toEqual([id]);
+        expect((await ask(id)).status).toBe(200);
+    } finally {
+        await store.close();
+    }
 });
 
 test('a paused download goes on from where it was, also after sedge restarted', async () => {

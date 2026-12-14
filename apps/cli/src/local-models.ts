@@ -9,7 +9,15 @@ import {
 } from '@sedge-hq/core';
 import {
     bytes,
-    choiceOf,
+    combineModels,
+    defaultFilters,
+    modelMatches,
+    modelSizes,
+    modelTypes,
+    modelFits,
+    modelSorts,
+    modelFormats,
+    type ModelFilters,
     downloadLine,
     FIT,
     hitLine,
@@ -17,6 +25,10 @@ import {
     type LocalModelHit,
     type LocalModelInfo,
     machineLine,
+    inProgress,
+    type LocalModelsInfo,
+    recommendedLocal,
+    roomForModel,
 } from '@sedge-hq/protocol';
 import { unwatchFile, watchFile } from 'node:fs';
 import type { Daemon } from './client';
@@ -68,22 +80,32 @@ export const registerLocalModels = (
         for (const file of files) unwatchFile(file, offer);
     });
 
-    const download = async (ctx: ExtensionContext, hit: LocalModelHit) => {
-        const quant =
-            hit.choices.length === 1
-                ? hit.best
-                : await pick(ctx, `${hit.name}: which size?`, [
-                      [`${bytes(choiceOf(hit).size)} · the usual choice`, hit.best] as const,
-                      ...hit.choices
-                          .filter((choice) => choice.quant !== hit.best && choice.fit !== 'no')
-                          .map(
-                              (choice) =>
-                                  [
-                                      `${bytes(choice.size)} · ${FIT[choice.fit]} · ${choice.quant}`,
-                                      choice.quant,
-                                  ] as const,
-                          ),
-                  ]);
+    const download = async (ctx: ExtensionContext, hit: LocalModelHit, info: LocalModelsInfo) => {
+        const sizes = hit.choices.filter(
+            (choice) => choice.fit !== 'no' && roomForModel(info.free, choice.size + info.extra),
+        );
+        if (!sizes.length) {
+            ctx.ui.notify(
+                hit.choices.every((c) => c.fit === 'no')
+                    ? 'This model needs more memory.'
+                    : `This download needs more disk space. ${bytes(info.free)} is free.`,
+                'warning',
+            );
+            return;
+        }
+        const quant = await pick(
+            ctx,
+            `Download ${hit.name} from ${hit.by}? · ${bytes(info.free)} free`,
+            sizes
+                .toSorted((a, b) => Number(b.quant === hit.best) - Number(a.quant === hit.best))
+                .map(
+                    (choice) =>
+                        [
+                            `${bytes(choice.size + info.extra)} · ${FIT[choice.fit]} · ${choice.quant}${choice.quant === hit.best ? ' · suggested' : ''}`,
+                            choice.quant,
+                        ] as const,
+                ),
+        );
         if (!quant) return;
         await withDaemon(({ client }) => client.DownloadLocalModel({ repo: hit.repo, quant }));
         ctx.ui.notify(
@@ -92,25 +114,150 @@ export const registerLocalModels = (
         );
     };
 
-    const search = async (ctx: ExtensionContext, query: string) => {
-        ctx.ui.setStatus('local-models', 'looking for models…');
-        const hits = await withDaemon(({ client }) =>
-            client.SearchLocalModels(query ? { query } : {}),
-        ).finally(() => ctx.ui.setStatus('local-models', undefined));
-        if (hits.length === 0)
-            return ctx.ui.notify(
-                query ? `No models found for “${query}”.` : 'Nothing to suggest for this computer.',
-                'info',
-            );
-        const hit = await pick(
-            ctx,
-            query ? `Models for “${query}”` : 'Suggested for this computer',
-            hits.map((each) => [
-                `${each.name}  ${FIT[choiceOf(each).fit]} · ${hitLine(each)}`,
-                each,
-            ]),
-        );
-        if (hit) await download(ctx, hit);
+    const search = async (ctx: ExtensionContext, query: string, known?: LocalModelsInfo) => {
+        const info = known ?? (await withDaemon(({ client }) => client.LocalModels()));
+        let format: 'GGUF' | 'MLX' = 'GGUF';
+        let filter: ModelFilters = defaultFilters;
+        let hits: LocalModelHit[] = [];
+        let cursor: string | undefined;
+        let index = 0;
+        const size = 8;
+        const load = async (more = false) => {
+            ctx.ui.setStatus('local-models', 'Finding models…');
+            try {
+                if (!more) {
+                    hits = [];
+                    index = 0;
+                    cursor = undefined;
+                    if (!query && format === 'GGUF') {
+                        const first = await withDaemon(({ client }) =>
+                            client.SearchLocalModels({}),
+                        );
+                        const best = recommendedLocal(info, first);
+                        hits = best ? [best, ...first.filter((hit) => hit !== best)] : [...first];
+                        if (hits.length) {
+                            cursor = '';
+                            return;
+                        }
+                    }
+                }
+                const result = await withDaemon(({ client }) =>
+                    client.BrowseLocalModels({
+                        query,
+                        format: format === 'MLX' ? 'mlx' : 'gguf',
+                        ...(cursor ? { cursor } : {}),
+                    }),
+                );
+                const count = modelMatches(hits, filter).length;
+                hits = combineModels(hits, result.hits);
+                cursor = result.next;
+                const newCount = modelMatches(hits, filter).length;
+                if (more && newCount > count)
+                    index = filter.sort === 'Suggested' ? Math.floor(count / size) : 0;
+                if (more && newCount === count)
+                    ctx.ui.notify(
+                        'No new matches in this batch. Try a different filter or load more.',
+                        'info',
+                    );
+            } finally {
+                ctx.ui.setStatus('local-models', undefined);
+            }
+        };
+        await load();
+        for (;;) {
+            const matches = modelMatches(hits, filter);
+            const start = index * size;
+            const page = matches.slice(start, start + size);
+            const best = !query && format === 'GGUF' ? recommendedLocal(info, hits) : undefined;
+            const select =
+                'Filters · ' +
+                [format, filter.size, filter.type, filter.fit, filter.sort].join(' · ');
+            const more = 'Load more';
+            const next = 'Next page';
+            const previous = 'Previous page';
+            const labels = page.map(({ hit, choice }, i) => {
+                const badge =
+                    hit === best && choice.quant === hit.best ? 'Best fit' : FIT[choice.fit];
+                const details =
+                    format === 'MLX'
+                        ? bytes(choice.size) + ' · MLX · ' + hit.by
+                        : hitLine(hit, choice.quant);
+                return `${start + i + 1}. ${hit.name} · ${badge} · ${details}`;
+            });
+            const title = query ? `Models for “${query}”` : machineLine(info);
+            const status = matches.length
+                ? `${start + 1}–${start + page.length} of ${matches.length} loaded`
+                : 'No matches in these results';
+            const chosen = await ctx.ui.select(title + '\n' + status, [
+                select,
+                ...labels,
+                ...(index > 0 ? [previous] : []),
+                ...(start + size < matches.length ? [next] : []),
+                ...(cursor !== undefined ? [more] : []),
+            ]);
+            if (!chosen) return;
+            if (chosen === more) {
+                await load(true);
+                continue;
+            }
+            if (chosen === next) {
+                index++;
+                continue;
+            }
+            if (chosen === previous) {
+                index--;
+                continue;
+            }
+            if (chosen === select) {
+                const menus = [
+                    ...(info.machine.mlx
+                        ? [{ key: 'format', name: 'Format', options: modelFormats } as const]
+                        : []),
+                    { key: 'size', name: 'Download size', options: modelSizes },
+                    { key: 'fit', name: 'Fit', options: modelFits },
+                    { key: 'type', name: 'Type', options: modelTypes },
+                    {
+                        key: 'sort',
+                        name: 'Sort',
+                        options:
+                            format === 'MLX'
+                                ? modelSorts.filter((v) => v !== 'Fastest first')
+                                : modelSorts,
+                    },
+                ] as const;
+                const cleared = 'Reset filters';
+                const option = await ctx.ui.select('Filter models', [
+                    ...menus.map((m) => m.name),
+                    cleared,
+                ]);
+                if (option === cleared) {
+                    filter = defaultFilters;
+                    index = 0;
+                    continue;
+                }
+                const menu = menus.find((m) => m.name === option);
+                if (!menu) continue;
+                const value = await ctx.ui.select(menu.name, [...menu.options]);
+                if (!value) continue;
+                if (menu.key === 'format') {
+                    format = value === 'MLX' ? 'MLX' : 'GGUF';
+                    filter = { ...filter, sort: 'Suggested' };
+                    await load();
+                } else filter = { ...filter, [menu.key]: value };
+                index = 0;
+                continue;
+            }
+            const match = page[labels.indexOf(chosen)];
+            if (!match) return;
+            if (format === 'MLX') {
+                ctx.ui.notify(
+                    `In LM Studio, find https://huggingface.co/${match.hit.repo} in Discover, download and load it. Start the local server and connect in sedge with /endpoints http://localhost:1234/v1.`,
+                    'info',
+                );
+                return;
+            }
+            return download(ctx, { ...match.hit, choices: match.choices }, info);
+        }
     };
 
     const manage = async (ctx: ExtensionContext) => {
@@ -131,17 +278,17 @@ export const registerLocalModels = (
             ),
         ]);
         if (!chosen) return;
-        if (chosen.do === 'suggest') return search(ctx, '');
+        if (chosen.do === 'suggest') return search(ctx, '', info);
         if (chosen.do === 'search') {
             const query = await ctx.ui.input(
                 'Search models',
                 'a name, or an address on huggingface.co',
             );
-            return query?.trim() ? search(ctx, query.trim()) : undefined;
+            return query?.trim() ? search(ctx, query.trim(), info) : undefined;
         }
         const { id, name } = chosen.each;
         if (chosen.do === 'download') {
-            const going = chosen.each.state === 'downloading' || chosen.each.state === 'checking';
+            const going = inProgress(chosen.each);
             const next = await pick(ctx, name, [
                 [going ? 'Pause' : 'Go on', 'pause'] as const,
                 ['Cancel and delete what was downloaded', 'remove'] as const,

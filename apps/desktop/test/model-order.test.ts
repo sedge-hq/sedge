@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { modelRows, newestFirst, remember, versionOf, type ModelOption } from '../src/model-order';
+import {
+    chosenModel,
+    modelRows,
+    splitSetting,
+    newestFirst,
+    remember,
+    versionOf,
+    type ModelOption,
+} from '../src/model-order';
 
 const m = (id: string, name: string): ModelOption => ({ id, name, provider: id.split('/')[0]! });
 const OPTIONS = [
@@ -11,6 +19,18 @@ const OPTIONS = [
     m('openai/gpt-5.5', 'GPT-5.5'),
     m('google/gemini-2.5-pro', 'Gemini 2.5 Pro'),
 ];
+it('never switches to another local tag when the saved model is unavailable', () => {
+    const available = ['local/code', 'local/code:8b', 'local/code:high'].map((id) => ({ id }));
+    const current = (daemon: string) => chosenModel({ daemon, available })?.id;
+    expect(current('local/code:32b')).toBeUndefined();
+    expect(current('local/code:8b:low')).toBe('local/code:8b');
+    expect(current('local/code:high')).toBe('local/code:high');
+    expect(splitSetting('local/code:high:low', available)).toEqual({
+        id: 'local/code:high',
+        level: 'low',
+    });
+});
+
 const names = (rows: ReturnType<typeof modelRows>) =>
     rows.map((r) => (r.kind === 'header' ? `# ${r.label}` : r.option.name));
 
@@ -59,11 +79,27 @@ describe('the model list', () => {
             'Gemini 2.5 Pro',
             '# anthropic',
         ]);
-        expect(rows.filter((r) => r.kind === 'model' && r.current).map((r) => r.key)).toEqual([
-            'recent:openai/gpt-4o',
-            'openai:openai/gpt-4o',
-        ]);
+        const choices = rows.filter((r) => r.kind === 'model');
+        expect(choices.filter((r) => r.current).map((r) => r.option.name)).toEqual(['GPT-4o']);
+        expect(choices.length).toBe(OPTIONS.length);
         expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+    });
+
+    it('offers each model once, keeps the active one in view and searches familiar names', () => {
+        const current = 'google/gemini-2.5-pro';
+        const rows = modelRows([...OPTIONS, ...OPTIONS], {
+            current,
+            recent: ['openai/gpt-4o'],
+            first: [current, 'openai/gpt-4o', 'openai/gpt-5.5'],
+        });
+        const choices = rows.filter((r) => r.kind === 'model');
+        expect(choices[0]?.option.id).toBe(current);
+        expect(choices.length).toBe(OPTIONS.length);
+        expect(names(modelRows(OPTIONS, { query: 'chatgpt' }))).toEqual([
+            '# openai',
+            'GPT-5.5',
+            'GPT-4o',
+        ]);
     });
 
     it('filters by a search, without the recent group', () => {

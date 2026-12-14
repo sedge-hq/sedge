@@ -62,6 +62,15 @@ app on all three, starts it, and on Windows installs and uninstalls it
 (`.github/workflows/desktop.yml`; run it by hand from the Actions tab for any branch). Pull requests
 build the macOS app for Apple silicon only; a release, and a run by hand, build it for Intel too.
 
+To test a self-contained development app without using your normal profile, build the CLI
+with `bun scripts/build.ts`. In `apps/desktop`, run
+`bun scripts/package.ts --dev --sedge <absolute path to the platform’s bin folder> --home <absolute path to a fresh test folder>`.
+This uses the bundled executable even if Bun is installed. Leave out `--sedge` to run the CLI from source.
+Development builds store test credentials in the test folder. Use test accounts only.
+
+Use `bun run test:ui` in `apps/desktop` for the desktop interaction tests. The headless runner
+exercises all three platform layouts. It cannot test a native web view or a packaged installer.
+
 Most of a desktop build is compiling the app's native program: NSH's runner with our native module
 (`apps/desktop/ext`) in it. The jobs keep it between runs (`.github/actions/compile-desktop`) and
 compile it again when the module, NSH or Rust changes; that action pins the Rust version. What a pull request saves never reaches a
@@ -119,7 +128,13 @@ command, tool, setting or environment variable is missing from [Commands](./comm
 
 ## Screenshots
 
-The screenshots in these pages are drawn, not captured: `bun scripts/screenshots.ts` runs the
+On macOS, run `bun apps/desktop/scripts/screenshots.ts` from the repository root to refresh the
+desktop pictures in the manual and on the website. This uses a demo home and a stand-in model,
+checks a narrow app’s button labels, switches away from an unsaved form and returns to it, then
+checks that a saved change to the app reaches the existing tab. Review the new pictures before
+committing them.
+
+For the terminal, `bun scripts/screenshots.ts` runs the
 real `sedge dash` and TUI from source, with sample data in a throwaway home, in a terminal nobody
 sees, and writes each screen to `docs/screenshots/` as SVG. Run it after changing what they show.
 
@@ -153,6 +168,20 @@ can publish it, and npm only sets it up for a package that exists: publish its f
 hand, then run
 `npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
 A release that stops partway can be run again: what's already on npm is skipped.
+
+### Shared sign-in for desktop and terminal
+
+An optional public client ID lets people sign in without registering their own application.
+Set the appropriate GitHub Actions repository variables. The build includes **only public IDs**
+in all six binaries. Anyone with a binary can read them. Keep web client secrets, API keys and
+tokens out of these variables. Unset variables leave the [own-app setup](./accounts.md#client-ids)
+available.
+
+- `SEDGE_GITHUB_CLIENT_ID` uses a GitHub OAuth app with [Device Flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) enabled.
+- `SEDGE_GOOGLE_CLIENT_ID` uses a [Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) with a loopback redirect and PKCE. Check token exchange and refresh with your registration before distribution. Gmail’s full mail permission is a [restricted scope](https://developers.google.com/workspace/gmail/api/auth/scopes). Plan for Google’s verification requirements before offering it publicly.
+- `SEDGE_MICROSOFT_CLIENT_ID` uses a [public desktop application](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-registration) with a system browser, `http://localhost` and PKCE.
+
+Test with a separate account through sign-in, token refresh and sign-out before releasing. If a provider needs a confidential web client, use a separate backend for that client. Sedge doesn’t embed confidential credentials.
 
 ### When a release becomes the latest
 

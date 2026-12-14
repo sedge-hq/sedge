@@ -126,6 +126,7 @@ describe('an update through a package manager', () => {
 
     it('waits until npm shows the binary at the new version', async () => {
         const server = Bun.serve({
+            hostname: '127.0.0.1',
             port: 0,
             fetch: (request) =>
                 new URL(request.url).pathname === '/@sedge-hq%2fsedge-test-arm64/0.17.0'
@@ -133,9 +134,12 @@ describe('an update through a package manager', () => {
                     : new Response('{}', { status: 404 }),
         });
         const registry = server.url.origin;
-        expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.0', registry)).toBe(true);
-        expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.1', registry)).toBe(false);
-        await server.stop(true);
+        try {
+            expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.0', registry)).toBe(true);
+            expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.1', registry)).toBe(false);
+        } finally {
+            await server.stop(true);
+        }
         // Nothing answering is a no too.
         expect(await onRegistry('@sedge-hq/sedge-test-arm64', '0.17.0', registry)).toBe(false);
     });

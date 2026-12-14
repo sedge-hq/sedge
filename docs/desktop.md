@@ -3,10 +3,10 @@ title: Desktop app
 description: How to install, update and uninstall sedge's desktop app (experimental) for macOS, Linux and Windows, what it does, and how it shares one sedge with the command line.
 ---
 
-The desktop app is **experimental**: a window (and an icon in the menu bar, or the notification
-area on Windows) on the same sedge as the command line, with chats, projects, sedge's own
-conversations, approvals, notifications and settings. Expect rough edges, and keep the [command line](./getting-started.md) for anything that
-matters.
+The **experimental** desktop app brings chat, projects, apps, workflows and notifications
+together in one window. It includes sedge and its runtime. You can use it without installing
+Node.js, npm or Bun. The [terminal](./getting-started.md#in-the-terminal) shares the same chats
+and settings. Keep it handy if you use an extension that needs a terminal interface.
 
 ![The Overview: what sedge is working on and waiting for, each agent's use today, the connections and the latest events](./screenshots/desktop-overview.png)
 
@@ -40,6 +40,7 @@ tar -xzf sedge-desktop-*-linux-x64.tar.gz
 ./*/install.sh
 ```
 
+The x64 build targets glibc 2.39 or newer, as on Ubuntu 24.04 and Debian 13.
 It needs GTK 4 and WebKitGTK 6.0, which shows [apps](./apps.md) (`libgtk-4-1` and
 `libwebkitgtk-6.0-4` on Debian and Ubuntu). You can also run the program in the unpacked folder as
 it is. There's no AppImage yet.
@@ -50,6 +51,9 @@ Run `sedge-desktop-<version>-windows-x64-setup.exe`. It installs Sedge for you a
 administrator prompt, in `%LOCALAPPDATA%\Programs\Sedge`, adds it to the Start menu (and the
 desktop, if you tick it), and lists it in Apps & features to uninstall. The installer isn't code
 signed yet, so SmartScreen warns about an unrecognized app the first time: More info › Run anyway.
+
+The installer and the portable app include the Visual C++ runtime. Keep the DLLs beside
+`Sedge.exe` when moving the app. [Apps and dashboards](./apps.md) use Microsoft Edge WebView2.
 
 It needs Windows 10 1809 or later (Windows Server 2019 or later), 64-bit. It draws with Direct3D 11
 and Direct2D, on the graphics card or, without one (a virtual machine, a remote session), in
@@ -74,19 +78,49 @@ terminal or at login, it uses that one. Quitting the app leaves sedge running un
 off in Settings, which can also start sedge at login. The sedge inside the app is
 updated with the app: `sedge update` says so instead of updating it.
 
-The first time it opens, a short setup asks how sedge should run, signs you in to an AI model
-provider (or downloads a [model that runs on your computer](./models.md)), picks sedge's model, and
-offers a channel to reach you on.
+## Your first chat
 
-![The setup's first step: use the sedge already running or the app's own, start at login, keep running after quitting](./screenshots/desktop-onboarding.png)
+1. Sign in with a provider, add a server or choose later. If there's a good
+   [local fit](./models.md#run-a-model-on-your-own-computer), you can see what would run here and
+   how much space it needs before downloading. Choosing a provider later keeps your draft.
+2. Decide whether sedge should start at login and keep working after you quit. Choose when it
+   should ask you first, separately for **New chats** and **Background work**. Keep updates in
+   the inbox or choose a messaging app to connect from your chat.
+3. Pick an idea or start with a blank chat. An idea opens right away as an editable draft.
+   Nothing is sent until you press Send. If you chose a messaging app, you can connect it here
+   or leave it for later.
+
+![Choose a cloud provider or a local model during setup](./screenshots/desktop-choose-model.png)
+
+![Pick a first message to edit](./screenshots/desktop-onboarding.png)
+
+Press **+** to attach a file or browse commands. Type `/` for commands or `@` for files.
+The folder beside **Agents** chooses a project. The brain beside the model changes reasoning
+when that model supports it. The current approval mode is always available beside the model.
+To change models, select the model in the message box. Your current and recent choices
+appear first. Search by provider or model, use the arrow keys to move, then press Return to
+choose or Escape to go back. The agent button lets you switch to a conversation with a
+particular agent. **Agents** lists what each one does, with **Chat** and **Manage** beside it.
+
+![A new chat with starter ideas and a simple message box](./screenshots/desktop-new-chat.png)
+
+![Agents, what they do and how to start a conversation](./screenshots/desktop-agents.png)
 
 ## What it does
 
-- **Chats** with sedge, which run tools freely or ask you first, with streaming, tool calls, slash commands, `@` file mentions, queued and
+- **Chats** with sedge, which can ask first, use Auto or run freely, with streaming, tool calls, slash commands, `@` file mentions, queued and
   steered messages, images and PDFs, and a draft per chat. When the model's provider turns a
   message down (a usage limit, a key that stopped working), the chat says so in the provider's
   words, with Retry beside it. Pick another model before Retry, or before resending a message
   you edited, and the new branch goes to that model.
+  While sedge works, the line above the message box shows the current step and elapsed time.
+  Select **Waiting for your answer** to jump to a question. **Enter** steers the current turn
+  as soon as the current step finishes. **⌘Enter** on Mac or **Ctrl+Enter** on Windows and
+  Linux queues the message for the next turn. Reverse those keys in **Settings › Chat**.
+  Background conversations accept queued messages only.
+  Routine steps appear in one expandable line. Open the line to see the individual actions, then
+  open an action to see its input and output. Errors, approvals, commands you ran yourself and
+  anything sedge made stay visible in the chat.
   When a tool asks you something, its choices are listed one per line, and one that wants your own
   words (a question's "Type something.") opens a field in the chat for it.
 - **Projects**: a folder per project, its chats, its own skills and prompts, a panel with its files
@@ -130,10 +164,12 @@ offers a channel to reach you on.
   or an emoji sedge gave it (ask it to: `set_icon`), so a channel it made for you doesn't look like
   every other; an account's card says who it is and what it's for (`81NARY · for x-publisher`).
   Install gets a package from npm and then offers its settings; Uninstall removes one that isn't
-  connected. A package that isn't sedge's own, and any extension, says who published it and asks
-  first. Asking sedge in a chat, or `sedge install` in a terminal, does the same. The ⓘ beside the
-  tabs says what each one is. With no extensions yet, Extensions suggests the pi packages most
-  downloaded this week.
+  connected. **Extensions** has a **Discover** tab for browsing by topic, searching or pasting
+  a source, filters and sorting, and an **Installed** tab for managing what you have. Review the publisher and
+  package details before installing. Ask your selected model for a guide, use the local
+  instructions, or skip setup and return later from **+ › Set up extensions** in a chat.
+  The growing blades beside a search or install mean sedge is working. With reduced motion, the blades stay still.
+  See [Extensions](./mcp-and-skills.md#pi-extensions) and [MCP servers](./mcp-and-skills.md#add-mcp-servers).
 - **Memory**: each agent's files in a Markdown editor, with find and replace (Ctrl/⌘F); Ctrl/⌘S
   saves.
 - **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
@@ -143,7 +179,9 @@ offers a channel to reach you on.
   shows the matches by page. It opens on the page you read last. The same parts sedge's agents
   read with their manual tool and `sedge manual` prints.
 
-![A chat in a project: the tool call it made, its answer, and the composer with the model, thinking and project chips](./screenshots/desktop-chat.png)
+![A project chat in progress with routine steps folded and elapsed time above the message box](./screenshots/desktop-working.png)
+
+![The completed reply with an expandable work summary and chat controls](./screenshots/desktop-chat.png)
 
 ![Signals with the form for a new files signal: the folder to watch, its options, and the instruction](./screenshots/desktop-signals.png)
 
@@ -157,9 +195,10 @@ offers a channel to reach you on.
 
 ## Tabs
 
-Chats and pages open in tabs, so you can ask in one chat while another works. There's no strip of
-tabs along the top: the sidebar lists them, the way a browser with a sidebar does, and each page gets
-the window's full height. What you open from the sidebar goes to its tab if it has one.
+Chats and pages open in tabs, so you can ask in one chat while another works. The tab strip
+keeps the current tab in view. Use **All open tabs** when they won't all fit, or **+** for a
+new chat. You can still switch and close tabs from the sidebar. Opening a page again returns
+to its existing tab.
 
 **Open**, under Pinned, is the open tabs, each beside the one it was opened from. A press goes to one,
 × closes it, and its **+** (or ⌘T) starts a new chat in a tab of its own. Pinning a tab's chat, app,
@@ -245,7 +284,7 @@ way:
 | `/permissions`                                | Ask first, auto (the judge decides) or run freely, as the button below the message box.            |
 | `/model`, `/thinking`                         | Open their lists; with a name, switch to it.                                                       |
 | `/scoped-models`                              | Pick the models listed first, as **Your models** (the one new chats use is always among them).     |
-| `/local-models`                               | Models that run on your computer, on the Models page.                                              |
+| `/local-models`                               | Find, filter and download [local models](./models.md) or connect an MLX runner on Apple silicon.   |
 | `/endpoints`                                  | Add a server that speaks OpenAI's API, on the Models page.                                         |
 | `/settings`, `/login`, `/logout`, `/mcp`      | Open Settings, Settings › Accounts, or the MCP servers. `/mcp login` and the like run in the chat. |
 | `/new`, `/resume`, `/fork`, `/clone`, `/name` | A new chat, finding one, going back to before a message, a copy, a name.                           |
@@ -320,7 +359,18 @@ The terminal is the desktop app's: `sedge` in a terminal is a terminal already.
 
 ## Approvals
 
-When an agent wants to run something risky with nobody watching, the call waits for your answer
+In **Settings › Permissions**, pick **Ask first**, **Auto** or **Run freely** right in each
+row. The text beside the choice explains what it allows. A chat can override its default below
+the message box. An agent can override the background mode under **Manage**. **Use default**
+returns that agent to the shared setting.
+
+![Choose when sedge asks for each kind of work](./screenshots/desktop-approval-settings.png)
+
+**Run freely** skips approval for changes such as installing packages, writing files or making
+apps and dashboards. It still respects blocked actions. You enter required secrets, answer any
+questions you built into workflows and handle sign-in yourself.
+
+When a call needs your approval, it waits for your answer
 ([Security](./security.md)). The app shows each held call in Activity › Approvals (the sidebar
 counts them), in the conversation that asked, and in the menu bar, with who asked, the call, and
 an "outside content" tag when a signal or a web page woke the run. Approve and Deny answer it as a

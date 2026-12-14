@@ -24,14 +24,17 @@ Ask in the TUI:
 
 > make an agent that watches the CI signal and only tells me when main breaks
 
-sedge proposes a name and a purpose, shows you, and creates it when you say yes (`create_agent`).
+Sedge uses `create_agent` to save a name and a purpose. It shows you a preview in Ask first
+and Auto. Run freely saves the agent immediately.
 In the desktop app you can also make one yourself: **New agent** on the Agents page (or the **+**
 beside Pinned in the sidebar), or New agent where a channel or signal picks who handles it.
-Ask the same way to change its purpose, give it another channel or signal, or remove it. In the
-desktop app, **Agents** (in the row of places at the top of the sidebar) shows every agent as a
-tile with its emoji and colour, the ones working first, each with how it's doing (what's queued, its
-day's budget). Click one for its page: its signals' and subagents' conversations, grouped with how many runs each had,
-its settings and its use. Right-click one, or a pinned agent in the sidebar, to open its
+Try Planner, Researcher or Editor to fill in an example. Edit the purpose and check how the name
+will look before you choose **Create agent**. Leave the model on sedge’s default or choose one
+of your own. Ask the same way to change its purpose, give it another channel or signal, or remove it. In the
+desktop app, search **Agents** by name or purpose. Choose **Chat** to talk to one and
+**Manage** for its conversations, settings and use. A conversation stays in its own tab while
+you switch between agents. Use `/sedge tell` in the terminal to pick an agent and write a
+task for it. Right-click one, or a pinned agent in the sidebar, to open its
 conversation, settings, what it did (Activity) or what it remembers (Memory), to change its icon
 and colour, to pin it, or to delete it. sedge is pinned until you unpin it. Ask sedge to give an agent
 an emoji and a colour, or set them yourself (`icon` and `color` in its entry).
@@ -40,9 +43,9 @@ folder stays.
 
 You can also ask an agent itself, from your phone or in its conversation: "make an agent for my
 CI". Agents can create, change and remove agents, install and uninstall packages, and connect,
-change and disconnect signals. Each of those waits for your approval, with everything it would do
-in the request, and you type any secret it needs as you approve, in the desktop app or the
-terminal. [Security](./security.md#setting-sedge-up) has the limits. Subagents can't.
+change and disconnect signals. The background approval mode applies. Under **Manage**, choose
+**Ask first**, **Auto** or **Run freely** for this agent, or **Use default** to inherit the
+background setting. You still enter required secrets yourself. [Security](./security.md#setting-sedge-up) has the limits. Subagents can't.
 
 ## How agents talk
 

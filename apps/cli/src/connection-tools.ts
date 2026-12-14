@@ -1,3 +1,4 @@
+import { confirmChange } from './chat-permissions';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { selfCommand } from '@sedge-hq/core';
 import {
@@ -225,7 +226,7 @@ const message = (error: unknown) =>
 
 /**
  * Channels and signals in the TUI. The agent connects them when you ask ("set up telegram", "tell
- * me when my CI fails") and you confirm each step. Secrets are typed into a hidden field that goes
+ * me when my CI fails") and chat permissions govern each change. Secrets are typed into a hidden field that goes
  * straight to the daemon and on to the keychain; they never pass through the conversation.
  */
 export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
@@ -273,7 +274,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'connect',
         label: 'Connect',
         description:
-            "Connect a channel or signal of an installed kind. Pass its settings except secrets: the user is asked for each secret in a hidden field. For a signal, `instruction` says what to do when it fires, in the user's words; `match`, `ignore` and `when` filter its events before they wake the agent, `throttle` quiets a repeating one, `batch` gathers a noisy one's events into one run, and `triage` has a cheap model decide which events need the agent. The user confirms first. A channel returns an invite link that pairs the user's account.",
+            "Connect a channel or signal of an installed kind. Pass its settings except secrets: the user is asked for each secret in a hidden field. For a signal, `instruction` says what to do when it fires, in the user's words; `match`, `ignore` and `when` filter its events before they wake the agent, `throttle` quiets a repeating one, `batch` gathers a noisy one's events into one run, and `triage` has a cheap model decide which events need the agent. A channel returns an invite link that pairs the user's account.",
         promptSnippet: 'Connect a channel (Telegram …) or a signal (CI, a feed …)',
         promptGuidelines: [
             'Never ask the user to paste a token or password into the chat: connect asks for secrets in a hidden field.',
@@ -310,7 +311,9 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
             if (problem.success) return text(`Not connected: ${problem.success}`);
 
             const shown = Object.entries(settings).map(([k, v]) => `· ${k}: ${JSON.stringify(v)}`);
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Connect the ${kind.type} "${params.name}" (${kind.name})?`,
                 [
                     kind.summary,
@@ -412,7 +415,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'update_signal',
         label: 'Update signal',
         description:
-            'Change what a connected signal does when it fires, or which agent it goes to (`agent`): its `instruction`, the `match`, `ignore` and `when` filters, the `throttle` and `batch` windows, `triage`, its `labels` and `wakeOn`, `remember`, `reaction`, `thread`, `once` and `until`; or turn it off and on with `enabled` (on again after `once` or `until` ended it). Leave out what stays; pass an empty string, an empty list or false to clear one. The user confirms first.',
+            'Change what a connected signal does when it fires, or which agent it goes to (`agent`): its `instruction`, the `match`, `ignore` and `when` filters, the `throttle` and `batch` windows, `triage`, its `labels` and `wakeOn`, `remember`, `reaction`, `thread`, `once` and `until`; or turn it off and on with `enabled` (on again after `once` or `until` ended it). Leave out what stays; pass an empty string, an empty list or false to clear one.',
         parameters: Type.Object({
             name: Type.String(),
             instruction: Type.Optional(Type.String()),
@@ -430,7 +433,12 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
             const { name, ...changes } = params;
             const shown = describeChanges(changes);
             if (shown.length === 0) return text('Nothing to change.');
-            const ok = await ctx.ui.confirm(`Change the signal "${name}"?`, shown.join('\n'));
+            const ok = await confirmChange(
+                pi,
+                ctx,
+                `Change the signal "${name}"?`,
+                shown.join('\n'),
+            );
             if (!ok) return text('The user declined; nothing changed.');
             const payload = signalChanges(changes);
             const updated = await withDaemon(({ client }) =>
@@ -537,13 +545,14 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
     pi.registerTool({
         name: 'disconnect',
         label: 'Disconnect',
-        description:
-            'Stop a channel or signal and forget it, with its secrets. The user confirms first.',
+        description: 'Stop a channel or signal and forget it, with its secrets.',
         parameters: Type.Object({ name: Type.String() }),
         execute: async (_id, params, _signal, onUpdate, ctx) => {
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Disconnect "${params.name}"?`,
-                'It stops, and its settings and secrets are deleted.',
+                'This removes its settings, secrets, pairings and recent events. You’ll need to pair a channel again.',
             );
             if (!ok) return text('The user declined.');
             onUpdate?.(text(`Disconnecting ${params.name}…`));
@@ -562,13 +571,13 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'install',
         label: 'Install',
         description:
-            'Install a package of channels and signals: an official short name (telegram, slack, whatsapp, imessage, discord, ntfy, github, web, local, mqtt, mail, calendar: @sedge-hq/<name>), any npm package name, or the path of a package folder (one whose package.json lists "sedge": { "plugins": … }). Its code runs inside the sedge daemon with the user\'s rights, so the user confirms first.',
+            'Install a package of channels and signals: an official short name (telegram, slack, whatsapp, imessage, discord, ntfy, github, web, local, mqtt, mail, calendar: @sedge-hq/<name>), any npm package name, or the path of a package folder (one whose package.json lists "sedge": { "plugins": … }). Its code runs inside the sedge daemon with the user\'s rights.',
         parameters: Type.Object({
             name: Type.String({ description: 'e.g. "telegram", an npm name, or a folder path.' }),
         }),
         execute: async (_id, params, _signal, onUpdate, ctx) => {
             const spec = packageSpec(params.name);
-            const ok = await ctx.ui.confirm(`Install ${spec}?`, installWords(spec));
+            const ok = await confirmChange(pi, ctx, `Install ${spec}?`, installWords(spec));
             if (!ok) return text('The user declined; nothing was installed.');
             const run = await runWithProgress(
                 selfCommand('install', spec),
@@ -591,12 +600,14 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'uninstall',
         label: 'Uninstall',
         description:
-            'Uninstall a package of channels and signals that install added: "telegram" or its full npm name. Its kinds must not be connected: disconnect those first. The user confirms first.',
+            'Uninstall a package of channels and signals that install added: "telegram" or its full npm name. Its kinds must not be connected: disconnect those first.',
         parameters: Type.Object({
             name: Type.String({ description: 'e.g. "telegram" or an npm name.' }),
         }),
         execute: async (_id, params, _signal, onUpdate, ctx) => {
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Uninstall ${packageSpec(params.name)}?`,
                 'Its channels and signals can no longer be connected until you install it again.',
             );
@@ -684,7 +695,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'create_signal',
         label: 'Create signal',
         description:
-            'Register a signal (or channel) module you wrote: a .ts file whose default export is defineSignal(...) or defineChannel(...) from @sedge-hq/kit. It is bundled with what it imports, and the user reviews it before it is registered: it runs inside the sedge daemon with their rights. For a package folder, use install instead.',
+            'Register a signal (or channel) module you wrote: a .ts file whose default export is defineSignal(...) or defineChannel(...) from @sedge-hq/kit. It is bundled with what it imports and runs inside the sedge daemon with their rights. For a package folder, use install instead.',
         parameters: Type.Object({
             name: Type.String({ description: 'The file name it is kept under, lowercase.' }),
             path: Type.String({ description: 'Path of the module file.' }),
@@ -706,7 +717,9 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
             const imports = [...code.matchAll(/^\s*import[^'"]*['"]([^'"]+)['"]/gm)].map(
                 (m) => m[1],
             );
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Register ${params.name}?`,
                 `${file} (${code.length} characters; imports ${imports.join(', ') || 'nothing'}, bundled in) becomes a program that runs inside the sedge daemon with your rights, outside any sandbox. Read the file before you say yes; what you approve is copied and that copy is what runs.`,
             );

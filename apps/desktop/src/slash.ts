@@ -17,6 +17,7 @@ import { settingsSection } from './screens/settings';
 import { openEndpoint } from './screens/endpoints';
 import { openFinder } from './screens/local-models';
 import { sedgeCommand } from './sedge-command';
+import { searchFor } from './screens/extensions';
 import { connectorsTab } from './screens/connectors';
 import { shellCommand } from './command-output';
 import { screen } from './shell';
@@ -59,7 +60,7 @@ const ARGS: Record<string, string> = {
     name: '<name>',
     compact: '[instructions]',
     export: '[path]',
-    permissions: '[ask|free]',
+    permissions: '[ask|auto|free]',
     mcp: '[login|logout|reconnect] [server]',
     import: '[file]',
     bug: '[what happened]',
@@ -117,7 +118,7 @@ const builtins: Builtin[] = [
     { name: 'new', hint: 'Start a new session', run: () => openIn(project()) },
     {
         name: 'permissions',
-        hint: 'Ask first or run freely: whether this chat asks before it runs tools',
+        hint: 'Set approvals for this chat, new chats or background agents',
         run: async (pi, arg, ui) => {
             if (!arg) return ui.pickPermissions();
             await pi.command(`/permissions ${arg}`);
@@ -333,6 +334,11 @@ const builtins: Builtin[] = [
     { name: 'settings', hint: 'Open Settings', run: () => screen.set('settings') },
     { name: 'login', hint: 'Sign in to an AI model provider', run: () => openAccounts() },
     {
+        name: 'extensions',
+        hint: 'Browse chat extensions or find one by name',
+        run: (_pi, arg) => openChatExtensions(arg.trim()),
+    },
+    {
         name: 'local-models',
         hint: 'Models that run on this computer: find, download, delete',
         run: (_pi, arg) => {
@@ -449,6 +455,7 @@ const SEDGE_ARGS = [
     'timers',
     'memory',
     'logs',
+    'starters',
     'status',
     'run',
     'tell',
@@ -461,10 +468,27 @@ const SEDGE_ARGS = [
 /** What can follow a command, where it's one of a few words. */
 const CHOICES: Record<string, string[]> = {
     thinking: THINKING,
-    permissions: ['ask', 'free', 'default ask', 'default free'],
+    permissions: [
+        'ask',
+        'auto',
+        'free',
+        'default ask',
+        'default auto',
+        'default free',
+        'sedge ask',
+        'sedge auto',
+        'sedge yolo',
+        'judge',
+    ],
     mcp: ['login', 'logout', 'reconnect'],
     sedge: SEDGE_ARGS,
 };
+
+export function openChatExtensions(query = 'setup') {
+    connectorsTab.set('Extensions');
+    screen.set('connectors');
+    searchFor(query);
+}
 
 export function suggest(pi: PiSession, draft: string): Suggestion[] {
     if (!draft.startsWith('/')) return [];

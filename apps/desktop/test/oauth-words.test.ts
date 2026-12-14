@@ -30,7 +30,7 @@ describe('what the account screens say', () => {
 
     it('lists permissions as short points, the address first and staying signed in last', () => {
         expect(permissionPoints(['https://mail.google.com/', 'openid', 'email'])).toBe(
-            'See your email address · Read, send and organise Gmail · Stay signed in',
+            'See your email address · Read, send and permanently delete Gmail messages · Stay signed in',
         );
     });
 });

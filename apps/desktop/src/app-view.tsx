@@ -6,6 +6,7 @@
 import { cleanup, colorScheme, effect, signal, Text, untracked, View, WebView } from 'nsh';
 import type { WebViewRef } from 'nsh';
 import { pageDocument } from './app-page';
+import { pageRequests } from './page-requests';
 import { pointedPart, type PointedPart } from './point';
 import { snapshots as openSnapshots } from './app-panels';
 import { apps, type AppEntry, type AppSnapshot } from './apps';
@@ -14,6 +15,7 @@ import { daemon, failure } from './store';
 import { C, R, S, T, DANGER_EDGE } from './theme';
 import { UI_SDK_CSS, UI_SDK_JS } from './ui-sdk.gen';
 import { Button } from './ui';
+import { Working } from './sprout';
 
 /** Open views by app: where sedge's requests for a page go (the one shown last, when several are). */
 const open = new Map<string, Array<(op: string, input: unknown) => Promise<unknown>>>();
@@ -102,6 +104,8 @@ export const pageErrors = signal<Record<string, string>>({});
 export function AppView(props: {
     name: string;
     view: 'page' | 'tile';
+    /** A tab can keep its web view mounted without exposing it to agent actions. */
+    active?: () => boolean;
     /** The page asked to be opened in a tab of its own (`sedge.open()`). */
     onOpen?: () => void;
     /** Ask sedge to fix what went wrong. */
@@ -124,31 +128,64 @@ export function AppView(props: {
     const doc = signal<string | null>(null);
     const problem = signal('');
     const loaded = signal(false);
+    const loading = signal(false);
+    effect(() => {
+        if (loaded() || problem()) {
+            loading.set(false);
+            return;
+        }
+        const timer = setTimeout(() => loading.set(true), 300);
+        return () => clearTimeout(timer);
+    });
     let ref: WebViewRef | undefined;
     let entry: AppEntry | undefined;
     let last: AppSnapshot | null = null;
     let size = { width: 0, height: 0 };
-    let streamId: string | undefined;
+    const active = () => props.active?.() ?? true;
+    let generation = 0;
     let page = '';
+    let awaitingFirstSnapshot = false;
     let ended = false;
+
+    // The OS can reclaim a web content process. Reopen it only when needed.
+    // Don't loop on a broken page. Manual Reload still works after a second failure.
+    const terminated = signal(false);
+    let recoveredAt = 0;
+    effect(() => {
+        if (!active() || !terminated() || Date.now() - recoveredAt < 30_000) return;
+        recoveredAt = Date.now();
+        terminated.set(false);
+        problem.set('');
+        ref?.reload();
+    });
 
     const post = (message: unknown) => {
         if (ref && loaded()) ref.postMessage(JSON.stringify(message));
+    };
+
+    const requests = pageRequests(props.name, post);
+    const sendState = () => {
+        if (!loaded() || !last) return;
+        post({ kind: 'state', state: shaped(last) });
+        requests.opened();
     };
 
     /** The page, read again: when the app was saved since. */
     // Set by a reload: the page starts again even when it's the same.
     let fresh = false;
     const load = async () => {
+        const mine = ++generation;
         try {
             const read = await daemon.call<{ entry: AppEntry; html: string }>('App', {
                 name: props.name,
             });
+            if (ended || mine !== generation) return;
             entry = read.entry;
             if (read.html === page && doc() && !fresh) return;
             fresh = false;
             page = read.html;
             loaded.set(false);
+            requests.reload();
             doc.set(
                 pageDocument({
                     html: read.html,
@@ -161,38 +198,69 @@ export function AppView(props: {
             );
             problem.set('');
         } catch (e) {
+            if (ended || mine !== generation) return;
             problem.set(said(e));
+            if (!loaded()) requests.close(said(e));
         }
     };
 
-    const watch = () => {
-        void daemon
-            .stream<AppSnapshot>(
-                'WatchApp',
-                { name: props.name },
-                (snapshots) => {
-                    const snapshot = snapshots.at(-1);
-                    if (!snapshot) return;
-                    // Back after a lost connection: what went wrong is over.
-                    problem.set('');
-                    // Saved again (by sedge, a workflow or you): the new page, now.
-                    if (last && snapshot.page !== last.page) void load();
-                    last = snapshot;
-                    openSnapshots.set({ ...openSnapshots(), [props.name]: snapshot });
-                    post({ kind: 'state', state: shaped(snapshot) });
-                },
-                (id) => (streamId = id),
-            )
-            .catch((e: unknown) => problem.set(said(e)))
-            .finally(() => {
-                if (!ended) setTimeout(watch, 2000);
-            });
-    };
+    // Pause the feed in the background. WatchApp delivers a snapshot on every
+    // subscription. Do not redraw an unchanged page and wipe an unfinished edit.
+    effect(() => {
+        if (!active()) return;
+        let closed = false;
+        let streamId: string | undefined;
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        const watch = () => {
+            let first = true;
+            void daemon
+                .stream<AppSnapshot>(
+                    'WatchApp',
+                    { name: props.name },
+                    (snapshots) => {
+                        const snapshot = snapshots.at(-1);
+                        if (!snapshot || closed) return;
+                        if (!terminated()) problem.set('');
+                        const same =
+                            first && last && JSON.stringify(snapshot) === JSON.stringify(last);
+                        first = false;
+                        if (same) return;
+                        if (last ? snapshot.page !== last.page : awaitingFirstSnapshot) void load();
+                        awaitingFirstSnapshot = false;
+                        last = snapshot;
+                        openSnapshots.set({ ...openSnapshots(), [props.name]: snapshot });
+                        sendState();
+                    },
+                    (id) => {
+                        if (closed) daemon.interrupt(id);
+                        else streamId = id;
+                    },
+                )
+                .catch((e: unknown) => {
+                    if (!closed) problem.set(said(e));
+                })
+                .finally(() => {
+                    streamId = undefined;
+                    if (!closed) retry = setTimeout(watch, 2000);
+                });
+        };
+        untracked(watch);
+        return () => {
+            closed = true;
+            // Switching away before the initial snapshot means we don't have
+            // a page mtime against which to compare the next subscription.
+            if (!last) awaitingFirstSnapshot = true;
+            clearTimeout(retry);
+            if (streamId) daemon.interrupt(streamId);
+        };
+    });
 
     // Its entry changed (the list says so), or a save the stream reports above: read it again.
     effect(() => {
-        apps();
-        void untracked(load);
+        if (!active()) return;
+        const info = apps().find((a) => a.name === props.name);
+        if (!entry || !info || JSON.stringify(info.entry) !== JSON.stringify(entry))
+            void untracked(load);
     });
     // Reload: the page from scratch, its state sent again once it's up.
     let reloaded = reloads()[props.name] ?? 0;
@@ -200,19 +268,26 @@ export function AppView(props: {
         const count = reloads()[props.name] ?? 0;
         if (count === reloaded) return;
         reloaded = count;
+        terminated.set(false);
+        recoveredAt = 0;
         untracked(() => {
             fresh = true;
             loaded.set(false);
+            requests.reload();
             doc.set(null);
             pageErrors.set({ ...pageErrors(), [props.name]: '' });
             void load();
         });
     });
-    watch();
-
     effect(() => {
         const theme = colorScheme() === 'dark' ? 'dark' : 'light';
         untracked(() => post({ kind: 'theme', theme }));
+    });
+
+    effect(() => {
+        if (!loaded()) return;
+        const visible = active();
+        untracked(() => post({ kind: 'visibility', visible }));
     });
 
     /** Whether the page points, and which picked parts stay outlined. */
@@ -228,31 +303,25 @@ export function AppView(props: {
     });
 
     // Sedge's requests to this page, through ui-sdk's agent bridge.
-    let next = 1;
-    const waiting = new Map<
-        number,
-        { resolve: (v: unknown) => void; reject: (e: Error) => void }
-    >();
     const ask = (op: string, input: unknown) =>
-        new Promise<unknown>((resolve, reject) => {
-            if (!loaded()) return reject(new Error(`${props.name} is still loading.`));
-            const id = next++;
-            waiting.set(id, { resolve, reject });
-            post({ kind: 'agent', id, op, input });
-            setTimeout(() => {
-                if (waiting.delete(id)) reject(new Error(`${props.name}'s page didn't answer.`));
-            }, 30_000);
-        });
-    const mine = open.get(props.name) ?? [];
-    mine.push(ask);
-    open.set(props.name, mine);
+        !loaded() && problem() ? Promise.reject(new Error(problem())) : requests.ask(op, input);
+    effect(() => {
+        if (!active()) return;
+        const mine = open.get(props.name) ?? [];
+        mine.push(ask);
+        open.set(props.name, mine);
+        if (ref) devViews.set(props.name, ref);
+        return () => {
+            if (devViews.get(props.name) === ref) devViews.delete(props.name);
+            const left = (open.get(props.name) ?? []).filter((v) => v !== ask);
+            if (left.length) open.set(props.name, left);
+            else open.delete(props.name);
+        };
+    });
 
     cleanup(() => {
         ended = true;
-        if (streamId) daemon.interrupt(streamId);
-        const left = (open.get(props.name) ?? []).filter((v) => v !== ask);
-        if (left.length) open.set(props.name, left);
-        else open.delete(props.name);
+        requests.close();
     });
 
     const answer = (id: number, result: { value?: unknown; error?: string }) =>
@@ -271,6 +340,13 @@ export function AppView(props: {
         try {
             message = JSON.parse(data) as typeof message;
         } catch {
+            return;
+        }
+        // The page can finish an in-flight reply but a hidden document cannot
+        // control navigation, open dialogs, or initiate new calls through the bridge.
+        if (!active() && message.kind !== 'agent') {
+            if (message.kind === 'call' && message.id !== undefined)
+                answer(message.id, { error: 'Switch to this tab first.' });
             return;
         }
         switch (message.kind) {
@@ -301,14 +377,9 @@ export function AppView(props: {
                 }
                 return;
             }
-            case 'agent': {
-                const waiter = waiting.get(message.id!);
-                if (!waiter) return;
-                waiting.delete(message.id!);
-                if (message.error !== undefined) waiter.reject(new Error(message.error));
-                else waiter.resolve(message.value);
+            case 'agent':
+                if (message.id !== undefined) requests.answer(message.id, message);
                 return;
-            }
             case 'open':
                 return props.onOpen?.();
             case 'point': {
@@ -326,10 +397,11 @@ export function AppView(props: {
         <View
             style={{ flex: 1, minHeight: 0, minWidth: 0 }}
             onLayout={(e) => {
-                size = {
-                    width: Math.round(e.bounds.size.width),
-                    height: Math.round(e.bounds.size.height),
-                };
+                if (!active() || !e.bounds.size.width || !e.bounds.size.height) return;
+                const width = Math.round(e.bounds.size.width);
+                const height = Math.round(e.bounds.size.height);
+                if (size.width === width && size.height === height) return;
+                size = { width, height };
                 post({ kind: 'view', view: props.view, size });
             }}
         >
@@ -337,7 +409,7 @@ export function AppView(props: {
                 <WebView
                     ref={(r) => {
                         ref = r;
-                        devViews.set(props.name, r);
+                        if (active()) devViews.set(props.name, r);
                     }}
                     html={doc()!}
                     incognito
@@ -346,6 +418,7 @@ export function AppView(props: {
                     style={{ flex: 1, backgroundColor: 'transparent' }}
                     onLoad={() => {
                         loaded.set(true);
+                        terminated.set(false);
                         pageErrors.set({ ...pageErrors(), [props.name]: '' });
                         post({
                             kind: 'hello',
@@ -353,7 +426,7 @@ export function AppView(props: {
                         });
                         post({ kind: 'theme', theme: colorScheme() === 'dark' ? 'dark' : 'light' });
                         post({ kind: 'view', view: props.view, size });
-                        if (last) post({ kind: 'state', state: shaped(last) });
+                        sendState();
                         // Looked at once it has drawn its data and charts have animated in.
                         const onChecked = props.onChecked;
                         if (onChecked)
@@ -372,9 +445,47 @@ export function AppView(props: {
                     // A change of the page's own # isn't a problem: the page stays (its routing,
                     // app-page.ts), though the web view reports it as a refused navigation.
                     onError={(e) => {
-                        if (!/about:blank#/.test(e.message)) problem.set(e.message);
+                        if (e.code === 'ERR_NSH_WEBVIEW_TERMINATED') {
+                            loaded.set(false);
+                            requests.close('The app stopped.');
+                            problem.set('The app stopped. Reload to open it again.');
+                            terminated.set(true);
+                            return;
+                        }
+                        if (!/about:blank#/.test(e.message)) {
+                            problem.set(e.message);
+                            if (!loaded()) requests.close(e.message);
+                        }
                     }}
                 />
+            </If>
+            <If when={loading() && !pageErrors()[props.name]}>
+                <View
+                    style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        pointerEvents: 'none',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}
+                >
+                    <View
+                        style={{
+                            paddingHorizontal: S.md,
+                            paddingVertical: S.xs,
+                            borderRadius: R.md,
+                            borderWidth: 1,
+                            borderColor: C().border,
+                            backgroundColor: C().raised,
+                            maxWidth: '100%',
+                        }}
+                    >
+                        <Working label="Opening app…" />
+                    </View>
+                </View>
             </If>
             <If when={problem() || pageErrors()[props.name]}>
                 <View
@@ -404,8 +515,12 @@ export function AppView(props: {
                     >
                         {problem() || `The page hit an error: ${pageErrors()[props.name]}`}
                     </Text>
+                    <If when={terminated()}>
+                        <Button label="Reload" onPress={() => reloadApp(props.name)} />
+                    </If>
                     <If
                         when={
+                            !terminated() &&
                             props.onFix &&
                             (pageErrors()[props.name] || (problem() && problem() !== LOST))
                         }

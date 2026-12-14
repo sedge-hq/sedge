@@ -6,6 +6,21 @@ import { describe, expect, open, test } from 'nsh/test';
 const desktop = { platform: 'macos', width: 1200, height: 800 } as const;
 
 describe('a dashboard', () => {
+    test('a narrow window shows every tile without changing the saved grid', async () => {
+        const app = await open('../../dashboard-test-app.tsx', {
+            platform: 'windows',
+            width: 552,
+            height: 480,
+        });
+        const first = app.layout('id:tile:todo')!;
+        const second = app.layout('id:tile:prs')!;
+        expect(first.x + first.width).toBeLessThanOrEqual(552);
+        expect(second.width).toBeGreaterThan(490);
+        expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+        await app.drag('id:tile-head:prs', { x: 70, y: -100 });
+        expect(app.layout('id:tile:prs')!.y).toBe(second.y);
+    });
+
     test('has square cells: a tile as many cells tall as it is wide is square', async () => {
         const app = await open('../../dashboard-test-app.tsx', desktop);
         // todo is 24 × 12 cells: twice as wide as tall, give or take the gaps between cells.

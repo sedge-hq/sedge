@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, win32 } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 import { helperApp } from './helper';
 
 const LABEL = 'dev.sedge.daemon';
@@ -184,6 +184,7 @@ const windowsLoginFile = (paths: SedgePaths) => join(paths.home, 'start-at-login
 
 const sh = (cmd: Array<string>) =>
     Effect.promise(async () => {
+        if (!Bun.which(cmd[0]!)) return false;
         const proc = Bun.spawn(cmd, { stdout: 'ignore', stderr: 'ignore' });
         return (await proc.exited) === 0;
     });
@@ -221,6 +222,19 @@ export const startLoginService = (paths: SedgePaths) =>
         return false;
     });
 
+/** Check the manager before a running daemon is asked to step aside. */
+export const checkService = Effect.gen(function* () {
+    if (
+        process.platform === 'linux' &&
+        !(yield* sh(['systemctl', '--user', 'show', '--property=Version']))
+    )
+        return yield* Effect.fail(
+            new Error(
+                'Starting at login needs a running systemd user session. Use sedge start to run in the background instead.',
+            ),
+        );
+});
+
 /**
  * Registers the daemon with the OS so it starts at login and comes back after a crash. A
  * supervised daemon still restarts itself after an update; launchd/systemd simply bring it back
@@ -243,16 +257,16 @@ export const installService = (paths: SedgePaths) =>
             return file;
         }
         if (process.platform === 'linux') {
-            const dir = join(
-                process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'),
-                'systemd',
-                'user',
-            );
-            const file = join(dir, 'sedge.service');
-            yield* Effect.promise(() => mkdir(dir, { recursive: true }));
+            const file = systemdFile();
+            yield* Effect.promise(() => mkdir(dirname(file), { recursive: true }));
             yield* Effect.promise(() => writeFile(file, systemdUnit(paths)));
             yield* sh(['systemctl', '--user', 'daemon-reload']);
-            yield* sh(['systemctl', '--user', 'enable', '--now', 'sedge.service']);
+            if (!(yield* sh(['systemctl', '--user', 'enable', '--now', 'sedge.service'])))
+                return yield* Effect.fail(
+                    new Error(
+                        'Could not start sedge at login. Check systemctl --user status sedge.service.',
+                    ),
+                );
             return file;
         }
         if (process.platform === 'win32') {
@@ -284,20 +298,33 @@ export const installService = (paths: SedgePaths) =>
 
 export const uninstallService = Effect.gen(function* () {
     if (process.platform === 'darwin') {
-        const file = join(homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`);
+        const file = launchdFile();
+        if (
+            !servesHome(
+                yield* Effect.promise(() => readFile(file, 'utf8').catch(() => '')),
+                sedgePaths().home,
+            )
+        )
+            return;
         yield* sh(['launchctl', 'unload', '-w', file]);
         yield* Effect.promise(() => rm(file, { force: true }));
     } else if (process.platform === 'linux') {
+        const file = systemdFile();
+        if (
+            !servesHome(
+                yield* Effect.promise(() => readFile(file, 'utf8').catch(() => '')),
+                sedgePaths().home,
+            )
+        )
+            return;
         yield* sh(['systemctl', '--user', 'disable', '--now', 'sedge.service']);
-        const dir = join(
-            process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'),
-            'systemd',
-            'user',
-        );
-        yield* Effect.promise(() => rm(join(dir, 'sedge.service'), { force: true }));
+        yield* Effect.promise(() => rm(file, { force: true }));
         yield* sh(['systemctl', '--user', 'daemon-reload']);
     } else if (process.platform === 'win32') {
-        yield* sh(['reg', 'delete', RUN_KEY, '/v', 'sedge', '/f']);
-        yield* Effect.promise(() => rm(windowsLoginFile(sedgePaths()), { force: true }));
+        const file = windowsLoginFile(sedgePaths());
+        const entry = yield* output(['reg', 'query', RUN_KEY, '/v', 'sedge']);
+        if (entry.toLowerCase().includes(file.toLowerCase()))
+            yield* sh(['reg', 'delete', RUN_KEY, '/v', 'sedge', '/f']);
+        yield* Effect.promise(() => rm(file, { force: true }));
     }
 });

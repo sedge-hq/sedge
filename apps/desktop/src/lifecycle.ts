@@ -26,7 +26,15 @@ export const lastError = signal<string | null>(null);
  * Start at login is sedge's own login service everywhere: launchd on macOS, systemd on Linux, the
  * user's Run key on Windows (`sedge start --service`).
  */
-export const loginSupported = true;
+export const loginSupported = signal(config.dev || config.os !== 'linux');
+export const changingLogin = signal(false);
+async function detectLogin() {
+    if (config.dev || config.os !== 'linux') return;
+    const result = await run('systemctl', ['--user', 'show', '--property=Version'], {
+        timeoutMs: 4000,
+    }).catch(() => null);
+    loginSupported.set(result?.code === 0);
+}
 
 const until = (ok: () => boolean, ms: number) =>
     new Promise<boolean>((resolve) => {
@@ -37,6 +45,15 @@ const until = (ok: () => boolean, ms: number) =>
     });
 
 async function serviceLoaded() {
+    if (config.dev) return false;
+    if (config.os === 'linux')
+        return (
+            (
+                await run('systemctl', ['--user', 'is-enabled', '--quiet', 'sedge.service'], {
+                    timeoutMs: 4000,
+                }).catch(() => null)
+            )?.code === 0
+        );
     if (config.os === 'windows')
         return (
             (
@@ -125,6 +142,7 @@ async function startDaemon(why: string, attempt = 1): Promise<boolean> {
 
 /** Uses a sedge that is already running, or starts the app's own. */
 export async function ensureDaemon() {
+    void detectLogin();
     watchDaemon();
     if (await until(() => daemon.status() === 'connected' && !!status(), 3000)) return classify();
     await startDaemon('none was running at launch');
@@ -217,12 +235,20 @@ export const stoppingWithTheApp = () => {
 
 async function classify() {
     const info = status()?.info;
+    const service = await serviceLoaded();
+    if (
+        !config.dev &&
+        !changingLogin() &&
+        (service || prefs().startAtLogin !== undefined) &&
+        prefs().startAtLogin !== service
+    )
+        setPref('startAtLogin', service);
     origin.set(
         originOf({
             pid: info?.pid,
             installMethod: info?.installMethod,
             started: prefs().daemonPid,
-            service: await serviceLoaded(),
+            service,
         }),
     );
     await restartIfOlder();
@@ -284,10 +310,10 @@ export const originWords = () =>
  * Start at login: sedge's login service. Turning it off removes the service, which stops sedge;
  * the app starts it again without one.
  */
-export async function setStartAtLogin(on: boolean) {
-    setPref('startAtLogin', on);
-    if (!loginSupported) return;
+export async function setStartAtLogin(on: boolean, replace = false) {
+    if (changingLogin() || (!loginSupported() && on)) return;
     if (config.dev) {
+        setPref('startAtLogin', on);
         // Never a real login item from a dev build: the job is written where nothing loads it.
         if (config.os === 'windows') {
             console.log(`login: a dev build doesn't start sedge at login (asked: ${on})`);
@@ -300,10 +326,31 @@ export async function setStartAtLogin(on: boolean) {
         else await run('rm', ['-f', DEV_PLIST]);
         return;
     }
-    restartingUntil = Date.now() + 60_000;
-    if (on) await sedgeRun(['start', '--service'], 60_000);
-    else {
-        await sedgeRun(['stop'], 60_000);
-        await startDaemon('start at login turned off');
+    changingLogin.set(true);
+    try {
+        if (!replace && on === (await serviceLoaded())) {
+            setPref('startAtLogin', on);
+            return;
+        }
+        restartingUntil = Date.now() + 60_000;
+        const result = await sedgeRun(on ? ['start', '--service'] : ['stop'], 60_000);
+        if (result.code !== 0)
+            throw new Error(
+                (result.stderr || result.stdout).trim().split('\n').filter(Boolean)[0] ||
+                    'Could not change start at login.',
+            );
+        setPref('startAtLogin', on);
+        if (!on) await startDaemon('start at login turned off');
+        else {
+            await until(() => daemon.status() === 'connected' && !!status(), 15_000);
+            await classify();
+        }
+    } catch (error) {
+        if (daemon.status() === 'offline' && !stoppedOnPurpose)
+            await startDaemon('could not change start at login');
+        throw error;
+    } finally {
+        changingLogin.set(false);
+        restartingUntil = 0;
     }
 }

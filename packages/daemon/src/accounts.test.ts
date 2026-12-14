@@ -1,4 +1,7 @@
 import { loadConfig, sedgePaths } from '@sedge-hq/core';
+import { github, google, microsoft } from '@sedge-hq/oauth';
+import { makeAccounts, builtInAccounts, signInProvider } from './accounts';
+import { openSecretStore } from './secrets';
 import { StoresLive } from '@sedge-hq/db';
 import type { Host } from '@sedge-hq/kit/effect';
 import { Effect, Layer, ManagedRuntime } from 'effect';
@@ -6,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Connections } from './connections';
 import { WorkerWake } from './runtime';
 import { ApprovalWatch } from './approval-answers';
@@ -21,6 +24,128 @@ beforeAll(() => {
 afterAll(() => {
     if (secretStore === undefined) delete process.env.SEDGE_SECRET_STORE;
     else process.env.SEDGE_SECRET_STORE = secretStore;
+});
+
+describe.each([
+    { service: google, key: 'SEDGE_GOOGLE_CLIENT_ID', host: '127.0.0.1' },
+    { service: microsoft, key: 'SEDGE_MICROSOFT_CLIENT_ID', host: 'localhost' },
+])('desktop sign-in with $key', ({ service, key, host }) => {
+    it('uses the public registration with PKCE and a local browser redirect', async () => {
+        vi.stubEnv(key, 'desktop-client');
+        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-public-')));
+        const accounts = makeAccounts(paths, await openSecretStore(paths), async () => {});
+        const provider = service(['test-scope']);
+        try {
+            expect(builtInAccounts().find((p) => p.name === provider.name)?.clientId).toBe(
+                'desktop-client',
+            );
+            expect(
+                signInProvider({ ...provider, token: 'https://example.test/token' }).clientId,
+            ).toBeUndefined();
+            expect(signInProvider({ ...provider, pkce: false }).clientId).toBeUndefined();
+            expect(signInProvider({ ...provider, clientId: 'own-id' }).clientId).toBe('own-id');
+            const { url, id } = await accounts.start({
+                name: 'work',
+                provider: {
+                    ...provider,
+                    params: { redirect_uri: 'https://example.test/redirect' },
+                },
+            });
+            try {
+                const query = new URL(url).searchParams;
+                expect(query.get('client_id')).toBe('desktop-client');
+                expect(query.has('client_secret')).toBe(false);
+                expect(query.get('code_challenge_method')).toBe('S256');
+                expect(query.get('code_challenge')).toBeTruthy();
+                expect(query.get('scope')?.split(' ')).toContain('test-scope');
+                expect(new URL(query.get('redirect_uri')!).hostname).toBe(host);
+            } finally {
+                accounts.cancel(id);
+            }
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+});
+
+describe('a shared GitHub registration', () => {
+    it('only offers the public client ID on the built-in GitHub service, never a lookalike', () => {
+        vi.stubEnv('SEDGE_GOOGLE_CLIENT_ID', '');
+        vi.stubEnv('SEDGE_MICROSOFT_CLIENT_ID', '');
+        vi.stubEnv('SEDGE_GITHUB_CLIENT_ID', 'public-app');
+        try {
+            expect(
+                builtInAccounts()
+                    .filter((p) => p.clientId)
+                    .map((p) => p.name),
+            ).toEqual(['github']);
+            expect(
+                signInProvider({ ...github(), token: 'https://other.example/token' }).clientId,
+            ).toBeUndefined();
+            expect(signInProvider({ ...github(), clientId: 'private-registration' }).clientId).toBe(
+                'private-registration',
+            );
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+    it('signs in without developer credentials and keeps codes and tokens out of the config', async () => {
+        vi.stubEnv('SEDGE_GITHUB_CLIENT_ID', 'public-app');
+        const sent: Record<string, string>[] = [];
+        vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+            sent.push(
+                Object.fromEntries(
+                    init.body instanceof URLSearchParams
+                        ? init.body
+                        : new URLSearchParams(typeof init.body === 'string' ? init.body : ''),
+                ),
+            );
+            if (input === 'https://github.com/login/device/code')
+                return Response.json({
+                    interval: 1,
+                    expires_in: 60,
+                    device_code: 'only-in-daemon',
+                    user_code: 'ABCD-1234',
+                });
+            if (input === 'https://github.com/login/oauth/access_token')
+                return Response.json({ access_token: 'private-token', scope: 'repo' });
+            if (input === 'https://api.github.com/user') return Response.json({ login: 'garden' });
+            throw new Error('Unexpected sign-in request');
+        });
+        try {
+            const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-device-')));
+            const accounts = makeAccounts(paths, await openSecretStore(paths), async () => {});
+            const flow = await accounts.start({
+                name: 'work',
+                provider: github(['repo', 'read:org']),
+            });
+            expect(flow).toMatchObject({
+                userCode: 'ABCD-1234',
+                url: 'https://github.com/login/device',
+            });
+            expect(JSON.stringify(flow)).not.toContain('only-in-daemon');
+            const { entry } = await accounts.finish(flow.id);
+            expect(entry).toMatchObject({
+                address: 'garden',
+                provider: 'github',
+                clientId: 'public-app',
+                scopes: ['repo'],
+            });
+            expect(sent[0]?.client_id).toBe('public-app');
+            expect(sent.some((request) => 'client_secret' in request)).toBe(false);
+            expect(JSON.stringify(await loadConfig(paths))).not.toMatch(
+                /private-token|only-in-daemon|ABCD-1234/,
+            );
+            const reopened = makeAccounts(paths, await openSecretStore(paths), async () => {});
+            expect(await reopened.accessToken('work', ['repo'])).toBe('private-token');
+            await expect(reopened.accessToken('work', ['read:org'])).rejects.toThrow(
+                /wasn't given/,
+            );
+        } finally {
+            vi.unstubAllGlobals();
+            vi.unstubAllEnvs();
+        }
+    });
 });
 
 /** A fake OAuth provider: sign-in sends the browser straight back; refreshes rotate the refresh token. */
@@ -152,6 +277,17 @@ describe('accounts', () => {
             expect(
                 await attempt((c) => c.startSignIn({ name: 'work', provider: fake.provider })),
             ).toMatch(/^No client ID for Fake/);
+
+            // Closing the window while FinishSignIn is waiting cancels the actual
+            // browser flow. No delayed redirect should sign the account in afterward.
+            const abandoned = await use((c) =>
+                c.startSignIn({ name: 'abandoned', provider: fake.provider, clientId: 'client-1' }),
+            );
+            const waiting = attempt((c) => c.finishSignIn(abandoned.id));
+            await use((c) => c.cancelSignIn(abandoned.id));
+            expect(await waiting).toMatch(/cancelled|No sign-in/);
+            expect((await loadConfig(paths)).accounts?.abandoned).toBeUndefined();
+            expect(await attempt((c) => c.finishSignIn(abandoned.id))).toMatch(/No sign-in/);
 
             const { id, url } = await use((c) =>
                 c.startSignIn({

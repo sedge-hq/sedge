@@ -119,7 +119,7 @@ export interface Reply {
 // ── The kit your code gets ─────────────────────────────────────────────────────────────────────
 
 export interface Kit {
-    /** Small values that survive restarts: an offset, the accounts a channel paired. */
+    /** An offset or paired account survives a restart or pause. Disconnecting deletes it. */
     readonly memo: {
         readonly get: (key: string) => Promise<string | undefined>;
         readonly set: (key: string, value: string) => Promise<void>;

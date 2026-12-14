@@ -151,6 +151,7 @@ export const BRIDGE = `(() => {
   // its # is reported as a refused navigation, and back and forward go nowhere. This keeps the
   // page's own history instead: # links and pushState add to it, back and forward walk it, and each
   // move fires popstate and hashchange as a browser does. A hash set by script is kept in it too.
+  let setHistoryActive = () => {};
   if (typeof history === 'object' && typeof location === 'object') (() => {
     const push = history.pushState.bind(history), replace = history.replaceState.bind(history);
     const base = () => location.href.split('#')[0];
@@ -179,13 +180,20 @@ export const BRIDGE = `(() => {
     }, true);
     // location.hash = '#/x': the web view changes it and may or may not say so.
     addEventListener('hashchange', (e) => { if (e.isTrusted && location.hash !== stack[at].hash) record(null); });
-    setInterval(() => {
+    const checkHash = () => {
       if (location.hash === stack[at].hash) return;
       const from = stack[at].hash; record(null); hashed(from);
-    }, 100);
+    };
+    let watching = setInterval(checkHash, 100);
+    setHistoryActive = (active) => {
+      if (active) watching = setInterval(checkHash, 100);
+      else clearInterval(watching);
+    };
   })();
   const pending = new Map(); let next = 1;
-  const listeners = { change: new Set(), theme: new Set(), view: new Set() };
+  const listeners = { change: new Set(), theme: new Set(), view: new Set(), visibility: new Set() };
+  let visible = true;
+  let madeInert = false;
   const post = (message) => window.nsh.postMessage(JSON.stringify(message));
   const call = (method, args) => new Promise((resolve, reject) => {
     const id = next++; pending.set(id, { resolve, reject }); post({ kind: 'call', id, method, args });
@@ -238,6 +246,18 @@ export const BRIDGE = `(() => {
     } else if (message.kind === 'view') {
       now.view = message.view; now.size = message.size; document.documentElement.dataset.view = message.view;
       for (const l of listeners.view) l({ view: message.view, size: message.size });
+    } else if (message.kind === 'visibility') {
+      if (message.visible === visible) return;
+      visible = message.visible;
+      setHistoryActive(visible);
+      if (!visible && !document.documentElement.inert) {
+        document.documentElement.inert = true;
+        madeInert = true;
+      } else if (visible && madeInert) {
+        document.documentElement.inert = false;
+        madeInert = false;
+      }
+      for (const l of listeners.visibility) l(visible);
     } else if (message.kind === 'point') {
       window.__sedgePoint({ on: message.on, keep: message.keep });
     } else if (message.kind === 'agent') {

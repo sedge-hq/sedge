@@ -1,30 +1,24 @@
-// MCP servers as cards: each one's state as `pi mcp list` reports it after connecting ("Connected,
-// 3 tools" or why it couldn't), what it runs or where it lives, its tools, and whether what it
-// returns counts as outside content (someone else wrote it, so runs that read it get sedge's
-// stricter rules). The daemon doesn't take that per server yet: the tag is kept by the app and
-// shown, and the report says what the daemon would need. Adding a server is `pi mcp add`.
-import { signal, Text, View } from 'nsh';
-import { Input } from 'nsh/base';
+// The state of each server, what it runs or where it lives, and what it can do.
+// The daemon installs packaged servers. Agent settings control server access.
+import { computed, Scroll, signal, Text, View, windowSize } from 'nsh';
+import { Button as Press, Input } from 'nsh/base';
+import { MCP_NAME, type McpServerSpec } from '../../../../packages/core/src/mcp-spec';
+import { Working } from '../sprout';
 import { Icon } from '../glyphs';
-import { prefs, setPref, words } from '../prefs';
 import { Popup } from '../popup';
-import { whyNot } from '../mcp-words';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, DANGER_DIM, SEDGE_EDGE, WARN } from '../theme';
+import { serverArguments, serverPackage, serverSource, serverStatus } from '../mcp-words';
+import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM, WARN } from '../theme';
 import { daemon, failure } from '../store';
 import { sedgeRun } from '../run';
 import { showToast } from '../chatmeta';
 import { startChat } from './chat';
-import { Button, Muted, tip } from '../ui';
+import { Button, focusRing, Muted } from '../ui';
 
 export { parseMcpList, type McpServer } from '../mcp-words';
 import type { McpServer } from '../mcp-words';
 
 export const mcpList = signal<McpServer[]>([]);
 export const mcpChecking = signal(false);
-const outside = (name: string) => prefs().mcpOutside?.[name] ?? true;
-const setOutside = (name: string, on: boolean) =>
-    setPref('mcpOutside', { ...prefs().mcpOutside, [name]: on });
-
 /** Servers being signed in to (the browser is open for them), and why one's sign-in failed. */
 const signingIn = signal<Record<string, boolean>>({});
 const signInProblems = signal<Record<string, string>>({});
@@ -79,6 +73,7 @@ export function McpCard(props: {
     onChanged: () => void;
 }) {
     const s = props.s;
+    const confirming = signal(false);
     const remote = () => /^https?:\/\//.test(s().target);
     const problem = () => signInProblems()[s().name] ?? '';
     return (
@@ -140,52 +135,7 @@ export function McpCard(props: {
                                 flexShrink: 1,
                             }}
                         >
-                            {s().state === 'connected'
-                                ? `Connected, ${s().tools} tool${s().tools === 1 ? '' : 's'}`
-                                : s().state === 'disabled'
-                                  ? 'Turned off'
-                                  : s().state === 'sign-in'
-                                    ? 'Needs you to sign in'
-                                    : `Not connected: ${whyNot(s().error ?? '')}`}
-                        </Text>
-                    </View>
-                </View>
-                <View
-                    tooltip={tip(
-                        outside(s().name)
-                            ? 'Runs that use its tools get the stricter rules for outside content: writes, the shell and other tools ask first.'
-                            : 'What it returns is treated like your own messages.',
-                    )}
-                >
-                    <View
-                        role="button"
-                        onPress={() => setOutside(s().name, !outside(s().name))}
-                        style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: z(4),
-                            height: z(22),
-                            paddingHorizontal: S.sm,
-                            borderRadius: R.round(z(22)),
-                            borderWidth: 1,
-                            borderColor: outside(s().name) ? 'rgba(210,153,34,0.5)' : SEDGE_EDGE,
-                            backgroundColor: outside(s().name)
-                                ? 'rgba(210,153,34,0.12)'
-                                : SEDGE_DIM,
-                        }}
-                    >
-                        <Icon
-                            name="shield"
-                            size={11}
-                            color={outside(s().name) ? '#d29922' : SEDGE}
-                        />
-                        <Text
-                            style={{
-                                fontSize: z(11),
-                                color: outside(s().name) ? '#d29922' : SEDGE,
-                            }}
-                        >
-                            {outside(s().name) ? 'Outside content' : 'Trusted'}
+                            {serverStatus(s())}
                         </Text>
                     </View>
                 </View>
@@ -200,7 +150,7 @@ export function McpCard(props: {
                     userSelect: 'text',
                 }}
             >
-                {s().target}
+                {serverSource(s().target)}
             </Text>
             <If when={s().toolNames.length > 0}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.xs }}>
@@ -259,9 +209,11 @@ export function McpCard(props: {
             <View
                 style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginTop: S.xs }}
             >
-                <Text
-                    style={{ flex: 1, fontSize: z(11), color: C().fg3 }}
-                >{`${s().scope === 'global' ? 'All agents' : s().scope || 'All agents'} · tools reached ${s().exposure === 'direct' ? 'directly' : s().exposure === 'deferred' ? 'by search' : 'from scripts'}`}</Text>
+                <Text style={{ flex: 1, fontSize: z(11), color: C().fg3 }}>
+                    {s().scope === 'project'
+                        ? 'This project'
+                        : 'Manage which agents can use this server in Agents.'}
+                </Text>
                 <If when={signingIn()[s().name]}>
                     <Muted>Finish signing in in your browser</Muted>
                 </If>
@@ -272,29 +224,73 @@ export function McpCard(props: {
                         onPress={() => void signIn(s().name, props.onChanged)}
                     />
                 </If>
-                <Button label="Edit" onPress={() => editing.set(s().name)} />
-                <Button
-                    label="Remove"
-                    tone="danger"
-                    disabled={props.busy()}
-                    onPress={props.onRemove}
-                />
+                <If when={!confirming()}>
+                    <Button
+                        label="Edit"
+                        disabled={props.busy()}
+                        onPress={() => editing.set(s().name)}
+                    />
+                    <Button
+                        label="Remove"
+                        tone="danger"
+                        disabled={props.busy()}
+                        onPress={() => confirming.set(true)}
+                    />
+                </If>
             </View>
+            <If when={confirming()}>
+                <View
+                    style={{
+                        backgroundColor: C().sunken,
+                        borderRadius: R.md,
+                        padding: S.md,
+                        gap: S.sm,
+                    }}
+                >
+                    <Text style={{ fontSize: T.ui, color: C().fg }}>
+                        {'Remove ' +
+                            s().name +
+                            '? Workflows and agents that use it may stop working.'}
+                    </Text>
+                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
+                        <Button
+                            label="Cancel"
+                            disabled={props.busy()}
+                            onPress={() => confirming.set(false)}
+                        />
+                        <Button
+                            label="Remove server"
+                            tone="danger"
+                            disabled={props.busy()}
+                            onPress={() => {
+                                confirming.set(false);
+                                props.onRemove();
+                            }}
+                        />
+                    </View>
+                </View>
+            </If>
         </View>
     );
 }
 
-/** Adding a server: a local command or a remote address, its name, and who may use it. */
+/** The daemon knows how to install packages. Keep pi's command-line options for the
+ * other two kinds, including a bearer token from an environment variable. */
 export function AddServerSheet(props: {
     onClose: () => void;
-    onAdd: (args: string[], name: string, outside: boolean) => void;
+    onAdd: (args: string[], name: string) => void;
+    onPackage: (name: string, server: McpServerSpec) => void;
     busy: () => boolean;
 }) {
-    const kind = signal<'command' | 'url'>('command');
+    const types = [
+        ['package', 'Package'],
+        ['url', 'Web address'],
+        ['command', 'Command'],
+    ] as const;
+    const kind = signal<(typeof types)[number][0]>('package');
     const name = signal('');
     const target = signal('');
     const token = signal('');
-    const isOutside = signal(true);
     const field = {
         fontSize: T.ui,
         paddingHorizontal: S.sm + 2,
@@ -307,184 +303,175 @@ export function AddServerSheet(props: {
         placeholderColor: C().fg3,
     } as const;
     const label = (t: string) => (
-        <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg2, marginTop: S.xs }}>
+        <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg, marginTop: S.xs }}>
             {t}
         </Text>
     );
-    const ok = () =>
-        /^[\w-]+$/.test(name().trim()) &&
-        target().trim() &&
-        (kind() === 'command' || /^https?:\/\//.test(target().trim()));
+    const spec = computed(() => (kind() === 'package' ? serverPackage(target()) : undefined));
+    const suggested = () =>
+        spec()
+            ?.package?.split('/')
+            .pop()
+            ?.split('@')[0]
+            ?.replace(/^server-/, '')
+            ?.slice(0, 48) ?? '';
+    const id = () => name().trim() || suggested();
+    const duplicate = () => mcpList().some((s) => s.name === id());
+    const error = () => {
+        if (!target().trim()) return '';
+        if (kind() === 'package' && !spec())
+            return 'Use a package name, optionally followed by arguments. Check that every quote is paired.';
+        if (kind() === 'url' && !/^https?:\/\/[^\s]+$/i.test(target().trim()))
+            return 'Enter a web address beginning with https:// or http://.';
+        if (kind() === 'command' && !serverArguments(target())?.[0])
+            return 'Check the command and its quotes.';
+        if (id() && !MCP_NAME.test(id()))
+            return 'Choose a short name using letters, numbers, dashes or underscores.';
+        if (duplicate())
+            return 'A server already uses this name. Choose another or edit the existing one.';
+        return '';
+    };
+    const submit = () => {
+        if (props.busy() || error() || !id() || !target().trim()) return;
+        const pkg = spec();
+        if (pkg) return props.onPackage(id(), pkg);
+        const args =
+            kind() === 'url'
+                ? [
+                      '--url',
+                      target().trim(),
+                      ...(token().trim() ? ['--bearer-token-env-var', token().trim()] : []),
+                  ]
+                : ['--', ...(serverArguments(target()) ?? [])];
+        props.onAdd(['pi', 'mcp', 'add', id(), ...args], id());
+    };
+    const title = () =>
+        ({
+            package: 'Package name and any arguments',
+            url: 'Web address',
+            command: 'Command and arguments',
+        })[kind()];
+    const help = () =>
+        ({
+            package:
+                'Paste a package name or its npx command. Sedge runs it here without Node or npm. Only add packages you trust.',
+            url: 'For a server that uses an account, add it here and then choose Sign in on its card.',
+            command: 'The program must already be installed. Put quotes around paths with spaces.',
+        })[kind()];
     return (
         <Popup
             label="Add an MCP server"
-            onClose={() => props.onClose()}
-            width={520}
-            top={70}
+            onClose={props.onClose}
+            width={510}
+            top={48}
+            bottom={24}
             backdropCloses={false}
-            style={{ padding: S.xl, gap: S.sm }}
+            style={{ padding: S.lg, gap: S.md }}
         >
             <Text style={{ fontSize: T.title, fontWeight: '600', color: C().fg }}>
                 Add an MCP server
             </Text>
-            <Muted>
-                An MCP server gives sedge more tools: your files, a database, a service's API.
-            </Muted>
-            {label('Kind')}
-            <View
-                style={{
-                    flexDirection: 'row',
-                    padding: z(2),
-                    borderRadius: R.sm,
-                    backgroundColor: C().sunken,
-                    borderWidth: 1,
-                    borderColor: C().border,
-                    alignSelf: 'flex-start',
-                }}
-            >
-                {(
-                    [
-                        ['command', `Runs on ${words.computer}`],
-                        ['url', 'Remote address'],
-                    ] as const
-                ).map(([v, l]) => (
-                    <View
-                        role="button"
-                        onPress={() => kind.set(v)}
-                        style={{
-                            paddingHorizontal: S.md,
-                            height: z(26),
-                            justifyContent: 'center',
-                            borderRadius: R.xs,
-                            backgroundColor: kind() === v ? C().raised : 'transparent',
-                        }}
-                    >
-                        <Text
-                            style={{
-                                fontSize: T.meta,
-                                color: kind() === v ? C().fg : C().fg2,
-                                fontWeight: kind() === v ? '600' : '400',
-                            }}
-                        >
-                            {l}
-                        </Text>
+            <Scroll style={{ maxHeight: Math.max(z(115), windowSize().height - z(204)) }}>
+                <View style={{ gap: S.sm, padding: S.xs }}>
+                    <View style={{ flexDirection: 'row', gap: S.xs, flexWrap: 'wrap' }}>
+                        {types.map(([value, text]) => (
+                            <Press
+                                onPress={() => {
+                                    if (kind() === value) return;
+                                    kind.set(value);
+                                    target.set('');
+                                }}
+                                accessibilityLabel={text}
+                                accessibilityState={{ selected: kind() === value }}
+                                focusVisibleStyle={focusRing()}
+                                disabled={props.busy()}
+                                style={{
+                                    paddingHorizontal: S.md,
+                                    height: z(28),
+                                    justifyContent: 'center',
+                                    borderRadius: R.sm,
+                                    backgroundColor: kind() === value ? C().selected : C().sunken,
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        fontSize: T.ui,
+                                        fontWeight: kind() === value ? '600' : '400',
+                                        color: kind() === value ? C().fg : C().fg2,
+                                    }}
+                                >
+                                    {text}
+                                </Text>
+                            </Press>
+                        ))}
                     </View>
-                ))}
-            </View>
-            {label(kind() === 'command' ? 'Command' : 'Address')}
-            <Input
-                value={target()}
-                onChange={({ value }) => target.set(value)}
-                placeholder={
-                    kind() === 'command' ? 'uvx some-mcp-server --flag' : 'https://example.com/mcp'
-                }
-                style={field}
-            />
-            <If when={kind() === 'url'}>
-                {label('Token (optional)')}
-                <Input
-                    value={token()}
-                    onChange={({ value }) => token.set(value)}
-                    placeholder="Name of an environment variable that holds it, e.g. DOCS_TOKEN"
-                    style={field}
-                />
-                <Muted>
-                    Servers that sign in with an account: add it, then press Sign in on its card.
-                </Muted>
-            </If>
-            {label('Name')}
-            <Input
-                value={name()}
-                onChange={({ value }) => name.set(value.replace(/\s+/g, '-'))}
-                placeholder="docs"
-                style={field}
-            />
-            {label('Who can use it')}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-                <View
-                    style={{
-                        paddingHorizontal: S.sm + 2,
-                        height: z(26),
-                        justifyContent: 'center',
-                        borderRadius: R.round(z(26)),
-                        backgroundColor: SEDGE_DIM,
-                        borderWidth: 1,
-                        borderColor: SEDGE_EDGE,
-                    }}
-                >
-                    <Text style={{ fontSize: T.meta, color: SEDGE }}>All agents</Text>
-                </View>
-                <Muted>One agent only needs a setting sedge doesn't have yet.</Muted>
-            </View>
-            <View
-                role="switch"
-                onPress={() => isOutside.set(!isOutside())}
-                style={{
-                    flexDirection: 'row',
-                    alignItems: 'flex-start',
-                    gap: S.sm,
-                    marginTop: S.sm,
-                }}
-            >
-                <View
-                    style={{
-                        width: z(16),
-                        height: z(16),
-                        borderRadius: R.xs,
-                        marginTop: z(1),
-                        borderWidth: 1,
-                        borderColor: isOutside() ? SEDGE : C().fg3,
-                        backgroundColor: isOutside() ? SEDGE : 'transparent',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    }}
-                >
-                    <If when={isOutside()}>
-                        <Icon name="check" size={11} color={C().onAccent} />
+                    {label(title())}
+                    <Input
+                        accessibilityLabel={title()}
+                        value={target()}
+                        onChange={({ value }) => {
+                            if (
+                                kind() === 'command' &&
+                                /^(?:npx|bunx|bun x)\s/.test(value.trim()) &&
+                                serverPackage(value)
+                            )
+                                kind.set('package');
+                            target.set(value);
+                        }}
+                        placeholder={
+                            kind() === 'package'
+                                ? '@publisher/server-name'
+                                : kind() === 'url'
+                                  ? 'https://example.com/mcp'
+                                  : 'my-server --flag'
+                        }
+                        style={field}
+                    />
+                    <Muted>{help()}</Muted>
+                    <If when={kind() === 'url'}>
+                        {label('Token variable (optional)')}
+                        <Input
+                            accessibilityLabel="Token variable"
+                            value={token()}
+                            onChange={({ value }) => token.set(value)}
+                            placeholder="Variable name, e.g. DOCS_TOKEN"
+                            style={field}
+                        />
                     </If>
+                    {label('Server name')}
+                    <Input
+                        accessibilityLabel="Server name"
+                        value={name()}
+                        onChange={({ value }) => name.set(value.replace(/\s+/g, '-'))}
+                        placeholder={suggested() || 'e.g. notes'}
+                        style={field}
+                    />
+                    <If when={!!error()}>
+                        <Text style={{ fontSize: T.ui, color: DANGER }}>{error()}</Text>
+                    </If>
+                    <Muted>Choose which servers each agent can use in Agents.</Muted>
                 </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: T.ui, color: C().fg }}>
-                        What it returns is outside content
-                    </Text>
-                    <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                        Someone else wrote it (web pages, mail, tickets), so runs that read it ask
-                        before writing or running commands.
-                    </Text>
-                </View>
-            </View>
+            </Scroll>
             <View
                 style={{
                     flexDirection: 'row',
+                    alignItems: 'center',
                     gap: S.sm,
                     justifyContent: 'flex-end',
-                    marginTop: S.md,
+                    flexWrap: 'wrap',
                 }}
             >
-                <Button label="Cancel" onPress={props.onClose} />
+                <If when={props.busy()}>
+                    <Working
+                        label={kind() === 'package' ? 'Setting up the package…' : 'Connecting…'}
+                    />
+                </If>
+                <Button label={props.busy() ? 'Close' : 'Cancel'} onPress={props.onClose} />
                 <Button
-                    label={props.busy() ? 'Adding…' : 'Add server'}
+                    label={kind() === 'package' ? 'Install and connect' : 'Add server'}
                     tone="primary"
-                    disabled={!ok() || props.busy()}
-                    onPress={() => {
-                        const t = target().trim();
-                        const args =
-                            kind() === 'url'
-                                ? [
-                                      'pi',
-                                      'mcp',
-                                      'add',
-                                      name().trim(),
-                                      '--url',
-                                      t,
-                                      ...(token().trim()
-                                          ? ['--bearer-token-env-var', token().trim()]
-                                          : []),
-                                  ]
-                                : ['pi', 'mcp', 'add', name().trim(), '--', ...t.split(/\s+/)];
-                        setOutside(name().trim(), isOutside());
-                        props.onAdd(args, name().trim(), isOutside());
-                    }}
+                    disabled={!id() || !!error() || !target().trim() || props.busy()}
+                    onPress={submit}
                 />
             </View>
         </Popup>

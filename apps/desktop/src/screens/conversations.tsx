@@ -7,6 +7,9 @@ import { Clipboard, effect, Scroll, signal, Text, View, type ScrollRef } from 'n
 import { TextView } from 'nsh/base';
 import { Menu } from 'nsh/desktop';
 import { chooseOption } from '../modelpicker';
+import { backgroundLabel, backgroundOptions, type BackgroundMode, withKey } from '../agent-words';
+import { pickAgent } from '../agent-picker';
+import { Working } from '../sprout';
 import { bindDraft } from '../drafts';
 import { problemWith, readDropped, splitSent, toPost, type Attachment } from '../attachments';
 import { AttachmentChip } from './chat';
@@ -36,13 +39,13 @@ import { chooseLook } from '../look-sheet';
 
 /** The agent a conversation is with (sedge for its own), for its emoji and colour. */
 const agentOf = (thread: string) => agents().find((a) => a.name === ownerOf(thread));
-import { screen } from '../shell';
+import { screen, selectedThread as selected } from '../shell';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Chip, Composer, Header, IconButton, Suggestions, tip } from '../ui';
 import { suggestionsFor } from '../suggestions';
 import { words } from '../prefs';
 
-export const selected = signal('main');
+export { selected };
 const COLUMN = 760;
 
 type Line =
@@ -144,9 +147,6 @@ function linesOf(thread: string): Line[] {
         });
     return lines.sort((a, b) => a.at - b.at).slice(-80);
 }
-
-const tick = signal(0);
-setInterval(() => tick.set((tick() + 1) % 3), 380);
 
 function LineView(props: { line: () => Line }) {
     const kind = props.line().kind;
@@ -323,26 +323,7 @@ function LineView(props: { line: () => Line }) {
                 </View>
             );
         case 'working':
-            return (
-                <View
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, height: z(28) }}
-                >
-                    <View style={{ flexDirection: 'row', gap: z(4) }}>
-                        {[0, 1, 2].map((i) => (
-                            <View
-                                style={{
-                                    width: z(6),
-                                    height: z(6),
-                                    borderRadius: R.round(z(6)),
-                                    backgroundColor: C().fg2,
-                                    opacity: tick() === i ? 0.95 : 0.3,
-                                }}
-                            />
-                        ))}
-                    </View>
-                    <Text style={{ fontSize: T.ui, color: C().fg3 }}>Working</Text>
-                </View>
-            );
+            return <Working label="Working…" />;
     }
 }
 
@@ -422,20 +403,79 @@ export async function post(
 }
 
 const permissions = signal<Record<string, unknown> | null>(null);
-/** The shell permission with what each choice does (UpdateConfig `permissions.bash`). */
+const defaultMode = () => (permissions()?.mode as BackgroundMode | undefined) ?? 'ask';
+const mode = () => agentOf(selected())?.permissions?.mode ?? defaultMode();
+const bashRule = () =>
+    agentOf(selected())?.permissions?.bash ?? (permissions()?.bash as string | undefined) ?? 'ask';
+
 export function choosePermission() {
+    const a = agentOf(selected());
+    if (!a) return;
+    const main = a.name === 'main';
     chooseOption(
-        'When sedge wants to run a shell command',
+        main ? 'Default for background work' : `Approvals for ${a.name}`,
+        [
+            ...(!main
+                ? [
+                      {
+                          value: 'default',
+                          label: 'Use sedge’s setting',
+                          detail: backgroundLabel[defaultMode()],
+                      },
+                  ]
+                : []),
+            ...backgroundOptions,
+            ...(main
+                ? [
+                      {
+                          value: 'shell',
+                          label: 'Shell commands',
+                          detail: 'Change the default rule for commands only.',
+                      },
+                  ]
+                : []),
+        ],
+        main ? defaultMode() : (a.permissions?.mode ?? 'default'),
+        (value) => {
+            if (value === 'shell') return chooseShell();
+            if (!main) {
+                void daemon
+                    .call('SaveAgent', {
+                        name: a.name,
+                        purpose: a.purpose,
+                        connections: null,
+                        permissions: withKey(
+                            a.permissions ?? null,
+                            'mode',
+                            value === 'default' ? null : value,
+                        ),
+                    })
+                    .then(() => refresh())
+                    .catch((e) => showToast(String(e)));
+                return;
+            }
+            void daemon
+                .call('UpdateConfig', { changes: { permissions: { mode: value } } })
+                .then(() => permissions.set({ ...permissions(), mode: value }))
+                .catch((e) => showToast(String(e)));
+        },
+    );
+}
+
+/** Shell-only rules are separate from approval mode. */
+function chooseShell() {
+    chooseOption(
+        'Default shell rule for background work',
         [
             {
                 value: 'ask',
-                label: 'Ask first',
-                detail: 'The command waits until you approve it here or on a paired channel.',
+                label: 'Use approval mode',
+                detail: 'Follow Ask first, Auto or Run freely for this command.',
             },
             {
                 value: 'allow',
-                label: 'Run freely',
-                detail: 'Commands run without asking. Fine for a trusted folder; risky elsewhere.',
+                label: 'Allow commands',
+                detail: 'Allow shell commands by default. Other tool rules stay the same.',
             },
             {
                 value: 'deny',
@@ -498,13 +538,13 @@ export function Conversations() {
     const setting = () => split(settingOf(selected()));
     /** The agent at a glance: model, thinking, what it may do unwatched, what it handles. */
     const summary = () => {
-        const bash = (permissions()?.bash as string | undefined) ?? 'ask';
+        const bash = bashRule();
         const shell =
-            bash === 'allow'
-                ? 'runs shell commands freely'
-                : bash === 'deny'
-                  ? 'never runs shell commands'
-                  : 'asks before shell commands';
+            bash === 'deny'
+                ? 'shell blocked'
+                : bash === 'allow' && mode() !== 'yolo'
+                  ? 'shell allowed'
+                  : null;
         const owner = ownerOf(selected());
         const handles = connections()
             .filter((c) =>
@@ -518,6 +558,7 @@ export function Conversations() {
         return [
             friendly(setting().id),
             `thinking ${setting().level ?? 'default'}`,
+            backgroundLabel[mode()],
             shell,
             handles.length ? `handles ${handles.join(', ')}` : null,
         ]
@@ -674,35 +715,42 @@ export function Conversations() {
                 chips={
                     <>
                         <Chip
-                            label={`${friendly(setting().id)} ▾`}
-                            onPress={() =>
-                                pickModel(
-                                    (models()?.available ?? []).map((m) => m.id),
-                                    setting().id,
-                                    (id) =>
-                                        void setModel(
-                                            selected(),
-                                            id
-                                                ? `${id}${setting().level ? `:${setting().level}` : ''}`
-                                                : null,
-                                        ),
-                                    true,
-                                )
-                            }
+                            icon="agent"
+                            label={`${ownerOf(selected()) === 'main' ? 'sedge' : ownerOf(selected())} ▾`}
+                            onPress={() => pickAgent(selected())}
                         />
                         <Chip
-                            label={`${{ allow: 'Runs shell freely', ask: 'Asks first', deny: 'No shell' }[((permissions()?.bash as string) ?? 'ask') as 'allow'] ?? 'Asks first'} ▾`}
+                            label={`${friendly(setting().id)} ▾`}
+                            onPress={() => {
+                                const thread = selected();
+                                const { id: current, level } = setting();
+                                pickModel(
+                                    (models()?.available ?? []).map((m) => m.id),
+                                    current,
+                                    (id) =>
+                                        void setModel(
+                                            thread,
+                                            id ? `${id}${level ? `:${level}` : ''}` : null,
+                                        ),
+                                    true,
+                                );
+                            }}
+                        />
+                        <Chip
+                            icon="shield"
+                            label={`${backgroundLabel[mode()]} ▾`}
                             onPress={choosePermission}
                         />
                         <Chip
                             icon="brain"
                             label={`${setting().level ?? 'default'} ▾`}
                             onPress={() => {
+                                const thread = selected();
                                 const id = setting().id ?? split(models()?.daemon ?? null).id;
                                 if (id)
                                     pickThinking(
                                         setting().level,
-                                        (level) => void setModel(selected(), `${id}:${level}`),
+                                        (level) => void setModel(thread, `${id}:${level}`),
                                     );
                             }}
                         />

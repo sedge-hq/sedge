@@ -24,6 +24,7 @@ export const madeBy = (call: {
         if (dashboard) return { kind: 'dashboard', name: dashboard[1]! };
         return null;
     }
+    if (!Object.hasOwn(SAVES, call.name)) return null;
     const kind = SAVES[call.name as keyof typeof SAVES];
     // The tools answer "Saved …" only when it was saved (app-tools.ts, workflow-tools.ts).
     if (!kind || call.state !== 'ok' || !call.output.startsWith('Saved')) return null;

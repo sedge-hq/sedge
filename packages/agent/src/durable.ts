@@ -1,5 +1,7 @@
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context';
 import type { AuthType, Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
+import { planExtensionSetup } from './extension-guide';
+import type { ExtensionBrief } from '@sedge-hq/protocol';
 import { splitModel } from '@sedge-hq/core';
 import {
     AssistantEntry,
@@ -645,6 +647,8 @@ export const openDurable = async (options: DurableOptions) => {
         },
         triage: triageEvents,
         title: titleFor,
+        extensionPlan: (input: ExtensionBrief, signal: AbortSignal) =>
+            planExtensionSetup(options.models, input, signal),
         sample: sampleFor,
         /** Auto mode's judge, for a chat's call: `model` (`provider/model`), or the cheap one. */
         judge: async (call: CallToJudge, override?: string): Promise<Verdict> => {

@@ -27,6 +27,16 @@ export function demoDaemon(home: string) {
                     .Prompt({ text, cwd, ...(agent ? { agent } : {}) })
                     .pipe(Stream.runDrain, Effect.timeout('60 seconds'), Effect.ignore),
             ),
+        readPage: (app: string) =>
+            run(({ client }) =>
+                client
+                    .AskPage({ app, op: 'snapshot', input: {} })
+                    .pipe(Effect.timeout('3 seconds')),
+            ),
+        checkPage: (app: string) =>
+            run(({ client }) =>
+                client.AskPage({ app, op: 'check', input: {} }).pipe(Effect.timeout('3 seconds')),
+            ),
         approvals: () => run(({ client }) => client.Approvals()),
         setValue: (name: string, value: unknown) =>
             run(({ client }) => client.SetNamedValue({ name, value })),

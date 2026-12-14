@@ -70,6 +70,29 @@ test('an empty chat is not kept, and what is gone does not come back', () => {
     expect(restore({ tabs: 'nonsense' }, [], () => true)).toEqual({ tabs: [], active: null });
 });
 
+describe('keeping the active tab visible', () => {
+    it('keeps separate agent threads across relaunch and reuses the pre-upgrade main tab', () => {
+        const tabs = [
+            { id: 'legacy', page: 'conversations' },
+            { id: 'research', page: 'conversations', thread: 'agent:research' },
+            { id: 'signal', page: 'conversations', thread: 'agent:research#news' },
+            { id: 'again', page: 'conversations', thread: 'main' },
+            { id: 'duplicate', page: 'conversations', thread: 'agent:research' },
+        ];
+        const kept = restore(toKeep({ tabs, active: 'signal' }), ['conversations'], () => false);
+        expect(kept).toEqual({ tabs: tabs.slice(0, 3), active: 'signal' });
+        expect(list.samePage(tabs[0]!, 'conversations', 'main')).toBe(true);
+        expect(list.samePage(tabs[1]!, 'conversations', 'agent:research#news')).toBe(false);
+    });
+    it('moves the visible range with the selection without leaving a gap at either edge', () => {
+        const all = ['a', 'b', 'c', 'd', 'e'].map((id) => chat(id));
+        expect(ids(list.visibleTabs(all, 'a', 3))).toBe('abc');
+        expect(ids(list.visibleTabs(all, 'c', 3))).toBe('bcd');
+        expect(ids(list.visibleTabs(all, 'e', 3))).toBe('cde');
+        expect(ids(list.visibleTabs(all, 'd', 0))).toBe('d');
+    });
+});
+
 describe('closing the tab in front', () => {
     it('goes back to the tab you were on before it, not the one beside it', () => {
         const open = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];

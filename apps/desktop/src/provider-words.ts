@@ -3,7 +3,13 @@
 // can run it.
 
 type Method = { type: 'oauth' | 'api_key'; subscription?: boolean };
-type Provider = { id: string; name: string; methods: ReadonlyArray<Method>; models: number };
+type Provider = {
+    id: string;
+    name: string;
+    methods: ReadonlyArray<Method>;
+    models: number;
+    signedIn?: { type: string };
+};
 
 /** The ones to show first, with the name people look for and who makes it. */
 const KNOWN: Record<string, { name: string; maker?: string; also?: string }> = {
@@ -11,7 +17,11 @@ const KNOWN: Record<string, { name: string; maker?: string; also?: string }> = {
     openai: { name: 'ChatGPT', maker: 'OpenAI', also: 'gpt' },
     google: { name: 'Gemini', maker: 'Google' },
     'github-copilot': { name: 'GitHub Copilot', maker: 'GitHub and Microsoft' },
-    openrouter: { name: 'OpenRouter', maker: 'many models with one account' },
+    openrouter: {
+        name: 'OpenRouter',
+        maker: 'Model catalog',
+        also: 'many models with one account',
+    },
 };
 /** pi keeps its first ChatGPT login beside the one that replaced it. */
 const OLD_CHATGPT = 'openai-codex';
@@ -31,8 +41,12 @@ export const providerLine = (p: Provider): string => {
     );
     return [
         KNOWN[p.id]?.maker ?? (p.id === OLD_CHATGPT ? 'OpenAI' : ''),
-        needs.length ? `with ${needs.join(' or ')}` : 'with a key from the environment only',
-        p.models ? `${p.models} models` : '',
+        p.signedIn
+            ? ''
+            : needs.length
+              ? `with ${needs.join(' or ')}`
+              : 'with a key from the environment only',
+        p.models ? `${p.models} ${p.models === 1 ? 'model' : 'models'}` : '',
     ]
         .filter(Boolean)
         .join(' · ');

@@ -29,4 +29,12 @@ export {
     slack,
     type ProviderSpec,
 } from './providers';
-export { refresh, SignInNeeded, startSignIn, type Client, type SignIn, type Tokens } from './flow';
+export {
+    refresh,
+    SignInNeeded,
+    startSignIn,
+    startGitHubDeviceSignIn,
+    type Client,
+    type SignIn,
+    type Tokens,
+} from './flow';

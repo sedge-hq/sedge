@@ -1,3 +1,4 @@
+import { confirmChange } from './chat-permissions';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { AccountInfo, KindInfo, ProviderInfo } from '@sedge-hq/protocol';
 import { Effect } from 'effect';
@@ -110,12 +111,12 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
         name: 'sign_in',
         label: 'Sign in',
         description:
-            "Sign in to an account with Google, Microsoft, GitHub, Slack or another provider a kind takes, in the user's browser, so channels and signals can use it (by naming the account in their sign-in setting). For any other OAuth 2 service, give custom: its endpoints and scopes, with the user's own client ID; kinds that take any provider's account can use it. Signing in to an existing account again adds what new kinds need and fixes one the provider signed out. Pass the kinds it's for, to ask for only what they need. The user confirms first.",
+            "Sign in to an account with Google, Microsoft, GitHub, Slack or another provider a kind takes, in the user's browser, so channels and signals can use it (by naming the account in their sign-in setting). For any other OAuth 2 service, give custom: its endpoints and scopes, with the user's own client ID; kinds that take any provider's account can use it. Signing in to an existing account again adds what new kinds need and fixes one the provider signed out. Pass the kinds it's for, to ask for only what they need.",
         promptSnippet:
-            'Sign in to a Google, Microsoft, GitHub, Slack or other OAuth account for mail, calendars, repos …',
+            'Sign in to a Google, Microsoft, GitHub, Slack or other OAuth account for mail, repository updates or messaging.',
         promptGuidelines: [
             'Sign in before connecting a kind whose sign-in setting needs an account, and name that account in the setting.',
-            'Never ask for passwords or tokens in the chat; the browser handles the sign-in, and a client ID and secret are asked for in hidden fields.',
+            'Never ask for passwords, tokens or sign-in codes in the chat. The browser handles sign-in. Sedge asks privately for any required client details.',
         ],
         parameters: Type.Object({
             name: Type.String({
@@ -204,22 +205,29 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             const anyKinds = kinds
                 .filter((kind) => kind.fields.some((f) => f.anyProvider))
                 .map((kind) => kind.name);
-            const found: ReturnType<typeof providerFor> = params.custom
+            let found: ReturnType<typeof providerFor> = params.custom
                 ? {
                       provider: { name: params.provider, ...params.custom },
                       kinds: params.for ?? anyKinds,
                   }
                 : providerFor(kinds, params.provider, params.for);
+            if (!found && !params.for) {
+                const defaults = await withDaemon(({ client }) => client.AccountProviders());
+                const provider = defaults.find((p) => p.name === params.provider);
+                if (provider) found = { provider, kinds: [] };
+            }
             if (!found) {
                 return text(
                     `No installed kind${params.for ? ` among ${params.for.join(', ')}` : ''} signs in with "${params.provider}". Those that do: ${[...new Set(kinds.flatMap((k) => k.fields.flatMap((f) => (f.account ?? []).map((p) => p.name))))].join(', ') || 'none'}.${anyKinds.length > 0 ? ` For another OAuth 2 service, give custom (its endpoints and scopes); ${anyKinds.join(', ')} take any provider's account.` : ''}`,
                 );
             }
             const { provider } = found;
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Sign in to ${provider.title} as the account "${params.name}"?`,
                 [
-                    `For: ${found.kinds.join(', ') || 'kinds that take any account'}`,
+                    `For: ${found.kinds.join(', ') || 'your service account'}`,
                     ...(params.custom
                         ? [`Signs in at: ${provider.authorize}`, `Tokens from: ${provider.token}`]
                         : []),
@@ -253,7 +261,9 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                 const clientSecret = await askSecret(
                     ctx,
                     `${provider.title} client secret`,
-                    'If the registration has one (Google desktop clients and GitHub apps do); esc if not.',
+                    provider.name === 'github'
+                        ? 'Leave this blank for GitHub Device Flow. Enter the secret for a browser redirect.'
+                        : 'Enter a secret if your registration has one. Esc skips this field.',
                     true,
                 );
                 started = await start({
@@ -263,17 +273,31 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             }
             if (started._tag === 'Failure')
                 return text(`Not signed in: ${message(started.failure)}`, true);
-            const { id, url } = started.success;
+            const { id, url, userCode } = started.success;
+            const cancel = () =>
+                void withDaemon(({ client }) => client.CancelSignIn({ id })).catch(() => undefined);
+            if (signal?.aborted || (userCode && ctx.hasUI === false)) {
+                cancel();
+                return text(
+                    signal?.aborted
+                        ? 'Stopped.'
+                        : 'Sign in from Connectors or an interactive sedge chat to see the GitHub code.',
+                    true,
+                );
+            }
             const opened = openBrowser(url);
             ctx.ui.notify(
-                opened
-                    ? `Sign in to ${provider.title} in your browser. If it didn't open: ${url}`
-                    : `Open this to sign in to ${provider.title}: ${url}`,
+                userCode
+                    ? `Enter ${userCode} at ${url} to sign in. Only use this code on GitHub.`
+                    : opened
+                      ? `Sign in to ${provider.title} in your browser. If it didn't open: ${url}`
+                      : `Open this to sign in to ${provider.title}: ${url}`,
                 'info',
             );
+            signal?.addEventListener('abort', cancel, { once: true });
             const finished = await withDaemon(({ client }) =>
                 client.FinishSignIn({ id }).pipe(Effect.result),
-            );
+            ).finally(() => signal?.removeEventListener('abort', cancel));
             if (signal?.aborted) return text('Stopped.');
             if (finished._tag === 'Failure')
                 return text(`Not signed in: ${message(finished.failure)}`, true);
@@ -287,11 +311,12 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
     pi.registerTool({
         name: 'sign_out',
         label: 'Sign out',
-        description:
-            'Forget an account and its sign-in. Disconnect what uses it first. The user confirms first.',
+        description: 'Forget an account and its sign-in. Disconnect what uses it first.',
         parameters: Type.Object({ name: Type.String() }),
         execute: async (_id, params, _signal, _update, ctx) => {
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Sign out of the account "${params.name}"?`,
                 'sedge forgets it and deletes its sign-in from your keychain.',
             );

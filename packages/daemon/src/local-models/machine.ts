@@ -13,6 +13,8 @@ export interface Machine {
     readonly fast: number;
     /** Whether there's a graphics chip to run on; without one, everything is slow. */
     readonly graphics: boolean;
+    /** MLX discovery is available on Apple silicon. */
+    readonly mlx?: boolean;
     /** How fast the memory a model sits in is read, in bytes a second: that's what sets its speed. */
     readonly bandwidth: number;
 }
@@ -146,6 +148,7 @@ export const readMachine = async (): Promise<Machine> => {
             memory,
             fast: appleShare(memory),
             graphics: true,
+            mlx: true,
             bandwidth: appleBandwidth(cpu),
         };
     const found =

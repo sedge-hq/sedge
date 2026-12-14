@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import {
     bestChoice,
+    makeCatalogue,
+    mlxHit,
+    nextCursor,
     type Listed,
     modelName,
     sortFiles,
@@ -97,6 +100,9 @@ test("what can't hold a conversation, or needs an account, isn't offered", () =>
     expect(toHit(listed({ gguf: { total: 1e9 } }), here)).toBeUndefined();
     expect(toHit(listed({ gated: 'auto' }), here)).toBeUndefined();
     expect(toHit(listed({ pipeline_tag: 'text-to-image' }), here)).toBeUndefined();
+    expect(toHit(listed({ pipeline_tag: 'automatic-speech-recognition' }), here)).toBeUndefined();
+    expect(toHit(listed({ id: 'demo/Qwen3-ASR-1.7B-gguf' }), here)).toBeUndefined();
+    expect(toHit(listed({ id: 'demo/Qwen3-Embedding-4B-gguf' }), here)).toBeUndefined();
     expect(toHit(listed({ siblings: [] }), here)).toBeUndefined();
 });
 
@@ -221,4 +227,119 @@ test('a PC without a graphics card is still offered what it can use', () => {
     const hits = [toHit(big, pc)!, toHit(small, pc)!];
     expect(suggest(hits, Date.parse('2026-12-01')).map((hit) => hit.name)).toEqual(['Small 3B']);
     expect(hits[1]!.choices[0]!.fit).toBe('slow');
+});
+
+test('paging stays on the configured hub and advances past gated results', async () => {
+    const original = process.env.HF_ENDPOINT;
+    const seen: string[] = [];
+    const repo = 'demo/chat-GGUF';
+    const gguf = { total: 1e9, chat_template: '{{ tools }}' };
+    const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch(req) {
+            const url = new URL(req.url);
+            seen.push(url.pathname);
+            if (url.searchParams.get('search') === 'both')
+                return Response.json([
+                    { id: 'demo/huge', gguf },
+                    { id: repo, gguf },
+                ]);
+            if (url.pathname === '/api/models/demo/huge')
+                return Response.json({
+                    id: 'demo/huge',
+                    gguf,
+                    siblings: [
+                        {
+                            rfilename: 'heavy-Q4_K_M.gguf',
+                            size: 80e9,
+                            lfs: { sha256: 'a'.repeat(64) },
+                        },
+                    ],
+                });
+            if (url.pathname === '/api/models/demo/retry')
+                return new Response(null, { status: 429 });
+            if (url.searchParams.get('search') === 'retry')
+                return Response.json([{ id: 'demo/retry', gguf }]);
+            if (url.searchParams.get('search') === 'partial')
+                return Response.json([
+                    { id: repo, gguf },
+                    { id: 'demo/retry', gguf },
+                ]);
+            if (url.pathname === '/api/models/' + repo)
+                return Response.json({
+                    id: repo,
+                    gguf,
+                    siblings: [
+                        {
+                            rfilename: 'chat-Q4_K_M.gguf',
+                            size: 500e6,
+                            lfs: { sha256: 'f'.repeat(64) },
+                        },
+                    ],
+                });
+            if (
+                url.searchParams.get('cursor') === 'a+b=/x' &&
+                url.searchParams.get('search') === 'chat'
+            )
+                return Response.json([{ id: repo, gguf }]);
+            return Response.json([{ id: 'demo/locked', gated: true, gguf }], {
+                headers: {
+                    link: '<https://ignore.invalid/elsewhere?cursor=a%2Bb%3D%2Fx>; rel="next"',
+                },
+            });
+        },
+    });
+    try {
+        process.env.HF_ENDPOINT = server.url.href;
+        const catalog = makeCatalogue(async () => mac(16));
+        const first = await catalog.browse('chat', 'gguf');
+        expect(first).toEqual({ hits: [], next: 'a+b=/x' });
+        const second = await catalog.browse('chat', 'gguf', first.next);
+        expect(second.hits.map((x) => x.repo)).toEqual([repo]);
+        expect(second.next).toBeUndefined();
+        expect(seen).toEqual(['/api/models', '/api/models', '/api/models/' + repo]);
+        expect(nextCursor('<https://example.org?cursor=stale>; rel="prev"')).toBeUndefined();
+        expect((await catalog.browse('chat', 'mlx')).hits).toEqual([]);
+        expect(seen.length).toBe(3);
+        expect(second.hits[0]!.choices[0]).not.toHaveProperty('files');
+        expect((await catalog.browse('both', 'gguf')).hits.map((x) => x.repo)).toEqual([
+            repo,
+            'demo/huge',
+        ]);
+        await expect(catalog.browse('retry', 'gguf')).rejects.toThrow('Try again');
+        expect((await catalog.browse('partial', 'gguf')).hits.map((x) => x.repo)).toEqual([repo]);
+    } finally {
+        if (original === undefined) delete process.env.HF_ENDPOINT;
+        else process.env.HF_ENDPOINT = original;
+        await server.stop(true);
+    }
+});
+
+test('MLX discovery sums every weight shard, excludes speech models and keeps external models out of GGUF downloads', () => {
+    const mlx = { ...mac(36), mlx: true };
+    const listed = {
+        id: 'maker/Assistant-4bit',
+        pipeline_tag: 'text-generation',
+        tags: ['mlx', 'conversational'],
+        safetensors: { total: 5e9 },
+        siblings: [
+            { rfilename: 'model-1.safetensors', size: 2e9 },
+            { rfilename: 'model-2.safetensors', size: 1e9 },
+            { rfilename: 'config.json', size: 1000 },
+        ],
+    };
+    expect(mlxHit(listed, mlx)).toMatchObject({
+        format: 'mlx',
+        best: '4bit',
+        choices: [{ size: 3e9, fit: 'good' }],
+    });
+    expect(toHit(listed, mlx)).toBeUndefined();
+    expect(
+        mlxHit({ ...listed, pipeline_tag: 'automatic-speech-recognition' }, mlx),
+    ).toBeUndefined();
+    expect(
+        mlxHit({ ...listed, siblings: [{ rfilename: 'unknown.safetensors' }] }, mlx),
+    ).toBeUndefined();
+    expect(mlxHit(listed, mac(36))).toBeUndefined();
 });

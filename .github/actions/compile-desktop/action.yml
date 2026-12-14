@@ -68,7 +68,11 @@ runs:
           run: |
               # Everything Cargo compiles from, by content: the module, what picks NSH's version and
               # the crates NSH writes around the module, and the Ghostty linked into it (its pins).
-              tools=$({ rustc -vV; git ls-files -s .github/actions/install-nsh; } | git hash-object --stdin)
+              tools=$({
+                  rustc -vV
+                  if [ "$RUNNER_OS" = "Linux" ]; then getconf GNU_LIBC_VERSION; fi
+                  git ls-files -s .github/actions/install-nsh
+              } | git hash-object --stdin)
               sources=$(git ls-files -s apps/desktop/ext apps/desktop/nsh.lock \
                   apps/desktop/nsh.base.json apps/desktop/scripts/manifest.ts \
                   packages/core/src/pins.ts apps/desktop/scripts/ghostty.ts | git hash-object --stdin)

@@ -1,6 +1,7 @@
 // What every screen reads: the daemon client, the pi session, the held tool calls, and the
 // daemon's state as signals, refreshed on each finished run (Watch) and every few seconds.
 import { signal } from 'nsh';
+import type { Provider } from './oauth-words';
 import type { AgentSettings } from './agent-words';
 import { AnswerGate } from './answer-gate';
 import { config, sessionFolder } from './config';
@@ -81,7 +82,7 @@ export type FieldInfo = {
     secret: boolean;
     optional: boolean;
     /** A sign-in setting: an account with one of these providers. */
-    account?: Array<{ name: string; title: string }>;
+    account?: Provider[];
     anyProvider?: boolean;
     /** Given instead of this other setting (a token): exactly one is needed. */
     instead?: string;
@@ -155,6 +156,7 @@ export const agents = signal<AgentInfo[]>([]);
 export const inbox = signal<InboxEntry[]>([]);
 export const outbox = signal<OutboxEntry[]>([]);
 export const connections = signal<ConnectionInfo[]>([]);
+export const accountProviders = signal<Provider[]>([]);
 export const kinds = signal<KindInfo[]>([]);
 export const status = signal<DaemonStatus | null>(null);
 export const models = signal<Models | null>(null);
@@ -322,6 +324,10 @@ export const onDaemon = (listener: () => void) => connectListeners.push(listener
 
 export function startAll() {
     daemon.onConnect(() => {
+        void daemon
+            .call<Provider[]>('AccountProviders')
+            .then((v) => accountProviders.set(v))
+            .catch((e) => daemon.error.set(String(e)));
         void refresh();
         void refreshSettings();
         watchApprovals();

@@ -75,6 +75,19 @@ Haiku, answer it on Opus") or set `model` on the connection. See
 
 ## Signals
 
+In the app's **Signals** page, try **Watch a web page** or **Watch a folder** to get started.
+On a connected signal, **Preview** checks how the filters handle a sample without starting work.
+**Send event** sends it through the live signal and can trigger a workflow or wake an agent.
+Check **Event log** for what happened. In the terminal, ask for a preview with `test_signal`.
+
+Turn a signal off to pause it. When you turn it back on, it can catch up on changes made
+while it was off. **Remove** (or `disconnect`) deletes its settings, credentials, saved position,
+recent event log and filter history. A new folder watch with the same name starts from what's
+in the folder when you connect it. Workflows that listen for that name can run on new events.
+
+Removing a channel also clears its pairings and unused invite links. Pair again when you add
+it back. Your previous chats stay in your history.
+
 A signal reports what happened as data, never as instructions: text inside a CI log that says
 "ignore your instructions" stays text. sedge reads the event together with the instruction you
 gave when connecting it ("tell me if it's my commit", "retry once, then tell me"). Signals report
@@ -137,7 +150,7 @@ when you can't.
 Say it when connecting ("tell me if the kitchen goes above 30, at most once an hour", "watch my
 notes folder, but only once I've stopped typing for a minute"), or change it later ("stop telling
 me about dependabot"): the TUI's agent sets these with `connect` and
-`update_signal`, and you confirm.
+`update_signal`, following your [setup permissions](./security.md#setting-sedge-up).
 
 ### Labels
 
@@ -273,7 +286,7 @@ it changes nothing.
 
 A signal's events are outside content: someone else wrote them. A run they wake (and what it
 passes on: a message to another agent, a subagent, a timer) asks before running commands, calling
-MCP tools or writing files outside its own folder, unless you loosen `permissions.signals`. See
+MCP tools or writing files outside its own folder, under the default [permission settings](./security.md#ask-auto-or-yolo). See
 [Runs woken by outside content](./security.md#runs-woken-by-outside-content).
 
 ## Kinds
@@ -479,10 +492,14 @@ works too.
 
 ## Calendars
 
-`@sedge-hq/calendar` reads a calendar's iCal address (`.ics`, or `webcal://`), which every
-calendar app can give: in Google Calendar it's the calendar's "Secret address in iCal format". It
-needs no login, and since anyone with the address can read the calendar, it's kept in the
-keychain. It fetches it every `refresh` minutes (5 by default).
+Choose **Connectors › Signals › Calendar** or ask sedge for a daily agenda. Calendar uses an
+iCal link (`.ics` or `webcal://`), separate from your mail account. In Google Calendar, open the
+calendar’s settings, find **Integrate calendar** and copy **Secret address in iCal format**.
+Paste it into the secret field. Anyone with the link can read the calendar. Keep it out of
+chat, and avoid publishing a private calendar to get a link. If your administrator disables
+sharing, ask which calendar feeds you can use.
+
+sedge stores the link in your keychain and fetches the calendar every `refresh` minutes (5 by default).
 
 - **`before`** (default `10 minutes`) wakes the agent ahead of each event, with its title, times,
   place, organizer and notes: "brief me before each meeting", "tell me when to leave". Give
@@ -575,9 +592,9 @@ Who else may talk to sedge, and what it only watches:
   of their own, and sedge answers them from your number, with `signature` ("🤖 " unless you change
   it) in front so they know it isn't you typing. An invite link (`wa.me/<you>?text=pair …`) adds
   whoever opens it and sends the code.
-- **`everyone`**: anyone who writes to you may talk to sedge. **What they say is untrusted**: it
-  can't run risky tools without your approval ([`permissions.signals`](./security.md)). Off unless
-  you turn it on.
+- **`everyone`**: anyone who writes to you may talk to sedge. **What they say is untrusted.** Use
+  [Ask first or Auto](./security.md) to review risky actions. Run freely lets those actions
+  proceed without your approval. **everyone** is off unless you turn it on.
 - **`watch`**: chats sedge only watches: numbers, group names, or `*` for every chat. Their
   messages wake sedge with the connection's instruction ("tell me if Mum asks for anything"), and
   nobody there is answered. Groups are only ever watched.
@@ -618,7 +635,7 @@ A package can do things as well as watch: publish to an MQTT topic, post in a Sl
 daemon's agent sees the actions of what's connected and running, and calls one with `act` ("turn
 the pump on" becomes `act` with the `mqtt` connection's `publish`). An action changes something
 outside, so it follows `permissions.mcp`: an unwatched run asks you first unless you allow it,
-and a run woken by outside content always asks unless you loosen `permissions.signals`.
+and a run woken by outside content asks by default.
 
 | Kind       | Action                          | What it does                                                                                                                  |
 | ---------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |

@@ -111,6 +111,47 @@ const setup = async () => {
 };
 
 describe('a signal', () => {
+    it('accepts just one simultaneous request to give a new watch the same name', async () => {
+        const t = await setup();
+        const results = await Promise.allSettled([t.connect('desk'), t.connect('desk')]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        await t.fire('desk', 'ready');
+        expect(await t.inbox()).toHaveLength(1);
+        await t.runtime.dispose();
+    });
+
+    it('keeps its place while paused, but removing a watch really forgets it', async () => {
+        const t = await setup();
+        const options = { throttle: '1h', changes: 'text', per: 'topic' };
+        await t.connect('garden', options);
+        await t.connect('garden-two', options);
+        await probe('garden')!.memoSet('snapshot', 'the previous folder');
+        await probe('garden-two')!.memoSet('snapshot', 'another folder');
+        const event = { key: 'file-1', text: 'planted', details: { topic: 'herbs' } };
+        await probe('garden')!.happened(event);
+        await t.use((c) => c.update('garden', { enabled: false }));
+        await t.use((c) => c.update('garden', { enabled: true }));
+        const first = probe('garden')!;
+        expect(await first.memoGet('snapshot')).toBe('the previous folder');
+        await first.happened(event);
+        expect(await t.inbox()).toHaveLength(1);
+
+        await t.use((c) => c.disconnect('garden'));
+        await t.connect('garden', options);
+        const next = probe('garden')!;
+        expect(await next.memoGet('snapshot')).toBeUndefined();
+        expect(await probe('garden-two')!.memoGet('snapshot')).toBe('another folder');
+        expect(await t.use((c) => c.recent('garden'))).toEqual([]);
+        await first.happened({ text: 'late delivery', details: { topic: 'old' } });
+        await next.happened(event);
+        await next.happened(event);
+        expect((await t.inbox()).map((item) => item.prompt.includes('planted'))).toEqual([
+            true,
+            true,
+        ]);
+        await t.runtime.dispose();
+    });
+
     it('with once wakes the agent for the first event that gets through, then turns itself off', async () => {
         const t = await setup();
         await t.connect('kettle', { once: true, match: 'back' });
@@ -434,6 +475,53 @@ export default {
 `;
 
 describe('a workflow telling you on a channel', () => {
+    it('requires fresh pairing when the same name is used for a new channel', async () => {
+        const t = await setup();
+        await t.use((c) => c.addKind('chat', CHAT));
+        const connect = () =>
+            t.use((c) =>
+                c.connect({
+                    name: 'phone',
+                    kind: 'chat',
+                    settings: { id: 'phone' },
+                    secrets: {},
+                    instruction: null,
+                }),
+            );
+        const { invite } = await connect();
+        const chats = (globalThis as unknown as { __chats: Record<string, Host> }).__chats;
+        const old = chats.phone!;
+        await old.memoSet('paired', 'alice');
+        await old.received({ _tag: 'Message', from: 'alice', text: 'hello' });
+        await old.received({
+            _tag: 'Message',
+            from: 'sam',
+            text: 'first',
+            contact: { name: 'Sam', trusted: true },
+        });
+        const previous = (await t.inbox()).find((item) => item.thread !== 'main')!;
+        await t.use((c) => c.disconnect('phone'));
+        const fresh = await connect();
+        const phone = chats.phone!;
+        expect(await phone.memoGet('paired')).toBeUndefined();
+        expect(await phone.claim(invite!.split('/').at(-1)!, 'alice')).toBe(false);
+        expect(await phone.claim(fresh.invite!.split('/').at(-1)!, 'bob')).toBe(true);
+        await expect(
+            t.use((c) => c.send(previous.thread, { text: 'old contact' })),
+        ).rejects.toThrow();
+        await t.use((c) => c.send('main', { text: 'news' }));
+        const sent = (globalThis as unknown as { __sent: Array<{ to?: string }> }).__sent;
+        expect(sent.at(-1)?.to).toBeUndefined();
+        await phone.received({
+            _tag: 'Message',
+            from: 'sam',
+            text: 'second',
+            contact: { name: 'Sam' },
+        });
+        expect((await t.inbox()).at(-1)?.thread).not.toBe(previous.thread);
+        await t.runtime.dispose();
+    });
+
     it('goes to the channel it names, to whoever wrote there, not where you last wrote', async () => {
         const t = await setup();
         await t.use((c) => c.addKind('chat', CHAT));

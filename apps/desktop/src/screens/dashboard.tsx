@@ -4,6 +4,7 @@
 // your apps, or ask sedge beside it for one it makes ("a tile with my open PRs, every 5 minutes").
 import {
     Canvas,
+    computed,
     effect,
     Scroll,
     signal,
@@ -133,7 +134,8 @@ async function setEvery(app: string, every: string) {
     await loadApps();
 }
 
-export function DashboardScreen(props: { name: string }) {
+export function DashboardScreen(props: { name: string; active?: () => boolean }) {
+    const active = () => props.active?.() ?? true;
     const board = () => dashboards()[props.name];
     const place = `dashboard:${props.name}`;
     const width = signal(0);
@@ -152,7 +154,22 @@ export function DashboardScreen(props: { name: string }) {
     const title = signal('');
 
     const tiles = () => preview() ?? board()?.tiles ?? [];
-    const cell = () => Math.max(12, (width() - PAD * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
+    // A 12-point minimum used to put the last columns beyond the right edge with no
+    // horizontal scroll. Keep the saved grid intact when the reading pane gets narrow.
+    const arrange = signal(false);
+    const narrow = () => width() < z(680);
+    const stack = computed(() => {
+        if (!narrow() || (arrange() && width() >= 420)) return null;
+        const positions = new Map<string, { top: number; height: number }>();
+        let top = PAD;
+        for (const tile of [...tiles()].sort((a, b) => a.y - b.y || a.x - b.x)) {
+            const h = Math.max(z(200), Math.min(z(560), tile.h * z(19)));
+            positions.set(tile.app, { top, height: h });
+            top += h + S.md;
+        }
+        return { positions, height: top + PAD, width: Math.max(0, width() - PAD * 2) };
+    });
+    const cell = () => Math.max(1, (width() - PAD * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
     const leftOf = (x: number) => PAD + x * (cell() + GAP);
     const topOf = (y: number) => PAD + y * (cell() + GAP);
     const span = (n: number, unit: number) => n * unit + (n - 1) * GAP;
@@ -195,6 +212,7 @@ export function DashboardScreen(props: { name: string }) {
 
     /** What a tile needs of the board: where cells are, the live layout, and saving it. */
     const grid: Grid = {
+        stack,
         cell,
         leftOf,
         topOf,
@@ -295,6 +313,14 @@ export function DashboardScreen(props: { name: string }) {
                     icon="more"
                     onPress={() =>
                         void Menu.popup([
+                            ...(narrow() && width() >= 420
+                                ? [
+                                      {
+                                          label: arrange() ? 'Stack tiles' : 'Arrange tiles',
+                                          onSelect: () => arrange.set(!arrange()),
+                                      },
+                                  ]
+                                : []),
                             {
                                 label: 'Background',
                                 onSelect: () => backgroundFor.set(props.name),
@@ -318,10 +344,11 @@ export function DashboardScreen(props: { name: string }) {
             <View style={{ flex: 1, flexDirection: 'row' }}>
                 <View
                     style={{ flex: 1, minWidth: 0 }}
-                    onLayout={(e) => (
-                        width.set(e.bounds.size.width),
-                        height.set(e.bounds.size.height)
-                    )}
+                    onLayout={(e) => {
+                        if (!active() || !e.bounds.size.width || !e.bounds.size.height) return;
+                        width.set(e.bounds.size.width);
+                        height.set(e.bounds.size.height);
+                    }}
                 >
                     <Backdrop background={() => board()?.background} />
                     <If
@@ -365,7 +392,12 @@ export function DashboardScreen(props: { name: string }) {
                             </View>
                         </If>
                         <If when={tiles().length > 0 && width() > 0}>
-                            <ScrollGrid height={Math.max(topOf(rowsOf(tiles())) + PAD, height())}>
+                            <ScrollGrid
+                                height={Math.max(
+                                    stack()?.height ?? topOf(rowsOf(tiles())) + PAD,
+                                    height(),
+                                )}
+                            >
                                 <PatternLayer
                                     pattern={() => board()?.background?.pattern}
                                     ink={() => inkFor(board()?.background?.fill)}
@@ -385,6 +417,7 @@ export function DashboardScreen(props: { name: string }) {
                                 <Each of={tiles()} key={(t: Cell) => t.app}>
                                     {(tile, index) => (
                                         <Tile
+                                            active={active}
                                             tile={tile}
                                             index={index}
                                             grid={grid}
@@ -397,14 +430,14 @@ export function DashboardScreen(props: { name: string }) {
                         </If>
                     </If>
                 </View>
-                <If when={asking()}>
+                <If when={active() && asking()}>
                     <SidePanel id="dashboard" width={380}>
                         <AskPanel
                             place={place}
                             context={() => context(props.name, board())}
                             intro={{
                                 title: 'Fill this dashboard',
-                                text: 'Say what it should show, a tile at a time. Sedge makes each tile and puts it here, asking first, and installs what it needs.',
+                                text: 'Describe the information you want to see. Sedge can add a tile or change one you already have.',
                                 examples: [
                                     'My open PRs, refreshed every 5 minutes',
                                     "A chart of the ci signal's failures",
@@ -417,7 +450,7 @@ export function DashboardScreen(props: { name: string }) {
                     </SidePanel>
                 </If>
             </View>
-            <If when={backgroundFor() === props.name}>
+            <If when={active() && backgroundFor() === props.name}>
                 <BackgroundPopup
                     dashboard={props.name}
                     background={() => board()?.background}
@@ -431,7 +464,7 @@ export function DashboardScreen(props: { name: string }) {
                     onClose={() => backgroundFor.set(null)}
                 />
             </If>
-            <If when={renaming()}>
+            <If when={active() && renaming()}>
                 <Popup
                     label="Rename the dashboard"
                     onClose={() => renaming.set(false)}
@@ -496,6 +529,11 @@ type Drag = { index: number; left: number; top: number; w?: number; h?: number }
 const SLIDE: LayoutAnimationAnimation = { type: 'spring', springDamping: 0.9, duration: 220 };
 
 interface Grid {
+    stack: () => {
+        positions: Map<string, { top: number; height: number }>;
+        height: number;
+        width: number;
+    } | null;
     cell: () => number;
     leftOf: (x: number) => number;
     topOf: (y: number) => number;
@@ -559,6 +597,7 @@ function Guides(props: { grid: Grid }) {
  * once; only where it is and how big follow the drag, so a drag isn't lost half way.
  */
 function Tile(props: {
+    active: () => boolean;
     tile: () => Cell;
     index: () => number;
     grid: Grid;
@@ -567,16 +606,19 @@ function Tile(props: {
 }) {
     const g = props.grid;
     const mine = () => g.dragging()?.index === props.index();
-    const left = () => (mine() ? g.dragging()!.left : g.leftOf(props.tile().x));
-    const top = () => (mine() ? g.dragging()!.top : g.topOf(props.tile().y));
+    const stacked = () => g.stack()?.positions.get(props.tile().app);
+    const left = () => (g.stack() ? PAD : mine() ? g.dragging()!.left : g.leftOf(props.tile().x));
+    const top = () => stacked()?.top ?? (mine() ? g.dragging()!.top : g.topOf(props.tile().y));
     const width = () =>
-        mine() && g.dragging()!.w !== undefined
+        g.stack()?.width ??
+        (mine() && g.dragging()!.w !== undefined
             ? g.dragging()!.w!
-            : g.span(props.tile().w, g.cell());
+            : g.span(props.tile().w, g.cell()));
     const height = () =>
-        mine() && g.dragging()!.h !== undefined
+        stacked()?.height ??
+        (mine() && g.dragging()!.h !== undefined
             ? g.dragging()!.h!
-            : g.span(props.tile().h, g.cell());
+            : g.span(props.tile().h, g.cell()));
     const app = () => appOf(props.tile().app);
     let box: ViewRef | undefined;
     // Made room for, or moved by a save: it slides to its new cell rather than jumping there.
@@ -589,6 +631,7 @@ function Tile(props: {
     });
     let from = { left: 0, top: 0, w: 0, h: 0, base: [] as Cell[] };
     const done = () => {
+        if (!mine()) return;
         // Let go: it settles from under the pointer into its cell.
         box?.animateLayout(SLIDE);
         const next = g.preview();
@@ -598,10 +641,12 @@ function Tile(props: {
     };
     const move = holding({
         grant: () => {
+            if (g.stack()) return;
             from = { left: left(), top: top(), w: 0, h: 0, base: [...g.tiles()] };
             g.dragging.set({ index: props.index(), left: from.left, top: from.top });
         },
         move: (dx, dy) => {
+            if (!mine()) return;
             const l = from.left + dx;
             const t = from.top + dy;
             g.dragging.set({ index: props.index(), left: l, top: t });
@@ -618,6 +663,7 @@ function Tile(props: {
     });
     const resize = holding({
         grant: () => {
+            if (g.stack()) return;
             from = { left: left(), top: top(), w: width(), h: height(), base: [...g.tiles()] };
             g.dragging.set({
                 index: props.index(),
@@ -628,6 +674,7 @@ function Tile(props: {
             });
         },
         move: (dx, dy) => {
+            if (!mine()) return;
             const w = Math.max(g.cell(), from.w + dx);
             const h = Math.max(g.cell(), from.h + dy);
             g.dragging.set({ index: props.index(), left: from.left, top: from.top, w, h });
@@ -673,7 +720,7 @@ function Tile(props: {
                     paddingRight: S.xs,
                     borderBottomWidth: 1,
                     borderColor: C().border,
-                    cursor: mine() ? 'grabbing' : 'grab',
+                    cursor: g.stack() ? 'default' : mine() ? 'grabbing' : 'grab',
                 }}
             >
                 <Text
@@ -704,6 +751,7 @@ function Tile(props: {
                 <AppView
                     name={props.tile().app}
                     view="tile"
+                    active={props.active}
                     onOpen={() => openApp(props.tile().app)}
                     onFix={(error) =>
                         g.ask(
@@ -712,32 +760,34 @@ function Tile(props: {
                     }
                 />
             </If>
-            <View
-                testID={`tile-corner:${props.tile().app}`}
-                {...resize.panHandlers}
-                style={{
-                    position: 'absolute',
-                    right: 0,
-                    bottom: 0,
-                    width: z(18),
-                    height: z(18),
-                    cursor: 'nwse-resize',
-                    alignItems: 'flex-end',
-                    justifyContent: 'flex-end',
-                    padding: z(4),
-                }}
-            >
+            <If when={!g.stack()}>
                 <View
+                    testID={`tile-corner:${props.tile().app}`}
+                    {...resize.panHandlers}
                     style={{
-                        width: z(7),
-                        height: z(7),
-                        borderRightWidth: 2,
-                        borderBottomWidth: 2,
-                        borderColor: C().fg3,
-                        borderBottomRightRadius: R.xs,
+                        position: 'absolute',
+                        right: 0,
+                        bottom: 0,
+                        width: z(18),
+                        height: z(18),
+                        cursor: 'nwse-resize',
+                        alignItems: 'flex-end',
+                        justifyContent: 'flex-end',
+                        padding: z(4),
                     }}
-                />
-            </View>
+                >
+                    <View
+                        style={{
+                            width: z(7),
+                            height: z(7),
+                            borderRightWidth: 2,
+                            borderBottomWidth: 2,
+                            borderColor: C().fg3,
+                            borderBottomRightRadius: R.xs,
+                        }}
+                    />
+                </View>
+            </If>
         </View>
     );
 }

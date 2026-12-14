@@ -28,7 +28,8 @@ export function Popup(props: {
     // is laid out for another size for a frame, and a centred card jumped, down or sideways. It also
     // stays put when what's in it grows.
     const top = () => z(props.top ?? 90);
-    const left = () => Math.max(0, (windowSize().width - z(props.width)) / 2);
+    const width = () => Math.max(0, Math.min(z(props.width), windowSize().width - z(24)));
+    const left = () => Math.max(0, (windowSize().width - width()) / 2);
     const room = () => Math.max(z(160), windowSize().height - top() - z(props.bottom ?? 40));
     return (
         <Dialog
@@ -42,7 +43,7 @@ export function Popup(props: {
                 height: windowSize().height,
             }}
             style={{
-                width: z(props.width),
+                width: width(),
                 maxHeight: Math.min(room(), z(props.maxHeight ?? 10_000)),
                 marginLeft: left(),
                 marginRight: 'auto',

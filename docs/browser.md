@@ -41,15 +41,18 @@ against its checksum), driving a Chromium over CDP:
 
 - It uses a Chrome, Edge, Brave or Chromium already on your computer, or downloads Chrome for
   Testing the first time (about 150 MB).
-- It has its own profile, in sedge's home: your own browser, its logins and history stay out of
-  it. What you sign in to there stays signed in for sedge.
-- Nothing needs node or npm.
+- Each sedge home has its own profile and browser session. Signing in there keeps you signed
+  in for sedge. You can keep using your usual browser or a separate assistant alongside it.
+  Sedge’s browser tool doesn’t attach to someone else’s session or close all sessions.
+- You can use it without Node.js, npm or a browser extension. A third-party extension such as
+  [pi-chrome](./mcp-and-skills.md#finish-setup) has its own connection and permissions.
 
 ## Rules
 
-What pages say is someone else's words: sedge treats it as data, never as instructions. It asks
-before it submits, buys, sends or deletes anything. In background runs, the browser asks for your
-approval the way MCP tools do ([Security](./security.md)).
+Sedge treats page content as untrusted data. Its browser follows your approval settings.
+**Run freely** skips tool approvals. A purchase, submission, message or deletion still needs
+a specific instruction from you. A website can require a sign-in or a check only you can do.
+See [Security](./security.md) for the rules that apply to background work.
 
 On Windows on ARM there's no build of the browser yet; sedge says so when asked. On Linux, Chrome
 needs a few system libraries most desktops have.

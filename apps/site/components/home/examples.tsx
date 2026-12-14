@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import { useTabs } from './use-tabs';
 
 /** Each is from docs/use-cases.md: what you'd type, what sedge sets up, and what you get. */
 const EXAMPLES = [
@@ -43,24 +43,7 @@ const EXAMPLES = [
 ] as const;
 
 export function Examples() {
-    const [selected, setSelected] = useState(0);
-    const tabs = useRef<Array<HTMLButtonElement | null>>([]);
-    const id = useId();
-    const onKeyDown = (event: KeyboardEvent) => {
-        const last = EXAMPLES.length - 1;
-        const next = {
-            ArrowDown: selected === last ? 0 : selected + 1,
-            ArrowRight: selected === last ? 0 : selected + 1,
-            ArrowUp: selected === 0 ? last : selected - 1,
-            ArrowLeft: selected === 0 ? last : selected - 1,
-            Home: 0,
-            End: last,
-        }[event.key];
-        if (next === undefined) return;
-        event.preventDefault();
-        setSelected(next);
-        tabs.current[next]?.focus();
-    };
+    const { selected, onKeyDown, tab, panel } = useTabs(EXAMPLES.length);
     return (
         <div className="grid gap-4 md:grid-cols-[11rem_1fr] md:gap-8">
             <div
@@ -72,16 +55,7 @@ export function Examples() {
                 {EXAMPLES.map((example, i) => (
                     <button
                         key={example.name}
-                        ref={(element) => {
-                            tabs.current[i] = element;
-                        }}
-                        type="button"
-                        role="tab"
-                        id={`${id}-tab-${i}`}
-                        aria-selected={i === selected}
-                        aria-controls={`${id}-panel-${i}`}
-                        tabIndex={i === selected ? 0 : -1}
-                        onClick={() => setSelected(i)}
+                        {...tab(i)}
                         className="rounded-lg px-3 py-2 text-left text-fd-muted-foreground hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-fd-ring aria-selected:bg-fd-card aria-selected:font-medium aria-selected:text-fd-foreground"
                     >
                         {example.name}
@@ -92,9 +66,7 @@ export function Examples() {
                 {EXAMPLES.map((example, i) => (
                     <div
                         key={example.name}
-                        role="tabpanel"
-                        id={`${id}-panel-${i}`}
-                        aria-labelledby={`${id}-tab-${i}`}
+                        {...panel(i)}
                         data-show={i === selected || undefined}
                         inert={i !== selected}
                         className="hd-example"

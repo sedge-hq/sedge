@@ -62,27 +62,29 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 
 ## In the TUI
 
-| Command                               | What it does                                                                                                                                                                                                                                                     |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/sedge`                              | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                                                                                                                   |
-| `/sedge <tab> [agent]`                | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page.                                                                                             |
-| `/sedge status`                       | Show sedge's version and what it's working on.                                                                                                                                                                                                                   |
-| `/sedge starters`                     | Pick an app or a dashboard to make from twenty that sedge made well (a Cover Flow, a chord pad, a money cockpit, a trip planner…): its prompt goes in the box to change and send. In the desktop app they're under **New app** and **New dashboard**, and in ⌘K. |
-| `/sedge run <task>`                   | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                                                                                                               |
-| `/sedge tell <agent> <task>`          | Give a task to one agent; you're told when it's done.                                                                                                                                                                                                            |
-| `/sedge approve <id>`                 | Allow an action an agent is waiting on (the id is in its notice), typing any secret it needs, as a channel's Approve button does ([Notifications](./notifications.md)).                                                                                          |
-| `/sedge deny <id>`                    | Refuse an action an agent is waiting on; it tries another way.                                                                                                                                                                                                   |
-| `/sedge stop`                         | Stop sedge; a task cut short resumes at the next start.                                                                                                                                                                                                          |
-| `/goal [rounds] <goal>`               | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                                                                                                             |
-| `/permissions [ask\|auto\|free]`      | Whether this chat asks you before it runs tools, has the judge decide (`auto`), or runs them ([Security](./security.md#chats-that-ask-first)). `default …` sets it for every chat.                                                                               |
-| `/permissions sedge ask\|auto\|yolo`  | What sedge does unwatched when a step would ask you ([Security](./security.md#ask-auto-or-yolo)).                                                                                                                                                                |
-| `/permissions judge <provider/model>` | The model that judges in auto mode: a chat or a decision model.                                                                                                                                                                                                  |
-| `/goal stop`                          | Stop working toward the goal.                                                                                                                                                                                                                                    |
-| `/workflows [name]`                   | Your [workflows](./workflows.md) as outlines with their last run; with a name, its latest runs step by step.                                                                                                                                                     |
-| `/skills`                             | Your [skills](./mcp-and-skills.md#add-skills), and where each came from.                                                                                                                                                                                         |
-| `/apps`                               | Your [apps](./apps.md) and dashboards. The desktop app shows them; here, ask sedge to change them.                                                                                                                                                               |
-| `/local-models [words]`               | Models that run on your computer: what suits it, search, downloads, delete ([Models](./models.md)).                                                                                                                                                              |
-| `/endpoints [address]`                | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                                                                                                                |
+| Command                               | What it does                                                                                                                                                                                        |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/sedge`                              | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                                                      |
+| `/sedge <tab> [agent]`                | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page.                                |
+| `/sedge status`                       | Show sedge's version and what it's working on.                                                                                                                                                      |
+| `/sedge starters`                     | Pick a first message, app, dashboard or workflow. Edit the draft before sending it.                                                                                                                 |
+| `/sedge run <task>`                   | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                                                  |
+| `/sedge tell`                         | Choose an agent by name and purpose, then type your task.                                                                                                                                           |
+| `/sedge tell <agent> <task>`          | Give a task to one agent; you're told when it's done.                                                                                                                                               |
+| `/sedge approve <id>`                 | Allow an action an agent is waiting on (the id is in its notice), typing any secret it needs, as a channel's Approve button does ([Notifications](./notifications.md)).                             |
+| `/sedge deny <id>`                    | Refuse an action an agent is waiting on; it tries another way.                                                                                                                                      |
+| `/sedge stop`                         | Stop sedge; a task cut short resumes at the next start.                                                                                                                                             |
+| `/goal [rounds] <goal>`               | Keep going, turn after turn, until a judge says the goal is met (default 10 rounds).                                                                                                                |
+| `/permissions [ask\|auto\|free]`      | Whether this chat asks you before it runs tools, has the judge decide (`auto`), or runs them ([Security](./security.md#chats-that-ask-first)). `default …` sets it for every chat.                  |
+| `/permissions sedge ask\|auto\|yolo`  | What sedge does unwatched when a step would ask you ([Security](./security.md#ask-auto-or-yolo)).                                                                                                   |
+| `/permissions judge <provider/model>` | The model that judges in auto mode: a chat or a decision model.                                                                                                                                     |
+| `/goal stop`                          | Stop working toward the goal.                                                                                                                                                                       |
+| `/workflows [name]`                   | Your [workflows](./workflows.md) as outlines with their last run; with a name, its latest runs step by step.                                                                                        |
+| `/extensions [words]`                 | Browse and install chat extensions. `/extensions setup [name]` opens setup, with optional model guidance, local instructions and actions to review. [Extensions](./mcp-and-skills.md#pi-extensions) |
+| `/skills`                             | Your [skills](./mcp-and-skills.md#add-skills), and where each came from.                                                                                                                            |
+| `/apps`                               | Your [apps](./apps.md) and dashboards. The desktop app shows them; here, ask sedge to change them.                                                                                                  |
+| `/local-models [words]`               | Search, filter by size, type and fit, load more results and manage downloads ([Models](./models.md)).                                                                                               |
+| `/endpoints [address]`                | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                                                   |
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …), in the desktop app's chat as well:
 see [Commands in the app](./desktop.md#commands-in-the-app).
@@ -92,99 +94,104 @@ approvals (with their `/sedge approve` and `/sedge deny`), finished work, goals 
 
 ## Tools the TUI's agent has
 
-Ask in your own words; these are what it uses.
+Ask in your own words. The chat's [approval setting](./security.md#chats-that-ask-first)
+covers setup changes too. Ask first and Auto show you a preview. Run freely applies them without
+another prompt. You still enter credentials privately.
 
 | Tool                 | What it does                                                                                   |
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | `channels`           | What sedge talks to you on, and the channel kinds installed.                                   |
 | `signals`            | What wakes sedge, what it does for each, and the signal kinds installed.                       |
 | `find_packages`      | Search npm for channels and signals, official and community (`sedge-kit`).                     |
-| `install`            | Install a package of channels and signals (you confirm).                                       |
-| `uninstall`          | Remove a package; what it provides must be disconnected first (you confirm).                   |
+| `install`            | Install a package of channels and signals.                                                     |
+| `uninstall`          | Remove a package after disconnecting what it provides.                                         |
 | `connect`            | Connect a channel or signal, for an agent if you name one; asks for secrets in a hidden field. |
 | `invite`             | A new one-time pairing link for a channel.                                                     |
-| `update_signal`      | Change a signal's instruction, filters, windows or triage (you confirm).                       |
+| `update_signal`      | Change a signal's instruction, filters, windows or triage.                                     |
 | `set_icon`           | Give a channel or signal kind, MCP server, account or extension an emoji for its card.         |
-| `disconnect`         | Stop one and delete its settings and secrets (you confirm).                                    |
+| `disconnect`         | Remove its settings, secrets, pairings and saved signal state.                                 |
 | `create_signal`      | Register a signal or channel module it wrote (you review it first).                            |
 | `agents`             | The daemon's agents, what each handles, and how each is doing.                                 |
-| `create_agent`       | Create or change an agent: its purpose, what it handles, and its own settings (you confirm).   |
-| `remove_agent`       | Remove an agent (you confirm).                                                                 |
+| `create_agent`       | Create or change an agent: its purpose, what it handles, and its own settings.                 |
+| `remove_agent`       | Remove an agent.                                                                               |
 | `tell_agent`         | Hand an agent a task and wait for its answer.                                                  |
 | `inbox`              | What woke which agent, from where, and how it went.                                            |
 | `outbox`             | What the agents sent you, and whether it arrived.                                              |
 | `timers`             | The follow-ups and schedules the agents set.                                                   |
 | `state`              | The named values (`mode = away`), who set them and when.                                       |
-| `set_value`          | Set a named value as you, or forget it (you confirm).                                          |
+| `set_value`          | Set a named value as you, or forget it.                                                        |
 | `models`             | The models the daemon, each agent and each channel or signal use.                              |
-| `set_model`          | Set one of those, with a thinking level if you like (you confirm).                             |
+| `set_model`          | Set one of those, with a thinking level if you like.                                           |
 | `mcp_servers`        | The MCP servers the daemon connected, and a server's tools: for an `mcp` signal.               |
 | `signal_events`      | What became of a signal's last events: why it woke, or didn't.                                 |
 | `workflows`          | The [workflows](./workflows.md) as outlines, what's wrong with each, and its last run.         |
-| `save_workflow`      | Create or replace a workflow (you confirm).                                                    |
-| `remove_workflow`    | Remove a workflow; its unfinished runs stop (you confirm).                                     |
+| `save_workflow`      | Create or replace a workflow.                                                                  |
+| `remove_workflow`    | Remove a workflow; its unfinished runs stop.                                                   |
 | `run_workflow`       | Start a workflow by hand, with an event of your words.                                         |
 | `workflow_runs`      | A workflow's latest runs, step by step: which filter stopped one, what a decision picked.      |
 | `answer_workflow`    | Answer a run's Ask me with what you said: yes or no.                                           |
 | `export_workflow`    | Write a workflow to a `.sflow` file to share.                                                  |
-| `import_workflow`    | Add a workflow from a `.sflow` file (you see what it does and confirm).                        |
+| `import_workflow`    | Add a workflow from a `.sflow` file.                                                           |
 | `workflow_templates` | The workflows installed packages offer, and what each asks for.                                |
-| `add_workflow`       | Add a package's workflow with your settings (you see it and confirm).                          |
+| `add_workflow`       | Add a package's workflow with your settings.                                                   |
 | `skills`             | Your skills, what each is for and where it came from.                                          |
 | `find_skills`        | Search skills.sh for skills by words.                                                          |
-| `install_skill`      | Install skills from GitHub (you read each SKILL.md and confirm).                               |
-| `remove_skill`       | Remove a skill (you confirm).                                                                  |
+| `install_skill`      | Install skills from GitHub. Ask first or Auto lets you review each SKILL.md.                   |
+| `remove_skill`       | Remove a skill.                                                                                |
 | `update_skills`      | Install skills again where they changed at their source.                                       |
 | `test_signal`        | Try an event against a signal, step by step, without doing anything.                           |
 | `accounts`           | The accounts signed in to (Google, GitHub, Slack …), and what uses each.                       |
-| `sign_in`            | Sign in to an account in your browser, any OAuth service too (you confirm).                    |
-| `sign_out`           | Forget an account and its tokens (you confirm).                                                |
+| `sign_in`            | Sign in to an account in your browser, any OAuth service too.                                  |
+| `sign_out`           | Forget an account and its tokens.                                                              |
 | `manual`             | Search and read these docs, and the installed kinds' settings and actions.                     |
 | `apps`               | Your [apps](./apps.md) and dashboards.                                                         |
 | `app`                | One app's entry and page, to change it or answer about it.                                     |
 | `app_records`        | An app's records (the cards of a board, the rows of a table).                                  |
-| `save_app`           | Make or replace an app: its entry and its files, built first, or a page (you confirm).         |
-| `remove_app`         | Remove an app with its page and records (you confirm).                                         |
-| `save_dashboard`     | Make or change a dashboard of apps (you confirm).                                              |
+| `save_app`           | Make or replace an app: its entry and its files, built first, or a page.                       |
+| `remove_app`         | Remove an app with its page and records.                                                       |
+| `save_dashboard`     | Make or change a dashboard of apps.                                                            |
 | `post_to_app`        | Put a record into an app, or change one.                                                       |
 | `app_page`           | Read, use or check the layout of an app open in the desktop app (ui-sdk's agent bridge).       |
-| `add_mcp_server`     | Add an MCP server to `mcp.json`, its keys to the keychain (you confirm and type them).         |
-| `remove_mcp_server`  | Remove an MCP server and its keys (you confirm).                                               |
+| `add_mcp_server`     | Add an MCP server to `mcp.json`, its keys to the keychain (you enter the keys).                |
+| `remove_mcp_server`  | Remove an MCP server and its keys.                                                             |
 | `web_fetch`          | Read a web page as Markdown, or an API's JSON.                                                 |
 | `browser`            | Drive sedge's [browser](./browser.md): one agent-browser command per call.                     |
 
 ## Tools the daemon's agent has
 
-| Tool                                            | What it does                                                                                   |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `send_message`                                  | The only way to reach you: text, buttons (`choices`), `files`.                                 |
-| `tell`                                          | Message another agent; its answer comes back as an event.                                      |
-| `subagent`                                      | Start a helper on one task; its answer comes back as an event.                                 |
-| `subagents`                                     | A pool of helpers in stages, each result checked; one report comes back.                       |
-| `set_goal`                                      | Keep working toward a goal, round after round, until a judge says it's met.                    |
-| `run_in_background`                             | Run a command in the background; its end wakes the conversation.                               |
-| `get_state`, `set_state`                        | Read and set [named values](./channels-and-signals.md#named-values).                           |
-| `set_timer`                                     | A follow-up (`in`, `at`), a schedule (`cron`, ending at `until`), or `startup`.                |
-| `act`                                           | Do a connection's [action](./channels-and-signals.md#actions).                                 |
-| `manual`                                        | Search and read these docs, and the installed kinds.                                           |
-| `list_timers`, `cancel_timer`                   | See and cancel this conversation's timers.                                                     |
-| `signals`, `find_packages`                      | See the signals connected and the kinds there are, and search npm for more.                    |
-| `create_agent`, `remove_agent`                  | Make, change or remove an agent (you approve).                                                 |
-| `install`, `uninstall`                          | Add or remove a package from npm (you approve).                                                |
-| `connect`, `update_signal`, `disconnect`        | Connect, change or remove a signal (you approve, and type its secrets).                        |
-| `workflows`, `save_workflow`, `remove_workflow` | See, create, change or remove a [workflow](./workflows.md) (saving and removing, you approve). |
-| `find_skills`, `install_skill`, `remove_skill`  | Search skills.sh, and install or remove a skill (you approve).                                 |
-| `apps`, `app`, `save_app`, `remove_app`         | See, make, change or remove an [app](./apps.md) (saving and removing, you approve).            |
-| `save_dashboard`, `remove_dashboard`            | Make, change or remove a dashboard of apps (you approve).                                      |
-| `post_to_app`, `app_page`                       | Write into an app; read and use one that's open in the desktop app.                            |
-| `add_mcp_server`, `remove_mcp_server`           | Add or remove an MCP server (you approve, and type its keys).                                  |
-| `web_fetch`                                     | Read a web page as Markdown; in runs woken by outside content, it asks as MCP tools do.        |
-| `browser`                                       | Drive sedge's [browser](./browser.md); it asks as MCP tools do.                                |
-| `recall`                                        | Search all past conversations.                                                                 |
-| `history`                                       | What became of a signal's last events, or a workflow's last runs, that never woke an agent.    |
-| `tool_search`                                   | Find tools of MCP servers, and the ones that set sedge up.                                     |
-| `read`, `write`, `edit`, `bash`                 | Files and the shell (see [Security](./security.md)).                                           |
-| `ls`, `find`, `grep`                            | Look around without the shell; each says when it left results out.                             |
+The [background mode](./security.md#ask-auto-or-yolo) applies to setup tasks too.
+An agent can have its own mode. Runs woken by outside content and subagents cannot change setup.
+
+| Tool                                            | What it does                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `send_message`                                  | The only way to reach you: text, buttons (`choices`), `files`.                              |
+| `tell`                                          | Message another agent; its answer comes back as an event.                                   |
+| `subagent`                                      | Start a helper on one task; its answer comes back as an event.                              |
+| `subagents`                                     | A pool of helpers in stages, each result checked; one report comes back.                    |
+| `set_goal`                                      | Keep working toward a goal, round after round, until a judge says it's met.                 |
+| `run_in_background`                             | Run a command in the background; its end wakes the conversation.                            |
+| `get_state`, `set_state`                        | Read and set [named values](./channels-and-signals.md#named-values).                        |
+| `set_timer`                                     | A follow-up (`in`, `at`), a schedule (`cron`, ending at `until`), or `startup`.             |
+| `act`                                           | Do a connection's [action](./channels-and-signals.md#actions).                              |
+| `manual`                                        | Search and read these docs, and the installed kinds.                                        |
+| `list_timers`, `cancel_timer`                   | See and cancel this conversation's timers.                                                  |
+| `signals`, `find_packages`                      | See the signals connected and the kinds there are, and search npm for more.                 |
+| `create_agent`, `remove_agent`                  | Make, change or remove an agent.                                                            |
+| `install`, `uninstall`                          | Add or remove a package from npm.                                                           |
+| `connect`, `update_signal`, `disconnect`        | Connect, change or remove a signal (you enter required secrets).                            |
+| `workflows`, `save_workflow`, `remove_workflow` | See, create, change or remove a [workflow](./workflows.md).                                 |
+| `find_skills`, `install_skill`, `remove_skill`  | Search skills.sh, and install or remove a skill.                                            |
+| `apps`, `app`, `save_app`, `remove_app`         | See, make, change or remove an [app](./apps.md).                                            |
+| `save_dashboard`, `remove_dashboard`            | Make, change or remove a dashboard of apps.                                                 |
+| `post_to_app`, `app_page`                       | Write into an app; read and use one that's open in the desktop app.                         |
+| `add_mcp_server`, `remove_mcp_server`           | Add or remove an MCP server (you enter required keys).                                      |
+| `web_fetch`                                     | Read a web page as Markdown; in runs woken by outside content, it asks as MCP tools do.     |
+| `browser`                                       | Drive sedge's [browser](./browser.md); it asks as MCP tools do.                             |
+| `recall`                                        | Search all past conversations.                                                              |
+| `history`                                       | What became of a signal's last events, or a workflow's last runs, that never woke an agent. |
+| `tool_search`                                   | Find tools of MCP servers, and the ones that set sedge up.                                  |
+| `read`, `write`, `edit`, `bash`                 | Files and the shell (see [Security](./security.md)).                                        |
+| `ls`, `find`, `grep`                            | Look around without the shell; each says when it left results out.                          |
 
 On Windows the shell tool is `powershell` instead of `bash`. A [subagent](./agents.md#subagents)
 has all of these except `send_message`, `tell`, `subagent`, `subagents`, `set_goal`, `run_in_background`, `set_state`, the timer tools and the ones that set sedge up; it does have `web_fetch` and `browser`. `act`

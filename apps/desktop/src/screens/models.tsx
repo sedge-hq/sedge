@@ -29,7 +29,9 @@ import {
 import { openExternal } from '../run';
 import { chatsSignedIn } from '../tabs';
 import { endpointNamed, Endpoints, openEndpoint } from './endpoints';
-import { LocalModels } from './local-models';
+import { finding, LocalModels } from './local-models';
+import { front } from '../sessions';
+import { chosenModel, splitSetting } from '../model-order';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from '../theme';
@@ -294,9 +296,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                         >
                             <Icon name="check" size={10} color={SEDGE} />
                             <Text style={{ fontSize: z(10.5), color: SEDGE }}>
-                                {p().signedIn?.source
-                                    ? `Key from ${p().signedIn!.source}`
-                                    : 'Signed in'}
+                                {p().signedIn?.type === 'api_key' ? 'Key configured' : 'Signed in'}
                             </Text>
                         </View>
                     </If>
@@ -305,7 +305,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                     style={{
                         fontSize: T.meta,
                         color: C().fg3,
-                        numberOfLines: 1,
+                        numberOfLines: 2,
                         textOverflow: 'ellipsis',
                     }}
                 >
@@ -332,7 +332,7 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                     </View>
                 }
             >
-                <If when={!p().signedIn?.source} else={<Muted>From the environment</Muted>}>
+                <If when={!p().signedIn?.source} else={<Muted>Managed externally</Muted>}>
                     <RowAction label="Sign out" onPress={() => void signOut(p())} />
                 </If>
             </If>
@@ -513,26 +513,33 @@ function QuestionView(props: { q: () => { id: string; question: Question } }) {
     );
 }
 
+/** Match the complete provider and model id. A reasoning level may follow the id. */
+export const currentSedgeModel = () => chosenModel(models());
+
 /** sedge's model, chosen from the signed-in providers' models. */
-export const chooseSedgeModel = () =>
+export const chooseSedgeModel = () => {
+    const chat = front();
     pickModel(
         (models()?.available ?? []).map((m) => m.id),
-        models()?.daemon?.split(':')[0] ?? null,
+        currentSedgeModel()?.id ?? null,
         (id) => {
             if (!id) return;
             void daemon
                 .call('SetModel', { agent: null, connection: null, model: id })
-                .then(refreshSettings);
-            // A chat nothing was said in yet thinks with it too.
-            if (pi.items().some((item) => item.kind === 'user')) return;
-            const at = id.indexOf('/');
-            void pi.setModel(id.slice(0, at), id.slice(at + 1)).catch(() => undefined);
+                .then(async () => {
+                    await refreshSettings();
+                    if (chat.items().some((item) => item.kind === 'user')) return;
+                    const at = id.indexOf('/');
+                    await chat.setModel(id.slice(0, at), id.slice(at + 1));
+                })
+                .catch((e) => chat.fail('change the model', e));
         },
     );
+};
 /** Right after signing in: without a model of its own, sedge still couldn't do anything. */
 export const chooseModelIfNone = () =>
     void refreshSettings().then(() => {
-        if (!models()?.daemon && models()?.available.length) chooseSedgeModel();
+        if (!currentSedgeModel() && models()?.available.length) chooseSedgeModel();
     });
 
 /** The Models page's sign-in: the panel over a scrim (onboarding shows the same panel in place). */
@@ -654,14 +661,7 @@ export function SignInPanel(props: { width: number | '100%'; onDone?: () => void
     );
 }
 
-const split = (setting: string | null | undefined) => {
-    if (!setting) return { id: null, level: null };
-    const at = setting.lastIndexOf(':');
-    const level = at > 0 ? setting.slice(at + 1) : '';
-    return ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(level)
-        ? { id: setting.slice(0, at), level }
-        : { id: setting, level: null };
-};
+const split = (setting: string | null | undefined) => splitSetting(setting, models()?.available);
 const nameOf = (id: string | null) =>
     id ? (models()?.available.find((m) => m.id === id)?.name ?? id.split('/').pop()!) : '—';
 
@@ -683,227 +683,275 @@ export function Models() {
     return (
         <View style={{ flex: 1 }}>
             <Header title="Models" />
-            <Scroll style={{ flex: 1 }}>
-                <View style={{ alignItems: 'center', padding: S.xl }}>
-                    <View style={{ width: '100%', maxWidth: z(720), gap: S.lg }}>
-                        <View
-                            style={{
-                                borderWidth: 1,
-                                borderColor: C().border,
-                                borderRadius: R.md,
-                                backgroundColor: C().raised,
-                            }}
-                        >
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: S.lg,
-                                    paddingHorizontal: S.lg,
-                                    paddingVertical: S.md,
-                                }}
-                            >
-                                <View style={{ flex: 1, gap: z(2) }}>
-                                    <Text
-                                        style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}
-                                    >
-                                        New chats
-                                    </Text>
-                                    <Text
-                                        style={{ fontSize: T.meta, color: C().fg2 }}
-                                    >{`${modelName(chatDefault().model, pi.models())} · ${(THINKING_WORDS[chatDefault().thinking ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. What a new chat starts on, here and in the terminal; change one chat from its composer.${differsFromSedge(chatDefault(), models()?.daemon) ? " Not the same as sedge's default model." : ''}`}</Text>
-                                </View>
-                                <If when={differsFromSedge(chatDefault(), models()?.daemon)}>
-                                    <Button
-                                        label="Use sedge's"
-                                        onPress={() =>
-                                            void useSedgeDefault(models()?.daemon).catch((e) =>
-                                                note.set({ text: messageOf(e), tone: 'error' }),
-                                            )
-                                        }
-                                    />
-                                </If>
-                                <Button
-                                    label="Change"
-                                    onPress={() =>
-                                        pickChatModel(pi.models(), pickModel, (e) =>
-                                            note.set({ text: messageOf(e), tone: 'error' }),
-                                        )
-                                    }
-                                />
-                                <Button
-                                    label="Thinking…"
-                                    onPress={() =>
-                                        pickThinking(
-                                            chatDefault().thinking,
-                                            (level) =>
-                                                void setChatDefault({ thinking: level }).catch(
-                                                    (e) =>
-                                                        note.set({
-                                                            text: messageOf(e),
-                                                            tone: 'error',
-                                                        }),
-                                                ),
-                                        )
-                                    }
-                                />
-                            </View>
-                        </View>
-                        <View
-                            style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: S.lg,
-                                paddingHorizontal: S.lg,
-                                paddingVertical: S.md,
-                                borderTopWidth: 1,
-                                borderColor: C().border,
-                            }}
-                        >
-                            <View style={{ flex: 1, gap: z(2) }}>
-                                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                                    sedge's default model
-                                </Text>
-                                <Text
-                                    style={{ fontSize: T.meta, color: C().fg2 }}
-                                >{`${nameOf(daemonSetting().id)} · ${(THINKING_WORDS[daemonSetting().level ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. Agents, signals and channels use it unless they have their own.`}</Text>
-                            </View>
-                            <Button
-                                label="Change"
-                                onPress={() =>
-                                    pickModel(
-                                        (models()?.available ?? []).map((m) => m.id),
-                                        daemonSetting().id,
-                                        (id) =>
-                                            id &&
-                                            setDefault(
-                                                `${id}${daemonSetting().level ? `:${daemonSetting().level}` : ''}`,
-                                            ),
-                                    )
-                                }
-                            />
-                            <Button
-                                label="Thinking…"
-                                onPress={() => {
-                                    const { id } = daemonSetting();
-                                    if (id)
-                                        pickThinking(daemonSetting().level, (level) =>
-                                            setDefault(`${id}:${level}`),
-                                        );
-                                }}
-                            />
-                        </View>
-                        <LocalModels />
-                        <Endpoints onAdded={chooseModelIfNone} />
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-                            <Text
-                                style={{
-                                    flex: 1,
-                                    fontSize: T.title,
-                                    fontWeight: '600',
-                                    color: C().fg,
-                                }}
-                            >
-                                AI model providers
-                            </Text>
-                            <Text
-                                style={{ fontSize: T.meta, color: C().fg3 }}
-                            >{`${providers().filter(signedIn).length} of ${providers().length} signed in`}</Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-                            <View
-                                style={{
-                                    flex: 1,
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: S.sm,
-                                    height: z(32),
-                                    paddingHorizontal: S.sm + 2,
-                                    borderRadius: R.sm,
-                                    backgroundColor: C().sunken,
-                                    borderWidth: 1,
-                                    borderColor: C().border,
-                                }}
-                            >
-                                <Icon name="search" size={13} color={C().fg3} />
-                                <Input
-                                    value={query()}
-                                    onChange={({ value }) => query.set(value)}
-                                    placeholder="Search providers"
+            <If
+                when={finding()}
+                else={
+                    <Scroll style={{ flex: 1 }}>
+                        <View style={{ alignItems: 'center', padding: S.xl }}>
+                            <View style={{ width: '100%', maxWidth: z(720), gap: S.lg }}>
+                                <View
                                     style={{
-                                        flex: 1,
-                                        fontSize: T.ui,
-                                        padding: 0,
-                                        borderWidth: 0,
-                                        backgroundColor: 'transparent',
-                                        color: C().fg,
-                                        placeholderColor: C().fg3,
+                                        borderWidth: 1,
+                                        borderColor: C().border,
+                                        borderRadius: R.md,
+                                        backgroundColor: C().raised,
                                     }}
-                                />
-                            </View>
-                            <Button
-                                label={onlySignedIn() ? 'Signed in ✓' : 'Signed in'}
-                                tone={onlySignedIn() ? 'primary' : 'plain'}
-                                onPress={() => onlySignedIn.set(!onlySignedIn())}
-                            />
-                        </View>
-                        <If when={note()}>
-                            <Text
-                                style={{
-                                    fontSize: T.meta,
-                                    color: note()?.tone === 'error' ? DANGER : SEDGE,
-                                }}
-                            >
-                                {note()?.text ?? ''}
-                            </Text>
-                        </If>
-                        <View
-                            style={{
-                                borderWidth: 1,
-                                borderColor: C().border,
-                                borderRadius: R.md,
-                                backgroundColor: C().raised,
-                            }}
-                        >
-                            <Each of={list()} key={(p: ModelProvider) => p.id}>
-                                {(p, i) => <ProviderRow p={p} first={() => i() === 0} />}
-                            </Each>
-                            <If when={providers().length > 0 && list().length === 0}>
+                                >
+                                    <View
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: S.lg,
+                                            paddingHorizontal: S.lg,
+                                            paddingVertical: S.md,
+                                        }}
+                                    >
+                                        <View style={{ flex: 1, gap: z(2) }}>
+                                            <Text
+                                                style={{
+                                                    fontSize: T.ui,
+                                                    fontWeight: '600',
+                                                    color: C().fg,
+                                                }}
+                                            >
+                                                New chats
+                                            </Text>
+                                            <Text
+                                                style={{ fontSize: T.meta, color: C().fg2 }}
+                                            >{`${modelName(chatDefault().model, pi.models())} · ${(THINKING_WORDS[chatDefault().thinking ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. What a new chat starts on, here and in the terminal; change one chat from its composer.${differsFromSedge(chatDefault(), models()?.daemon) ? " Not the same as sedge's default model." : ''}`}</Text>
+                                        </View>
+                                        <If
+                                            when={differsFromSedge(chatDefault(), models()?.daemon)}
+                                        >
+                                            <Button
+                                                label="Use sedge's"
+                                                onPress={() =>
+                                                    void useSedgeDefault(models()?.daemon).catch(
+                                                        (e) =>
+                                                            note.set({
+                                                                text: messageOf(e),
+                                                                tone: 'error',
+                                                            }),
+                                                    )
+                                                }
+                                            />
+                                        </If>
+                                        <Button
+                                            label="Change"
+                                            onPress={() =>
+                                                pickChatModel(pi.models(), pickModel, (e) =>
+                                                    note.set({ text: messageOf(e), tone: 'error' }),
+                                                )
+                                            }
+                                        />
+                                        <Button
+                                            label="Thinking…"
+                                            onPress={() =>
+                                                pickThinking(
+                                                    chatDefault().thinking,
+                                                    (level) =>
+                                                        void setChatDefault({
+                                                            thinking: level,
+                                                        }).catch((e) =>
+                                                            note.set({
+                                                                text: messageOf(e),
+                                                                tone: 'error',
+                                                            }),
+                                                        ),
+                                                )
+                                            }
+                                        />
+                                    </View>
+                                </View>
                                 <View
                                     style={{
                                         flexDirection: 'row',
                                         alignItems: 'center',
-                                        gap: S.md,
-                                        padding: S.lg,
+                                        gap: S.lg,
+                                        paddingHorizontal: S.lg,
+                                        paddingVertical: S.md,
+                                        borderTopWidth: 1,
+                                        borderColor: C().border,
                                     }}
                                 >
-                                    <Text style={{ flex: 1, fontSize: T.ui, color: C().fg3 }}>
-                                        {query().trim()
-                                            ? `No provider matches “${query().trim()}”. A server of your own, such as Ollama or Azure, is an endpoint.`
-                                            : 'None signed in yet.'}
+                                    <View style={{ flex: 1, gap: z(2) }}>
+                                        <Text
+                                            style={{
+                                                fontSize: T.ui,
+                                                fontWeight: '600',
+                                                color: C().fg,
+                                            }}
+                                        >
+                                            sedge's default model
+                                        </Text>
+                                        <Text
+                                            style={{ fontSize: T.meta, color: C().fg2 }}
+                                        >{`${nameOf(daemonSetting().id)} · ${(THINKING_WORDS[daemonSetting().level ?? ''] ?? 'default').split(':')[0]!.toLowerCase()} thinking. Agents, signals and channels use it unless they have their own.`}</Text>
+                                    </View>
+                                    <Button
+                                        label="Change"
+                                        onPress={() =>
+                                            pickModel(
+                                                (models()?.available ?? []).map((m) => m.id),
+                                                daemonSetting().id,
+                                                (id) =>
+                                                    id &&
+                                                    setDefault(
+                                                        `${id}${daemonSetting().level ? `:${daemonSetting().level}` : ''}`,
+                                                    ),
+                                            )
+                                        }
+                                    />
+                                    <Button
+                                        label="Thinking…"
+                                        onPress={() => {
+                                            const { id } = daemonSetting();
+                                            if (id)
+                                                pickThinking(daemonSetting().level, (level) =>
+                                                    setDefault(`${id}:${level}`),
+                                                );
+                                        }}
+                                    />
+                                </View>
+                                <LocalModels />
+                                <Endpoints onAdded={chooseModelIfNone} />
+                                <View
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: S.sm,
+                                    }}
+                                >
+                                    <Text
+                                        style={{
+                                            flex: 1,
+                                            fontSize: T.title,
+                                            fontWeight: '600',
+                                            color: C().fg,
+                                        }}
+                                    >
+                                        AI model providers
                                     </Text>
-                                    <If when={query().trim()}>
-                                        <Button
-                                            label="Add an endpoint"
-                                            onPress={() =>
-                                                openEndpoint(
-                                                    endpointNamed(query()),
-                                                    chooseModelIfNone,
-                                                )
-                                            }
+                                    <Text
+                                        style={{ fontSize: T.meta, color: C().fg3 }}
+                                    >{`${providers().filter(signedIn).length} of ${providers().length} signed in`}</Text>
+                                </View>
+                                <View
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: S.sm,
+                                    }}
+                                >
+                                    <View
+                                        style={{
+                                            flex: 1,
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: S.sm,
+                                            height: z(32),
+                                            paddingHorizontal: S.sm + 2,
+                                            borderRadius: R.sm,
+                                            backgroundColor: C().sunken,
+                                            borderWidth: 1,
+                                            borderColor: C().border,
+                                        }}
+                                    >
+                                        <Icon name="search" size={13} color={C().fg3} />
+                                        <Input
+                                            value={query()}
+                                            onChange={({ value }) => query.set(value)}
+                                            placeholder="Search providers"
+                                            style={{
+                                                flex: 1,
+                                                fontSize: T.ui,
+                                                padding: 0,
+                                                borderWidth: 0,
+                                                backgroundColor: 'transparent',
+                                                color: C().fg,
+                                                placeholderColor: C().fg3,
+                                            }}
                                         />
+                                    </View>
+                                    <Button
+                                        label={onlySignedIn() ? 'Signed in ✓' : 'Signed in'}
+                                        tone={onlySignedIn() ? 'primary' : 'plain'}
+                                        onPress={() => onlySignedIn.set(!onlySignedIn())}
+                                    />
+                                </View>
+                                <If when={note()}>
+                                    <Text
+                                        style={{
+                                            fontSize: T.meta,
+                                            color: note()?.tone === 'error' ? DANGER : SEDGE,
+                                        }}
+                                    >
+                                        {note()?.text ?? ''}
+                                    </Text>
+                                </If>
+                                <View
+                                    style={{
+                                        borderWidth: 1,
+                                        borderColor: C().border,
+                                        borderRadius: R.md,
+                                        backgroundColor: C().raised,
+                                    }}
+                                >
+                                    <Each of={list()} key={(p: ModelProvider) => p.id}>
+                                        {(p, i) => <ProviderRow p={p} first={() => i() === 0} />}
+                                    </Each>
+                                    <If when={providers().length > 0 && list().length === 0}>
+                                        <View
+                                            style={{
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                gap: S.md,
+                                                padding: S.lg,
+                                            }}
+                                        >
+                                            <Text
+                                                style={{ flex: 1, fontSize: T.ui, color: C().fg3 }}
+                                            >
+                                                {query().trim()
+                                                    ? `No provider matches “${query().trim()}”. A server of your own, such as Ollama or Azure, is an endpoint.`
+                                                    : 'None signed in yet.'}
+                                            </Text>
+                                            <If when={query().trim()}>
+                                                <Button
+                                                    label="Add an endpoint"
+                                                    onPress={() =>
+                                                        openEndpoint(
+                                                            endpointNamed(query()),
+                                                            chooseModelIfNone,
+                                                        )
+                                                    }
+                                                />
+                                            </If>
+                                        </View>
+                                    </If>
+                                    <If when={providers().length === 0}>
+                                        <Text
+                                            style={{
+                                                fontSize: T.ui,
+                                                color: C().fg3,
+                                                padding: S.lg,
+                                            }}
+                                        >
+                                            Asking sedge for its providers…
+                                        </Text>
                                     </If>
                                 </View>
-                            </If>
-                            <If when={providers().length === 0}>
-                                <Text style={{ fontSize: T.ui, color: C().fg3, padding: S.lg }}>
-                                    Asking sedge for its providers…
-                                </Text>
-                            </If>
+                            </View>
                         </View>
+                    </Scroll>
+                }
+            >
+                <View style={{ flex: 1, alignItems: 'center', padding: S.lg }}>
+                    <View style={{ width: '100%', maxWidth: z(796), flex: 1, minHeight: 0 }}>
+                        <LocalModels />
                     </View>
                 </View>
-            </Scroll>
+            </If>
         </View>
     );
 }

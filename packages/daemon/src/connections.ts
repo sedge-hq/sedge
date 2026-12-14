@@ -35,7 +35,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { makeAccounts } from './accounts';
+import { makeAccounts, signInProvider } from './accounts';
 import { workspaceFor } from './agent-settings';
 import { answerApproval, ApprovalWatch } from './approval-answers';
 import { Notices } from './notices';
@@ -63,13 +63,17 @@ const ROUTE_KEY = 'route:main';
 /** The chat on one channel the user last wrote from. */
 const chatKey = (channel: string) => `route:channel:${channel}`;
 /** A message on a channel, as the outbox keeps it. */
-const sentKey = (channel: string, id: string) => `${channel}\n${id}`;
+const sentKey = (channel: string, id: string, instance?: string) => `${instance ?? channel}\n${id}`;
+/** A name can be reused after disconnect. Old messages, replies and event IDs
+ * belong to the original connection. Pre-existing connections keep their old IDs. */
+const instanceKey = (name: string) => `connection-id:${name}`;
 /** Who a contact's conversation is with: the channel, their chat on it, and their name. */
 const contactKey = (thread: string) => `contact:${thread}`;
 
 /** A contact's conversation with sedge, as the daemon keeps it (see `contactThread`). */
 export interface ContactChat {
     readonly channel: string;
+    readonly instance?: string;
     readonly to: string;
     readonly name: string;
     readonly trusted: boolean;
@@ -79,12 +83,15 @@ export interface ContactChat {
  * The conversation sedge has with one contact on a channel: the channel's own, with the contact's
  * chat after it, made safe for a thread name and kept unique.
  */
-export const contactThread = (agent: string, channel: string, from: string) => {
+export const contactThread = (agent: string, channel: string, from: string, instance?: string) => {
     const readable = from
         .replace(/@.*$/, '')
         .replace(/[^\w-]+/g, '')
         .slice(0, 40);
-    const hash = createHash('sha256').update(from).digest('hex').slice(0, 8);
+    const hash = createHash('sha256')
+        .update(instance ? `${instance}\n${from}` : from)
+        .digest('hex')
+        .slice(0, 8);
     return eventThread(agent, channel, `${readable || 'contact'}-${hash}`);
 };
 
@@ -95,6 +102,7 @@ const INVITE_TTL = 30 * 60_000;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 interface Live {
+    readonly instance: string | undefined;
     /** Changes when it's given to another agent. */
     entry: ConnectionEntry;
     readonly kind: Kind | undefined;
@@ -230,7 +238,14 @@ const kindInfo = (kind: Kind) =>
         name: kind.plugin.name,
         type: kind.plugin.kind,
         summary: kind.plugin.summary,
-        fields: kind.plugin.fields.map((field) => new FieldInfo(field)),
+        fields: kind.plugin.fields.map(
+            (field) =>
+                new FieldInfo(
+                    field.account
+                        ? { ...field, account: field.account.map(signInProvider) }
+                        : field,
+                ),
+        ),
         origin: kind.origin,
         ...(kind.plugin.actions?.length
             ? {
@@ -364,9 +379,13 @@ export class Connections extends Context.Service<
             readonly clientId?: string | undefined;
             readonly clientSecret?: string | undefined;
             readonly for?: ReadonlyArray<string> | undefined;
-        }) => Effect.Effect<{ readonly id: string; readonly url: string }, ConnectionError>;
+        }) => Effect.Effect<
+            { readonly id: string; readonly url: string; readonly userCode?: string },
+            ConnectionError
+        >;
         /** Waits for the browser to come back, keeps the account, and restarts what uses it. */
         readonly finishSignIn: (id: string) => Effect.Effect<AccountInfo, ConnectionError>;
+        readonly cancelSignIn: (id: string) => Effect.Effect<void>;
         /** Forgets an account; refused while a connection uses it. */
         readonly signOut: (name: string) => Effect.Effect<void, ConnectionError>;
     }
@@ -414,6 +433,23 @@ export class Connections extends Context.Service<
                 (level === 'info' ? console.log : console.warn)(`[connections] ${message}`);
             let kinds = yield* Effect.promise(() => discoverKinds(paths, report));
             const live = new Map<string, Live>();
+            // Never let overlapping Add/Remove requests clear a newer connection's state.
+            const editing = new Set<string>();
+            const change = <A>(name: string, work: Effect.Effect<A, ConnectionError>) =>
+                Effect.suspend(() => {
+                    if (editing.has(name))
+                        return fail(
+                            `"${name}" is already being changed. Try again once it finishes.`,
+                        );
+                    editing.add(name);
+                    return work.pipe(
+                        Effect.ensuring(
+                            Effect.sync(() => {
+                                editing.delete(name);
+                            }),
+                        ),
+                    );
+                });
             /** The connections whose settings name this account. */
             const usersOf = (account: string) =>
                 [...live.entries()]
@@ -546,6 +582,7 @@ export class Connections extends Context.Service<
                 if (!state?.running) return;
                 state.ending = true;
                 await state.running.stop().catch(() => undefined);
+                if (live.get(name) !== state) return;
                 state.running = undefined;
                 state.status = `ended: ${why}`;
                 noteStatus(name, state);
@@ -567,7 +604,9 @@ export class Connections extends Context.Service<
                 const state = live.get(name);
                 if (!state || state.ending) return;
                 state.ending = true;
-                setTimeout(() => void end(name, why), 0);
+                setTimeout(() => {
+                    if (live.get(name) === state) void end(name, why);
+                }, 0);
             };
 
             /**
@@ -694,7 +733,10 @@ export class Connections extends Context.Service<
 
             const start = async (name: string, entry: ConnectionEntry) => {
                 const kind = kinds.get(entry.kind);
-                const state: Live = { entry, kind, status: 'starting' };
+                const instance = await run(kv.get(instanceKey(name)));
+                const eventKey = (key: string | undefined) =>
+                    instance && key !== undefined ? `${instance}:${key}` : key;
+                const state: Live = { entry, kind, status: 'starting', instance };
                 live.set(name, state);
                 if (!kind) {
                     state.status = `${entry.kind} is not installed (sedge install ${entry.kind})`;
@@ -732,7 +774,9 @@ export class Connections extends Context.Service<
                             noteStatus(name, state);
                         },
                         memoGet: (key) => run(kv.get(memo(key))),
-                        memoSet: (key, value) => run(kv.set(memo(key), value)),
+                        memoSet: async (key, value) => {
+                            if (live.get(name) === state) await run(kv.set(memo(key), value));
+                        },
                         // Only the accounts its settings name, for the scopes its kind declared.
                         accessToken: async (account, scopes) => {
                             const may = signedIn.allowed.get(account);
@@ -748,7 +792,7 @@ export class Connections extends Context.Service<
                         ...(Option.isSome(mcpBridge) ? { mcp: mcpBridge.value.forKinds } : {}),
                         happened: async (happening: Happening) => {
                             const { entry } = state;
-                            if (state.ending) return;
+                            if (state.ending || live.get(name) !== state) return;
                             if (past(entry.until)) {
                                 endSoon(name, `until ${entry.until}`);
                                 return;
@@ -880,7 +924,7 @@ export class Connections extends Context.Service<
                                     );
                             }
                             const burst = (going?.count ?? 0) + 1;
-                            const externalId = happening.key ?? randomUUID();
+                            const externalId = eventKey(happening.key) ?? randomUUID();
                             const created = await enqueue({
                                 source: name,
                                 externalId,
@@ -911,13 +955,15 @@ export class Connections extends Context.Service<
                             if (created && entry.once) endSoon(name, 'once');
                         },
                         received: async (event: Message | Picked) => {
+                            if (live.get(name) !== state) return;
                             // A contact's message: their own conversation, answered to their chat.
                             // The user's chat and route stay as they were.
                             if (event._tag === 'Message' && event.contact) {
                                 const owner = state.entry.agent ?? MAIN;
-                                const thread = contactThread(owner, name, event.from);
+                                const thread = contactThread(owner, name, event.from, instance);
                                 const contact: ContactChat = {
                                     channel: name,
+                                    ...(instance ? { instance } : {}),
                                     to: event.from,
                                     // Their own words for their name: one short line.
                                     name:
@@ -931,7 +977,7 @@ export class Connections extends Context.Service<
                                 const said = `${event.text}${describeFiles(event.files)}`.trim();
                                 await enqueue({
                                     source: name,
-                                    externalId: event.key,
+                                    externalId: eventKey(event.key),
                                     thread,
                                     prompt: contactPrompt(name, contact, said),
                                     untrusted: !contact.trusted,
@@ -957,18 +1003,21 @@ export class Connections extends Context.Service<
                                     ? withQuote(
                                           said,
                                           repliedTo,
-                                          await run(outbox.sentAs(sentKey(name, repliedTo.id))),
+                                          await run(
+                                              outbox.sentAs(sentKey(name, repliedTo.id, instance)),
+                                          ),
                                           state.entry.agent ?? MAIN,
                                       )
                                     : { prompt: said, untrusted: false };
                             await enqueue({
                                 source: name,
-                                externalId: event.key,
+                                externalId: eventKey(event.key),
                                 prompt: quoted.prompt,
                                 untrusted: quoted.untrusted,
                             });
                         },
                         claim: async (code) => {
+                            if (live.get(name) !== state) return false;
                             const invite = invites.get(code);
                             if (!invite || invite.name !== name || invite.expires < Date.now()) {
                                 return false;
@@ -999,7 +1048,7 @@ export class Connections extends Context.Service<
             const startAll = Effect.promise(async () => {
                 const config = await loadConfig(paths);
                 for (const [name, entry] of Object.entries(config.connections ?? {})) {
-                    if (!live.get(name)?.running) await start(name, entry);
+                    if (!editing.has(name) && !live.get(name)?.running) await start(name, entry);
                 }
             });
             yield* startAll;
@@ -1044,6 +1093,7 @@ export class Connections extends Context.Service<
                 const contact = via ? undefined : await contactOf(thread);
                 if (contact) {
                     const state = live.get(contact.channel);
+                    if (state?.instance !== contact.instance) return;
                     return state?.running?.deliver
                         ? { state, to: contact.to, label: undefined, contact }
                         : undefined;
@@ -1133,6 +1183,30 @@ export class Connections extends Context.Service<
                 name === MAIN
                     ? Effect.succeed(true)
                     : Effect.promise(async () => Boolean((await loadConfig(paths)).agents?.[name]));
+
+            // A pause or restart keeps its place. Explicit removal forgets pairings,
+            // file snapshots, recent events and each per-value filter window.
+            const forgetConnection = async (name: string) => {
+                for (const [code, invite] of invites)
+                    if (invite.name === name) invites.delete(code);
+                for (const slot of bursts.keys())
+                    if (slot === name || slot.startsWith(name + ':')) bursts.delete(slot);
+                await run(
+                    Effect.gen(function* () {
+                        for (const key of [
+                            instanceKey(name),
+                            chatKey(name),
+                            endedKey(name),
+                            recentKey(name),
+                        ])
+                            yield* kv.delete(key);
+                        for (const group of ['memo', 'changes', 'throttle'])
+                            yield* kv.deleteGroup(`${group}:${name}`);
+                        const last = yield* kv.get(ROUTE_KEY);
+                        if (last && JSON.parse(last).channel === name) yield* kv.delete(ROUTE_KEY);
+                    }),
+                );
+            };
 
             const connect = Effect.fn('Connections.connect')(function* (
                 input: {
@@ -1231,6 +1305,13 @@ export class Connections extends Context.Service<
                 };
                 const invite = yield* Effect.tryPromise({
                     try: async () => {
+                        if ((await loadConfig(paths)).connections?.[input.name])
+                            throw new Error(
+                                `"${input.name}" is already connected. Disconnect it first.`,
+                            );
+                        // An older version may have left a disconnected watch's state behind.
+                        await forgetConnection(input.name);
+                        await run(kv.set(instanceKey(input.name), randomUUID()));
                         for (const [field, value] of Object.entries(input.secrets)) {
                             await secrets.set(`${input.name}.${field}`, value);
                         }
@@ -1254,6 +1335,7 @@ export class Connections extends Context.Service<
                         if (!entry && !live.has(name))
                             throw new Error(`Nothing is called "${name}".`);
                         await stop(name);
+                        await forgetConnection(name);
                         for (const field of entry?.secrets ?? []) {
                             await secrets.delete(`${name}.${field}`).catch(() => undefined);
                         }
@@ -1506,8 +1588,8 @@ export class Connections extends Context.Service<
                 list,
                 kinds: Effect.sync(() => [...kinds.values()].map(kindInfo)),
                 check,
-                connect,
-                disconnect,
+                connect: (input) => change(input.name, connect(input)),
+                disconnect: (name) => change(name, disconnect(name)),
                 invite: (name) =>
                     Effect.tryPromise({
                         try: () => newInvite(name),
@@ -1515,7 +1597,7 @@ export class Connections extends Context.Service<
                     }),
                 addKind,
                 reloadKinds,
-                update,
+                update: (name, changes) => change(name, update(name, changes)),
                 recent,
                 test,
                 actions,
@@ -1549,7 +1631,7 @@ export class Connections extends Context.Service<
                             return Array.isArray(ids) && channel !== undefined
                                 ? ids
                                       .filter((id): id is string => typeof id === 'string')
-                                      .map((id) => sentKey(channel, id))
+                                      .map((id) => sentKey(channel, id, target.state.instance))
                                 : [];
                         },
                         catch: (error) => new Error(describe(error)),
@@ -1610,9 +1692,11 @@ export class Connections extends Context.Service<
                     }),
                 finishSignIn: (id) =>
                     Effect.tryPromise({
-                        try: async () => accountInfo((await accounts.finish(id)).name),
+                        try: async (signal) =>
+                            accountInfo((await accounts.finish(id, signal)).name),
                         catch: (error) => new ConnectionError({ message: describe(error) }),
                     }),
+                cancelSignIn: (id) => Effect.sync(() => accounts.cancel(id)),
                 signOut: (name) =>
                     Effect.tryPromise({
                         try: async () => {

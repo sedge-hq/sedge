@@ -3,17 +3,27 @@
 // gives the page, FinishSignIn waits for it) and the daemon keeps the tokens in the keychain. The
 // providers come from the daemon: the ones installed kinds sign in with (Kinds: every setting with
 // `account`), each with what uses it. A client ID and secret the user types go only into the RPC.
-import { Clipboard, Scroll, signal, Text, View } from 'nsh';
+import { Clipboard, Image, Scroll, signal, Text, View } from 'nsh';
+import { kindMark, markSource } from './brand';
+import { Working } from './sprout';
 import { Input } from 'nsh/base';
 import { Icon } from './glyphs';
 import { openExternal } from './run';
-import { accounts, connections, daemon, kinds, refreshSettings, type Account } from './store';
+import {
+    accounts,
+    accountProviders,
+    connections,
+    daemon,
+    kinds,
+    refreshSettings,
+    type Account,
+} from './store';
 import { connectorsTab } from './screens/connectors';
 import { screen } from './shell';
 import { Popup } from './popup';
 import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from './theme';
 import { Button, Muted } from './ui';
-import { BUILT_IN } from './builtin-providers';
+import { mergeProviders, newAccountName, type Found } from './builtin-providers';
 import {
     customProvider,
     NO_ADVANCED,
@@ -28,29 +38,9 @@ import {
 
 export { featureOf, permissionPoints } from './oauth-words';
 
-/** A provider, and what uses it: the installed features that sign in with it (none: not used yet). */
-type Found = { provider: Provider; usedBy: string[] };
-
-/** Every provider sedge can sign in to here: the installed kinds', scopes merged, with what uses each. */
+/** A service may be available before its first connector is installed. */
 export function providers(): Found[] {
-    const by = new Map<string, Found>();
-    for (const p of BUILT_IN)
-        by.set(p.name, { provider: { ...p, scopes: [...p.scopes] }, usedBy: [] });
-    for (const kind of kinds())
-        for (const field of kind.fields as Array<{ account?: Provider[] }>)
-            for (const p of field.account ?? []) {
-                const found = by.get(p.name) ?? { provider: { ...p, scopes: [] }, usedBy: [] };
-                // What installed kinds say wins over the built-in description.
-                if (found.usedBy.length === 0)
-                    found.provider = { ...p, scopes: found.provider.scopes };
-                found.provider.scopes = [...new Set([...found.provider.scopes, ...p.scopes])];
-                const feature = featureOf(kind.name, kind.summary);
-                if (!found.usedBy.includes(feature)) found.usedBy.push(feature);
-                by.set(p.name, found);
-            }
-    return [...by.values()].sort(
-        (a, b) => Number(b.usedBy.length > 0) - Number(a.usedBy.length > 0),
-    );
+    return mergeProviders(accountProviders(), kinds());
 }
 
 /** What uses an account, in plain words: its connections' features. */
@@ -83,7 +73,8 @@ type Step =
     | { at: 'choose' }
     | { at: 'details'; found: Found; again: boolean; message?: string }
     | { at: 'custom'; message?: string }
-    | { at: 'waiting'; found: Found; url: string; name: string }
+    | { at: 'starting'; found: Found }
+    | { at: 'waiting'; found: Found; id: string; url: string; name: string; userCode?: string }
     | { at: 'done'; account: Account };
 
 export const accountSheet = signal<Step | null>(null);
@@ -109,8 +100,31 @@ const setAdvanced = (change: Partial<CustomAdvanced>) =>
 let attempt = 0;
 let rowId = 0;
 
+const cancelSignIn = (id: string) => daemon.call('CancelSignIn', { id }).catch(() => undefined);
+export function closeAccountSheet() {
+    attempt++;
+    const current = accountSheet();
+    if (current?.at === 'waiting') void cancelSignIn(current.id);
+    accountSheet.set(null);
+    clientSecret.set('');
+}
+
+function chooseProvider(found: Found) {
+    clientId.set('');
+    clientSecret.set('');
+    advanced.set(false);
+    name.set(newAccountName(found.provider.name, accounts()));
+    accountSheet.set({ at: 'details', found, again: false });
+}
+export function addServiceAccount(provider: string) {
+    const found = providers().find((f) => f.provider.name === provider);
+    if (found) chooseProvider(found);
+    else addAccount();
+}
+
 /** Opens the sheet: at the provider list, or straight at a provider (Sign in again). */
 export function addAccount(again?: { name: string; provider: string }) {
+    if (accountSheet()) closeAccountSheet();
     name.set(again?.name ?? '');
     clientId.set('');
     clientSecret.set('');
@@ -135,20 +149,31 @@ function openCustom() {
 
 async function start(found: Found, accountName: string, isCustom = false) {
     const mine = ++attempt;
+    const previous = accountSheet();
+    const again = previous?.at === 'details' && previous.again;
     const client = clientId().trim()
         ? {
               clientId: clientId().trim(),
               ...(clientSecret().trim() ? { clientSecret: clientSecret().trim() } : {}),
           }
         : {};
+    accountSheet.set({ at: 'starting', found });
+    clientSecret.set('');
     try {
-        const { id, url } = await daemon.call<{ id: string; url: string }>('StartSignIn', {
+        const { id, url, userCode } = await daemon.call<{
+            id: string;
+            url: string;
+            userCode?: string;
+        }>('StartSignIn', {
             name: accountName,
             provider: found.provider,
             ...client,
         });
-        clientSecret.set('');
-        accountSheet.set({ at: 'waiting', found, url, name: accountName });
+        if (mine !== attempt) {
+            void cancelSignIn(id);
+            return;
+        }
+        accountSheet.set({ at: 'waiting', found, id, url, name: accountName, userCode });
         if (openBrowser()) void openExternal(url);
         const account = await daemon.call<Account>('FinishSignIn', { id });
         if (mine !== attempt) return;
@@ -158,7 +183,7 @@ async function start(found: Found, accountName: string, isCustom = false) {
         if (mine !== attempt) return;
         const message = messageOf(e);
         accountSheet.set(
-            isCustom ? { at: 'custom', message } : { at: 'details', found, again: false, message },
+            isCustom ? { at: 'custom', message } : { at: 'details', found, again, message },
         );
     }
 }
@@ -289,7 +314,9 @@ function OwnApp(props: { provider: () => Provider; intro: string }) {
                     />
                 </View>
             </If>
-            <Redirect host={() => p().loopback ?? '127.0.0.1'} port={() => p().port} />
+            <If when={p().name !== 'github' || !!clientSecret()}>
+                <Redirect host={() => p().loopback ?? '127.0.0.1'} port={() => p().port} />
+            </If>
             <Label>Client ID</Label>
             <Input
                 value={clientId()}
@@ -297,7 +324,11 @@ function OwnApp(props: { provider: () => Provider; intro: string }) {
                 placeholder="Client ID"
                 style={field()}
             />
-            <Label>Client secret (optional)</Label>
+            <Label>
+                {p().name === 'github'
+                    ? 'Client secret (only if Device Flow is off)'
+                    : 'Client secret (optional)'}
+            </Label>
             <Input
                 masked
                 value={clientSecret()}
@@ -315,12 +346,7 @@ function ProviderChoice(props: { f: () => Found }) {
     return (
         <View
             role="button"
-            onPress={() => {
-                clientId.set('');
-                clientSecret.set('');
-                advanced.set(false);
-                accountSheet.set({ at: 'details', found: f(), again: false });
-            }}
+            onPress={() => chooseProvider(f())}
             style={{
                 flexDirection: 'row',
                 gap: S.md,
@@ -343,9 +369,13 @@ function ProviderChoice(props: { f: () => Found }) {
                     backgroundColor: C().raised,
                 }}
             >
-                <Text style={{ fontSize: T.ui, fontWeight: '700', color: C().fg2 }}>
-                    {f().provider.title.slice(0, 1)}
-                </Text>
+                <Image
+                    src={markSource(
+                        f().provider.name in CONSOLE ? kindMark(f().provider.name) : 'key',
+                        C().fg,
+                    )}
+                    style={{ width: z(18), height: z(18) }}
+                />
             </View>
             <View style={{ flex: 1, gap: z(2) }}>
                 <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
@@ -378,10 +408,58 @@ function Actions(props: { children: any }) {
     );
 }
 
-const validName = () => /^[a-z0-9][a-z0-9-]*$/.test(name());
+const validName = () => /^[a-z0-9][a-z0-9-]{0,39}$/.test(name());
+
+function DeviceCode(props: { code: string }) {
+    const copied = signal(false);
+    return (
+        <>
+            <Title>Enter this code on GitHub</Title>
+            <Muted>
+                Use it only at github.com/login/device. Check the app and permissions before you
+                approve.
+            </Muted>
+            <View
+                style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: S.md,
+                    borderWidth: 1,
+                    borderColor: C().border,
+                    borderRadius: R.md,
+                    padding: S.md,
+                    backgroundColor: C().sunken,
+                }}
+            >
+                <Text
+                    style={{
+                        fontSize: z(22),
+                        fontFamily: 'monospace',
+                        fontWeight: '600',
+                        color: C().fg,
+                        flex: 1,
+                        userSelect: 'text',
+                    }}
+                >
+                    {props.code}
+                </Text>
+                <Button
+                    label={copied() ? 'Copied' : 'Copy code'}
+                    icon="copy"
+                    onPress={() => {
+                        void Clipboard.writeText(props.code);
+                        copied.set(true);
+                        setTimeout(() => copied.set(false), 1500);
+                    }}
+                />
+            </View>
+            <Working label="Waiting for GitHub…" />
+        </>
+    );
+}
 
 export function AccountSheet() {
-    const close = () => (attempt++, accountSheet.set(null), clientSecret.set(''));
+    const close = closeAccountSheet;
     const step = () => accountSheet()!;
     // A provider with no client ID of its own, and none an account already uses: the user's own app.
     const ownApp = (f: Found) =>
@@ -419,9 +497,9 @@ export function AccountSheet() {
                                     <>
                                         <Title>Add a service account</Title>
                                         <Muted>
-                                            Sign in once; everything that uses the service shares
-                                            the account. Your browser does the signing in, and sedge
-                                            keeps it in your keychain.
+                                            Choose a service to sign in through your browser. You
+                                            can use one account for several connections. Sedge keeps
+                                            the sign-in in your keychain.
                                         </Muted>
                                         {list.map((f) => (
                                             <ProviderChoice f={() => f} />
@@ -436,8 +514,8 @@ export function AccountSheet() {
                                                 }}
                                             >
                                                 <Muted>
-                                                    Nothing installed signs in yet. Mail and
-                                                    Calendar do (Google or Microsoft).
+                                                    Add Mail for Google or Microsoft, or add GitHub
+                                                    to follow repository updates.
                                                 </Muted>
                                                 <View style={{ alignSelf: 'flex-start' }}>
                                                     <Button
@@ -513,14 +591,16 @@ export function AccountSheet() {
                                                 : notUsedYet(f.provider.name)}
                                         </Muted>
                                         <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                            {permissionPoints(f.provider.scopes)}
+                                            {f.provider.name === 'github' &&
+                                            !f.provider.scopes.length
+                                                ? 'Sign in with your GitHub username. Private repositories need separate permission.'
+                                                : permissionPoints(f.provider.scopes)}
                                         </Text>
                                         <If when={f.provider.name === 'slack'}>
                                             <Muted>
-                                                It signs in as you: sedge reads and posts in Slack
-                                                under your name, not as a bot. The Slack channel
-                                                still needs its xapp- token (for Socket Mode),
-                                                pasted in Connectors.
+                                                sedge reads and posts in Slack under your name. The
+                                                Slack channel also needs an app token starting with
+                                                xapp- for Socket Mode.
                                             </Muted>
                                         </If>
                                         <If when={s.message}>
@@ -528,6 +608,7 @@ export function AccountSheet() {
                                         </If>
                                         <Label>Account name</Label>
                                         <Input
+                                            disabled={s.again}
                                             value={name()}
                                             onChange={({ value }) =>
                                                 name.set(value.toLowerCase().replace(/\s+/g, '-'))
@@ -535,6 +616,14 @@ export function AccountSheet() {
                                             placeholder={`work, personal, ${f.provider.name}`}
                                             style={field()}
                                         />
+                                        <If
+                                            when={
+                                                !s.again &&
+                                                accounts().some((a) => a.name === name())
+                                            }
+                                        >
+                                            <Problem message="This name belongs to a saved account. Pick a different name or sign in again from the saved account." />
+                                        </If>
                                         <If
                                             when={own}
                                             else={
@@ -593,7 +682,12 @@ export function AccountSheet() {
                                                 label="Sign in"
                                                 tone="primary"
                                                 disabled={
-                                                    !validName() || (own && !clientId().trim())
+                                                    !validName() ||
+                                                    (!s.again &&
+                                                        accounts().some(
+                                                            (a) => a.name === name(),
+                                                        )) ||
+                                                    (own && !clientId().trim())
                                                 }
                                                 onPress={() => void start(f, name())}
                                             />
@@ -933,13 +1027,30 @@ export function AccountSheet() {
                                     </>
                                 );
                             }
+                            case 'starting':
+                                return (
+                                    <>
+                                        <Working
+                                            label={`Connecting to ${s.found.provider.title}…`}
+                                        />
+                                        <Actions>
+                                            <Button label="Cancel" onPress={close} />
+                                        </Actions>
+                                    </>
+                                );
                             case 'waiting':
                                 return (
                                     <>
-                                        <Title>Waiting for the browser…</Title>
-                                        <Muted>{`Sign in to ${s.found.provider.title} there and allow sedge. This carries on by itself when you're done.`}</Muted>
+                                        {s.userCode ? (
+                                            <DeviceCode code={s.userCode} />
+                                        ) : (
+                                            <>
+                                                <Title>Waiting for the browser…</Title>
+                                                <Muted>{`Sign in to ${s.found.provider.title} there. Come back here when you’re done.`}</Muted>
+                                            </>
+                                        )}
                                         <Text style={{ fontSize: T.meta, color: C().fg3 }}>
-                                            If the browser didn't open:
+                                            If the browser didn’t open, use this address.
                                         </Text>
                                         <Text
                                             style={{
@@ -1013,7 +1124,7 @@ export function devAccount(cmd: {
     if (cmd.open) addAccount();
     if (cmd.provider) {
         const found = providers().find((f) => f.provider.name === cmd.provider);
-        if (found) accountSheet.set({ at: 'details', found, again: false });
+        if (found) chooseProvider(found);
     }
     if (cmd.custom) {
         openCustom();

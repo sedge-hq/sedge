@@ -5,7 +5,54 @@ import {
     readAnswer,
     readProblems,
     parseMcpList,
+    serverPackage,
+    serverArguments,
+    serverSource,
+    serverStatus,
 } from '../src/mcp-words';
+
+describe('adding a package without a command line', () => {
+    it('shows the installed package across platforms without hiding custom commands', () => {
+        expect(
+            serverSource(
+                '/Applications/Sedge.app/Contents/MacOS/sedge x --bun @sample/files@2 /My Folder',
+            ),
+        ).toBe('@sample/files@2 /My Folder');
+        expect(
+            serverSource(
+                String.raw`C:\Program Files\Sedge\sedge.exe x --bun @sample/files C:\Notes`,
+            ),
+        ).toBe(String.raw`@sample/files C:\Notes`);
+        expect(serverSource('my-program x --bun option')).toBe('my-program x --bun option');
+    });
+    it('keeps the version and quoted paths when someone pastes setup instructions', () => {
+        const source = String.raw`npx -y @sample/files@1.2.1 "C:\Users\My Files" --read-only`;
+        expect(serverPackage(source)).toEqual({
+            package: '@sample/files@1.2.1',
+            args: [String.raw`C:\Users\My Files`, '--read-only'],
+        });
+        expect(serverPackage("npm:notes-mcp '/home/me/My Notes'")).toEqual({
+            package: 'notes-mcp',
+            args: ['/home/me/My Notes'],
+        });
+        expect(serverArguments('"/path with spaces/my-server" --flag')).toEqual([
+            '/path with spaces/my-server',
+            '--flag',
+        ]);
+    });
+    it('refuses incomplete quotes, unsupported flags and a web address as a package', () => {
+        for (const text of [
+            'npx -y',
+            'npx --package foo',
+            'https://example.com/mcp',
+            'notes "incomplete',
+            'npm install sample',
+            './tool',
+        ]) {
+            expect(serverPackage(text)).toBeUndefined();
+        }
+    });
+});
 
 // As pi writes it (dist/extensions/mcp: reportProblems).
 const REPORT = [
@@ -65,21 +112,61 @@ describe("a chat's MCP problems", () => {
 });
 
 describe("Connectors' list of MCP servers", () => {
+    const basic = {
+        scope: 'global',
+        transport: 'python status.py',
+        tools: [],
+        exposure: 'codemode',
+    };
+    it('never calls a disconnected server connected, even if its name contains "tools"', () => {
+        const { servers, errors } = parseMcpList(
+            JSON.stringify({
+                servers: [
+                    { ...basic, name: 'tools', state: 'not connected' },
+                    { ...basic, name: 'notes', state: 'connected', tools: ['read'] },
+                    { ...basic, name: 'other', state: 'disabled', scope: 'project' },
+                ],
+                errors: ['One more entry has invalid settings.'],
+            }),
+        );
+        expect(servers.map(serverStatus)).toEqual([
+            'Not connected',
+            'Connected, 1 tool',
+            'Turned off',
+        ]);
+        expect(errors).toEqual(['One more entry has invalid settings.']);
+        expect(servers[2]?.scope).toBe('project');
+    });
     it('shows a server that needs you to sign in, apart from the one before it', () => {
-        const servers = parseMcpList(
-            [
-                'deploy-watch: connected, 3 tools (codemode, global)',
-                '  python deploy_watch.py',
-                '  tools: sample, require_result, rollback',
-                'elevenlabs: needs sign-in (codemode, global)',
-                '  https://api.elevenlabs.io/v1/mcp',
-                '  sign in with: sedge mcp login elevenlabs',
-            ].join('\n'),
+        const { servers } = parseMcpList(
+            JSON.stringify({
+                servers: [
+                    {
+                        ...basic,
+                        name: 'deploy-watch',
+                        state: 'connected',
+                        tools: ['sample', 'require_result', 'rollback'],
+                        transport: 'python deploy_watch.py',
+                    },
+                    {
+                        ...basic,
+                        name: 'elevenlabs',
+                        state: 'needs-auth',
+                        transport: 'https://api.elevenlabs.io/v1/mcp',
+                    },
+                ],
+                errors: [],
+            }),
         );
         expect(servers.map((s) => [s.name, s.state, s.target, s.error])).toEqual([
             ['deploy-watch', 'connected', 'python deploy_watch.py', null],
             ['elevenlabs', 'sign-in', 'https://api.elevenlabs.io/v1/mcp', null],
         ]);
         expect(servers[0]!.toolNames).toEqual(['sample', 'require_result', 'rollback']);
+    });
+    it('does not mistake a failed or incomplete report for an empty list', () => {
+        expect(() => parseMcpList('')).toThrow();
+        expect(() => parseMcpList('{"errors":[]}')).toThrow();
+        expect(() => parseMcpList('{"servers":[{"name":"one"}],"errors":[]}')).toThrow();
     });
 });

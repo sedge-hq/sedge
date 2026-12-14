@@ -22,7 +22,7 @@ import {
     makeChat,
     sessions,
 } from './sessions';
-import { newChats, screen, type Screen } from './shell';
+import { hasTabStrip, newChats, screen, selectedThread, type Screen } from './shell';
 import * as list from './tab-list';
 import type { Open, Tab } from './tab-list';
 
@@ -35,6 +35,7 @@ export const activeTab = () => state().active;
 /** The tabs you were on, most recent first: closing the one in front goes back to the one before. */
 let recent: string[] = [];
 effect(() => {
+    hasTabStrip.set(tabs().length > 1);
     const id = state().active;
     if (id) recent = [id, ...recent.filter((r) => r !== id)].slice(0, 50);
 });
@@ -45,8 +46,14 @@ let ids = 0;
 const newId = () => `${Date.now().toString(36)}${(++ids).toString(36)}`;
 
 /** Each open chat's session: made when its tab first comes to the front. */
-const chats = new Map<string, PiSession>();
-export const sessionOf = (tab: Tab) => chats.get(tab.id);
+// A tab can render before activate() gives it a session. Wake title and status
+// readers then, so they subscribe to the new chat's messages and activity.
+const chats = signal<ReadonlyMap<string, PiSession>>(new Map());
+const forget = (id: string) => {
+    const next = new Map(untracked(chats));
+    if (next.delete(id)) chats.set(next);
+};
+export const sessionOf = (tab: Tab) => chats().get(tab.id);
 export const fileOf = (tab: Tab) => sessionOf(tab)?.sessionFile() ?? tab.file ?? null;
 
 /** Answering, or running a command you gave it with `!`. */
@@ -85,7 +92,7 @@ function wake(chat: PiSession, file: string | null) {
 const AWAKE = 4;
 const usedAt = new Map<PiSession, number>();
 function rest() {
-    const idle = [...chats.values()].filter(
+    const idle = [...chats().values()].filter(
         (chat) =>
             chat !== front() &&
             chat.state() === 'ready' &&
@@ -105,16 +112,16 @@ function watchChat(tab: string, chat: PiSession) {
     effect(() => {
         const busy = works(chat);
         untracked(() => {
-            if (was && !busy && chats.get(tab) === chat && activeTab() !== tab)
+            if (was && !busy && chats().get(tab) === chat && activeTab() !== tab)
                 unread.set({ ...unread(), [tab]: true });
         });
         was = busy;
     });
 }
 
-const owned = (chat: PiSession) => [...chats.values()].includes(chat);
+const owned = (chat: PiSession) => [...chats().values()].includes(chat);
 const give = (tab: Tab, chat: PiSession) => {
-    chats.set(tab.id, chat);
+    chats.set(new Map(untracked(chats)).set(tab.id, chat));
     watchChat(tab.id, chat);
 };
 
@@ -142,6 +149,7 @@ export function activate(id: string) {
     }
     state.set({ ...state(), active: id });
     if (unread()[id]) unread.set({ ...unread(), [id]: false });
+    if (tab.page === 'conversations') selectedThread.set(tab.thread ?? 'main');
     screen.set((tab.page as Screen | undefined) ?? 'chat');
     rest();
 }
@@ -201,6 +209,19 @@ export async function openChatTab(folder: string | null, file?: string, fresh = 
     if (!file) newChats.set(newChats() + 1);
 }
 
+/** Keep the setup page visible while making a fresh chat. Only on a user
+ * action when the last chat is busy, so setup can't interrupt a response. */
+export function freshSetupChat() {
+    const tab: Tab = { id: newId(), folder: null, file: null };
+    const chat = makeChat();
+    give(tab, chat);
+    state.set({ ...state(), tabs: list.insert(state(), tab).tabs });
+    usedAt.set(chat, Date.now());
+    bringToFront(chat);
+    wake(chat, null);
+    rest();
+}
+
 /** Closed tabs, the last one first, for opening them again. */
 const closed = signal<Tab[]>([]);
 export const canReopen = () => closed().length > 0;
@@ -217,7 +238,7 @@ export function closeTabs(which: string[], end = false) {
             closed.set(
                 [{ ...tab, file, folder: chat?.folder() ?? tab.folder }, ...closed()].slice(0, 20),
             );
-        chats.delete(tab.id);
+        forget(tab.id);
         if (!chat) continue;
         // An empty one's own draft goes with it; the first one's stays, as the sidebar's Draft.
         if (!said(chat) && draftKey(chat) !== 'new') dropDraft(draftKey(chat));
@@ -278,6 +299,7 @@ export function reopenTab() {
     const [tab, ...rest] = closed();
     if (!tab) return;
     closed.set(rest);
+    if (tab.page === 'conversations') selectedThread.set(tab.thread ?? 'main');
     if (tab.page) return screen.set(tab.page as Screen);
     void openChatTab(tab.folder ?? null, tab.file ?? undefined);
 }
@@ -327,15 +349,20 @@ export async function startTabs() {
     );
     // Opened by something before this (a notification that started the app): that stays in front.
     const now = state();
+    const incoming = now.tabs.find((t) => t.id === now.active && t.page);
+    const alreadyOpen =
+        incoming?.page && kept.tabs.find((k) => list.samePage(k, incoming.page!, incoming.thread));
     state.set({
         tabs: [
             ...kept.tabs,
-            ...now.tabs.filter((t) => !kept.tabs.some((k) => k.page && k.page === t.page)),
+            ...now.tabs.filter(
+                (t) => !t.page || !kept.tabs.some((k) => list.samePage(k, t.page!, t.thread)),
+            ),
         ],
-        active: now.active,
+        active: alreadyOpen ? alreadyOpen.id : now.active,
     });
     mayStart.set(true);
-    const asked = tabs().find((t) => t.id === now.active && t.page);
+    const asked = tabs().find((t) => t.id === activeTab() && t.page);
     if (asked) return (activate(asked.id), wakeFront());
     const blank = tabs().find(isBlank);
     if (kept.active) {
@@ -343,7 +370,7 @@ export async function startTabs() {
         // Its chat is the one in front still, for a page that shows its model.
         if (blank && !hasDraft('new')) {
             state.set(list.without(state(), [blank.id]));
-            chats.delete(blank.id);
+            forget(blank.id);
         }
         activate(kept.active);
         wakeFront();
@@ -366,6 +393,7 @@ state.set({ tabs: [first], active: first.id });
 // Whoever shows a page or the chat (the sidebar, a notification, a command) sets `screen`.
 effect(() => {
     const to = screen();
+    const thread = to === 'conversations' ? selectedThread() : undefined;
     untracked(() => {
         const at = tabs().find((t) => t.id === activeTab());
         if (to === 'chat') {
@@ -376,10 +404,10 @@ effect(() => {
             else void openChatTab(null);
             return;
         }
-        if (at?.page === to) return;
-        const there = tabs().find((t) => t.page === to);
+        if (at && list.samePage(at, to, thread)) return;
+        const there = tabs().find((t) => list.samePage(t, to, thread));
         if (there) return activate(there.id);
-        const tab: Tab = { id: newId(), page: to };
+        const tab: Tab = { id: newId(), page: to, ...(thread ? { thread } : {}) };
         state.set(list.insert(state(), tab));
     });
 });

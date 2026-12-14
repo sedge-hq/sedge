@@ -1,5 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
+import { ExtensionBrief, ExtensionPlan } from './extension-guide';
+export { ExtensionBrief, ExtensionPlan };
 
 export * from './local-words';
 export * from './setup-words';
@@ -266,6 +268,7 @@ const Policy = Schema.Literals(['allow', 'ask', 'deny']);
 
 /** What an agent's unwatched runs may do without asking, key by key over sedge's `permissions`. */
 export const AgentPermissions = Schema.Struct({
+    mode: Schema.optional(Schema.Literals(['ask', 'auto', 'yolo'])),
     bash: Schema.optional(Policy),
     write: Schema.optional(Policy),
     mcp: Schema.optional(Policy),
@@ -751,6 +754,8 @@ export const LocalModelInfo = Schema.Struct({
 export type LocalModelInfo = typeof LocalModelInfo.Type;
 
 export const LocalDownload = Schema.Struct({
+    repo: Schema.String,
+    quant: Schema.String,
     id: Schema.String,
     name: Schema.String,
     /** `checking`: it's here, and being tried once. `paused` also after sedge restarted. */
@@ -769,6 +774,7 @@ export const LocalModelsInfo = Schema.Struct({
         /** What a model can use at full speed: the graphics card's, or its share of a Mac's. */
         fast: Schema.Number,
         graphics: Schema.Boolean,
+        mlx: Schema.optional(Schema.Boolean),
     }),
     /** Free on the disk the models go to. */
     free: Schema.Number,
@@ -781,6 +787,7 @@ export type LocalModelsInfo = typeof LocalModelsInfo.Type;
 
 /** A model on Hugging Face that can be downloaded, and how it would do here. */
 export const LocalModelHit = Schema.Struct({
+    format: Schema.optional(Schema.Literals(['gguf', 'mlx'])),
     repo: Schema.String,
     name: Schema.String,
     /** Who put it up. */
@@ -1446,6 +1453,11 @@ export class SedgeRpcs extends RpcGroup.make(
         success: Schema.Struct({ restart: Schema.Array(Schema.String) }),
         error: AgentError,
     }),
+    /** Write a guide for an installed extension. null keeps the local guide. */
+    Rpc.make('PlanExtensionSetup', {
+        payload: ExtensionBrief,
+        success: Schema.NullOr(ExtensionPlan),
+    }),
     /** A few-word title for a chat that starts with `text`, from the small `titleModel`. */
     Rpc.make('ChatTitle', {
         payload: { text: Schema.String },
@@ -1499,6 +1511,19 @@ export class SedgeRpcs extends RpcGroup.make(
         success: Schema.Array(LocalModelHit),
         error: AgentError,
     }),
+    /** Browse further, including results outside the first-run recommendations. */
+    Rpc.make('BrowseLocalModels', {
+        payload: {
+            query: Schema.String,
+            format: Schema.Literals(['gguf', 'mlx']),
+            cursor: Schema.optional(Schema.String),
+        },
+        success: Schema.Struct({
+            hits: Schema.Array(LocalModelHit),
+            next: Schema.optional(Schema.String),
+        }),
+        error: AgentError,
+    }),
     /** Starts downloading a model; it's used from `LocalModels` once it's there and runs. */
     Rpc.make('DownloadLocalModel', {
         payload: { repo: Schema.String, quant: Schema.String },
@@ -1544,11 +1569,12 @@ export class SedgeRpcs extends RpcGroup.make(
     /** Removes one, and its key. */
     Rpc.make('RemoveEndpoint', { payload: { id: Schema.String }, error: AgentError }),
     /** The accounts signed in to, and what uses each. */
+    /** The same registered service accounts are available before a connector is installed. */
+    Rpc.make('AccountProviders', { success: Schema.Array(ProviderInfo) }),
     Rpc.make('Accounts', { success: Schema.Array(AccountInfo), error: ConnectionError }),
     /**
-     * Starts signing in to an account (a new one, or again, adding scopes): the daemon listens on a
-     * loopback address and gives the page to open in the browser. The client ID is the provider's
-     * own when it has one, else this, else the one an account of the same provider already uses.
+     * Starts signing in to an account in the browser. GitHub's device flow also gives the
+     * user a short code to type there. The private device credential stays with the daemon.
      */
     Rpc.make('StartSignIn', {
         payload: {
@@ -1559,9 +1585,14 @@ export class SedgeRpcs extends RpcGroup.make(
             /** The kinds it's for, kept with the account to say what it's for. */
             for: Schema.optional(Schema.Array(Schema.String)),
         },
-        success: Schema.Struct({ id: Schema.String, url: Schema.String }),
+        success: Schema.Struct({
+            id: Schema.String,
+            url: Schema.String,
+            userCode: Schema.optional(Schema.String),
+        }),
         error: ConnectionError,
     }),
+    Rpc.make('CancelSignIn', { payload: { id: Schema.String } }),
     /** Waits until the browser comes back from a sign-in, and keeps the account. */
     Rpc.make('FinishSignIn', {
         payload: { id: Schema.String },

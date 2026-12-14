@@ -8,7 +8,8 @@ import {
 } from '@sedge-hq/core';
 import { PROTOCOL, type ConnectionInfo } from '@sedge-hq/protocol';
 import { Console, Effect } from 'effect';
-import { access, constants } from 'node:fs/promises';
+import { access, constants, lstat, stat } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { Daemon, DaemonLive, isListening } from './client';
 
@@ -145,6 +146,24 @@ const sandboxProblem = () => {
 
 const MARK = { ok: '✓', warn: '!', fail: '✗' } as const;
 
+/** A first run creates its home. Check the nearest existing parent without creating anything. */
+export async function canWriteHome(home: string) {
+    let path = resolve(home);
+    for (;;) {
+        try {
+            const entry = await lstat(path);
+            const directory = entry.isSymbolicLink() ? await stat(path).catch(() => null) : entry;
+            if (!directory?.isDirectory()) return false;
+            await access(path, constants.W_OK | constants.X_OK);
+            return true;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(path) === path)
+                return false;
+            path = dirname(path);
+        }
+    }
+}
+
 /** `sedge doctor`: looks, changes nothing, and exits non-zero when something is broken. */
 export const doctor = Effect.gen(function* () {
     const paths = sedgePaths();
@@ -153,12 +172,7 @@ export const doctor = Effect.gen(function* () {
             error: error instanceof Error ? error.message.split('\n')[0]! : String(error),
         })),
     );
-    const writable = yield* Effect.promise(() =>
-        access(paths.home, constants.W_OK).then(
-            () => true,
-            () => false,
-        ),
-    );
+    const writable = yield* Effect.promise(() => canWriteHome(paths.home));
     let observed: Observed = {
         config,
         home: { writable, path: paths.home },

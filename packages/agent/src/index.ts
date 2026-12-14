@@ -7,7 +7,12 @@ import {
     sedgeProviders,
     VERSION,
 } from '@sedge-hq/core';
-import { AgentRunError, type AgentEvent } from '@sedge-hq/protocol';
+import {
+    AgentRunError,
+    type AgentEvent,
+    type ExtensionBrief,
+    type ExtensionPlan,
+} from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Semaphore } from 'effect';
 import { join } from 'node:path';
 import { type ChatDefault, readChatDefault, writeChatDefault } from './chat-default';
@@ -251,6 +256,14 @@ export class Agent extends Context.Service<
             },
             AgentRunError
         >;
+        /** A tool-free explanation of the installed extension, using only the requested model. */
+        readonly extensionPlan: (input: ExtensionBrief) => Effect.Effect<
+            {
+                readonly plan: ExtensionPlan | null;
+                readonly spent?: { readonly tokens: number; readonly cost: number };
+            },
+            AgentRunError
+        >;
         /**
          * A sample event to test a workflow with, written by a model from `about` (its outline,
          * its signal, recent events): its text, the fields it carries, and the model.
@@ -424,6 +437,15 @@ export class Agent extends Context.Service<
                         catch: (cause) => new AgentRunError({ message: describe(cause) }),
                     });
 
+                const extensionPlan = (input: ExtensionBrief) =>
+                    Effect.tryPromise({
+                        try: async (signal) => (await open()).extensionPlan(input, signal),
+                        catch: () =>
+                            new AgentRunError({
+                                message: 'Couldn’t prepare a guide with this model.',
+                            }),
+                    });
+
                 const sample = (about: string, model?: string) =>
                     Effect.tryPromise({
                         try: async () => (await open()).sample(about, model),
@@ -511,6 +533,7 @@ export class Agent extends Context.Service<
                     decide,
                     decisionModels,
                     title,
+                    extensionPlan,
                     sample,
                     models,
                     chatDefault,

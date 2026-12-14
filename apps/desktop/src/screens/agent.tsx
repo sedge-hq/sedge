@@ -44,6 +44,7 @@ import { Button, Header, Muted } from '../ui';
 import { emojiOf } from '../apps';
 import { chooseLook } from '../look-sheet';
 import { selected } from './conversations';
+import { ApprovalChoice } from '../approval-choice';
 import { agentStatus } from './agents-page';
 import { Icon } from '../glyphs';
 import { loadCli } from './connectors';
@@ -66,8 +67,10 @@ export function openAgent(name: string) {
 const current = (): AgentInfo | undefined => agents().find((a) => a.name === agentPage());
 
 /** Saves some of its settings; the rest stay. The daemon's refusal shows on the page. */
-export async function save(change: Partial<AgentSettings> & { purpose?: string }) {
-    const a = current();
+type AgentChange = Partial<AgentSettings> & { purpose?: string };
+export const save = (change: AgentChange) => saveFor(current(), change);
+
+async function saveFor(a: AgentInfo | undefined, change: AgentChange) {
     if (!a) return;
     saving.set(true);
     problem.set('');
@@ -221,6 +224,8 @@ function NameList(props: {
 }
 
 function rows(a: AgentInfo): Record<string, Setting[]> {
+    // Menus can finish after the user has changed tabs. Save to the agent that opened them.
+    const save = (change: AgentChange) => saveFor(a, change);
     const cfg = config();
     const row = (group: string, title: string, detail: string, control?: () => any): Setting => ({
         section: 'Agent',
@@ -401,6 +406,41 @@ function rows(a: AgentInfo): Record<string, Setting[]> {
             ),
         ],
         Permissions: [
+            {
+                ...row(
+                    'Permissions',
+                    'Approvals',
+                    a.permissions?.mode
+                        ? 'This agent uses its own approval mode.'
+                        : 'This agent follows the background default.',
+                ),
+                below: () => (
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: S.sm,
+                            flexWrap: 'wrap',
+                        }}
+                    >
+                        <ApprovalChoice
+                            scope="mode"
+                            value={() => a.permissions?.mode ?? cfg.permissions?.mode ?? 'ask'}
+                            change={(value) =>
+                                void save({ permissions: withKey(a.permissions, 'mode', value) })
+                            }
+                        />
+                        <If when={!!a.permissions?.mode}>
+                            <Button
+                                label="Use default"
+                                onPress={() =>
+                                    void save({ permissions: withKey(a.permissions, 'mode', null) })
+                                }
+                            />
+                        </If>
+                    </View>
+                ),
+            },
             ...(['bash', 'write', 'mcp'] as const).map((key) => {
                 const s = policy(key);
                 const title = { bash: 'Shell commands', write: 'Writing files', mcp: 'MCP tools' }[
@@ -546,7 +586,7 @@ function rows(a: AgentInfo): Record<string, Setting[]> {
 export function AgentPage() {
     effect(() => {
         if (daemon.status() === 'connected') {
-            loadConfig();
+            void loadConfig();
             if (!mcpList().length) void loadCli();
         }
     });

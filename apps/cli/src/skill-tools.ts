@@ -1,3 +1,4 @@
+import { confirmChange } from './chat-permissions';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { SkillInfo, SkillPreview } from '@sedge-hq/protocol';
 import { Effect } from 'effect';
@@ -80,7 +81,7 @@ export const registerSkillTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'install_skill',
         label: 'Install skill',
         description:
-            "Install skills from GitHub: `source` is owner/repo (all its skills), owner/repo/skill (one, as skills.sh's ids are) or a GitHub URL; `skills` picks some of a repository's. The user reads each SKILL.md and confirms first.",
+            "Install skills from GitHub: `source` is owner/repo (all its skills), owner/repo/skill (one, as skills.sh's ids are) or a GitHub URL; `skills` picks some of a repository's.",
         parameters: Type.Object({
             source: Type.String(),
             skills: Type.Optional(Type.Array(Type.String())),
@@ -96,7 +97,9 @@ export const registerSkillTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
                 ? preview.success.filter((s) => params.skills!.includes(s.name))
                 : preview.success;
             if (chosen.length === 0) return text(`${params.source} has no skills to install.`);
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Install ${chosen.length === 1 ? `the skill "${chosen[0]!.name}"` : `${chosen.length} skills`} from ${params.source}?`,
                 `Skills are instructions the agent follows when a task calls for them; their files can include scripts it may run.\n\n${previewText(chosen)}`,
             );
@@ -117,10 +120,12 @@ export const registerSkillTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
     pi.registerTool({
         name: 'remove_skill',
         label: 'Remove skill',
-        description: "Remove one of the user's skills. The user confirms first.",
+        description: "Remove one of the user's skills.",
         parameters: Type.Object({ name: Type.String() }),
         execute: async (_id, params, _signal, _update, ctx) => {
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Remove the skill "${params.name}"?`,
                 'Its folder is deleted.',
             );

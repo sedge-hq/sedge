@@ -3,13 +3,12 @@
 Calendars for [sedge](https://sedge.sh), the always-on agent. One signal, **`calendar`**: it
 wakes sedge a while before each event, and, if you like, each morning with the day ahead.
 
-It reads the calendar's iCal address (`.ics`, or `webcal://`), which every calendar app gives:
+Use an existing iCal link (`.ics` or `webcal://`). In Google Calendar, find the secret address in
+iCal format in the calendar’s settings. In Outlook or iCloud, use a link you already share
+or a calendar intended for public access. Anyone with the link can read the events. Avoid
+publishing a private calendar.
 
-- **Google Calendar:** the calendar's settings → "Secret address in iCal format".
-- **iCloud:** share the calendar as a public calendar and copy its link.
-- **Outlook:** Settings → Calendar → Shared calendars → Publish a calendar.
-
-No login is needed. Anyone with the address can read the calendar, so it's kept in your keychain.
+Enter the link in sedge’s secret field. It stays in your keychain. No account sign-in is needed.
 
 - **`before`** (default `10 minutes`): how long before each event to wake sedge, with the event's
   title, times, place, organizer and notes. Several are fine (`1 day`, `10 minutes`).

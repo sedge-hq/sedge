@@ -1,6 +1,28 @@
+export { setupEvidence, linkGuide, type SetupGuide, type SetupStep } from './extension-brief';
+export { setupActions, exampleDraft, toolLabel, type SetupAction } from './extension-actions';
+export {
+    commandsForExtension,
+    extensionGuide,
+    registeredTools,
+    readExtensionTools,
+    setupDrafts,
+    type ExtensionTool,
+} from './extension-setup';
 export { sedgeHome, sedgePaths, type SedgePaths } from './paths';
 export { VERSION, isDevBuild, compareVersions } from './version';
 export { isCompiled, selfCommand, isProcessAlive } from './process';
+export {
+    extensionPage,
+    extensionTopics,
+    findExtensions,
+    type ExtensionHit,
+    type ExtensionPage,
+    type ExtensionTopic,
+    npmPackageName,
+    npmSourceName,
+    pastedSource,
+    weeklyDownloads,
+} from './extensions';
 export { LOGO } from './logo';
 export {
     CLI_PACKAGE,

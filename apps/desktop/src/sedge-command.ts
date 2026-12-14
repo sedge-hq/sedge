@@ -2,18 +2,24 @@
 // pages instead of the terminal dashboard: a tab opens Activity on it (or an agent's page, or
 // Memory); status, run, tell, approve, deny and stop call the daemon and say so in the chat; help
 // and an unknown word show the commands (packages/core sedge-help.ts, shared with the TUI).
+import { starterChoices } from '../../../packages/core/src/starters';
+import { chooseOption } from './modelpicker';
+import { pickAgent } from './agent-picker';
+import { startChat } from './screens/chat';
+import { front } from './sessions';
 import { SEDGE_TABS } from '../../../packages/core/src/sedge-help';
 import { tabPage } from './sedge-pages';
 import { daemonWords, stopNow } from './lifecycle';
 import { activityTab } from './screens/activity';
 import { openAgent } from './screens/agent';
 import { screen } from './shell';
-import { daemon, pi } from './store';
+import { daemon } from './store';
 
 const errorText = (e: unknown) =>
     (/"message":"((?:[^"\\]|\\.)*)"/.exec(String(e))?.[1] ?? String(e)).replace(/^Error: /, '');
 
 export async function sedgeCommand(args: string) {
+    const pi = front();
     const [sub = '', ...rest] = args.trim().split(/\s+/).filter(Boolean);
     if (sub === '' || (SEDGE_TABS as ReadonlyArray<string>).includes(sub)) {
         const page = tabPage(sub, rest[0]);
@@ -24,6 +30,23 @@ export async function sedgeCommand(args: string) {
         }
         return;
     }
+    if (sub === 'starters') {
+        const options = starterChoices();
+        return chooseOption(
+            'Pick an idea to edit before sending',
+            options.map((s, i) => ({
+                label: `${s.kind} · ${s.title}`,
+                value: String(i),
+                detail: s.detail,
+            })),
+            null,
+            (id) => {
+                const s = options[Number(id)];
+                if (s) startChat(s.prompt);
+            },
+        );
+    }
+    if (sub === 'tell' && !rest.length) return pickAgent();
     if (sub === 'status') {
         const w = daemonWords();
         return pi.note(`sedge: ${w.title}. ${w.detail}`);

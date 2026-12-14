@@ -3,8 +3,52 @@
 // marked. No NSH imports, so the tests can run it.
 
 import { fuzzyRanked } from './fuzzy';
+import { providerName } from './provider-words';
 
-export type ModelOption = { id: string; name: string; provider: string };
+export type ModelOption = {
+    id: string;
+    name: string;
+    provider: string;
+    contextWindow?: number;
+    reasoning?: boolean;
+    vision?: boolean;
+};
+
+export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/** A model id may itself have colons, including a tag that looks like a thinking level. */
+export const splitSetting = (
+    setting: string | null | undefined,
+    available?: readonly { id: string }[],
+) => {
+    if (!setting) return { id: null, level: null };
+    const at = setting.lastIndexOf(':');
+    const level = at > 0 ? setting.slice(at + 1) : '';
+    return THINKING_LEVELS.includes(level) && !available?.some((m) => m.id === setting)
+        ? { id: setting.slice(0, at), level }
+        : { id: setting, level: null };
+};
+
+export function chosenModel<T extends { id: string }>(
+    models: { daemon: string | null; available: readonly T[] } | null | undefined,
+) {
+    if (!models?.daemon) return undefined;
+    const id = splitSetting(models.daemon, models.available).id;
+    return models.available.find((m) => m.id === id);
+}
+
+export const providerLabel = (id: string) => providerName({ id, name: id });
+
+export function modelFeatures(m: ModelOption): string[] {
+    const context = m.contextWindow;
+    return [
+        m.reasoning ? 'Reasoning' : '',
+        m.vision ? 'Images' : '',
+        context
+            ? `${context >= 1_000_000 ? Math.round(context / 100_000) / 10 + 'M' : context >= 1000 ? Math.round(context / 1000) + 'k' : context} context`
+            : '',
+    ].filter(Boolean);
+}
 export type Row =
     | { kind: 'header'; key: string; label: string }
     | { kind: 'model'; key: string; option: ModelOption; current: boolean };
@@ -21,10 +65,19 @@ export function versionOf(option: ModelOption): { version: number[]; date: numbe
     return { version, date };
 }
 
+const versions = new WeakMap<ModelOption, ReturnType<typeof versionOf>>();
+function version(option: ModelOption) {
+    const known = versions.get(option);
+    if (known) return known;
+    const parsed = versionOf(option);
+    versions.set(option, parsed);
+    return parsed;
+}
+
 /** Newest first: a higher version, then a later date, then by name. */
 export function newestFirst(a: ModelOption, b: ModelOption): number {
-    const x = versionOf(a);
-    const y = versionOf(b);
+    const x = version(a);
+    const y = version(b);
     for (let i = 0; i < Math.max(x.version.length, y.version.length); i++) {
         const d = (y.version[i] ?? -1) - (x.version[i] ?? -1);
         if (d) return d;
@@ -48,41 +101,64 @@ export function modelRows(
     }: { query?: string; current?: string | null; recent?: string[]; first?: string[] },
 ): Row[] {
     const q = query.trim();
-    const ranked = fuzzyRanked(options, q, (m) => [m.name, m.provider, m.id]);
-    const shown = ranked.map((r) => r.item);
-    const rank = new Map(ranked.map((r) => [r.item.id, r.rank]));
-    const row = (section: string, option: ModelOption): Row => ({
-        kind: 'model',
-        key: `${section}:${option.id}`,
-        option,
-        current: option.id === current,
-    });
+    const named = new Map(options.map((m) => [m.id, m]));
+    const ranked = q
+        ? fuzzyRanked([...named.values()], q, (m) => [
+              m.name,
+              m.provider,
+              providerLabel(m.provider),
+              m.id,
+          ])
+        : [...named.values()].map((item) => ({ item, rank: 0 }));
     const rows: Row[] = [];
+    const taken = new Set<string>();
+    // Each model has one keyboard stop, including when it appears in multiple shortcuts.
+    const group = (section: string, label: string, list: ModelOption[]) => {
+        let started = false;
+        for (const option of list) {
+            if (taken.has(option.id)) continue;
+            if (!started) {
+                rows.push({ kind: 'header', key: `h:${section}`, label });
+                started = true;
+            }
+            rows.push({
+                kind: 'model',
+                key: `m:${option.id}`,
+                option,
+                current: option.id === current,
+            });
+            taken.add(option.id);
+        }
+    };
     if (!q) {
-        const byId = new Map(shown.map((m) => [m.id, m]));
-        const lately = recent.map((id) => byId.get(id)).filter((m): m is ModelOption => !!m);
-        if (lately.length) {
-            rows.push({ kind: 'header', key: 'h:recent', label: 'Recent' });
-            for (const m of lately.slice(0, 5)) rows.push(row('recent', m));
-        }
-        const yours = first.map((id) => byId.get(id)).filter((m): m is ModelOption => !!m);
-        if (yours.length) {
-            rows.push({ kind: 'header', key: 'h:first', label: 'Your models' });
-            for (const m of yours) rows.push(row('first', m));
-        }
+        const resolve = (ids: string[]) => [...new Set(ids)].flatMap((id) => named.get(id) ?? []);
+        const recentIds = current ? [current, ...recent] : recent;
+        const firstRows = resolve(recentIds).slice(0, 5);
+        group(
+            'recent',
+            firstRows.length === 1 && firstRows[0]?.id === current ? 'Current' : 'Recent',
+            firstRows,
+        );
+        group('first', 'Your models', resolve(first));
     }
-    // `shown` is best first, so a provider's first model is its closest match.
-    const closest = new Map<string, number>();
-    for (const m of shown)
-        if (!closest.has(m.provider)) closest.set(m.provider, rank.get(m.id) ?? 0);
-    const providers = [...closest.keys()].sort(
-        (a, b) => closest.get(a)! - closest.get(b)! || a.localeCompare(b),
+    const groups = new Map<string, typeof ranked>();
+    for (const match of ranked) {
+        if (taken.has(match.item.id)) continue;
+        const key = match.item.provider;
+        const list = groups.get(key);
+        if (list) list.push(match);
+        else groups.set(key, [match]);
+    }
+    const sorted = [...groups].sort(
+        ([a, x], [b, y]) => x[0]!.rank - y[0]!.rank || a.localeCompare(b),
     );
-    for (const provider of providers) {
-        rows.push({ kind: 'header', key: `h:${provider}`, label: provider });
-        const own = shown.filter((m) => m.provider === provider);
-        own.sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || newestFirst(a, b));
-        for (const m of own) rows.push(row(provider, m));
+    for (const [provider, matches] of sorted) {
+        matches.sort((a, b) => a.rank - b.rank || newestFirst(a.item, b.item));
+        group(
+            'provider:' + provider,
+            provider,
+            matches.map((m) => m.item),
+        );
     }
     return rows;
 }

@@ -46,8 +46,8 @@ import { checkWorkflow, removeWorkflow, saveWorkflow, workflowsUsing } from './w
 import { describePreview, findSkills, installFrom, previewSource, removeInstalled } from './skills';
 
 /**
- * What an agent may set up when you let it: agents, packages and signals. Every one of these calls
- * waits for your approval, whatever `permissions` say and whoever started the run (host.ts).
+ * What an agent may set up. Every mode validates the plan. The host decides whether the
+ * user reviews it or it runs directly, according to the agent's mode and any secret fields.
  * Channels aren't here: connecting one gives out a link that pairs an account with sedge, which is
  * for your screen.
  */
@@ -394,7 +394,7 @@ export const makeSetup = Effect.gen(function* () {
                 if ('refused' in found) return { refused: found.refused! };
                 return {
                     title: `Disconnect the signal "${name}"`,
-                    detail: `${describeConnection(found.found!)}\nIt stops, and its settings and secrets are deleted.`,
+                    detail: `${describeConnection(found.found!)}\nThis removes its settings, secrets and event log. Turn it off instead to keep your place.`,
                     run: () =>
                         connections.disconnect(name).pipe(
                             Effect.as(`Disconnected ${name}.`),

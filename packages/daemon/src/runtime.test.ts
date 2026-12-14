@@ -96,6 +96,7 @@ const setup = async (
                     { id: 'anthropic/claude-haiku-5-5', name: 'Claude Haiku 5.5' },
                     { id: 'openai/gpt-6-luna', name: 'GPT-6 Luna' },
                 ]),
+                extensionPlan: () => Effect.succeed({ plan: null }),
                 title: (text: string) => Effect.succeed({ title: text.slice(0, 20) }),
                 sample: () =>
                     Effect.succeed({ text: 'a sample', details: {}, model: 'test/sample' }),

@@ -72,6 +72,10 @@ const skipPiVersionCheck = () => {
  */
 const installEarlyHeader = (proto: object) => {
     const target = proto as {
+        options?: {
+            modelFallbackMessage?: string;
+            startupDiagnostics?: Array<{ type: string; message?: string }>;
+        };
         setupKeyHandlers?: (...args: Array<unknown>) => unknown;
         setExtensionHeader?: (factory: typeof sedgeHeader) => void;
     };
@@ -79,6 +83,15 @@ const installEarlyHeader = (proto: object) => {
     if (typeof original !== 'function' || typeof target.setExtensionHeader !== 'function') return;
     target.setupKeyHandlers = function (this: typeof target, ...args: Array<unknown>) {
         this.setExtensionHeader?.(sedgeHeader);
+        // This one startup diagnostic repeats the sign-in instructions from our header
+        // plus paths into the install folder. Keep real model errors and fallback warnings.
+        const signIn = 'No models available. Use /login ';
+        if (this.options?.modelFallbackMessage?.startsWith(signIn))
+            delete this.options.modelFallbackMessage;
+        if (Array.isArray(this.options?.startupDiagnostics))
+            this.options.startupDiagnostics = this.options.startupDiagnostics.filter(
+                (d) => d.type !== 'warning' || !d.message?.startsWith(signIn),
+            );
         return original.apply(this, args);
     };
 };

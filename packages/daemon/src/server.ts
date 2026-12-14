@@ -1,6 +1,7 @@
 import { BunSocketServer } from '@effect/platform-bun';
 import { Agent, fallbackTitle, type SignInStep } from '@sedge-hq/agent';
 import { applyChanges, EDITABLE, MODEL_KEYS, ON_RESTART } from './config-edit';
+import { builtInAccounts } from './accounts';
 import { judgeGoal } from './goals';
 import { memoryFiles } from './memory-files';
 import { dropEndpoint, endpointId, findModels, findServers, saveEndpoint } from './endpoints';
@@ -898,6 +899,7 @@ const HandlersLive = SedgeRpcs.toLayer(
             Invite: ({ name }) => connections.invite(name),
             AddKind: ({ name, code }) => connections.addKind(name, code),
             ReloadKinds: () => connections.reloadKinds,
+            AccountProviders: () => Effect.sync(builtInAccounts),
             Accounts: () => connections.accounts,
             ReadConfig: () =>
                 Effect.tryPromise({
@@ -938,6 +940,16 @@ const HandlersLive = SedgeRpcs.toLayer(
                                 message: error instanceof Error ? error.message : String(error),
                             }),
                     });
+                }),
+            PlanExtensionSetup: (input) =>
+                Effect.gen(function* () {
+                    // A single text transformation, without a conversation, tools or agent turn.
+                    const answer = yield* agent.extensionPlan(input).pipe(
+                        Effect.timeout('40 seconds'),
+                        Effect.orElseSucceed(() => null),
+                    );
+                    if (answer?.spent) yield* limits.spend(answer.spent);
+                    return answer?.plan ?? null;
                 }),
             ChatTitle: ({ text }) =>
                 Effect.gen(function* () {
@@ -1040,6 +1052,8 @@ const HandlersLive = SedgeRpcs.toLayer(
                     ),
                     Effect.mapError(localModelError),
                 ),
+            BrowseLocalModels: ({ query, format, cursor }) =>
+                localModels.browse(query, format, cursor).pipe(Effect.mapError(localModelError)),
             DownloadLocalModel: ({ repo, quant }) =>
                 localModels.download(repo, quant).pipe(
                     Effect.map((id) => ({ id })),
@@ -1155,6 +1169,7 @@ const HandlersLive = SedgeRpcs.toLayer(
                 connections.emit(name, details === undefined ? { text } : { text, details }),
             StartSignIn: (input) => connections.startSignIn(input),
             FinishSignIn: ({ id }) => connections.finishSignIn(id),
+            CancelSignIn: ({ id }) => connections.cancelSignIn(id),
             SignOut: ({ name }) => connections.signOut(name),
 
             // Answer first, then stop: the reply must leave before the socket closes.

@@ -1,5 +1,6 @@
 import type { Provider } from '@sedge-hq/kit';
 import { createHash, randomBytes } from 'node:crypto';
+import { github } from './providers';
 
 /** What a sign-in or a refresh gets back. */
 export interface Tokens {
@@ -93,6 +94,34 @@ const scopesOf = (scope: unknown) =>
 
 type TokenProvider = Pick<Provider, 'token' | 'lifetime' | 'tokenPath'>;
 
+const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+class PendingDevice extends Error {
+    constructor(readonly slowDown: boolean) {
+        super('Waiting for GitHub');
+    }
+}
+
+function deviceError(code: unknown) {
+    switch (code) {
+        case 'authorization_pending':
+        case 'slow_down':
+            return new PendingDevice(code === 'slow_down');
+        case 'access_denied':
+            return new SignInNeeded('Sign-in was declined on GitHub.');
+        case 'expired_token':
+        case 'incorrect_device_code':
+            return new SignInNeeded('The GitHub code expired. Start again for a new one.');
+        case 'device_flow_disabled':
+            return new SignInNeeded(
+                'Enable Device Flow in your GitHub OAuth app settings, or sign in with the client secret.',
+            );
+        case 'incorrect_client_credentials':
+            return new SignInNeeded('GitHub didn’t recognize this OAuth app. Check the client ID.');
+        default:
+            return new Error('GitHub couldn’t finish signing in. Start again.');
+    }
+}
+
 /** Posts a form to the token endpoint and reads its answer. */
 const tokenRequest = async (
     provider: TokenProvider,
@@ -106,6 +135,7 @@ const tokenRequest = async (
             accept: 'application/json',
         },
         body: new URLSearchParams(form),
+        ...(form.grant_type === DEVICE_GRANT ? { redirect: 'error' as const } : {}),
         signal: signal
             ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
             : AbortSignal.timeout(30_000),
@@ -129,6 +159,7 @@ const tokenRequest = async (
     const body: Fields = nested?.access_token ? { ...top, ...nested } : top;
     // Some answer an error with 200: GitHub with `error`, Slack with `ok: false`.
     if (!response.ok || !body.access_token || top.ok === false || top.error) {
+        if (form.grant_type === DEVICE_GRANT) throw deviceError(top.error);
         const why = `${top.error ?? `HTTP ${response.status}`}${top.error_description ? `: ${top.error_description}` : ''}`;
         if (top.error && SIGNED_OUT.has(top.error)) throw new SignInNeeded(why);
         throw new Error(`The provider refused: ${why}`);
@@ -153,7 +184,7 @@ const tokenRequest = async (
 };
 
 /** Who signed in, from the provider's identity address, asked with the new token. */
-const identify = async (provider: Provider, accessToken: string) => {
+const identify = async (provider: Provider, accessToken: string, signal?: AbortSignal) => {
     const identity = provider.identity;
     if (!identity) return undefined;
     try {
@@ -165,7 +196,9 @@ const identify = async (provider: Provider, accessToken: string) => {
                 // GitHub's API refuses requests without one.
                 'user-agent': 'sedge',
             },
-            signal: AbortSignal.timeout(15_000),
+            signal: signal
+                ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+                : AbortSignal.timeout(15_000),
         });
         if (!response.ok) return undefined;
         const body = (await response.json()) as { ok?: boolean };
@@ -181,11 +214,99 @@ const identify = async (provider: Provider, accessToken: string) => {
 export interface SignIn {
     /** Where to send the person's browser. */
     readonly url: string;
-    /** The tokens, once they've signed in and the browser came back. */
+    /** Only the short code meant for the user, never the device credential. */
+    readonly userCode?: string;
+    /** The tokens, once they've signed in. */
     readonly done: Promise<Tokens>;
-    /** Stops waiting, and closes the local address. */
+    /** Stops waiting and closes a local callback, if any. */
     readonly cancel: () => void;
 }
+
+/** GitHub OAuth apps can use a public client ID on its own. Never take the
+ * device, browser, token or identity endpoints from a third-party kind. */
+export const startGitHubDeviceSignIn = async (
+    clientId: string,
+    scopes: ReadonlyArray<string>,
+): Promise<SignIn> => {
+    const provider = github(scopes);
+    const response = await fetch('https://github.com/login/device/code', {
+        method: 'POST',
+        headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            accept: 'application/json',
+        },
+        body: new URLSearchParams({ client_id: clientId, scope: provider.scopes.join(' ') }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(30_000),
+    });
+    const reply = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    const { device_code: device, user_code: code, expires_in: expires, interval = 5 } = reply;
+    if (
+        !response.ok ||
+        reply.error ||
+        typeof device !== 'string' ||
+        !device ||
+        typeof code !== 'string' ||
+        !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code) ||
+        typeof expires !== 'number' ||
+        !Number.isSafeInteger(expires) ||
+        expires < 1 ||
+        typeof interval !== 'number' ||
+        !Number.isSafeInteger(interval) ||
+        interval < 1
+    )
+        throw deviceError(reply.error);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(
+        () => controller.abort(deviceError('expired_token')),
+        Math.min(900, expires) * 1000,
+    );
+    const wait = (ms: number) =>
+        new Promise<void>((resolve, reject) => {
+            const id = setTimeout(() => {
+                signal.removeEventListener('abort', aborted);
+                resolve();
+            }, ms);
+            function aborted() {
+                clearTimeout(id);
+                reject(signal.reason);
+            }
+            signal.addEventListener('abort', aborted, { once: true });
+        });
+    const poll = async (): Promise<Tokens> => {
+        let seconds = interval;
+        try {
+            for (;;) {
+                signal.throwIfAborted();
+                await wait(Math.min(seconds, 900) * 1000);
+                signal.throwIfAborted();
+                try {
+                    const tokens = await tokenRequest(
+                        provider,
+                        { client_id: clientId, device_code: device, grant_type: DEVICE_GRANT },
+                        signal,
+                    );
+                    const address = await identify(provider, tokens.accessToken, signal);
+                    signal.throwIfAborted();
+                    return address ? { ...tokens, address } : tokens;
+                } catch (error) {
+                    signal.throwIfAborted();
+                    if (!(error instanceof PendingDevice)) throw error;
+                    if (error.slowDown) seconds += 5;
+                }
+            }
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+    return {
+        url: 'https://github.com/login/device',
+        userCode: code,
+        done: poll(),
+        cancel: () => controller.abort(new SignInNeeded('The sign-in was cancelled.')),
+    };
+};
 
 const page = (title: string, detail: string) =>
     new Response(

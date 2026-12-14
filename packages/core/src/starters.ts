@@ -15,11 +15,57 @@ export interface Starter {
     readonly prompt: string;
 }
 
+/** Short, editable first messages. Choosing one leaves it in the composer. */
+export const FIRST_STEPS = [
+    {
+        title: 'Plan my day',
+        detail: 'Turn a list of things to do into a realistic schedule.',
+        icon: 'check',
+        prompt: 'Help me plan my day. Ask what I need to get done and how much time I have, then suggest a schedule with breaks.',
+    },
+    {
+        title: 'Watch for a change',
+        detail: 'Get a heads-up when a price drops or a page changes.',
+        icon: 'signal',
+        prompt: 'Help me set up a signal. Ask which page to watch, what change matters to me and where to let me know.',
+    },
+    {
+        title: 'Build a habit tracker',
+        detail: 'Make a small app with daily check-ins and a weekly view.',
+        icon: 'grid',
+        prompt: 'Make me a habit tracker app. Let me add habits, check them off for today, undo a check-in and review the last seven days. Keep my entries in records.',
+    },
+    {
+        title: 'Automate a routine',
+        detail: 'Turn a weekly task into a workflow that runs for you.',
+        icon: 'workflow',
+        prompt: 'Help me turn a task I repeat into a workflow. Ask what starts it, which steps I usually follow and what I want to receive at the end.',
+    },
+] as const;
+
 /** Quiet sounds, started the way WebKit allows: said once, used by the prompts that want sound. */
 const SOUNDS =
     'Small, quiet sounds synthesized with Web Audio, started on the first click or key press, with a sound toggle.';
 
 export const APP_STARTERS: ReadonlyArray<Starter> = [
+    {
+        title: 'Habit tracker',
+        icon: '🌱',
+        detail: 'Track streaks and check in each day',
+        prompt: 'Make a habit tracker app with my habits in rows, a heatmap of the last 26 weeks, streaks and a check-in button for today. Let me add habits, undo mistakes and keep my history in records.',
+    },
+    {
+        title: 'My week',
+        icon: '🚀',
+        detail: 'Count down to Friday and see tasks left',
+        prompt: 'Make an app for my week with a countdown to Friday evening, a progress ring for tasks done and a list I can add to and tick off. Save tasks in records. Give it a quiet night sky.',
+    },
+    {
+        title: 'Project board',
+        icon: '📌',
+        detail: 'Move cards from To do to Done',
+        prompt: 'Make a project board app with To do, Doing and Done columns. Let me add, rename, move and remove cards. Support both dragging and a keyboard-friendly menu. Save the cards and their order in records.',
+    },
     {
         title: 'Cover Flow',
         icon: '💿',
@@ -208,4 +254,12 @@ export const WORKFLOW_STARTERS: ReadonlyArray<Starter> = [
         detail: 'Tells you when a product drops below your price',
         prompt: "Make me a workflow called price-watch: every hour, check the price of a product page I give you, keep the last price, and tell me when it drops below my target price or by more than 10 percent, at most once a day. Start with an example product page and target I can change on the canvas, and say in the workflow's description how to point it at mine.",
     },
+];
+
+/** The same editable requests in /sedge starters on both surfaces. */
+export const starterChoices = () => [
+    ...FIRST_STEPS.map((s) => ({ ...s, kind: 'Try' })),
+    ...APP_STARTERS.map((s) => ({ ...s, kind: 'App' })),
+    ...DASHBOARD_STARTERS.map((s) => ({ ...s, kind: 'Dashboard' })),
+    ...WORKFLOW_STARTERS.map((s) => ({ ...s, kind: 'Workflow' })),
 ];

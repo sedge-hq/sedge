@@ -39,7 +39,8 @@ jobs:
                     - os: macos-latest
                       build: ${{ github.event_name == 'workflow_dispatch' && '--all' || '' }}
                       args: ${{ github.event_name == 'workflow_dispatch' && '--arch universal --sedge ../../dist/npm/sedge-darwin-arm64/bin --sedge-x64 ../../dist/npm/sedge-darwin-x64/bin' || '--arch arm64 --sedge ../../dist/npm/sedge-darwin-arm64/bin' }}
-                    - os: ubuntu-latest
+                    # Build against glibc 2.39. Newer runners produce binaries that fail on Debian 13.
+                    - os: ubuntu-24.04
                       build: ''
                       args: --sedge ../../dist/npm/sedge-linux-x64/bin
                     - os: windows-latest

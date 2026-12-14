@@ -6,6 +6,7 @@
 import { effect, Image, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { AlertDialog, Input } from 'nsh/base';
 import { addAccount } from '../accounts';
+import { showToast } from '../chatmeta';
 import {
     connectRequest,
     customRequest,
@@ -39,6 +40,7 @@ import {
 import { Popup } from '../popup';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
+import { Sprout } from '../sprout';
 import { startChat } from './chat';
 import { run } from './connectors';
 import { askNewAgent } from './new-agent';
@@ -88,14 +90,22 @@ export function openEdit(c: ConnectionInfo) {
 export async function remove(c: ConnectionInfo) {
     const { action } = await AlertDialog.show({
         title: `Remove ${c.name}?`,
-        description: `The ${c.type === 'unknown' ? 'connection' : c.type} stops, and its settings and secrets are deleted.`,
+        description:
+            c.type === 'signal'
+                ? 'This deletes the signal, its settings, credentials and event log. Turn it off instead to keep your place.'
+                : 'This deletes its settings, credentials and pairings. If you add it again, pair your accounts again.',
         actions: [
             { id: 'cancel', label: 'Cancel', role: 'cancel' },
             { id: 'remove', label: 'Remove', role: 'destructive' },
         ],
     });
     if (action !== 'remove') return;
-    await daemon.call('Disconnect', { name: c.name }).catch((e) => console.warn(String(e)));
+    try {
+        await daemon.call('Disconnect', { name: c.name });
+        showToast(`Removed ${c.name}.`);
+    } catch (e) {
+        showToast(`Couldn’t remove ${c.name}. ${messageOf(e)}`);
+    }
     await refresh();
 }
 
@@ -564,7 +574,7 @@ export function ConnectForm() {
                         <If when={!signalKind() && editing()}>
                             <Muted>
                                 A channel's settings change by connecting it again: remove it and
-                                add it with the new ones.
+                                add it with the new ones. You’ll need to pair it again.
                             </Muted>
                         </If>
                     </View>
@@ -658,10 +668,17 @@ function KindRow(props: {
                 backgroundColor: at() === props.index ? C().selected : 'transparent',
             }}
         >
-            <Image
-                src={markSource(props.mark ?? kindMark(props.name), C().fg)}
-                style={{ width: z(18), height: z(18), flexShrink: 0 }}
-            />
+            <If
+                when={adding() === props.name}
+                else={
+                    <Image
+                        src={markSource(props.mark ?? kindMark(props.name), C().fg)}
+                        style={{ width: z(18), height: z(18), flexShrink: 0 }}
+                    />
+                }
+            >
+                <Sprout size={18} />
+            </If>
             <View style={{ flex: 1, minWidth: 0, gap: z(2) }}>
                 <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
                     {props.title}

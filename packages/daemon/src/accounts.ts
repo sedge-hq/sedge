@@ -1,5 +1,16 @@
 import { type AccountEntry, loadConfig, type SedgePaths, updateConfig } from '@sedge-hq/core';
-import { type Client, refresh, type SignIn, SignInNeeded, startSignIn } from '@sedge-hq/oauth';
+import {
+    type Client,
+    github,
+    google,
+    microsoft,
+    slack,
+    refresh,
+    type SignIn,
+    SignInNeeded,
+    startSignIn,
+    startGitHubDeviceSignIn,
+} from '@sedge-hq/oauth';
 import type { ProviderInfo } from '@sedge-hq/protocol';
 import { randomUUID } from 'node:crypto';
 import type { SecretStore } from './secrets';
@@ -15,6 +26,42 @@ interface Stored {
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+const official = github();
+const isGitHub = (p: ProviderInfo) =>
+    p.name === official.name &&
+    p.authorize === official.authorize &&
+    p.token === official.token &&
+    p.identity?.url === official.identity?.url;
+
+/** A shared public registration uses the built-in endpoints and PKCE settings. Never
+ * redirect it through an extension's alternate identity service or extra parameters. */
+export const signInProvider = (provider: ProviderInfo): ProviderInfo => {
+    if (provider.clientId || provider.clientSecret) return provider;
+    if (isGitHub(provider)) {
+        const clientId = process.env.SEDGE_GITHUB_CLIENT_ID?.trim();
+        return clientId
+            ? { ...github(provider.scopes), clientId }
+            : { ...provider, help: official.help };
+    }
+    if (provider.identity || provider.pkce === false) return provider;
+    const builtin =
+        provider.name === 'google'
+            ? google(provider.scopes)
+            : provider.name === 'microsoft'
+              ? microsoft(provider.scopes)
+              : undefined;
+    if (!builtin || provider.authorize !== builtin.authorize || provider.token !== builtin.token)
+        return provider;
+    const clientId = (
+        builtin.name === 'google'
+            ? process.env.SEDGE_GOOGLE_CLIENT_ID
+            : process.env.SEDGE_MICROSOFT_CLIENT_ID
+    )?.trim();
+    return clientId ? { ...builtin, clientId } : provider;
+};
+
+export const builtInAccounts = () => [google(), microsoft(), github(), slack()].map(signInProvider);
 
 /** A scope given to an API (a URL), which the provider lists when it grants it. */
 const isApiScope = (scope: string) => /^https?:\/\//.test(scope);
@@ -136,7 +183,8 @@ export const makeAccounts = (
         readonly clientSecret?: string | undefined;
         readonly for?: ReadonlyArray<string> | undefined;
     }) => {
-        const { name, provider } = input;
+        const { name } = input;
+        const provider = signInProvider(input.provider);
         if (!NAME.test(name))
             throw new Error('Account names are lowercase letters, digits and dashes.');
         const accounts = await all();
@@ -145,13 +193,22 @@ export const makeAccounts = (
             throw new Error(
                 `"${name}" is a ${existing.title} account; give the ${provider.title} one another name.`,
             );
-        // The client: the one given, sedge's own, or the one this provider's accounts already use.
+        // Keep an existing account on the registration it was granted to, unless
+        // the user explicitly supplies another. New accounts prefer the app's ID.
+        const sameService = (entry: AccountEntry) =>
+            entry.provider === provider.name &&
+            entry.token === provider.token &&
+            entry.authorize === provider.authorize;
+        if (existing && !sameService(existing))
+            throw new Error(
+                'The sign-in service for this account changed. Use a new account name.',
+            );
         const sibling = existing
             ? ([name, existing] as const)
-            : Object.entries(accounts).find(([, entry]) => entry.provider === provider.name);
+            : Object.entries(accounts).find(([, entry]) => sameService(entry));
         const client: Client | undefined = input.clientId
             ? { clientId: input.clientId, clientSecret: input.clientSecret }
-            : provider.clientId
+            : !existing && provider.clientId
               ? { clientId: provider.clientId, clientSecret: provider.clientSecret }
               : sibling
                 ? {
@@ -165,7 +222,10 @@ export const makeAccounts = (
             );
         // Signing in again keeps what it had and adds what's new.
         const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
-        const signIn = startSignIn({ ...provider, scopes }, client);
+        const signIn =
+            isGitHub(provider) && !client.clientSecret
+                ? await startGitHubDeviceSignIn(client.clientId, scopes)
+                : startSignIn({ ...provider, scopes }, client);
         const id = randomUUID();
         signIns.set(id, {
             name,
@@ -177,15 +237,26 @@ export const makeAccounts = (
         // Forgotten if nobody comes for it.
         signIn.done
             .catch(() => undefined)
-            .finally(() => setTimeout(() => signIns.delete(id), 60_000));
-        return { id, url: signIn.url };
+            .finally(() => setTimeout(() => signIns.delete(id), 60_000).unref());
+        return { id, url: signIn.url, ...(signIn.userCode ? { userCode: signIn.userCode } : {}) };
     };
 
-    const finish = async (id: string) => {
+    const cancel = (id: string) => {
+        const pending = signIns.get(id);
+        signIns.delete(id);
+        pending?.signIn.cancel();
+    };
+
+    const finish = async (id: string, signal?: AbortSignal) => {
         const pending = signIns.get(id);
         if (!pending) throw new Error('No sign-in is waiting under that id; start again.');
-        const tokens = await pending.signIn.done;
-        signIns.delete(id);
+        const abort = () => cancel(id);
+        if (signal?.aborted) abort();
+        signal?.addEventListener('abort', abort, { once: true });
+        const tokens = await pending.signIn.done.finally(() =>
+            signal?.removeEventListener('abort', abort),
+        );
+        if (!signIns.delete(id)) throw new Error('The sign-in was cancelled.');
         const { name, provider, client } = pending;
         // What it's for: the kinds it was signed in for now, and before.
         const kinds = [...new Set([...((await all())[name]?.for ?? []), ...(pending.for ?? [])])];
@@ -199,7 +270,10 @@ export const makeAccounts = (
                 : {}),
             // What was asked for, less an API the person left unticked on the consent page.
             scopes: provider.scopes.filter(
-                (scope) => !granted || !isApiScope(scope) || granted.includes(scope),
+                (scope) =>
+                    !granted ||
+                    (!isGitHub(provider) && !isApiScope(scope)) ||
+                    granted.includes(scope),
             ),
             authorize: provider.authorize,
             token: provider.token,
@@ -273,6 +347,7 @@ export const makeAccounts = (
         accessToken,
         start,
         finish,
+        cancel,
         refused,
         remove,
         problem: (name: string) => problems.get(name),

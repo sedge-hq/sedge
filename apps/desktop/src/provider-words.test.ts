@@ -19,6 +19,16 @@ const provider = (
     models: 3,
 });
 
+test('a connected provider lists its models without asking for a key again', () => {
+    expect(
+        providerLine({
+            ...provider('local', 'Local', [{ type: 'api_key' }]),
+            models: 1,
+            signedIn: { type: 'api_key' },
+        }),
+    ).toBe('1 model');
+});
+
 test('the accounts most people have come first, by the names they know', () => {
     const all = [
         provider('zai', 'Z.AI'),

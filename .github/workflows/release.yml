@@ -123,6 +123,9 @@ jobs:
               with:
                   publish: bun run release
               env:
+                  SEDGE_GITHUB_CLIENT_ID: ${{ vars.SEDGE_GITHUB_CLIENT_ID }}
+                  SEDGE_GOOGLE_CLIENT_ID: ${{ vars.SEDGE_GOOGLE_CLIENT_ID }}
+                  SEDGE_MICROSOFT_CLIENT_ID: ${{ vars.SEDGE_MICROSOFT_CLIENT_ID }}
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
                   APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
@@ -150,7 +153,8 @@ jobs:
                 include:
                     - os: macos-latest
                       args: --arch universal --sedge ../../bins/sedge-darwin-arm64/bin --sedge-x64 ../../bins/sedge-darwin-x64/bin
-                    - os: ubuntu-latest
+                    # Build against glibc 2.39. Newer runners produce binaries that fail on Debian 13.
+                    - os: ubuntu-24.04
                       args: --sedge ../../bins/sedge-linux-x64/bin
                     - os: windows-latest
                       args: --sedge ../../bins/sedge-windows-x64/bin

@@ -15,8 +15,6 @@ export type Prefs = {
     projectInfo?: Record<string, { name?: string; emoji?: string; color?: string }>;
     /** Files mentioned in chats without a project, newest first. */
     recentFiles?: string[];
-    /** Per MCP server: whether what it returns counts as outside content (default yes). */
-    mcpOutside?: Record<string, boolean>;
     /** The welcome has been finished. */
     onboarded?: boolean;
     /** sedge starts at login (the launchd job). */
@@ -66,6 +64,7 @@ export type Prefs = {
 
 const file = config.files.prefs;
 export const prefs = signal<Prefs>({});
+export const enterMode = () => prefs().enterWhileBusy ?? 'steer';
 export const prefsLoaded: Promise<void> = readJson(file).then((saved) => {
     if (saved && typeof saved === 'object') prefs.set({ ...(saved as Prefs), ...prefs() });
 });

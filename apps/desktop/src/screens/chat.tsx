@@ -21,14 +21,16 @@ import { bindKeys } from '../keys';
 import { shortPaths } from '../config';
 import { listScroller } from '../list-scroll';
 import { isAligned } from '../sedge-pages';
+import { FIRST_STEPS } from '../../../../packages/core/src/starters';
+import { pickAgent } from '../agent-picker';
 import { SEDGE_HELP } from '../../../../packages/core/src/sedge-help';
 import { Button as Press, Dialog, TextView } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import { chats, clock, relative } from '../chats';
-import { AppView, reloadApp } from '../app-view';
+import { reloadApp } from '../app-view';
 import { appOf, dashboards, loadApps, openApp, openDashboard } from '../apps';
 import { madeBy, type Made } from '../made';
-import { SidePanel as AppPanel } from '../side-panel';
+import { activityLabel, chatRows, type Activity, type ChatRow } from '../chat-activity';
 import { loadWorkflows, openWorkflow } from './workflows';
 import { CommandBlock } from '../command-block';
 import { Icon, type IconName } from '../glyphs';
@@ -39,11 +41,12 @@ import {
     pickModelFor,
     pickPermissionsFor,
     pickThinkingFor,
-    THINKING_WORDS,
 } from '../pickers';
 import type { Item } from '../pi';
-import { suggest, submit, type SlashUi, type Suggestion } from '../slash';
-import { key, prefs, setPref, words } from '../prefs';
+import { openChatExtensions, suggest, submit, type SlashUi, type Suggestion } from '../slash';
+import { enterMode, key, prefs, setPref, words } from '../prefs';
+import { sendMode } from '../turn';
+import { TurnStatus } from '../turn-status';
 import { fuzzy, listFiles, mention, mentionAt, type Entry } from '../files';
 import { chooseOption } from '../modelpicker';
 import { SidePanel, panelOpen } from '../panel';
@@ -73,23 +76,24 @@ import {
 } from '../attachments';
 import { showToast } from '../chatmeta';
 import { bindDraft, drafts, saveDraft } from '../drafts';
-import { onboardingOpen } from '../onboarding';
+import { Sprout } from '../sprout';
+import { ChannelReminder, onboardingOpen } from '../onboarding';
 import { draftKey, front } from '../sessions';
 import { pi } from '../store';
 import { pointedLabels, withoutContext } from '../ask-places';
 import { chipLabel, pointedContext, type PointedPart } from '../point';
-import { besideFor, chatMoved } from '../tabs';
+import { activate, besideFor, chatMoved, openChatTab, sessionOf, tabs } from '../tabs';
 import { switcherOpen } from '../sidebar';
 import { C, R, S, SEDGE, T, z, DANGER, DANGER_EDGE } from '../theme';
 import { SecretField, TextField } from '../secret-field';
-import { Button, Chip, Composer, Header, IconButton, Tag, tip } from '../ui';
+import { Button, Chip, Composer, focusRing, Header, IconButton, Tag, tip } from '../ui';
 
 /** The readable column. */
 const COLUMN = 760;
 
 const ui: SlashUi = {
-    pickModel: () => pickModelFor(pi),
-    pickThinking: () => pickThinkingFor(pi),
+    pickModel: () => pickModelFor(front()),
+    pickThinking: () => pickThinkingFor(front()),
     pickPermissions,
     rewind: () => rewindPicker.set(true),
     findChat: () => switcherOpen.set(true),
@@ -98,7 +102,7 @@ const ui: SlashUi = {
 
 /** Ask first or run freely, for the chat in front (`/permissions`). */
 export function pickPermissions() {
-    pickPermissionsFor(pi);
+    pickPermissionsFor(front());
 }
 
 /** The composer's text, module-wide so the dev command file can type into it. */
@@ -128,6 +132,32 @@ export function startChat(text: string) {
     // The chat it opens comes to the front at once (the rest of opening it follows). Its draft is the
     // one to fill: another blank chat may be older and hold "new", so "new" may not be this one's.
     void openIn(null);
+    if (!text) return;
+    fillComposer(text);
+}
+
+/** Keep session-scoped setup (e.g. authorization) in the same chat whenever
+ * possible. Never turn a user's existing draft or attachments into a command. */
+export function prepareExtensionDraft(text: string) {
+    const tab = tabs().find((t) => !t.page && sessionOf(t) === front());
+    if (!text) {
+        if (tab) activate(tab.id);
+        else void openIn(null);
+        return;
+    }
+    if (
+        tab &&
+        !front().busy() &&
+        !chatDraft().trim() &&
+        !chatAttachments().length &&
+        !chatPointed()
+    )
+        activate(tab.id);
+    else void openChatTab(null, undefined, true);
+    fillComposer(text);
+}
+
+function fillComposer(text: string) {
     const key = chatKey();
     const draft = drafts()[key];
     const typed = draft?.text ?? '';
@@ -161,13 +191,7 @@ export async function attachFrom(e: {
 /** A message of yours being edited: sending forks before it and sends the new text. */
 export const editing = signal<{ id: string; text: string } | null>(null);
 /** While a run goes, Return does the chosen one (Settings → Chat) and ⌘↩ / Ctrl+↩ the other. */
-export const enterMode = () => prefs().enterWhileBusy ?? 'queue';
-const modeFor = (other: boolean): 'followUp' | 'steer' =>
-    (enterMode() === 'steer') !== other ? 'steer' : 'followUp';
-const busyHint = () => {
-    const [enter, alt] = enterMode() === 'steer' ? ['steer', 'queue'] : ['queue', 'steer'];
-    return `${words.enter} ${enter} · ${key('mod+enter')} ${alt} · ${key('escape')} stops`;
-};
+const modeFor = (other: boolean) => sendMode(enterMode(), other);
 /** DEV ONLY: show every message's hover row, for screenshots (no pointer to hover with). */
 export const revealActions = signal(false);
 
@@ -294,6 +318,7 @@ function Disclosure(props: {
     icon: IconName;
     label: () => string;
     tone?: () => string;
+    active?: () => boolean;
     children: any;
 }) {
     const open = () => !!unfolded()[props.id];
@@ -302,6 +327,8 @@ function Disclosure(props: {
         <View style={{ gap: S.xs }}>
             <Press
                 expanded={open()}
+                accessibilityLabel={props.label()}
+                focusVisibleStyle={focusRing()}
                 onPress={() => unfolded.set({ ...unfolded(), [props.id]: !open() })}
                 onMouseEnter={() => hover.set(true)}
                 onMouseLeave={() => hover.set(false)}
@@ -318,7 +345,12 @@ function Disclosure(props: {
                 }}
             >
                 <Icon name={open() ? 'chevronDown' : 'chevronRight'} size={12} color={C().fg3} />
-                <Icon name={props.icon} size={13} color={props.tone?.() ?? C().fg3} />
+                <If
+                    when={props.active?.()}
+                    else={<Icon name={props.icon} size={13} color={props.tone?.() ?? C().fg3} />}
+                >
+                    <Sprout size={15} />
+                </If>
                 <Text
                     style={{
                         fontSize: T.ui,
@@ -371,8 +403,9 @@ const isLong = (subject: string) => subject.length > 80 || subject.trim().includ
 
 /** A tool call, folded to one line; open, it shows what it was given and what it said. */
 function ToolLine(props: { item: () => Item }) {
-    const it = () => props.item() as Item & Record<string, any>;
-    const call = () => it() as Extract<Item, { kind: 'tool' }>;
+    const it = () => props.item() as Extract<Item, { kind: 'tool' }>;
+    const full = signal(false);
+    const output = () => it().output || (it().state === 'running' ? 'Running…' : '(no output)');
     return (
         <Disclosure
             id={it().id}
@@ -384,7 +417,7 @@ function ToolLine(props: { item: () => Item }) {
             }
         >
             <If
-                when={call().name === 'bash'}
+                when={it().name === 'bash'}
                 else={
                     <>
                         <If when={isLong(toolSubject(String(it().args)))}>
@@ -410,19 +443,24 @@ function ToolLine(props: { item: () => Item }) {
                                 userSelect: 'text',
                             }}
                         >
-                            {String(
-                                it().output ||
-                                    (it().state === 'running' ? 'running…' : '(no output)'),
-                            ).slice(-2000)}
+                            {full() ? output() : output().slice(-2000)}
                         </Text>
+                        <If when={output().length > 2000}>
+                            <View style={{ alignItems: 'flex-start', marginTop: S.sm }}>
+                                <Button
+                                    label={full() ? 'Show less' : 'Show all output'}
+                                    onPress={() => full.set(!full())}
+                                />
+                            </View>
+                        </If>
                     </>
                 }
             >
                 <CommandBlock
-                    id={call().id}
-                    command={() => toolSubject(call().args).trim()}
-                    output={() => call().output}
-                    state={() => call().state}
+                    id={it().id}
+                    command={() => toolSubject(it().args).trim()}
+                    output={() => it().output}
+                    state={() => it().state}
                 />
             </If>
         </Disclosure>
@@ -522,22 +560,27 @@ const CHECK_ROUNDS = 2;
  * What the layout check found on an app this chat just saved: sent back to the chat to fix, like
  * a person looking at it would, at most twice in a row.
  */
-function looked(name: string, problems: ReadonlyArray<string>, widths: ReadonlyArray<number>) {
-    const pending = pi.checking();
+function looked(
+    chat: ReturnType<typeof front>,
+    name: string,
+    problems: ReadonlyArray<string>,
+    widths: ReadonlyArray<number>,
+) {
+    const pending = chat.checking();
     if (!pending || pending.name !== name) return;
     if (!problems.length || pending.rounds >= CHECK_ROUNDS) {
-        pi.checking.set(null);
+        chat.checking.set(null);
         return;
     }
-    pi.checking.set({ name, rounds: pending.rounds + 1 });
+    chat.checking.set({ name, rounds: pending.rounds + 1 });
     const where = widths.length ? ` (at ${widths.join(', ')} points wide)` : '';
-    pi.prompt(
+    chat.prompt(
         `[Checked: sedge looked at the app "${name}" beside this chat${where}, and a person would see this is wrong:\n${problems.map((p) => `- ${p}`).join('\n')}\nFix it (read it with \`app\` if you need to) and save it again; say nothing about this check unless you can't fix something.]`,
     );
 }
 
 /** The app open beside the chat: live, so each change sedge saves shows as it's made. */
-function BesideApp(props: { name: string }) {
+export function PreviewHeader(props: { name: string }) {
     const app = () => appOf(props.name);
     // Closing it (or showing another app) stops pointing, and lets go of its parts.
     cleanup(() => {
@@ -547,101 +590,97 @@ function BesideApp(props: { name: string }) {
     // Just made: the list of apps may not have it yet.
     if (!app()) void loadApps();
     return (
-        <AppPanel id="chat-app" width={560}>
-            <View style={{ flex: 1 }}>
-                <View
-                    style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: S.xs,
-                        height: z(44),
-                        paddingLeft: S.md,
-                        paddingRight: S.sm,
-                        borderBottomWidth: 1,
-                        borderColor: C().border,
-                        flexShrink: 0,
-                    }}
-                >
-                    <Icon name="panel" size={16} color={C().fg2} />
-                    <Text
-                        style={{
-                            numberOfLines: 1,
-                            flex: 1,
-                            fontSize: T.ui,
-                            fontWeight: '600',
-                            color: C().fg,
-                        }}
-                    >
-                        {app()?.entry.title ?? props.name}
-                    </Text>
-                    <View
-                        tooltip={tip('Point at a part of the page to ask about it (Esc to stop)')}
-                    >
-                        <IconButton
-                            name="pick"
-                            label="Point at a part"
-                            active={besidePointing()}
-                            onPress={() => besidePointing.set(!besidePointing())}
-                        />
-                    </View>
-                    <View tooltip={tip('Reload the app')}>
-                        <IconButton
-                            name="retry"
-                            label="Reload the app"
-                            onPress={() => reloadApp(props.name)}
-                        />
-                    </View>
-                    <View tooltip={tip('Open in its own tab')}>
-                        <IconButton
-                            name="output"
-                            label="Open in its own tab"
-                            onPress={() => openApp(props.name)}
-                        />
-                    </View>
-                    <View tooltip={tip('Close')}>
-                        <IconButton name="x" label="Close" onPress={() => pi.beside.set(null)} />
-                    </View>
-                </View>
-                <If when={app()}>
-                    <AppView
-                        name={props.name}
-                        view="page"
-                        onOpen={() => openApp(props.name)}
-                        pointing={besidePointing}
-                        pointed={() =>
-                            chatPointed()?.app === props.name
-                                ? chatPointed()!.parts.map((p) => p.id)
-                                : []
-                        }
-                        onPoint={(part, more) => {
-                            // The part first: stopping says which parts keep their outline.
-                            if (part) {
-                                const had = chatPointed();
-                                const parts = had?.app === props.name ? had.parts : [];
-                                chatPointed.set({
-                                    app: props.name,
-                                    parts: [...parts.filter((p) => p.id !== part.id), part],
-                                });
-                            }
-                            if (!more) besidePointing.set(false);
-                            if (part) composer.field?.focus();
-                        }}
-                        onFix={(error) =>
-                            chatDraft.set(`The app's page shows this error: ${error}\nFix it.`)
-                        }
-                        onChecked={
-                            pi.checking()?.name === props.name
-                                ? (result) => looked(props.name, result.problems, result.widths)
-                                : undefined
-                        }
-                    />
-                </If>
+        <View
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.xs,
+                height: z(44),
+                paddingLeft: S.md,
+                paddingRight: S.sm,
+                borderBottomWidth: 1,
+                borderColor: C().border,
+                flexShrink: 0,
+            }}
+        >
+            <Icon name="panel" size={16} color={C().fg2} />
+            <Text
+                style={{
+                    numberOfLines: 1,
+                    flex: 1,
+                    fontSize: T.ui,
+                    fontWeight: '600',
+                    color: C().fg,
+                }}
+            >
+                {app()?.entry.title ?? props.name}
+            </Text>
+            <View tooltip={tip('Point at a part of the page to ask about it (Esc to stop)')}>
+                <IconButton
+                    name="pick"
+                    label="Point at a part"
+                    active={besidePointing()}
+                    onPress={() => besidePointing.set(!besidePointing())}
+                />
             </View>
-        </AppPanel>
+            <View tooltip={tip('Reload the app')}>
+                <IconButton
+                    name="retry"
+                    label="Reload the app"
+                    onPress={() => reloadApp(props.name)}
+                />
+            </View>
+            <View tooltip={tip('Open in its own tab')}>
+                <IconButton
+                    name="output"
+                    label="Open in its own tab"
+                    onPress={() => openApp(props.name)}
+                />
+            </View>
+            <View tooltip={tip('Close')}>
+                <IconButton name="x" label="Close" onPress={() => pi.beside.set(null)} />
+            </View>
+        </View>
     );
 }
 
-function ChatItem(props: { item: () => Item }) {
+export function pointAtPreview(name: string, part: PointedPart | null, more: boolean) {
+    if (part) {
+        const had = chatPointed();
+        const parts = had?.app === name ? had.parts : [];
+        chatPointed.set({ app: name, parts: [...parts.filter((p) => p.id !== part.id), part] });
+    }
+    if (!more) besidePointing.set(false);
+    if (part) composer.field?.focus();
+}
+
+export function previewCheck(name: string) {
+    const chat = front();
+    if (chat.checking()?.name !== name) return undefined;
+    return (result: { problems: ReadonlyArray<string>; widths: ReadonlyArray<number> }) =>
+        looked(chat, name, result.problems, result.widths);
+}
+
+function TranscriptRow(props: { item: () => ChatRow }) {
+    if (props.item().kind !== 'activity') return <ChatItem item={props.item as () => Item} />;
+    const group = props.item as () => Activity;
+    const calls = () => group().calls;
+    return (
+        <Disclosure
+            id={group().id}
+            icon="check"
+            label={() => activityLabel(calls())}
+            active={() => calls().some((call) => call.state === 'running')}
+            tone={() => C().fg2}
+        >
+            <Each of={calls()} key={(call: Item) => call.id}>
+                {(call) => <ToolLine item={call} />}
+            </Each>
+        </Disclosure>
+    );
+}
+
+export function ChatItem(props: { item: () => Item }) {
     // A row is kept while its item streams: read the item through the accessor so only the
     // expressions that show it run again.
     const kind = props.item().kind;
@@ -1054,8 +1093,11 @@ function ToolStatus(props: { id: string; since: number }) {
             | Extract<Item, { kind: 'tool' }>
             | undefined;
     const now = signal(Date.now());
-    const timer = setInterval(() => now.set(Date.now()), 1000);
-    cleanup(() => clearInterval(timer));
+    effect(() => {
+        if (tool()?.state !== 'running') return;
+        const timer = setInterval(() => now.set(Date.now()), 1000);
+        return () => clearInterval(timer);
+    });
     const lines = () =>
         String(tool()?.output ?? '')
             .trim()
@@ -1065,6 +1107,9 @@ function ToolStatus(props: { id: string; since: number }) {
     return (
         <View style={{ gap: S.xs }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <If when={tool()?.state === 'running'}>
+                    <Sprout size={16} />
+                </If>
                 <Text
                     style={{
                         fontSize: T.ui,
@@ -1080,7 +1125,7 @@ function ToolStatus(props: { id: string; since: number }) {
                         ? '✓ Done'
                         : tool()?.state === 'error'
                           ? '✗ It failed'
-                          : `${['◐', '◓', '◑', '◒'][Math.floor(now() / 400) % 4]} Working… ${Math.round((now() - props.since) / 1000)}s`}
+                          : `Working… ${Math.round((now() - props.since) / 1000)}s`}
                 </Text>
                 <If when={tool()?.state === 'error' || /failed|gave up/i.test(lines())}>
                     <Button
@@ -1104,51 +1149,6 @@ function ToolStatus(props: { id: string; since: number }) {
             </If>
         </View>
     );
-}
-
-const tick = signal(0);
-setInterval(() => tick.set((tick() + 1) % 3), 380);
-
-/** Three dots that pulse in turn where the reply will appear. */
-function Typing(props: { label: string }) {
-    return (
-        <View
-            style={{
-                alignSelf: 'flex-start',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: S.sm,
-                height: z(28),
-            }}
-        >
-            <View style={{ flexDirection: 'row', gap: z(4) }}>
-                {[0, 1, 2].map((i) => (
-                    <View
-                        style={{
-                            width: z(6),
-                            height: z(6),
-                            borderRadius: R.round(z(6)),
-                            backgroundColor: C().fg2,
-                            opacity: tick() === i ? 0.95 : 0.3,
-                        }}
-                    />
-                ))}
-            </View>
-            <Text style={{ fontSize: T.ui, color: C().fg3 }}>{props.label}</Text>
-        </View>
-    );
-}
-
-/** What the run is doing now, when nothing it streams shows that yet. */
-function working(): string | null {
-    if (!pi.busy()) return null;
-    const last = pi.items().at(-1);
-    if (!last || last.kind === 'user') return 'Working';
-    if (last.kind === 'tool' && last.state !== 'running') return 'Working';
-    if (last.kind === 'assistant' && !last.done && !last.text)
-        return last.thinking ? null : 'Working';
-    if (last.kind === 'assistant' && last.done) return 'Working';
-    return null;
 }
 
 type UserItem = Extract<Item, { kind: 'user' }>;
@@ -1256,6 +1256,9 @@ const SOURCE_COLOR: Record<NonNullable<Suggestion['source']>, string> = {
     missing: '#6e7681',
 };
 
+const needsModel = () =>
+    pi.state() === 'ready' && (pi.model() === '…' || /(^|\/)unknown$/.test(pi.model()));
+
 /** What Return does: resend an edit (forking before it), or send / queue / steer the text. */
 export async function sendComposer(text: string, other = false) {
     let trimmed = text.trim();
@@ -1266,6 +1269,11 @@ export async function sendComposer(text: string, other = false) {
     if (!trimmed && !atts.length) return;
     const problem = problemWith(atts);
     if (problem) return showToast(problem);
+    if (!command && needsModel()) {
+        showToast('Choose a model first. Your message is saved in this chat.');
+        screen.set('models');
+        return;
+    }
     // Whatever comes to the front meanwhile, this goes to the chat it was typed in.
     const chat = front();
     chatDraft.set('');
@@ -1297,22 +1305,7 @@ export async function sendComposer(text: string, other = false) {
     void submit(chat, trimmed, ui, modeFor(other));
 }
 
-/**
- * The chat's items as rows: a finished turn that only called tools has nothing of its own to show,
- * and as a row it would leave an empty gap between the tool lines.
- */
-const shownItems = () =>
-    pi
-        .items()
-        .filter(
-            (i) =>
-                i.kind !== 'assistant' ||
-                !i.done ||
-                !!i.text ||
-                !!i.thinking ||
-                !!i.error ||
-                i.stop === 'aborted',
-        );
+const shownItems = computed(() => chatRows(pi.items()));
 
 const titleOf = () => {
     const first = pi.items().find((i) => i.kind === 'user') as { text: string } | undefined;
@@ -1333,7 +1326,7 @@ const whereWords = () =>
     project() ? `${projectName(project())} (${shortPaths(project()!)})` : "sedge's workspace";
 
 /**
- * The folder chip: the chat's project. Before the first message it starts the chat over in the
+ * The project menu shows where the chat works. Before the first message it starts the chat over in the
  * other folder (the draft stays); after, it moves the chat (its session file) there.
  */
 export function chooseProject() {
@@ -1401,6 +1394,7 @@ export function Chat() {
         setTimeout(() => list?.scrollToEnd({ animated: false }), 0);
     });
     /** A new chat, with nothing in it yet: the composer sits in the middle, under a greeting. */
+    const noModel = needsModel;
     const fresh = computed(() => pi.items().length === 0 && !pi.opening() && !pi.busy());
     /** What this chat is about, when it was asked beside an app, a dashboard or a workflow. */
     const about = computed((): Made | null => {
@@ -1602,6 +1596,46 @@ export function Chat() {
         draft.set(`${d.slice(0, pos)}${pad}${text} ${d.slice(pos)}`);
     };
     const selection = { start: 0, end: 0 };
+    // Picking a command only prepares the draft. Keep any text already in the box.
+    const chooseCommand = () => {
+        const chat = front();
+        chooseOption(
+            'Commands',
+            suggest(chat, '/')
+                .filter((c) => c.source !== 'missing')
+                .map((c) => ({
+                    label: '/' + c.name,
+                    value: c.name,
+                    detail: c.hint,
+                })),
+            null,
+            (name) => {
+                if (front() !== chat) return;
+                const next = '/' + name + ' ' + draft();
+                draft.set(next);
+                caret.restore.set(next.length);
+                composer.field?.focus();
+                setTimeout(() => caret.restore.set(null), 100);
+            },
+        );
+    };
+    const missing = () => pi.model() === '…' || /(^|\/)unknown$/.test(pi.model());
+    const reasoning = () =>
+        pi.thinking() === 'off' ? 'Quick replies' : `Reasoning · ${pi.thinking()}`;
+    const thinkingAvailable = computed(
+        () =>
+            !missing() &&
+            pi.models().find((m) => `${m.provider}/${m.id}` === pi.model())?.reasoning !== false,
+    );
+    const thinkingLabel = () =>
+        pi.thinking() === 'off'
+            ? 'Quick'
+            : pi.thinking() === 'xhigh'
+              ? 'Extra high'
+              : pi.thinking().replace(/^./, (s) => s.toUpperCase());
+    const chatWidth = signal(COLUMN);
+    const narrow = () => chatWidth() < z(620);
+    const small = () => chatWidth() < z(500);
     const plusMenu = () =>
         void Menu.popup([
             {
@@ -1643,6 +1677,9 @@ export function Chat() {
                               }),
                       },
                   ]),
+            { type: 'separator' },
+            { label: 'Set up extensions…', onSelect: () => openChatExtensions() },
+            { label: 'Browse commands…', onSelect: chooseCommand },
         ]);
 
     return (
@@ -1658,7 +1695,15 @@ export function Chat() {
                                       .then(() => pi.refreshSession())
                             : undefined
                     }
-                    summary={`${pi.modelName()} · ${THINKING_WORDS[pi.thinking()] ?? pi.thinking()} · works in ${whereWords()}`}
+                    summary={
+                        noModel()
+                            ? 'Choose a model to start chatting.'
+                            : missing()
+                              ? undefined
+                              : fresh() && !project()
+                                ? undefined
+                                : `${pi.modelName()} · ${reasoning()} · ${whereWords()}`
+                    }
                 >
                     <If when={chatApp()}>
                         <View
@@ -1706,6 +1751,7 @@ export function Chat() {
                         />
                     </View>
                 </Header>
+                <ChannelReminder />
                 <If
                     when={fresh()}
                     else={
@@ -1739,19 +1785,6 @@ export function Chat() {
                                     </View>
                                 </If>
                             }
-                            footer={
-                                <If when={working()}>
-                                    <View
-                                        style={{
-                                            width: '100%',
-                                            maxWidth: COLUMN,
-                                            alignSelf: 'center',
-                                        }}
-                                    >
-                                        <Typing label={working() ?? ''} />
-                                    </View>
-                                </If>
-                            }
                         >
                             {(item) => (
                                 <View
@@ -1759,8 +1792,8 @@ export function Chat() {
                                     style={{ width: '100%', maxWidth: COLUMN, alignSelf: 'center' }}
                                 >
                                     {/* The row is reused for other messages: one component per message. */}
-                                    <Each of={[item()]} key={(i: Item) => i.id}>
-                                        {(i) => <ChatItem item={i} />}
+                                    <Each of={[item()]} key={(i: ChatRow) => i.id}>
+                                        {(i) => <TranscriptRow item={i} />}
                                     </Each>
                                 </View>
                             )}
@@ -1799,6 +1832,17 @@ export function Chat() {
                 {/* Above the box in a chat; under it in a new one, whose box doesn't move. */}
                 <If when={!fresh()}>
                     <McpProblems maxWidth={COLUMN} />
+                </If>
+                <If when={pi.busy()}>
+                    <TurnStatus
+                        session={front()}
+                        maxWidth={COLUMN}
+                        showQuestion={(id) => {
+                            const index = shownItems().findIndex((item) => item.id === id);
+                            if (index >= 0)
+                                list?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
+                        }}
+                    />
                 </If>
                 <If when={queued().length > 0}>
                     <View style={{ alignItems: 'center', paddingHorizontal: S.xl }}>
@@ -1877,7 +1921,7 @@ export function Chat() {
                         </View>
                     </View>
                 </If>
-                <View>
+                <View onLayout={(e) => chatWidth.set(e.bounds.size.width)}>
                     <If when={listLength() > 0}>
                         <Keys
                             bindings={{
@@ -2190,17 +2234,15 @@ export function Chat() {
                                     ? 'Steer the current turn'
                                     : 'Queue a message for after this turn'
                                 : project()
-                                  ? `Message sedge in ${projectName(project())}  ·  @ for files  ·  drop files here`
-                                  : 'Message sedge  ·  / for commands  ·  drop files here'
+                                  ? `Message sedge in ${projectName(project())}`
+                                  : 'Message sedge or drop files here'
                         }
                         hint={() =>
                             listLength() > 0
                                 ? mentions()
                                     ? `↑↓ choose · ${words.enter} or tab picks · ${key('escape')} closes`
                                     : `↑↓ choose · ${words.enter} runs · tab completes · ${key('escape')} closes`
-                                : pi.busy()
-                                  ? busyHint()
-                                  : ''
+                                : ''
                         }
                         caretTo={caret.restore}
                         onCaret={(where, end) => {
@@ -2226,71 +2268,156 @@ export function Chat() {
                         chips={
                             <>
                                 <View
-                                    tooltip={tip('Attach files or images (or drop or paste them)')}
+                                    tooltip={tip(
+                                        'Attach files, set up extensions or browse commands',
+                                    )}
                                 >
-                                    <Chip round icon="plus" label="" onPress={plusMenu} />
-                                </View>
-                                <Chip
-                                    icon="slash"
-                                    label="Commands"
-                                    onPress={() => draft.set('/')}
-                                />
-                                <Chip label={`${pi.modelName()} ▾`} onPress={ui.pickModel} />
-                                <Chip
-                                    icon="brain"
-                                    label={`${pi.thinking()} ▾`}
-                                    onPress={ui.pickThinking}
-                                />
-                                <View tooltip={tip(MODE_TIP[pi.chatMode()])}>
                                     <Chip
-                                        icon="shield"
-                                        label={`${MODE_LABEL[pi.chatMode()]} ▾`}
-                                        active={pi.asksFirst()}
-                                        onPress={pickPermissions}
+                                        quiet
+                                        round
+                                        icon="plus"
+                                        label=""
+                                        accessibilityLabel="Attachments and chat options"
+                                        onPress={plusMenu}
+                                    />
+                                </View>
+                                <View tooltip={tip('Open an agent’s conversation in its own tab')}>
+                                    <Chip
+                                        quiet
+                                        round={small()}
+                                        icon="agent"
+                                        label={small() ? '' : 'Agents'}
+                                        accessibilityLabel="Agents"
+                                        onPress={() => pickAgent()}
                                     />
                                 </View>
                                 <View
                                     tooltip={tip(
-                                        project()
-                                            ? `Works in ${project()}`
-                                            : `No project: works in ${workspaceDir}`,
+                                        project() ? projectName(project()) : 'Choose a project',
                                     )}
                                 >
                                     <Chip
+                                        quiet
+                                        round={narrow()}
                                         icon="folder"
-                                        label={`${projectName(project())} ▾`}
-                                        active={!!project()}
+                                        label={
+                                            narrow()
+                                                ? ''
+                                                : project()
+                                                  ? projectName(project())
+                                                  : 'Project'
+                                        }
+                                        accessibilityLabel={
+                                            project()
+                                                ? 'Project · ' + projectName(project())
+                                                : 'Choose a project'
+                                        }
                                         onPress={chooseProject}
                                     />
                                 </View>
+                                <View style={{ flex: 1 }} />
+                                <View tooltip={tip(MODE_TIP[pi.chatMode()])}>
+                                    <Chip
+                                        quiet
+                                        round={small()}
+                                        icon={small() ? 'shield' : undefined}
+                                        label={small() ? '' : MODE_LABEL[pi.chatMode()]}
+                                        accessibilityLabel={`Permissions · ${MODE_LABEL[pi.chatMode()]}`}
+                                        onPress={pickPermissions}
+                                    />
+                                </View>
+                                <Chip
+                                    quiet
+                                    label={missing() ? 'Choose model' : pi.modelName() + ' ▾'}
+                                    active={noModel()}
+                                    onPress={() =>
+                                        missing() ? screen.set('models') : ui.pickModel()
+                                    }
+                                />
+                                <If when={thinkingAvailable()}>
+                                    <View
+                                        tooltip={tip(
+                                            'Change how long the model thinks · ' + thinkingLabel(),
+                                        )}
+                                    >
+                                        <Chip
+                                            quiet
+                                            round={small()}
+                                            icon="brain"
+                                            label={small() ? '' : thinkingLabel()}
+                                            accessibilityLabel={'Reasoning · ' + thinkingLabel()}
+                                            onPress={ui.pickThinking}
+                                        />
+                                    </View>
+                                </If>
                             </>
                         }
                     />
                 </View>
                 <If when={fresh()}>
-                    <View
-                        onFileDrop={(e) => void attachFrom(e)}
-                        style={{ flex: 1, alignItems: 'center' }}
-                    >
-                        <Text style={{ fontSize: T.ui, color: C().fg3, textAlign: 'center' }}>
-                            Type / for commands, @ to mention a file, ! to run a shell command.
-                        </Text>
-                        <View style={{ width: '100%', marginTop: S.lg }}>
-                            <McpProblems maxWidth={COLUMN} />
+                    <Scroll style={{ flex: 1 }}>
+                        <View
+                            onFileDrop={(e) => void attachFrom(e)}
+                            style={{
+                                alignItems: 'center',
+                                gap: S.md,
+                                paddingHorizontal: S.lg,
+                                paddingBottom: S.lg,
+                            }}
+                        >
+                            <If when={noModel() && !!draft().trim()}>
+                                <Text
+                                    style={{ fontSize: T.ui, color: C().fg2, textAlign: 'center' }}
+                                >
+                                    Choose a model to send this message. Your draft is saved.
+                                </Text>
+                            </If>
+                            <If when={!draft().trim() && !project() && !chatAttachments().length}>
+                                <View
+                                    style={{
+                                        flexDirection: 'row',
+                                        justifyContent: 'center',
+                                        flexWrap: 'wrap',
+                                        gap: S.sm,
+                                    }}
+                                >
+                                    {FIRST_STEPS.map((s) => (
+                                        <Press
+                                            onPress={() => {
+                                                draft.set(s.prompt);
+                                                caret.at = s.prompt.length;
+                                                caret.restore.set(s.prompt.length);
+                                                composer.field?.focus();
+                                                setTimeout(() => caret.restore.set(null), 100);
+                                            }}
+                                            accessibilityLabel={s.title}
+                                            accessibilityHint={s.detail}
+                                            tooltip={tip(s.detail)}
+                                            focusVisibleStyle={focusRing()}
+                                            hoverStyle={{ backgroundColor: C().hover }}
+                                            style={{
+                                                paddingHorizontal: S.md,
+                                                paddingVertical: S.sm,
+                                                borderRadius: R.md,
+                                            }}
+                                        >
+                                            <Text style={{ fontSize: T.ui, color: C().fg2 }}>
+                                                {s.title}
+                                            </Text>
+                                        </Press>
+                                    ))}
+                                </View>
+                            </If>
+                            <View style={{ width: '100%', marginTop: S.lg }}>
+                                <McpProblems maxWidth={COLUMN} />
+                            </View>
                         </View>
-                    </View>
+                    </Scroll>
                 </If>
             </View>
-            {() => {
-                // An app beside the chat takes the place of the project's files while it's open.
-                const name = pi.beside()?.kind === 'app' ? pi.beside()!.name : null;
-                if (name) return <BesideApp name={name} />;
-                return (
-                    <If when={project() && panelOpen()}>
-                        <SidePanel root={project()!} onMention={insertAtCaret} />
-                    </If>
-                );
-            }}
+            <If when={!appShown() && project() && panelOpen()}>
+                <SidePanel root={project()!} onMention={insertAtCaret} />
+            </If>
             <RewindSheets setDraft={(t) => draft.set(t)} />
             <If when={previewImage()}>
                 <Dialog

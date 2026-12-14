@@ -2,7 +2,7 @@
 
 <h1 align="center">sedge</h1>
 
-<p align="center">An always-on, event-driven agent that lives on your machine, built on <a href="https://github.com/earendil-works/pi">pi</a>.</p>
+<p align="center">An always-on assistant for your computer, built on <a href="https://github.com/earendil-works/pi">pi</a>.</p>
 
 <p align="center">
   <a href="https://github.com/sedge-hq/sedge/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sedge-hq/sedge/ci.yml?branch=main&label=ci"></a>
@@ -10,6 +10,19 @@
   <a href="https://github.com/sedge-hq/sedge/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/sedge-hq/sedge?label=release"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/sedge-hq/sedge"></a>
 </p>
+
+Ask sedge to build a habit tracker, watch a website or send a daily briefing. It can run a
+[model on your computer](docs/models.md#run-a-model-on-your-own-computer) or use your cloud
+provider. Keep working in chat while background tasks run, and choose when to review changes.
+
+**Download the desktop app** for [macOS](https://sedge.sh/download/macos),
+[Windows](https://sedge.sh/download/windows) or [Linux](https://sedge.sh/download/linux).
+It includes its runtime. See the [install guide](docs/desktop.md#install) and
+[walk through your first chat](docs/getting-started.md#your-first-chat).
+
+![Choose an app or dashboard to make in sedge](docs/screenshots/desktop-gallery.png)
+
+## In the terminal
 
 ```sh
 curl -fsSL sedge.sh | sh      # or: npm i -g @sedge-hq/sedge
@@ -25,7 +38,7 @@ sedge update
 sedge pi …             # the agent's own commands (packages, mcp, config, …)
 ```
 
-Reach it from your phone: in `sedge`, say "set up telegram". It asks for the bot token in a
+To reach sedge from your phone, ask it to set up Telegram. It asks for the bot token in a
 hidden field, keeps it in your keychain, and gives you a link that pairs your account.
 
 **Channels** are how you and sedge talk (Telegram, Slack, WhatsApp, Discord, ntfy push notifications, email). **Signals** wake it when something happens

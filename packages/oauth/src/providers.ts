@@ -17,8 +17,7 @@ export const defineProvider =
     });
 
 /**
- * Google: Gmail, Calendar, Drive. A “Desktop app” client ID from your Google Cloud project works
- * until sedge has one of its own.
+ * Google: Gmail, Calendar, Drive. Use a public desktop app registration with PKCE.
  */
 export const google = defineProvider({
     name: 'google',
@@ -33,8 +32,8 @@ export const google = defineProvider({
 });
 
 /**
- * Microsoft: Outlook.com, Microsoft 365 (Exchange Online), and Microsoft Graph. An app
- * registration in Microsoft Entra works until sedge has one of its own.
+ * Microsoft: Outlook.com, Microsoft 365 (Exchange Online), and Microsoft Graph. Use a public
+ * application registered in Microsoft Entra.
  */
 export const microsoft = defineProvider({
     name: 'microsoft',
@@ -50,8 +49,7 @@ export const microsoft = defineProvider({
 });
 
 /**
- * GitHub, with an OAuth app of your own. Its tokens don't expire and come without a refresh token
- * (unless the app opts into expiring ones), so sedge keeps the token itself in the keychain. There's
+ * GitHub OAuth apps can issue long-lived tokens or expiring ones with a refresh token. There's
  * no ID token: the account's address is its login, from the API.
  */
 export const github = defineProvider({
@@ -62,7 +60,7 @@ export const github = defineProvider({
     // GitHub's docs: use the loopback IP, not localhost; the port may differ from the registered one.
     loopback: '127.0.0.1',
     identity: { url: 'https://api.github.com/user', address: ['{login}'] },
-    help: 'On GitHub: Settings → Developer settings → OAuth Apps → New OAuth App (github.com/settings/applications/new). Any homepage URL will do; set the Authorization callback URL to http://127.0.0.1/ (sedge comes back on another port, which GitHub allows for loopback addresses). Leave Device Flow off. Register it, then Generate a new client secret. Give sedge the client ID and the client secret: GitHub wants the secret even with PKCE.',
+    help: 'On GitHub, open Settings → Developer settings → OAuth Apps → New OAuth App. Set the callback URL to http://127.0.0.1/ and enable Device Flow. Enter just the client ID to use a one-time code. If Device Flow is off, enter the client secret too for a browser redirect.',
 });
 
 /**

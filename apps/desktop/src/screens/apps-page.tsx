@@ -4,11 +4,7 @@
 import { Scroll, Text, View, signal } from 'nsh';
 import { Input } from 'nsh/base';
 import { Menu, type MenuItem } from 'nsh/desktop';
-import {
-    APP_STARTERS,
-    DASHBOARD_STARTERS,
-    type Starter,
-} from '../../../../packages/core/src/starters';
+import { APP_STARTERS, DASHBOARD_STARTERS } from '../../../../packages/core/src/starters';
 import {
     appPage,
     apps,
@@ -25,6 +21,7 @@ import { isArchived } from '../archive';
 import { isPinned } from '../pins';
 import { screen } from '../shell';
 import { appMenu, dashboardMenu, newAppMenu } from '../sidebar';
+import { StarterGallery } from '../starter-gallery';
 import { startChat } from './chat';
 import { C, R, S, T, z } from '../theme';
 import { Button, Header, tip } from '../ui';
@@ -203,20 +200,6 @@ export function Tile(props: {
     );
 }
 
-/** Something to make: an outline of a tile; its prompt goes in a new chat. */
-function StarterTile(props: { starter: () => Starter }) {
-    return (
-        <Tile
-            label={props.starter().title}
-            detail={`${props.starter().detail}. Puts its prompt in a new chat.`}
-            icon={props.starter().icon}
-            glyph="sparkle"
-            dashed
-            onPress={() => startChat(props.starter().prompt)}
-        />
-    );
-}
-
 function Row(props: { title: string; children: any }) {
     return (
         <View style={{ gap: S.xs }}>
@@ -316,6 +299,7 @@ export function AppsPage() {
         paddingHorizontal: S.sm + 2,
         height: z(32),
         width: z(240),
+        flexShrink: 1,
         borderWidth: 1,
         borderColor: C().border,
         borderRadius: R.sm,
@@ -325,11 +309,11 @@ export function AppsPage() {
     } as const;
     return (
         <View style={{ flex: 1 }}>
-            <Header title="Apps">
+            <Header title="Apps" summary="Open your apps and dashboards or make something new.">
                 <Input
                     value={query()}
                     onChange={({ value }) => query.set(value)}
-                    placeholder="Find an app or dashboard"
+                    placeholder="Search apps and ideas"
                     style={field}
                 />
                 <Button label="New" icon="plus" menu tone="primary" onPress={newAppMenu} />
@@ -390,26 +374,52 @@ export function AppsPage() {
                             )}
                         </Each>
                     </If>
-                    <If when={!apps().length && !Object.keys(dashboards()).length}>
-                        <Text style={{ fontSize: T.ui, color: C().fg2, marginLeft: S.sm }}>
-                            No apps or dashboards yet. Ask sedge for one in a chat, or start from
-                            one of these: its prompt goes in a new chat for you to change and send.
-                        </Text>
-                        <Row title="Apps to start from">
-                            <Each of={[...APP_STARTERS]} key={(s: Starter) => s.title}>
-                                {(starter) => <StarterTile starter={starter} />}
-                            </Each>
-                        </Row>
-                        <Row title="Dashboards to start from">
-                            <Each of={[...DASHBOARD_STARTERS]} key={(s: Starter) => s.title}>
-                                {(starter) => <StarterTile starter={starter} />}
-                            </Each>
-                        </Row>
+                    <If when={!searching()}>
+                        <View style={{ gap: S.xs, marginTop: items().length ? S.lg : 0 }}>
+                            <Text style={{ fontSize: z(21), fontWeight: '600', color: C().fg }}>
+                                What would you like to make?
+                            </Text>
+                            <Text style={{ fontSize: T.body, color: C().fg2 }}>
+                                Pick an example to draft a request. Edit it before sending to make
+                                it your own.
+                            </Text>
+                        </View>
                     </If>
-                    <If when={searching() && !items().length}>
-                        <Text style={{ fontSize: T.ui, color: C().fg3, marginLeft: S.sm }}>
-                            Nothing called that. Ask sedge to make it.
+                    <StarterGallery
+                        title="Apps"
+                        starters={APP_STARTERS}
+                        query={query()}
+                        choose={(s) => startChat(s.prompt)}
+                        preview
+                    />
+                    <StarterGallery
+                        title="Dashboards"
+                        starters={DASHBOARD_STARTERS}
+                        query={query()}
+                        choose={(s) => startChat(s.prompt)}
+                        limit={6}
+                    />
+                    <If
+                        when={
+                            searching() &&
+                            !items().length &&
+                            ![...APP_STARTERS, ...DASHBOARD_STARTERS].some((s) =>
+                                fits(s.title, s.detail, 'Apps', 'Dashboards'),
+                            )
+                        }
+                    >
+                        <Text style={{ fontSize: T.body, color: C().fg2 }}>
+                            No apps or ideas match your search.
                         </Text>
+                        <View style={{ alignSelf: 'flex-start' }}>
+                            <Button
+                                label="Draft a request"
+                                icon="chat"
+                                onPress={() =>
+                                    startChat(`Help me make an app for ${query().trim()}.`)
+                                }
+                            />
+                        </View>
                     </If>
                 </View>
             </Scroll>

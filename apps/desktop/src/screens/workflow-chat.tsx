@@ -27,6 +27,10 @@ import {
     toPrompt,
     type Attachment,
 } from '../attachments';
+import { enterMode } from '../prefs';
+import { sendMode } from '../turn';
+import { TurnStatus } from '../turn-status';
+import { bindKeys } from '../keys';
 import { showToast } from '../chatmeta';
 import { chipLabel, pointedContext, type PointedPart } from '../point';
 import { type Item, type PiSession } from '../pi';
@@ -431,12 +435,13 @@ export function AskPanel(props: {
         findChat: () => session.note('Chats are in the sidebar.'),
         setDraft: (text) => typed.set(text),
     };
-    const send = (raw: string) => {
+    const send = (raw: string, alternate = false) => {
+        const mode = sendMode(enterMode(), alternate);
         const text = raw.trim();
         // Commands and `!shell` go as typed; anything else with what the canvas shows now.
         if (/^[/!]/.test(text)) {
             typed.set('');
-            return void submit(session, text, ui);
+            return void submit(session, text, ui, mode);
         }
         const atts = attached().filter((a) => a.kind !== 'unsupported');
         if (!text && !atts.length) return;
@@ -449,10 +454,11 @@ export function AskPanel(props: {
         const parts = pointed();
         pointed.set([]);
         const said = [props.context(), pointedContext(parts), text].filter(Boolean).join('\n\n');
-        if (!atts.length) return session.prompt(said);
+        if (!atts.length) return session.prompt(said, mode);
         const { message, images } = toPrompt(said, atts);
-        session.prompt(message, 'followUp', images);
+        session.prompt(message, mode, images);
     };
+    bindKeys({ 'mod+enter': () => send(typed(), true) }, { when: 'always' });
     senders.set(props.place, send);
     cleanup(() => {
         if (senders.get(props.place) === send) senders.delete(props.place);
@@ -509,15 +515,14 @@ export function AskPanel(props: {
                     <Each of={session.items()} key={(i: Item) => i.id}>
                         {(i) => <Line item={i} session={session} />}
                     </Each>
-                    <If when={session.busy()}>
-                        <Muted>
-                            {session.items().some((i) => i.kind === 'dialog' && !i.answered)
-                                ? 'Waiting for your answer above.'
-                                : 'sedge is working…'}
-                        </Muted>
-                    </If>
                 </View>
             </Scroll>
+            <If when={session.busy()}>
+                <TurnStatus
+                    session={session}
+                    showQuestion={() => list?.scrollTo({ y: 1e7, animated: false })}
+                />
+            </If>
             <Composer
                 value={typed}
                 onChange={(v) => typed.set(v)}
@@ -525,7 +530,14 @@ export function AskPanel(props: {
                 canSend={() => attached().length > 0}
                 busy={session.busy}
                 onStop={() => session.abort()}
-                placeholder={session.busy() ? 'Queue a message' : props.placeholder}
+                placeholder={
+                    session.busy()
+                        ? enterMode() === 'steer'
+                            ? 'Steer this turn'
+                            : 'Queue a message'
+                        : props.placeholder
+                }
+                hint={() => ''}
                 onPaste={(e) => {
                     if (e.files.length || e.uris.length)
                         return void readDropped({

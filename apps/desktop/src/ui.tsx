@@ -7,7 +7,7 @@ import { Icon, type IconName } from './glyphs';
 import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE } from './theme';
 import { key, words } from './prefs';
 import { config } from './config';
-import { BAR, sidebarOpen } from './shell';
+import { BAR, hasTabStrip, sidebarOpen } from './shell';
 
 export { SEDGE } from './theme';
 
@@ -283,28 +283,29 @@ export function Header(props: {
     children?: any;
 }) {
     return (
-        // The top of the window, now there's no tab strip: it drags the window, makes room for the
-        // traffic lights while the sidebar (where they otherwise sit) is hidden, and brings it back.
+        // When the strip is hidden the page header makes room for window controls.
         <View
             desktop={config.hiddenTitleBar ? { windowDrag: true } : undefined}
             style={{
-                height: BAR,
+                height: Math.max(BAR, z(40)),
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: S.sm,
                 paddingRight: S.lg,
                 overflow: 'hidden',
-                paddingLeft: !config.hiddenTitleBar
-                    ? S.sm
-                    : sidebarOpen()
-                      ? S.xl
-                      : titleBar().left + S.sm,
+                paddingLeft: hasTabStrip()
+                    ? S.lg
+                    : !config.hiddenTitleBar
+                      ? S.sm
+                      : sidebarOpen()
+                        ? S.xl
+                        : titleBar().left + S.sm,
                 borderBottomWidth: 1,
                 borderColor: C().border,
             }}
         >
             {/* Under a system title bar the sidebar has no top bar of its own: the toggle is here. */}
-            <If when={!config.hiddenTitleBar || !sidebarOpen()}>
+            <If when={!hasTabStrip() && (!config.hiddenTitleBar || !sidebarOpen())}>
                 <View
                     tooltip={tip(
                         `${sidebarOpen() ? 'Hide' : 'Show'} the sidebar (${key('mod+\\')})`,
@@ -621,6 +622,7 @@ export function Composer(props: {
                 {props.above}
                 <Input
                     ref={(r) => props.field?.(r)}
+                    accessibilityLabel="Message"
                     multiline
                     value={props.value()}
                     onChange={({ value }) => props.onChange(value)}
@@ -686,7 +688,7 @@ export function Composer(props: {
                             flexDirection: 'row',
                             alignItems: 'center',
                             gap: S.xs + 2,
-                            overflow: 'hidden',
+                            flexWrap: 'wrap',
                         }}
                     >
                         {props.chips}
@@ -814,11 +816,15 @@ export function Chip(props: {
     icon?: IconName;
     active?: boolean;
     round?: boolean;
+    quiet?: boolean;
+    accessibilityLabel?: string;
 }) {
     const hover = signal(false);
     return (
         <View
             role="button"
+            accessibilityLabel={props.accessibilityLabel ?? (props.label || undefined)}
+            focusVisibleStyle={focusRing()}
             onPress={props.onPress}
             onMouseEnter={() => hover.set(true)}
             onMouseLeave={() => hover.set(false)}
@@ -827,25 +833,33 @@ export function Chip(props: {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: S.xs,
-                height: z(24),
+                height: z(props.quiet ? 28 : 24),
+                maxWidth: z(194),
                 flexShrink: 0,
                 borderRadius: R.round(z(24)),
                 ...(props.round
-                    ? { width: z(24), paddingHorizontal: 0 }
+                    ? { width: z(props.quiet ? 28 : 24), paddingHorizontal: 0 }
                     : { paddingHorizontal: S.sm + 1 }),
                 backgroundColor: props.active ? SEDGE_DIM : hover() ? C().hover : 'transparent',
                 borderWidth: 1,
-                borderColor: props.active ? SEDGE_EDGE : C().border,
+                borderColor: props.active ? SEDGE_EDGE : props.quiet ? 'transparent' : C().border,
             }}
         >
             <If when={props.icon}>
-                <Icon name={props.icon!} size={12} color={props.active ? SEDGE : C().fg2} />
+                <Icon
+                    name={props.icon!}
+                    size={props.quiet && props.round ? 17 : 12}
+                    color={props.active ? SEDGE : C().fg2}
+                />
             </If>
             <If when={props.label}>
                 <Text
                     style={{
                         fontSize: T.meta,
                         lineHeight: z(14),
+                        flexShrink: 1,
+                        numberOfLines: 1,
+                        textOverflow: 'ellipsis',
                         color: props.active ? SEDGE : C().fg2,
                     }}
                 >
@@ -861,6 +875,9 @@ export function Chip(props: {
  * in the window) but draws it as given, so it needs its own opaque, bordered surface.
  */
 export function tip(text: string) {
+    // The demo window can open under a stationary pointer. Keep the manual
+    // free of accidental tooltips without moving anyone's mouse.
+    if (config.screenshots) return undefined;
     return (
         <View
             style={{

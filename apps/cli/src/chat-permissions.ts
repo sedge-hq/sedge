@@ -28,9 +28,13 @@ export const STATUS = 'sedge-permissions';
 const LOOKS =
     'read grep find ls tool_search manual agents accounts channels signals signal_events ' +
     'test_signal find_packages inbox outbox timers models state';
+// These tools show a specific preview after validating the input. Never put the generic
+// "Use this tool?" dialog in front of the same question.
 const CONFIRMS =
     'create_agent remove_agent set_model set_value sign_in sign_out connect update_signal ' +
-    'disconnect install uninstall create_signal';
+    'disconnect install uninstall create_signal save_app remove_app save_dashboard ' +
+    'add_mcp_server remove_mcp_server save_workflow remove_workflow add_workflow import_workflow ' +
+    'install_skill remove_skill';
 const NEVER_ASKS = new Set(`${LOOKS} ${CONFIRMS}`.split(' '));
 
 /** What you last asked in this chat: the task the judge weighs a call against. */
@@ -84,16 +88,20 @@ const SEDGE_MODES: Record<string, string> = {
     yolo: 'sedge asks nobody: everything set to ask first runs. What you set to never happen still does not.',
 };
 
-/**
- * "Ask first" for the chat you're in: `/permissions` in the TUI, the composer's chip in the desktop
- * app. Runs nobody is watching have rules of their own in the daemon (host.ts).
- */
-/**
- * This chat's mode now, for the tools that ask on their own before they make something (saving an
- * app, a dashboard or a workflow): running freely, they don't. Set once the chat's permissions are on.
- */
-let modeNow: () => Promise<string> = async () => 'ask';
-export const runsFreely = async () => (await modeNow()) === 'allow';
+// Keep the decision with the extension that registered the tool, including after a reload.
+// A missing permission handler must never silently authorize a change.
+const modes = new WeakMap<ExtensionAPI, () => Promise<Choice>>();
+
+/** A setup tool's own preview. This only replaces permission prompts, never requests for input. */
+export async function confirmChange(
+    pi: ExtensionAPI,
+    ctx: ExtensionContext,
+    title: string,
+    detail: string,
+): Promise<boolean> {
+    if ((await modes.get(pi)?.())?.mode === 'allow') return true;
+    return ctx.hasUI !== false && ctx.ui.confirm(title, detail);
+}
 
 export const chatPermissions = (paths: SedgePaths) => {
     // Outlives a session: a fork starts from an earlier point of the old one, which may be from
@@ -116,14 +124,17 @@ export const chatPermissions = (paths: SedgePaths) => {
             );
             return { mode, allowed: [] };
         };
-        modeNow = async () => (await choice()).mode;
-        const show = async (ctx: ExtensionContext) =>
+        modes.set(pi, choice);
+        const show = async (ctx: ExtensionContext) => {
+            // The desktop keeps an explicit choice across moves and default changes.
+            if (ctx.mode === 'rpc') ctx.ui.setStatus('sedge-permissions-override', current?.mode);
             ctx.ui.setStatus(
                 STATUS,
                 { ask: 'asks first', auto: 'judge decides', allow: undefined }[
                     (await choice()).mode
                 ],
             );
+        };
         const choose = async (next: Choice, ctx: ExtensionContext) => {
             current = next;
             pi.appendEntry<Choice>(ENTRY, next);

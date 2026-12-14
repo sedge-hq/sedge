@@ -1,7 +1,8 @@
 // The open tabs as the sidebar shows them: what each is called and looks like, which item it shows
 // (a chat, an app, a dashboard, a workflow, an agent's conversation) and whether that item already has
-// a row in Pinned, its menu, and the order the keyboard goes through them in. There's no tab strip:
-// the sidebar lists the tabs, under Pinned and in Open (sidebar.tsx).
+// a row in Pinned, its menu, and the order the keyboard goes through them in.
+import { computed } from 'nsh';
+import { withoutContext } from './ask-places';
 import { openWorkflowName, workflowOf, workflowTitle } from './screens/workflows';
 import {
     appOf,
@@ -17,7 +18,6 @@ import { isPinned, setPin, type PinKind } from './pins';
 import type { MenuItem } from 'nsh/desktop';
 import { type Chat, chats } from './chats';
 import type { IconName } from './glyphs';
-import { selected } from './screens/conversations';
 import { agentPage } from './screens/agent';
 import { agents, ownerOf, threadLabel } from './store';
 import { beside, isChat, sidebarOrder } from './tab-list';
@@ -57,23 +57,32 @@ export const PAGES: Record<string, { label: string; icon: IconName }> = {
     agent: { label: 'Agent', icon: 'agent' },
 };
 
+const chatByFile = computed(
+    () =>
+        new Map(
+            chats()
+                .flatMap((c) => [c, ...c.branches])
+                .map((c) => [c.path, c]),
+        ),
+);
+
 /** A chat's title: as the sidebar has it, else its first words, else what it was last time. */
 const chatTitle = (tab: Tab) => {
     const file = fileOf(tab);
     const chat = sessionOf(tab);
-    const listed = chats()
-        .flatMap((c) => [c, ...c.branches])
-        .find((c) => c.path === file);
+    const listed = file ? chatByFile().get(file) : undefined;
     if (listed) return listed.title;
     const first = chat?.items().find((i) => i.kind === 'user') as { text: string } | undefined;
-    const text = chat?.sessionName() ?? first?.text.replace(/\s+/g, ' ').trim() ?? tab.title;
+    const text =
+        chat?.sessionName() ??
+        (first ? withoutContext(first.text).replace(/\s+/g, ' ').trim() : tab.title);
     return text ? text.slice(0, 80) : 'New chat';
 };
 export const tabTitle = (tab: Tab): string =>
     isChat(tab)
         ? chatTitle(tab)
         : tab.page === 'conversations'
-          ? threadLabel(selected())
+          ? threadLabel(tab.thread ?? 'main')
           : tab.page === 'agent'
             ? agentPage() === 'main' || !agentPage()
                 ? 'sedge'
@@ -95,7 +104,7 @@ export const tabEmoji = (tab: Tab) => {
         tab.page === 'agent'
             ? agentPage()
             : tab.page === 'conversations'
-              ? ownerOf(selected())
+              ? ownerOf(tab.thread ?? 'main')
               : null;
     return agent ? emojiOf(agents().find((a) => a.name === agent)?.icon ?? undefined) : undefined;
 };
@@ -120,9 +129,7 @@ export type Item = { kind: 'chat'; chat: Chat } | { kind: PinKind; name: string 
 export function itemOf(tab: Tab): Item | null {
     if (isChat(tab)) {
         const file = fileOf(tab);
-        const chat = chats()
-            .flatMap((c) => [c, ...c.branches])
-            .find((c) => c.path === file);
+        const chat = file ? chatByFile().get(file) : undefined;
         return chat ? { kind: 'chat', chat } : null;
     }
     const page = tab.page!;
@@ -134,8 +141,8 @@ export function itemOf(tab: Tab): Item | null {
         return { kind: 'workflows', name: openWorkflowName()! };
     // An agent's own conversation (not one of its signals' or subagents'): its row is the agent's.
     if (page === 'conversations') {
-        const owner = ownerOf(selected());
-        if (selected() === (owner === 'main' ? 'main' : `agent:${owner}`))
+        const owner = ownerOf(tab.thread ?? 'main');
+        if ((tab.thread ?? 'main') === (owner === 'main' ? 'main' : `agent:${owner}`))
             return { kind: 'agents', name: owner };
     }
     return null;
