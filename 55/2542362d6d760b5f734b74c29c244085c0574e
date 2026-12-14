@@ -1,0 +1,68 @@
+.changeset/ripe-badgers-sell.md
+  s_67cd6580727af5::t_4cf7400b0dc6d3 15
+packages/oauth/src/flow.ts
+  s_67cd6580727af5::t_cd0257ce185c75 104-111,150-152,161-164,255-256,309-314
+  s_67cd6580727af5::t_3d849712731f6e 10
+packages/core/src/index.ts
+  s_67cd6580727af5::t_c73bed43d76fb4 49
+packages/daemon/src/secrets.ts
+  s_67cd6580727af5::t_64711a387bb30a 52,56,67-74
+  s_67cd6580727af5::t_c73bed43d76fb4 1-2,4,24,27,45,48-51,53-55,57-58,62-63,111
+  s_67cd6580727af5::t_10e6123c62dfcc 36-44
+  s_67cd6580727af5::t_1f87ed85be4587 25-26,28-35,46
+  s_67cd6580727af5::t_6801809e13abb7 59-60
+  s_67cd6580727af5::t_7ba72e050f1960 61
+packages/oauth/src/device.test.ts
+  s_67cd6580727af5::t_abc9787e82841d 84,92-95
+  s_67cd6580727af5::t_63031e0fe0bdd1 12,26-28,74-83,85-91,96
+packages/oauth/README.md
+  s_67cd6580727af5::t_3d849712731f6e 24,33-35
+docs/accounts.md
+  s_67cd6580727af5::t_3d849712731f6e 25-27,91-94
+  s_67cd6580727af5::t_4cf7400b0dc6d3 37
+  s_67cd6580727af5::t_64711a387bb30a 33-36
+  s_67cd6580727af5::t_cd0257ce185c75 78-79
+packages/daemon/src/accounts.test.ts
+  s_67cd6580727af5::t_ce89c7d6b1d0d5 294-298,300-311,313-314
+  s_67cd6580727af5::t_8160c714e6f2da 92-101,109-112,114-115,117-119,124-127,132-134,137-140,142,151-156
+  s_67cd6580727af5::t_64711a387bb30a 102-108,113,116,120-123,128-131,135-136,141,143-150,299
+  s_67cd6580727af5::t_1f87ed85be4587 312
+packages/core/src/config.ts
+  s_67cd6580727af5::t_7ba72e050f1960 418-419
+  s_67cd6580727af5::t_c73bed43d76fb4 420,443,453
+docs/kit.md
+  s_67cd6580727af5::t_3d849712731f6e 215
+packages/daemon/src/accounts.ts
+  s_67cd6580727af5::t_4cf7400b0dc6d3 94-95,177,263,323
+  s_67cd6580727af5::t_3d849712731f6e 20
+  s_67cd6580727af5::t_64711a387bb30a 113-130,132-133,183-244,264-321,341-351
+docs/security.md
+  s_67cd6580727af5::t_7ba72e050f1960 194-201
+scripts/logo.ts
+  s_67cd6580727af5::t_9a001340abc3d0 4-5,77-119
+  s_67cd6580727af5::t_be9967dd518c35 120
+packages/daemon/src/secrets.test.ts
+  s_67cd6580727af5::t_7ba72e050f1960 90
+  s_67cd6580727af5::t_6801809e13abb7 85,89
+  s_67cd6580727af5::t_64711a387bb30a 65,82,91-92
+  s_67cd6580727af5::t_1f87ed85be4587 84
+  s_67cd6580727af5::t_10e6123c62dfcc 86-88
+  s_67cd6580727af5::t_26dc844fda097c 2,64,66-81,83,93-94
+  s_67cd6580727af5::t_1aaf403daa7eb5 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "552542362d6d760b5f734b74c29c244085c0574e",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
