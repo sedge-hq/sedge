@@ -1,5 +1,11 @@
 # sedge
 
+## 0.28.1
+
+### Patch Changes
+
+- [#138](https://github.com/sedge-hq/sedge/pull/138) [`e69a4b6`](https://github.com/sedge-hq/sedge/commit/e69a4b69df28acbd7039804f032d3fe2682bcf53) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app and `sedge start` give the background service time to start on a busy computer. Settings picks up late replies automatically and shows a useful message instead of a stack trace if startup fails.
+
 ## 0.28.0
 
 sedge now has **11 chat channels and 37 signals**. A signal watches for a change. You can send a fixed alert without a model, ask an agent to respond or start a workflow.
