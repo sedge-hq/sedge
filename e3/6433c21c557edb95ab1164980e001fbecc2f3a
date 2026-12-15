@@ -1,0 +1,23 @@
+apps/cli/CHANGELOG.md
+  s_67cd6580727af5::t_0aec3765dfa356 5,7-30,32
+packages/oauth/CHANGELOG.md
+  s_67cd6580727af5::t_0aec3765dfa356 7
+packages/calendar/CHANGELOG.md
+  s_67cd6580727af5::t_0aec3765dfa356 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e36433c21c557edb95ab1164980e001fbecc2f3a",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
