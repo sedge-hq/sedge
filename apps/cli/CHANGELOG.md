@@ -1,5 +1,50 @@
 # sedge
 
+## 0.28.0
+
+sedge now has **11 chat channels and 37 signals**. A signal watches for a change. You can send a fixed alert without a model, ask an agent to respond or start a workflow.
+
+### Try a rain alert
+
+1. Open **Connectors** and search for `rain`, or type `/connectors rain` in a terminal chat.
+2. Choose **Weather forecast**, install it if prompted and paste a map link with coordinates.
+3. Under **When it happens**, choose **Send a fixed alert**. Write “Take an umbrella” and select **Connect**.
+
+No account is needed. [MET Norway](https://api.met.no/) receives your IP address and the coordinates rounded to two decimal places. Read the alert in **Inbox** or with `sedge dash inbox`.
+
+### Chats and group messages
+
+- Pair a private chat on Matrix, Mattermost, Rocket.Chat or Zulip using a bot in your workspace. Watch a group or topic separately. Group messages can trigger your rules without giving the sender access to your agent. Matrix and Rocket.Chat need unencrypted rooms.
+- Paste a Slack channel link and turn on **Include replies** to follow the 15 most recent posts and their replies. Paste a message link to follow just one thread. Both catch up after a restart.
+- Paste a Discord channel link, filter by mentions or keywords and turn on **Live updates**.
+- Use one Telegram bot for your private chat and several channel watches. Use a separate bot if another app also reads Telegram.
+- Reconnecting to ntfy skips recent messages and button presses the server sends again.
+
+### Alerts and workflows
+
+- Search for `site down` to get an alert after two failed checks and another when the site recovers. Watch calendar changes, service incidents, GitHub releases, npm versions, public Bluesky posts and Home Assistant devices. Paste a blog address to find its feed.
+- A repeated delivery ID no longer triggers a second fixed alert or workflow. If a page goes offline twice with a recovery in between, both outages can alert you even when the wording is identical.
+- Pick a single computer event, such as a low battery or a drive connecting. Follow a named Bonjour device or up to 32 readings on one Modbus meter. The [device guide](https://sedge.sh/docs/channels-and-signals#scanners-sensors-and-cameras) covers cameras, scanners and sensors.
+- Stop a signal after its first match. Fixed alerts and **Tell me** steps stay in Inbox even without a messaging app. Inbox shows what changed. Only your own alert text goes to a channel.
+- Browse offline with `sedge connectors`. Search for `watch Slack` to follow a channel or `chat on Slack` to pair privately. In the manual, choose **Show in Connectors** to keep your event selected.
+
+### Accounts and appearance
+
+- In [Accounts](https://sedge.sh/docs/accounts#shared-google-sign-in), choose **Continue with Google**. Select **Mail** to add Gmail, subject to Google’s review. [auth.sedge.sh](https://auth.sedge.sh/google) handles sign-in and renewal without storing tokens. Personal registrations are under **Advanced**. Microsoft and GitHub use Sedge’s public clients. Slack needs a workspace app.
+- Find open apps under **Open** in the sidebar. Pin one to keep it under **Pinned**. An open tab stays visible when you fold **Pinned** or unpin the app.
+- The site, sign-in pages and manual match the desktop app’s charcoal palette. Light mode uses a darker green for legible links and buttons. The app remembers your choices in **Settings › Appearance**.
+- If Ubuntu blocks the WebKit sandbox, your chats stay open. [Linux setup](https://sedge.sh/docs/desktop#linux) shows how an administrator can install Sedge for everyone.
+- Building a custom connector clears its temporary files, including after an error.
+- If you use `PI_CODING_AGENT_DIR`, servers you save in Connectors are now available to chats and background runs.
+
+### Updating
+
+Run `sedge install weather`, `sedge install system`, `sedge install discord`, `sedge install ntfy` or `sedge install slack` to update the corresponding package. Existing watches keep their settings.
+
+The Windows installer is unsigned and may trigger a warning. See [Windows signing](https://sedge.sh/docs/development#signing-windows-releases).
+
+[Channels and signals](https://sedge.sh/docs/channels-and-signals) · [Workflows](https://sedge.sh/docs/workflows) · [Desktop guide](https://sedge.sh/docs/desktop)
+
 ## 0.27.0
 
 **Check your approval settings after updating.** In **Run freely**, sedge can now install and remove packages and save apps and dashboards without a second prompt. This also applies to chats that use the existing Run freely default. Choose **Ask first** or **Auto** to review setup changes. Background work still defaults to Ask first. Explicit blocks, required credentials and permissions from your operating system or provider still apply.

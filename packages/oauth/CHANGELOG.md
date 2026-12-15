@@ -1,5 +1,16 @@
 # @sedge-hq/oauth
 
+## 0.4.0
+
+### Minor Changes
+
+- [#128](https://github.com/sedge-hq/sedge/pull/128) [`d123fc7`](https://github.com/sedge-hq/sedge/commit/d123fc7514065748fece87bdcbce6fb991747aa0) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Choose **Continue with Google** on desktop or in the terminal. Select **Mail** in the app or ask to connect Gmail in chat. Basic sign-in only asks for your email address. The sign-in service handles codes and tokens during sign-in and renewal without storing them. You can still use your own Google registration.
+
+### Patch Changes
+
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4)]:
+  - @sedge-hq/kit@0.9.0
+
 ## 0.3.0
 
 ### Minor Changes

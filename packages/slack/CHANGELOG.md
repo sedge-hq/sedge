@@ -1,5 +1,22 @@
 # @sedge-hq/slack
 
+## 0.5.0
+
+### Minor Changes
+
+- [#118](https://github.com/sedge-hq/sedge/pull/118) [`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Watch one Slack channel for messages, thread replies, edits, reactions, pins, membership and channel changes, or an opt-in slash command. Share one Socket Mode connection with the paired bot.
+
+- [#132](https://github.com/sedge-hq/sedge/pull/132) [`898a098`](https://github.com/sedge-hq/sedge/commit/898a098d6be32c687fd60599cdcb68f82d9c2204) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Turn on **Include replies** for a Slack channel to follow replies to the 15 most recent posts. Sedge catches up on those threads after a restart. To keep following a single conversation, paste its message link instead.
+
+### Patch Changes
+
+- [#123](https://github.com/sedge-hq/sedge/pull/123) [`834bafa`](https://github.com/sedge-hq/sedge/commit/834bafa68ce9499d3ba828d302984313b4ef4cf3) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Paste a Slack or Discord link to follow a conversation. Catch up on replies in one Slack thread after a restart. Compare up to 32 readings with different formats and thresholds on one meter. Inbox shows what changed first, even in a narrow window.
+
+- [#120](https://github.com/sedge-hq/sedge/pull/120) [`caf5100`](https://github.com/sedge-hq/sedge/commit/caf5100dc543aba5f865e287b48654314935240e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Search for “site down” to get an alert when a website goes offline or recovers. Searching for “low battery” or “Slack mentions” preselects that event when you set up a new watch. Choose a different event under **Events** or keep the suggestion.
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4), [`d123fc7`](https://github.com/sedge-hq/sedge/commit/d123fc7514065748fece87bdcbce6fb991747aa0)]:
+  - @sedge-hq/kit@0.9.0
+  - @sedge-hq/oauth@0.4.0
+
 ## 0.4.2
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @sedge-hq/calendar
 
+## 0.2.0
+
+### Minor Changes
+
+- [#118](https://github.com/sedge-hq/sedge/pull/118) [`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Watch for new, updated and cancelled events in a calendar.
+
+### Patch Changes
+
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4)]:
+  - @sedge-hq/kit@0.9.0
+
 ## 0.1.5
 
 ### Patch Changes

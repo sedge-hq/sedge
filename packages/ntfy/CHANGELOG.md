@@ -1,5 +1,13 @@
 # @sedge-hq/ntfy
 
+## 0.1.1
+
+### Patch Changes
+
+- [#135](https://github.com/sedge-hq/sedge/pull/135) [`cbb8654`](https://github.com/sedge-hq/sedge/commit/cbb8654986b8bc8b4b1cf54ea6d37f29a4d8c858) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Skip recent messages and button presses when ntfy sends them again after reconnecting. Messages ignored before pairing stay ignored.
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4)]:
+  - @sedge-hq/kit@0.9.0
+
 ## 0.1.0
 
 ### Minor Changes

@@ -1,5 +1,17 @@
 # @sedge-hq/github
 
+## 0.3.0
+
+### Minor Changes
+
+- [#118](https://github.com/sedge-hq/sedge/pull/118) [`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Watch a repository for new releases and optionally include pre-releases. Public repositories work without signing in.
+
+### Patch Changes
+
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4), [`d123fc7`](https://github.com/sedge-hq/sedge/commit/d123fc7514065748fece87bdcbce6fb991747aa0)]:
+  - @sedge-hq/kit@0.9.0
+  - @sedge-hq/oauth@0.4.0
+
 ## 0.2.3
 
 ### Patch Changes

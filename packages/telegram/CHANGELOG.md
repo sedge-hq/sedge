@@ -1,5 +1,16 @@
 # @sedge-hq/telegram
 
+## 0.5.0
+
+### Minor Changes
+
+- [#118](https://github.com/sedge-hq/sedge/pull/118) [`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Watch text and captions in a Telegram group or channel, with a phrase filter and optional edits. Share a single bot connection across these signals and a private chat.
+
+### Patch Changes
+
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4)]:
+  - @sedge-hq/kit@0.9.0
+
 ## 0.4.1
 
 ### Patch Changes

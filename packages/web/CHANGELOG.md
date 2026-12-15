@@ -1,5 +1,21 @@
 # @sedge-hq/web
 
+## 0.4.0
+
+### Minor Changes
+
+- [#118](https://github.com/sedge-hq/sedge/pull/118) [`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Add private chat and room watchers for Matrix, Mattermost, Rocket.Chat and Zulip. Follow weather forecasts, service incidents, Bluesky posts, npm releases and Home Assistant devices. Find feeds from blog links and read JSON Feed. Report stream interruptions and resume server-sent events from the last delivered message.
+
+### Patch Changes
+
+- [#124](https://github.com/sedge-hq/sedge/pull/124) [`23f14ef`](https://github.com/sedge-hq/sedge/commit/23f14efdd3d8d5b791d0df6c2709375ae000055d) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Start a new Matrix room watch without replaying earlier messages, even if you just removed and added the same room. Restarting an existing watch still catches up on missed posts.
+
+- [#137](https://github.com/sedge-hq/sedge/pull/137) [`b4dfdd7`](https://github.com/sedge-hq/sedge/commit/b4dfdd7f0901de949bd34d459c5c70d37e96bcb2) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Skip redelivered events before sending a fixed alert, starting a workflow or replacing a pending wake. Page, folder, command and MCP watches can report a change again when the same condition returns.
+
+- [#120](https://github.com/sedge-hq/sedge/pull/120) [`caf5100`](https://github.com/sedge-hq/sedge/commit/caf5100dc543aba5f865e287b48654314935240e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Search for “site down” to get an alert when a website goes offline or recovers. Searching for “low battery” or “Slack mentions” preselects that event when you set up a new watch. Choose a different event under **Events** or keep the suggestion.
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4)]:
+  - @sedge-hq/kit@0.9.0
+
 ## 0.3.2
 
 ### Patch Changes

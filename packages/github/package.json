@@ -1,6 +1,6 @@
 {
     "name": "@sedge-hq/github",
-    "version": "0.2.3",
+    "version": "0.3.0",
     "description": "GitHub for sedge: new releases, CI failures, review requests, assignments and mentions.",
     "keywords": [
         "ci",
