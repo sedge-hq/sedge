@@ -106,8 +106,13 @@ Check **Event log** for what happened. In the terminal, ask for a preview with `
 
 Turn a signal off to pause it. When you turn it back on, it can catch up on changes made
 while it was off. **Remove** (or `disconnect`) deletes its settings, credentials, saved position,
-recent event log and filter history. A new folder watch with the same name starts from what's
+recent event log, delivery IDs and filter history. A new folder watch with the same name starts from what's
 in the folder when you connect it. Workflows that listen for that name can run on new events.
+
+If a service sends the same event ID again, sedge skips the retry, even after a restart.
+This applies to fixed alerts, saved readings, workflows and agent runs. Two different events
+can have the same text. If a store goes offline, comes back and goes offline again,
+a page watch can alert you both times.
 
 Removing a channel also clears its pairings and unused invite links. Pair again when you add
 it back. Your previous chats stay in your history.

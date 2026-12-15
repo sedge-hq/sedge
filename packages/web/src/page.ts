@@ -1,6 +1,5 @@
 import { defineSignal, field } from '@sedge-hq/kit';
 import { accountSetting, refusedIf, tokenOf } from './request';
-import { createHash } from 'node:crypto';
 import { pageText } from './text';
 
 const KEEP = 20_000;
@@ -35,7 +34,8 @@ export default defineSignal({
         const before = await kit.memo.get('text');
         await kit.memo.set('text', text);
         kit.status(`watching ${new URL(url).host}`);
-        // The first look only learns the page.
+        // Compare only to the last check. An earlier price can come back, so
+        // the page text isn't an event ID.
         if (before === undefined || before === text) return [];
         if (contains && !text.toLowerCase().includes(contains.toLowerCase())) return [];
         const old = new Set(before.split('\n'));
@@ -52,7 +52,6 @@ export default defineSignal({
                               .join('\n')}`
                         : ''
                 }`,
-                key: createHash('sha256').update(text).digest('hex').slice(0, 16),
                 details: { url, removed: removed.slice(0, 8) },
             },
         ];

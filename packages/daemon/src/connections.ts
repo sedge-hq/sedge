@@ -774,6 +774,36 @@ export class Connections extends Context.Service<
                 const eventKey = (key: string | undefined) =>
                     instance && key !== undefined ? `${instance}:${key}` : key;
                 const state: Live = { entry, kind, status: 'starting', instance };
+                // The inbox deduplicates wakes, but a replay can also send a fixed alert,
+                // start a workflow or cancel a pending wake before reaching the inbox.
+                // Share overlapping attempts. Remember completed deliveries outside the
+                // inbox by ID only, leaving a failed handoff open for retry.
+                const onlyNew = (
+                    deliver: (event: Happening) => Promise<'inbox' | void>,
+                ): Host['happened'] => {
+                    const pending = new Map<string, Promise<void>>();
+                    return async (event) => {
+                        if (state.ending || live.get(name) !== state) return;
+                        const id = eventKey(event.key);
+                        if (id === undefined) {
+                            await deliver(event);
+                            return;
+                        }
+                        const ongoing = pending.get(id);
+                        if (ongoing) return ongoing;
+                        const handle = async () => {
+                            const receipt = `delivered:${name}:${createHash('sha256').update(id).digest('base64url')}`;
+                            if ((await run(kv.get(receipt))) || (await run(inbox.find(name, id))))
+                                return;
+                            if (state.ending || live.get(name) !== state) return;
+                            if ((await deliver(event)) !== 'inbox' && live.get(name) === state)
+                                await run(kv.set(receipt, '1'));
+                        };
+                        const done = handle().finally(() => pending.delete(id));
+                        pending.set(id, done);
+                        return done;
+                    };
+                };
                 live.set(name, state);
                 if (!kind) {
                     state.status = `${entry.kind} is not installed (sedge install ${entry.kind})`;
@@ -827,9 +857,8 @@ export class Connections extends Context.Service<
                             if (signedIn.allowed.has(account)) void accounts.refused(account);
                         },
                         ...(Option.isSome(mcpBridge) ? { mcp: mcpBridge.value.forKinds } : {}),
-                        happened: async (happening: Happening) => {
+                        happened: onlyNew(async (happening) => {
                             const { entry } = state;
-                            if (state.ending || live.get(name) !== state) return;
                             if (past(entry.until)) {
                                 endSoon(name, `until ${entry.until}`);
                                 return;
@@ -990,7 +1019,8 @@ export class Connections extends Context.Service<
                                 await run(kv.set(throttleKey, String(Date.now())));
                             }
                             if (created && entry.once) endSoon(name, 'once');
-                        },
+                            return 'inbox';
+                        }),
                         received: async (event: Message | Picked) => {
                             if (live.get(name) !== state) return;
                             // A contact's message: their own conversation, answered to their chat.
@@ -1249,7 +1279,7 @@ export class Connections extends Context.Service<
                             recentKey(name),
                         ])
                             yield* kv.delete(key);
-                        for (const group of ['memo', 'changes', 'throttle'])
+                        for (const group of ['memo', 'changes', 'throttle', 'delivered'])
                             yield* kv.deleteGroup(`${group}:${name}`);
                         const last = yield* kv.get(ROUTE_KEY);
                         if (last && JSON.parse(last).channel === name) yield* kv.delete(ROUTE_KEY);

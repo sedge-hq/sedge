@@ -1,5 +1,5 @@
 import { loadConfig, saveConfig, sedgePaths, updateConfig } from '@sedge-hq/core';
-import { Inbox, Outbox, StoresLive } from '@sedge-hq/db';
+import { Inbox, Outbox, StoresLive, WorkflowRuns } from '@sedge-hq/db';
 import type { Host } from '@sedge-hq/kit/effect';
 import { Effect, Layer, ManagedRuntime } from 'effect';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openSecretStore } from './secrets';
 import { Connections } from './connections';
+import { WorkflowWake } from './workflows';
 import { WorkerWake } from './runtime';
 import { ApprovalWatch } from './approval-answers';
 import { Settings } from './settings';
@@ -56,6 +57,7 @@ const setup = async () => {
                 Layer.mergeAll(
                     StoresLive(':memory:'),
                     WorkerWake.layer,
+                    WorkflowWake.layer,
                     ApprovalWatch.layer,
                     Settings.layer(paths, {}),
                 ),
@@ -225,6 +227,80 @@ describe('a signal', () => {
         }
         const [verdict] = await t.use((c) => c.recent('door'));
         expect(verdict?.outcome).toContain('sent its message');
+        await t.runtime.dispose();
+    });
+
+    it('alerts once per delivery ID across retries and pauses, and forgets IDs on removal', async () => {
+        const t = await setup();
+        const options = { reaction: { send: 'Build failed' } };
+        await t.connect('build', options);
+        const event = { text: 'CI failed', key: '123' };
+        const build = probe('build')!;
+        await Promise.all([build.happened(event), build.happened(event)]);
+        await build.happened({ ...event, key: '124' });
+        await t.use((c) => c.update('build', { enabled: false }));
+        await t.use((c) => c.update('build', { enabled: true }));
+        await probe('build')!.happened(event);
+        expect(await t.outbox()).toEqual(['Build failed', 'Build failed']);
+        expect(await t.use((c) => c.recent('build'))).toHaveLength(2);
+        await t.connect('another', options);
+        await probe('another')!.happened(event);
+        await t.use((c) => c.disconnect('build'));
+        await t.connect('build', options);
+        await probe('build')!.happened(event);
+        expect(await t.outbox()).toHaveLength(4);
+        expect(await t.inbox()).toEqual([]);
+        await t.runtime.dispose();
+    });
+
+    it('does not repeat the fixed alert or replace the pending wake on a second delivery', async () => {
+        const t = await setup();
+        await t.connect('alarm', { reaction: { send: 'Alarm', wake: true }, debounce: '1m' });
+        const event = { text: 'The alarm went off', key: 'one' };
+        await probe('alarm')!.happened(event);
+        await probe('alarm')!.happened(event);
+        expect((await t.inbox()).map((i) => i.status)).toEqual(['pending']);
+        expect(await t.outbox()).toEqual(['Alarm']);
+        await t.runtime.dispose();
+    });
+
+    it('starts just one workflow on redelivery and accepts later events with identical text', async () => {
+        const t = await setup();
+        await t.connect('ci');
+        await updateConfig(t.paths, (config) => ({
+            ...config,
+            workflows: {
+                triage: {
+                    nodes: {
+                        start: { type: 'start', signal: 'ci' },
+                        alert: { type: 'notify', text: 'Check the build' },
+                    },
+                    edges: [{ from: 'start', to: 'alert' }],
+                },
+            },
+        }));
+        const ci = probe('ci')!;
+        await ci.happened({ text: 'Build failed', key: 'run-1' });
+        await ci.happened({ text: 'Build failed', key: 'run-1' });
+        await ci.happened({ text: 'Build failed', key: 'run-2' });
+        const runs = await t.runtime.runPromise(
+            Effect.flatMap(WorkflowRuns, (r) => r.recent('triage', 5)),
+        );
+        expect(runs).toHaveLength(2);
+        expect(await t.inbox()).toEqual([]);
+        await t.runtime.dispose();
+    });
+
+    it('does not rewind a remembered state when an earlier reading is delivered again', async () => {
+        const t = await setup();
+        await t.connect('door', { remember: 'position' });
+        const door = probe('door')!;
+        await door.happened({ key: '1', text: 'open' });
+        await door.happened({ key: '2', text: 'closed' });
+        await door.happened({ key: '1', text: 'open' });
+        expect(await t.named('position')).toBe('closed');
+        await door.happened({ text: 'open' });
+        expect(await t.named('position')).toBe('open');
         await t.runtime.dispose();
     });
 

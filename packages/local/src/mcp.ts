@@ -132,7 +132,6 @@ const changed = async (kit: Kit, label: string, found: Look): Promise<Array<Happ
     return [
         {
             text: `${label} answers something new:\n${text}`,
-            key: hash(text),
             ...(found.value === undefined ? {} : { details: found.value }),
         },
     ];
