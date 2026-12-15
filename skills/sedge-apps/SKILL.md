@@ -15,7 +15,7 @@ Its **records** (the cards of a board, the rows of a table) live in sedge, not i
 
 Every app can be shown two ways, and it should look right in both:
 
-- **page**: a tab of its own (listed under Apps in the sidebar unless `sidebar: false`);
+- **page**: a tab of its own, listed under Open or Pinned in the sidebar;
 - **tile**: on dashboards, as many as the user wants. A dashboard is a grid of square cells 48 columns wide (each about 25 points on a usual window), so a tile can be any size: half the width is `w: 24`, a third `w: 16`, a small number `w: 8, h: 6`, a tall list `h: 24`. `size: { w, h }` is the tile it starts as (default 16 × 12); the user drags and resizes it from there.
 
 A **dashboard** is only a layout of apps: `save_dashboard` with `{ title, tiles: [{ app, x, y, w, h }] }` on that 48-column grid. An app can be on several. "Make me a dashboard of X, Y and Z" is three apps (often `sidebar: false`) and one dashboard, or one app with all three when they belong together. Always read the current dashboard with `apps` first and keep its tiles.
@@ -66,7 +66,7 @@ When a message starts with `[Pointing at …]`, the user clicked those parts of 
 - **signal**: present, the user's changes on the page are events of the signal `app:<name>`. A workflow whose Start has `"signal": "app:<name>"` takes them; otherwise `wake: true` wakes `agent` (sedge by default) with them. Leave it out when nobody needs to hear.
 - **allow**: what the page may ask beyond its own records and sources: `ask` (ask sedge a question, answered as text), `workflows` it may start, MCP `tools` it may call (`server/tool`). Request only what the page uses.
 - **theme**: `"sedge"` (default: sedge's look, light and dark) or `"own"` when the user asks for a look of their own or a brand's: then give the app a `theme.css` that sets shadcn's variables (`--background`, `--primary`, `--chart-1`… on `:root` and `.dark`), imported from `app.tsx`, and still follow light and dark.
-- **sidebar**: `false` for an app that only lives on dashboards.
+- **sidebar**: `false` for a dashboard tile. Opening it in a tab or pinning it still gives it a sidebar row.
 - **icon** and **color**: always give one emoji that stands for it (`"🎹"`, `"📊"`, `"♟️"`) and a `#rrggbb` for its tile on the Apps page, so it's easy to find among many. Dashboards take them too.
 
 ## The app

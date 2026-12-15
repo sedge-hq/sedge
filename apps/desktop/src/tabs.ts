@@ -347,20 +347,7 @@ export async function startTabs() {
         (page) => PAGES.includes(page as Screen) || isDynamicPage(page),
         (file) => Paths.readBytes(file, 1) !== null,
     );
-    // Opened by something before this (a notification that started the app): that stays in front.
-    const now = state();
-    const incoming = now.tabs.find((t) => t.id === now.active && t.page);
-    const alreadyOpen =
-        incoming?.page && kept.tabs.find((k) => list.samePage(k, incoming.page!, incoming.thread));
-    state.set({
-        tabs: [
-            ...kept.tabs,
-            ...now.tabs.filter(
-                (t) => !t.page || !kept.tabs.some((k) => list.samePage(k, t.page!, t.thread)),
-            ),
-        ],
-        active: alreadyOpen ? alreadyOpen.id : now.active,
-    });
+    state.set(list.mergeStartupTabs(kept, state()));
     mayStart.set(true);
     const asked = tabs().find((t) => t.id === activeTab() && t.page);
     if (asked) return (activate(asked.id), wakeFront());

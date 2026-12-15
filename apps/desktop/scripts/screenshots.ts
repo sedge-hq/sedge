@@ -574,7 +574,11 @@ await shot(
     4,
 );
 await command({ sidebar: true }, 1);
-await shot('app', { screen: 'app:releases' }, 0.9, ['releases']);
+// A pinned dashboard tile and an open standalone app each have one sidebar row.
+await shot('app', { screen: 'app:releases', pinApp: { name: 'chores', pinned: true } }, 0.9, [
+    'releases',
+]);
+await command({ pinApp: { name: 'chores', pinned: false } }, 1);
 await shot(
     'dashboard',
     { sidebar: false, screen: 'dashboard:garden' },

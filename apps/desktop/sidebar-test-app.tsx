@@ -1,4 +1,4 @@
-// The sidebar alone, with two agents, two apps, a dashboard and two of today's chats, for test/ui/sidebar.test.tsx (an app entry
+// The sidebar alone, with two agents, three apps, a dashboard and two of today's chats, for test/ui/sidebar.test.tsx (an app entry
 // beside App.tsx, so it ships the same files): their context menus, and renaming in place.
 import { effect, mount, View } from 'nsh';
 import { Window } from 'nsh/desktop';
@@ -12,6 +12,12 @@ import { agents, type AgentInfo } from './src/store';
 
 apps.set([
     { name: 'todo', entry: { title: 'To do' }, records: 0, problems: [] },
+    {
+        name: 'inbox-traffic',
+        entry: { title: 'Inbox traffic', sidebar: false },
+        records: 0,
+        problems: [],
+    },
     { name: 'reading', entry: { title: 'Reading list' }, records: 0, problems: [] },
 ]);
 agents.set([
@@ -44,6 +50,8 @@ void prefsLoaded.then(() => {
     setItemArchived('apps', 'todo', 'To do', false);
     setPin('dashboards', 'home', true);
     setPin('apps', 'todo', true);
+    setItemArchived('apps', 'inbox-traffic', 'Inbox traffic', false);
+    setPin('apps', 'inbox-traffic', true);
     setPin('agents', 'main', true);
     setPin('agents', 'ci', true);
 });

@@ -72,7 +72,7 @@ Apps are on the **Apps** page (in the row of places at the top of the sidebar), 
 are under **Pinned** in the sidebar; each opens in a tab of its own. Right-click one (or a
 dashboard) to rename it in place, put it on a dashboard, ask sedge about it, reload it or remove it.
 
-![An app in its tab: a release board with To do, Doing and Done, made by sedge](./screenshots/desktop-app.png)
+![A release board in Open and the Today in the garden tile in Pinned](./screenshots/desktop-app.png)
 
 ## What an app is
 
@@ -118,7 +118,7 @@ the same.
 **Apps**, in the row of places at the top of the sidebar, opens the Apps page: every dashboard and
 app as a card, the ones that only live on dashboards after them, and a search field (with nothing
 there yet, the starters). Pinned ones are also under **Pinned** in the sidebar, and the sidebar's
-Filter finds the rest. Right-click a card for the same menu as in the sidebar. An open app or
+Filter finds other standalone apps. Right-click a card for the same menu as in the sidebar. An open app or
 dashboard has ‹ at the top to go back to the Apps page.
 
 ## Dashboards
@@ -134,7 +134,9 @@ The grid is made of square cells, 48 columns wide (about 25 points each). Dashbo
 corner to resize it; the others make room, and the grid shows where it will land. A tile's menu
 opens it in a tab, refreshes it, sets how often it asks for new data, or takes it off the
 dashboard (the app stays). An app can be on several dashboards: change it once and every tile
-changes. Apps made only for dashboards stay out of the sidebar.
+changes. Open a tile in its own tab and it appears under **Open**. Pin it from the tab or the
+Apps page to keep it under **Pinned** even when the tab closes. Unpinned tiles stay on their
+dashboards and in Apps.
 
 In a narrow window, tiles stack so each app can use the full width. Your saved layout stays the
 same. Widen the window to see the grid again, or use **More › Arrange tiles** when there is room

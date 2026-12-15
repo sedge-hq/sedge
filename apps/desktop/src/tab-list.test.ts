@@ -19,6 +19,14 @@ const chat = (id: string, more: Partial<Tab> = {}): Tab => ({
 const open = (active: string, ...tabs: Tab[]): Open => ({ tabs, active });
 const ids = (tabs: Tab[]) => tabs.map((t) => t.id).join('');
 
+test('a reload keeps one copy of each open chat and focuses an app opened before restore', () => {
+    const saved = open('a', chat('a'), { id: 'b', page: 'app:inbox' });
+    const current = open('c', chat('a'), { id: 'c', page: 'app:inbox' }, { id: 'd', page: 'apps' });
+    const restored = list.mergeStartupTabs(saved, current);
+    expect([ids(restored.tabs), restored.active]).toEqual(['abd', 'b']);
+    expect(list.mergeStartupTabs(restored, restored)).toEqual(restored);
+});
+
 test('a new tab opens beside the one you are in', () => {
     const after = insert(open('a', chat('a'), chat('b')), chat('n'));
     expect([ids(after.tabs), after.active]).toEqual(['anb', 'n']);
