@@ -1,0 +1,37 @@
+apps/desktop/assets/docs/tui-connectors.svg
+  s_67cd6580727af5::t_8a8e00b86274be 27
+packages/slack/src/channel.ts
+  s_67cd6580727af5::t_2042bc1ccb2586 22-25,30,33,37-39,44,67-68,86,88-94,115-154,158,166-168,174,177,181-184,188-194,197,201-219,226,231,235,241-247,250-252
+docs/configuration.md
+  s_67cd6580727af5::t_5682b8bd333f58 110-112
+packages/slack/src/channel.test.ts
+  s_67cd6580727af5::t_2042bc1ccb2586 5-152,155,160,164,176,181
+.changeset/slack-recent-replies.md
+  s_67cd6580727af5::t_146368b5cafc8c 1-6
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_95589ca7198a62 365,811-819
+docs/screenshots/tui-connectors.svg
+  s_67cd6580727af5::t_7029078cc7d93f 27
+packages/protocol/src/connector-catalog.test.ts
+  s_67cd6580727af5::t_ac48ae8ba48e5a 7,9,15-29
+packages/slack/README.md
+  s_67cd6580727af5::t_a1e2c5b7690dc2 48-50
+packages/protocol/src/connector-catalog.ts
+  s_67cd6580727af5::t_28be7f8ea7ac29 312,315,317,792-800,865
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3895028e51738ddf5c131f53c70691177c2c8b1d",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
