@@ -1,0 +1,26 @@
+apps/cli/src/first-run.test.ts
+  s_67cd6580727af5::t_01518a0be9fbae 164-166
+  s_67cd6580727af5::t_1f140a675d2941 155,162-163
+packages/web/src/value.ts
+  s_67cd6580727af5::t_85abdbc77c6763 182
+packages/protocol/src/connector-catalog.test.ts
+  s_67cd6580727af5::t_85abdbc77c6763 35-37,39-40
+packages/protocol/src/connector-catalog.ts
+  s_67cd6580727af5::t_85abdbc77c6763 139,268,452
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2cbf7c7b19fd9d2b84f8ac958aa3120f1b839ba5",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
