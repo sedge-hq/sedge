@@ -1,0 +1,35 @@
+apps/desktop/src/connector-directory.ts
+  s_67cd6580727af5::t_50437b219a9dd0 185-187
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_5addd8c81c6042 22-25
+docs/commands.md
+  s_67cd6580727af5::t_386f5eb22bd9e5 16
+.changeset/connector-match-order.md
+  s_67cd6580727af5::t_5addd8c81c6042 1-5
+packages/protocol/src/connector-catalog.ts
+  s_67cd6580727af5::t_386f5eb22bd9e5 725-727
+  s_67cd6580727af5::t_50437b219a9dd0 595,651-652,695-700,710-712,721-722,724
+  s_67cd6580727af5::t_5addd8c81c6042 593,627
+packages/protocol/src/connector-catalog.test.ts
+  s_67cd6580727af5::t_2171d7c00b990c 17,24-35,38-43
+  s_67cd6580727af5::t_5addd8c81c6042 36-37
+  s_67cd6580727af5::t_009e3d09eb48fb 44
+apps/desktop/test/connector-directory.test.ts
+  s_67cd6580727af5::t_2171d7c00b990c 41-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6630005ec6fe221c7e94cc82f14866010c93a978",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
