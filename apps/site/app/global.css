@@ -2,50 +2,50 @@
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
-/* sedge's colours: sedge.sh, the README diagram and the TUI theme share them. The logo is
-   #3fb950 on dark and #1a7f37 on light. */
+/* Keep Fumadocs in sync with apps/web-theme.ts. The light theme uses darker green
+   for readable text. */
 @theme {
     --color-fd-background: #ffffff;
-    --color-fd-foreground: #1f2328;
-    --color-fd-muted: #f6f8fa;
-    --color-fd-muted-foreground: #59636e;
+    --color-fd-foreground: #1d1d1f;
+    --color-fd-muted: #f5f5f7;
+    --color-fd-muted-foreground: #5c5c64;
     --color-fd-popover: #ffffff;
-    --color-fd-popover-foreground: #1f2328;
-    --color-fd-card: #f6f8fa;
-    --color-fd-card-foreground: #1f2328;
-    --color-fd-border: #d1d9e0;
+    --color-fd-popover-foreground: #1d1d1f;
+    --color-fd-card: #f5f5f7;
+    --color-fd-card-foreground: #1d1d1f;
+    --color-fd-border: #dedee2;
     --color-fd-primary: #1a7f37;
     --color-fd-primary-foreground: #ffffff;
-    --color-fd-secondary: #f6f8fa;
-    --color-fd-secondary-foreground: #1f2328;
-    --color-fd-accent: #dafbe1;
-    --color-fd-accent-foreground: #1f2328;
+    --color-fd-secondary: #f5f5f7;
+    --color-fd-secondary-foreground: #1d1d1f;
+    --color-fd-accent: #eaf7ec;
+    --color-fd-accent-foreground: #1d1d1f;
     --color-fd-ring: #1a7f37;
 }
 
 .dark {
-    --color-fd-background: #0d1117;
-    --color-fd-foreground: #e6edf3;
-    --color-fd-muted: #161b22;
-    --color-fd-muted-foreground: #8b949e;
-    --color-fd-popover: #161b22;
-    --color-fd-popover-foreground: #e6edf3;
-    --color-fd-card: #161b22;
-    --color-fd-card-foreground: #e6edf3;
-    --color-fd-border: #30363d;
+    --color-fd-background: #161618;
+    --color-fd-foreground: #ececee;
+    --color-fd-muted: #1f1f22;
+    --color-fd-muted-foreground: #a0a0a8;
+    --color-fd-popover: #1f1f22;
+    --color-fd-popover-foreground: #ececee;
+    --color-fd-card: #1f1f22;
+    --color-fd-card-foreground: #ececee;
+    --color-fd-border: #323235;
     --color-fd-primary: #3fb950;
-    --color-fd-primary-foreground: #0d1117;
-    --color-fd-secondary: #161b22;
-    --color-fd-secondary-foreground: #e6edf3;
-    --color-fd-accent: #14261a;
-    --color-fd-accent-foreground: #e6edf3;
+    --color-fd-primary-foreground: #0b1f0f;
+    --color-fd-secondary: #1f1f22;
+    --color-fd-secondary-foreground: #ececee;
+    --color-fd-accent: #1d3021;
+    --color-fd-accent-foreground: #ececee;
     --color-fd-ring: #3fb950;
 }
 
 .dark #nd-sidebar {
-    --color-fd-muted: #161b22;
-    --color-fd-secondary: #1c2128;
-    --color-fd-muted-foreground: #8b949e;
+    --color-fd-muted: #1f1f22;
+    --color-fd-secondary: #2b2b2d;
+    --color-fd-muted-foreground: #a0a0a8;
 }
 
 html {

@@ -1,3 +1,5 @@
+import { systemTheme } from '../web-theme';
+
 /**
  * `/download/<platform>`: the desktop app's latest release, served from sedge.sh. The asset's name
  * carries the version, so the address that stays the same is this one. The latest release comes
@@ -104,8 +106,7 @@ export function notReady(platform: string, what: { version?: string; reason?: st
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Not ready yet · sedge</title>
 <style>
-:root { color-scheme: light dark; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --card: #f6f8fa; --border: #d1d9e0; --accent: #1a7f37; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --card: #151b23; --border: #3d444d; --accent: #3fb950; } }
+${systemTheme}
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 36rem; margin: 0 auto; padding: 6rem 1rem; }
 h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .75rem; }
