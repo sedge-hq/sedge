@@ -171,20 +171,47 @@ describe('chats in the sidebar', () => {
 });
 
 describe('open tabs in the sidebar', () => {
-    /** To do's right-click menu, once it's settled into `want` (after a pin moves its row). */
-    const menuOfToDo = async (
+    /** An app's right-click menu, once it's settled into `want` (after a pin moves its row). */
+    const menuOfApp = async (
         app: Awaited<ReturnType<typeof open>>,
         want: (labels: string[]) => boolean,
+        title = 'To do',
     ) => {
         for (let i = 0; i < 20; i++) {
-            await app.rightClick('text:To do');
+            await app.rightClick('text:' + title);
             const shown = labels(app.menu());
             await app.keyboard.press('escape');
             if (want(shown)) return shown;
             await app.wait(100);
         }
-        throw new Error('To do never got that menu');
+        throw new Error(title + ' never got that menu');
     };
+
+    test('an explicit pin keeps a dashboard tile visible, and folding Pinned or unpinning it leaves its tab in Open', async () => {
+        const app = await open('../../sidebar-test-app.tsx', { ...desktop, height: 940 });
+        const title = 'Inbox traffic';
+        const row = 'text:' + title;
+        await app.waitFor('text:Team board');
+        await app.waitFor(row);
+        await app.press(row);
+        await app.press('text:Pinned');
+        await menuOfApp(app, (items) => items.includes('Close') && items.includes('Unpin'), title);
+        expect(app.count(row)).toBe(1);
+        await app.press('text:Pinned');
+        await menuOfApp(app, (items) => items.includes('Put on a dashboard'), title);
+        expect(app.count(row)).toBe(1);
+        await app.type('label:Filter chats, projects and agents', 'traffic');
+        await app.waitFor('text:Matches');
+        expect(app.count(row)).toBe(1);
+        await app.press('label:Clear the filter');
+        await app.rightClick(row);
+        await app.chooseMenuItem('Unpin');
+        await menuOfApp(app, (items) => items.includes('Close') && items.includes('Pin'), title);
+        expect(app.count(row)).toBe(1);
+        await app.rightClick(row);
+        await app.chooseMenuItem('Close');
+        await app.waitUntil(() => app.count(row) === 0);
+    });
 
     test('what an open tab shows is listed once: in Pinned while pinned, in Open when not', async () => {
         const app = await open('../../sidebar-test-app.tsx', desktop);
@@ -195,7 +222,7 @@ describe('open tabs in the sidebar', () => {
         await app.rightClick('text:To do');
         await app.chooseMenuItem('Unpin');
         // Unpinned and still open, it's in Open: one row, with a tab's menu.
-        expect(await menuOfToDo(app, (l) => l.includes('Close'))).toEqual([
+        expect(await menuOfApp(app, (l) => l.includes('Close'))).toEqual([
             'Close',
             'Close Others',
             'Pin',
@@ -205,7 +232,7 @@ describe('open tabs in the sidebar', () => {
         // Pin from there moves it back up: still one row, with the app's own menu again.
         await app.rightClick('text:To do');
         await app.chooseMenuItem('Pin');
-        await menuOfToDo(app, (l) => l.includes('Put on a dashboard'));
+        await menuOfApp(app, (l) => l.includes('Put on a dashboard'));
         expect(app.count('text:To do')).toBe(1);
     });
 });

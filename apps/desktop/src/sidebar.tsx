@@ -35,7 +35,7 @@ import {
     removeProject,
     setProjectInfo,
 } from './projects';
-import { effect, Image, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
+import { computed, effect, Image, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
 import { bindKeys } from './keys';
 import { AlertDialog, Input } from 'nsh/base';
 import { Menu, titleBar, type MenuItem } from 'nsh/desktop';
@@ -1440,13 +1440,13 @@ const newTab = () => void openChatTab(null, undefined, true);
  * Open: the open tabs, in the order they opened (each beside the one it came from). One row per
  * thing: a tab whose item is pinned has its row in Pinned instead, unless Pinned is folded.
  */
-function OpenTabs() {
+function OpenTabs(props: { hasRow: (tab: Tab) => boolean }) {
     // While you filter, the open tabs that match by name (Drafts, Pinned and the rest are chats').
     const shown = () =>
-        tabs().filter((t) =>
-            filtering()
-                ? sidebarFilter().only === 'all' && !inPinned(t) && fits(tabTitle(t))
-                : !(pinnedOpen() && inPinned(t)),
+        tabs().filter(
+            (t) =>
+                (!filtering() || (sidebarFilter().only === 'all' && fits(tabTitle(t)))) &&
+                !props.hasRow(t),
         );
     const rows = () =>
         openTabsOpen() || filtering() ? shown() : shown().filter((t) => t.id === activeTab());
@@ -1555,15 +1555,11 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
     const shown = () => (showMore() ? rest() : rest().slice(0, 20));
     /** A day's chats, those Show more hides too. */
     const day = (label: string) => grouped(rest()).find((g) => g.label === label)?.chats ?? [];
-    // Apps: what's pinned, then the newest, up to APPS_SHOWN; the rest on the Apps page. Filtering
-    // shows every match.
+    // While filtering, Matches includes ordinary unpinned apps. Dashboard-only tiles
+    // stay out unless the user explicitly pinned one from Apps or its open tab.
     const boardList = () =>
         pinnedFirst(Object.entries(dashboards()), ([n]) => n, pinsOf('dashboards')).filter(
             ([n, d]) => fits(d.title) && !isArchived('dashboards', n),
-        );
-    const appList = () =>
-        pinnedFirst(apps(), (a) => a.name, pinsOf('apps')).filter(
-            (a) => a.entry.sidebar !== false && fits(a.entry.title) && !isArchived('apps', a.name),
         );
     // What Pinned shows: the pinned ones, or, while you filter, everything that matches.
     const shownBoards = () =>
@@ -1572,8 +1568,14 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                 isPinned('dashboards', n) || (filtering() && sidebarFilter().only !== 'pinned'),
         );
     const shownApps = () =>
-        appList().filter(
-            (a) => isPinned('apps', a.name) || (filtering() && sidebarFilter().only !== 'pinned'),
+        pinnedFirst(apps(), (a) => a.name, pinsOf('apps')).filter(
+            (a) =>
+                fits(a.entry.title) &&
+                !isArchived('apps', a.name) &&
+                (isPinned('apps', a.name) ||
+                    (a.entry.sidebar !== false &&
+                        filtering() &&
+                        sidebarFilter().only !== 'pinned')),
         );
     const shownFlows = () =>
         pinnedFirst(workflowNames(), (n) => n, pinsOf('workflows')).filter(
@@ -1592,6 +1594,26 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                 fits(n === 'main' ? 'sedge' : n) &&
                 (isPinned('agents', n) || (filtering() && sidebarFilter().only !== 'pinned')),
         );
+    // A saved pin can precede its item while data is loading. Only suppress an
+    // open tab when its row is actually shown in Pinned or Matches.
+    const listed = computed(
+        () =>
+            new Set([
+                ...shownBoards().map(([name]) => 'dashboards:' + name),
+                ...shownApps().map((a) => 'apps:' + a.name),
+                ...shownFlows().map((name) => 'workflows:' + name),
+                ...shownAgents().map((name) => 'agents:' + name),
+                ...pinned().map((c) => 'chat:' + c.path),
+            ]),
+    );
+    const hasRow = (tab: Tab) => {
+        if (!pinnedOpen() && !filtering()) return false;
+        const item = itemOf(tab);
+        if (!item) return false;
+        return listed().has(
+            item.kind === 'chat' ? 'chat:' + item.chat.path : item.kind + ':' + item.name,
+        );
+    };
     /** How many kinds Pinned shows: with more than one, each kind gets a small caption. */
     const pinnedKinds = () =>
         [shownBoards(), shownApps(), shownFlows(), shownAgents(), pinned()].filter((l) => l.length)
@@ -1817,7 +1839,7 @@ export function Sidebar(props: { onNewChat: () => void; onSettings: () => void }
                                 </If>
                             </If>
                         </View>
-                        <OpenTabs />
+                        <OpenTabs hasRow={hasRow} />
                         <View
                             style={{ gap: z(1) }}
                             onLayout={(e) =>

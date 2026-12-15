@@ -99,6 +99,7 @@ import { startNotices } from './src/notices';
 import { logFile, step } from './src/log';
 import { checkForUpdates, installUpdateForTest, startUpdates } from './src/updates';
 import { prefs, setPref } from './src/prefs';
+import { setPin } from './src/pins';
 import { Channels } from './src/screens/channels';
 import {
     logFor,
@@ -966,6 +967,7 @@ type DemoCmd = {
     choose?: 'permission' | 'thinking';
     settingsQuery?: string;
     sidebar?: boolean;
+    pinApp?: { name: string; pinned: boolean };
     switcher?: boolean;
     archived?: boolean;
     chatScroll?: number;
@@ -1040,6 +1042,7 @@ async function devCommand() {
     if (cmd.draft !== undefined) chatDraft.set(cmd.draft);
     if (cmd.screen) (closePopovers(), screen.set(cmd.screen));
     if (cmd.sidebar !== undefined) sidebarOpen.set(cmd.sidebar);
+    if (cmd.pinApp) setPin('apps', cmd.pinApp.name, cmd.pinApp.pinned);
     if (cmd.archived !== undefined) archivedOpen.set(cmd.archived);
     if (cmd.chatScroll !== undefined) chatScroller.ref?.scrollTo({ y: cmd.chatScroll });
     if (cmd.tab) (activityTab.set(cmd.tab), screen.set('activity'));

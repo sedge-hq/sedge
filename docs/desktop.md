@@ -213,8 +213,9 @@ to its existing tab.
 **Open**, under Pinned, is the open tabs, each beside the one it was opened from. A press goes to one,
 × closes it, and its **+** (or ⌘T) starts a new chat in a tab of its own. Pinning a tab's chat, app,
 dashboard, workflow or agent moves it up into **Pinned**, where its row stands for the tab: one row
-per thing, never the same one twice. Unpin it and it moves back down to Open while it's open. (A
-project's chat pins at the top of its project, so its tab stays in Open.) Right-click an open tab to
+per item, including apps made as dashboard tiles. Unpin it or fold **Pinned** and the tab appears
+under **Open** while it's open. A project's chat pins at the top of its project, so its tab stays
+in Open. Reloading the window keeps one tab per saved chat or page. Right-click an open tab to
 close it or the others, pin what it shows, or bring back the last one closed. Fold Open by its header
 when it gets long: the tab you're in stays.
 

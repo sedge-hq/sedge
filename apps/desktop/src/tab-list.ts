@@ -102,6 +102,23 @@ export const restore = (
     };
 };
 
+/** A page can open from a notification before restore finishes. A window reload can also
+ * leave the same tabs in memory. Preserve the incoming selection without repeating rows. */
+export const mergeStartupTabs = (kept: Open, current: Open): Open => {
+    const tabs = [...kept.tabs];
+    let active = current.active;
+    for (const tab of current.tabs) {
+        const prior = tabs.find(
+            (t) =>
+                t.id === tab.id ||
+                (tab.page ? samePage(t, tab.page, tab.thread) : !!tab.file && t.file === tab.file),
+        );
+        if (!prior) tabs.push(tab);
+        else if (tab.id === current.active) active = prior.id;
+    }
+    return { tabs, active };
+};
+
 /** Where you go when tabs close: the most recent tab you were on that's still open, if any. */
 export const previousTab = (
     recent: ReadonlyArray<string>,

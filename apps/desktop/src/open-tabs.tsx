@@ -158,8 +158,8 @@ export function pinItem(item: Item, on: boolean) {
 }
 
 /**
- * Its item has a row in Pinned, so Open leaves it out: one row per thing. A project's chats are
- * pinned inside their project, and a branch under its chat, so theirs stay in Open.
+ * A top-level pin for tab ordering and Close Others. Projects and branches have their own pins.
+ * The sidebar decides whether the corresponding row is visible before hiding a tab in Open.
  */
 export function inPinned(tab: Tab) {
     const item = itemOf(tab);
