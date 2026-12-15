@@ -1,5 +1,23 @@
 # @sedge-hq/local
 
+## 0.4.0
+
+### Minor Changes
+
+- [#118](https://github.com/sedge-hq/sedge/pull/118) [`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Receive uploads, read serial lines and meter readings, and watch for camera events. The system signal can also notice when an app opens, a network changes or a drive connects.
+
+### Patch Changes
+
+- [#123](https://github.com/sedge-hq/sedge/pull/123) [`834bafa`](https://github.com/sedge-hq/sedge/commit/834bafa68ce9499d3ba828d302984313b4ef4cf3) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Paste a Slack or Discord link to follow a conversation. Catch up on replies in one Slack thread after a restart. Compare up to 32 readings with different formats and thresholds on one meter. Inbox shows what changed first, even in a narrow window.
+
+- [#122](https://github.com/sedge-hq/sedge/pull/122) [`3838673`](https://github.com/sedge-hq/sedge/commit/383867309ffdbad429fd9d756918a72e9c96896c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Choose live updates for a Discord channel, watch a named Bonjour device or track several readings on one meter. Inbox shows which event triggered a fixed alert while messages and notifications keep the words you chose.
+
+- [#137](https://github.com/sedge-hq/sedge/pull/137) [`b4dfdd7`](https://github.com/sedge-hq/sedge/commit/b4dfdd7f0901de949bd34d459c5c70d37e96bcb2) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Skip redelivered events before sending a fixed alert, starting a workflow or replacing a pending wake. Page, folder, command and MCP watches can report a change again when the same condition returns.
+
+- [#120](https://github.com/sedge-hq/sedge/pull/120) [`caf5100`](https://github.com/sedge-hq/sedge/commit/caf5100dc543aba5f865e287b48654314935240e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Search for “site down” to get an alert when a website goes offline or recovers. Searching for “low battery” or “Slack mentions” preselects that event when you set up a new watch. Choose a different event under **Events** or keep the suggestion.
+- Updated dependencies [[`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4)]:
+  - @sedge-hq/kit@0.9.0
+
 ## 0.3.3
 
 ### Patch Changes
