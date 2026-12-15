@@ -8,6 +8,11 @@ const settings = {
     address: field.number(
         'The zero-based address from the device manual. For holding register 40001, enter 0.',
     ),
+    addresses: field.optional(
+        field.list(
+            'Up to eight more addresses on this device with the same settings. Separate them with commas. You can name each reading, like Kitchen=5, Patio=8.',
+        ),
+    ),
     kind: field.optional(
         field.oneOf(
             ['holding', 'input', 'coil', 'discrete'],
@@ -136,45 +141,106 @@ export async function readValue(s: Reading, signal: AbortSignal) {
     return Number(value.toPrecision(12));
 }
 
-export default defineSignal({
-    name: 'modbus',
-    summary: 'changes in a meter or sensor reading using read-only Modbus TCP',
-    settings,
-    validate: reading,
-    async *watch(s, kit) {
-        const change = s.change ?? 0;
+function measurements(s: Reading) {
+    const points: Array<{ address: number; label?: string }> = [{ address: s.address }];
+    if ((s.addresses?.length ?? 0) > 8) throw new Error('Add at most eight more readings.');
+    for (const item of s.addresses ?? []) {
+        const match = /^(?:([^=,]{1,48})=)?(\d{1,5})$/u.exec(item.trim());
+        if (!match || (match[1] && !match[1].trim()))
+            throw new Error('Use a zero-based address like 5, or give it a label like Kitchen=5.');
+        const address = Number(match[2]);
+        if (points.some((p) => p.address === address))
+            throw new Error('Use each address only once.');
+        points.push({ address, ...(match[1] ? { label: match[1].trim() } : {}) });
+    }
+    return points.map(({ address, label }) => {
+        const point = { ...s, address };
+        reading(point);
         const signature = JSON.stringify([
             s.host,
             s.port,
             s.unit,
-            s.address,
+            address,
             s.kind,
             s.format,
             s.swap,
             s.scale,
         ]);
-        const saved = await kit.memo.get('reading');
-        const last = saved
-            ? (JSON.parse(saved) as { signature: string; value: number | boolean })
-            : undefined;
-        let previous = last?.signature === signature ? last.value : undefined;
+        return {
+            point,
+            signature,
+            label: label ?? (points.length === 1 ? 'Meter reading' : 'Address ' + address),
+        };
+    });
+}
+
+type Measurement = { signature: string; value?: number | boolean };
+
+export default defineSignal({
+    name: 'modbus',
+    summary: 'changes in a meter or sensor reading using read-only Modbus TCP',
+    settings,
+    validate: measurements,
+    async *watch(s, kit) {
+        const change = s.change ?? 0;
+        const points = measurements(s);
+        let saved = await kit.memo.get('reading');
+        // Older versions saved a single measurement. Reordering or relabelling readings
+        // must never compare one sensor with another.
+        const stored = saved ? (JSON.parse(saved) as Measurement | Measurement[]) : [];
+        const prior = new Map(
+            (Array.isArray(stored) ? stored : [stored]).map((r) => [r.signature, r.value]),
+        );
+        const state: Measurement[] = points.map(({ signature }) => {
+            const value = prior.get(signature);
+            return value === undefined ? { signature } : { signature, value };
+        });
         while (!kit.signal.aborted) {
-            const value = await readValue(s, kit.signal);
-            kit.status('Latest reading: ' + value);
-            if (
-                previous !== value &&
-                (typeof value !== 'number' ||
-                    typeof previous !== 'number' ||
-                    Number(Math.abs(value - previous).toPrecision(12)) >= change)
-            ) {
+            const latest: string[] = [];
+            const failures: string[] = [];
+            for (const [i, { point, label }] of points.entries()) {
+                if (kit.signal.aborted) return;
+                let value: number | boolean;
+                try {
+                    value = await readValue(point, kit.signal);
+                } catch (error) {
+                    if (kit.signal.aborted) return;
+                    failures.push(
+                        label +
+                            ' — ' +
+                            (error instanceof Error ? error.message : 'Reading unavailable'),
+                    );
+                    continue;
+                }
+                latest.push(points.length === 1 ? 'Latest reading: ' + value : label + ' ' + value);
+                const previous = state[i]!.value;
+                if (
+                    previous === value ||
+                    (typeof previous === 'number' &&
+                        typeof value === 'number' &&
+                        Number(Math.abs(value - previous).toPrecision(12)) < change)
+                )
+                    continue;
                 if (previous !== undefined)
                     yield {
-                        text: 'Meter reading changed from ' + previous + ' to ' + value + '.',
-                        details: { kind: s.kind ?? 'holding', address: s.address, value, previous },
+                        text: label + ' changed from ' + previous + ' to ' + value + '.',
+                        details: {
+                            kind: s.kind ?? 'holding',
+                            address: point.address,
+                            value,
+                            previous,
+                            ...(points.length > 1 ? { label } : {}),
+                        },
                     };
-                previous = value;
-                await kit.memo.set('reading', JSON.stringify({ signature, value }));
+                state[i]!.value = value;
             }
+            if (!latest.length) throw new Error(failures[0]);
+            const next = JSON.stringify(points.length === 1 ? state[0] : state);
+            if (saved !== next) {
+                await kit.memo.set('reading', next);
+                saved = next;
+            }
+            kit.status([...failures, ...latest].join(' · '));
             await kit.sleep(1000 * Math.max(2, s.seconds ?? 30));
         }
     },

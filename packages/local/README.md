@@ -54,7 +54,13 @@ itself, or its address), `app`, `pid`, `time`, `message`, and `from` (the addres
 
 ## presence
 
-Every `seconds` (default 60) it pings the device and reads this machine's neighbour (ARP) table.
+For Bonjour, set `events` to `AirPrint printer` (IPP), `Secure printer` (IPPS),
+`AirPlay device` or `Google Cast device`. Set `device` to the exact advertised service
+name. sedge asks for that name on your local network, using multicast DNS over IPv4.
+It reports a change in availability after the first check. Use a network you trust.
+Checks run at least five seconds apart.
+
+For a network device, every `seconds` (default 60) it pings the device and reads this machine's neighbour (ARP) table.
 
 - **`device`** is its address (`192.168.1.20`) or name (`pixel.local`); **`mac`** is its hardware
   address, found in the ARP table, so it's known when its address changes. Give both where you
@@ -103,9 +109,11 @@ choose a password only for the receiver. For another device, set a private IPv4 
 computer and list its allowed senders. FTP sends files and passwords unencrypted. Use a trusted
 network. Files go to the workspace, with a default limit of 10 MB and a maximum of 50 MB.
 
-`onvif` uses a device’s event subscription, with optional topic filtering. `modbus` reads one
-value at a zero-based address with a format and scale chosen from the device manual. Both
-connect to a specified private IPv4 address or .local device. `serial` reads a named serial port
+`onvif` uses a device’s event subscription, with optional topic filtering. `modbus` reads a
+value at a zero-based address with a format and scale chosen from the device manual.
+Add up to eight more readings with the same settings in `addresses`, for example
+`["Kitchen=5","Patio=8"]`. Each address reports changes independently. Both connectors
+use a specified private IPv4 address or .local device. `serial` reads a named serial port
 (8N1, default 9600 baud). Set a prefix to ignore other lines. See the
 [device setup guide](https://sedge.sh/docs/channels-and-signals#scanners-sensors-and-cameras).
 

@@ -5,6 +5,7 @@ type Update = {
     readonly text: string;
     readonly createdAt: number;
     readonly alert?: string | undefined;
+    readonly alertSummary?: string | undefined;
 };
 
 /** The user's Inbox combines incoming work with alerts for them. Never put an alert
@@ -21,7 +22,7 @@ export function inboxActivity<T extends { readonly createdAt: number }>(
                       id: 'alert:' + m.id,
                       thread: m.thread,
                       source: m.alert,
-                      prompt: m.text,
+                      prompt: m.alertSummary ? m.text + '\nEvent · ' + m.alertSummary : m.text,
                       status: 'alert',
                       createdAt: m.createdAt,
                       finishedAt: null,

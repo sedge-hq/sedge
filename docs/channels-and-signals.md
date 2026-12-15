@@ -26,9 +26,11 @@ existing connections alone.
 
 You can also say “tell me on Telegram if the price of this book drops below $20” in chat.
 Under **When it happens**, choose **Ask sedge** to write an instruction, or **Send a fixed
-alert** for a message you write once, like “Take an umbrella.” A fixed alert uses only your words and skips the model.
-Read it in **Inbox** or with `sedge dash inbox`. If you connect a messaging channel, sedge
-also sends new alerts there. Alerts saved before you connected stay on this computer.
+alert** for a message you write once, like “Take an umbrella.” A fixed alert skips the model.
+Read it in **Inbox** or with `sedge dash inbox`. The Inbox includes up to 200 characters
+of event text, so you can tell a website outage from a recovery. Notifications and messages
+to a connected channel use only your words. Alerts saved before you connected stay on this
+computer.
 If you later attach a workflow to the signal, that workflow takes over. To see what an event looks like,
 open **Signals** and try **Preview**. To get started without a sign-in or token, try a
 [public release](#github), a [forecast](#weather-and-service-outages) or a folder on your computer.
@@ -365,7 +367,7 @@ turns on the one you set up.
 | MCP server           | `mcp`                | Follow changes in a tool’s results or a resource.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | Shell command        | `command`            | Watch a command’s output or follow a log.                   | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | This computer        | `system`             | Watch battery, disk space, running apps or network changes. | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Who is home          | `presence`           | Notice a device joining or leaving the network.             | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Device presence      | `presence`           | Notice a device joining or leaving the network.             | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | Home Assistant       | `home-assistant`     | Watch a light, door or sensor at home.                      | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | MQTT                 | `mqtt`               | Follow readings and messages from your smart home.          | [`mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt)         |
 | Scanner uploads      | `ftp`                | Receive files from a device using passive FTP.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
@@ -394,7 +396,7 @@ events that have left the calendar. Preview a sample before leaving the signal o
 | `mailbox`                                                                | `from`, `name`, `to`, `cc`, `subject`, `date`, `messageId`, `text`, `attachments`                                                                                                                           |
 | `calendar`                                                               | `title`, `start`, `end`, `allDay`, `location`, `organizer`, `description`; the agenda's `events`                                                                                                            |
 | `syslog`                                                                 | `severity`, `level` (0 to 7), `facility`, `host`, `app`, `pid`, `time`, `message`, `from`                                                                                                                   |
-| `presence`                                                               | `event` (`joined`, `left`), `present`, `device`, `name`, `ip`, `mac`, `lastSeen`                                                                                                                            |
+| `presence`                                                               | `event` (`joined`, `left`), `present`, `device`, `name`, `service`, `ip`, `mac`, `lastSeen`                                                                                                                 |
 | `system`                                                                 | `event` (`on-battery`, `on-power`, `battery-low`, `disk-full`, `woke`, `locked`, `unlocked`), `battery`, `onPower`, `path`, `used`, `free`, `slept`. See [optional events](#your-network-and-this-machine). |
 | `mcp`                                                                    | each new item as it came (`id`, `title`…), or the whole answer as JSON when it is JSON                                                                                                                      |
 | `files`                                                                  | none: use `text`, which lists what was created, changed and removed                                                                                                                                         |
@@ -408,13 +410,13 @@ events that have left the calendar. Preview a sample before leaving the signal o
 | `telegram-posts`                                                         | `event` (`posted` or `edited`), `chat`, `id`, `text` and, when present, `sender`, `topic`                                                                                                                   |
 | `uptime`                                                                 | `event` (`down` or `up`), `host`, `status` (when available), `failures` on outage, `downFor` in minutes on recovery                                                                                         |
 | `statuspage`                                                             | `id`, `title`, `status`, `impact`, `update`, `url`                                                                                                                                                          |
-| `slack-channel`, `discord-channel`                                       | `channel`, `id`, `sender`, `text`                                                                                                                                                                           |
+| `slack-channel`, `discord-channel`                                       | `channel`, `id`, `sender`, `text` (Discord also includes `mentioned` and the matched `keyword`)                                                                                                             |
 | `slack-activity`                                                         | `event`, `channel` and, when available, `ts`, `user`, `reaction`, `thread`, `command`, `text`                                                                                                               |
 | `matrix-room`, `mattermost-channel`, `rocketchat-channel`, `zulip-topic` | `room`, `sender`, `id`, `text`, and `topic` for Zulip                                                                                                                                                       |
 | `ftp`                                                                    | `name`, `size` in bytes                                                                                                                                                                                     |
 | `smtp`                                                                   | Same mail fields as `mailbox`                                                                                                                                                                               |
 | `onvif`                                                                  | `topic`, `time`, `operation`, `source`, `data`                                                                                                                                                              |
-| `modbus`                                                                 | `kind`, `address`, `value`, `previous`                                                                                                                                                                      |
+| `modbus`                                                                 | `kind`, `address`, `value`, `previous`, `label`                                                                                                                                                             |
 | `serial`                                                                 | `line` and, for JSON readings, `data`                                                                                                                                                                       |
 
 Run `sedge install <name>` with a kind, a package or a local folder. For instance,
@@ -479,10 +481,18 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
   the BSD form routers and NASes send, with each message's `severity`, `host`, `app` and
   `message`. Set `host` to `0.0.0.0` to hear devices on your network, and point their remote
   syslog here. `level <= 3` keeps errors and worse.
-- **`presence`** pings a device (`device`: an address or a name) every minute and reads the ARP
-  table (`mac`: its hardware address, so a changing address doesn't lose it). It says when the
-  device joins, and that it left only after `away` minutes without an answer (default 5), since
-  phones sleep their Wi-Fi. Works on macOS, Linux and Windows; on Linux an ARP answer counts too.
+- **Device presence** (`presence`) checks a device on your network once a minute.
+  For a phone or computer, enter its address, host name or MAC address. A MAC address
+  helps when the address changes, provided your computer has seen the device recently.
+  sedge pauses checks while the computer is offline. It checks by ping and uses
+  the local network table. On Linux a fresh entry can
+  count as a reply. By default it waits five minutes before reporting a departure.
+- For a **printer**, **AirPlay** or **Google Cast** device, search for it by type.
+  In **Device type**, choose the service and enter its exact Bonjour name, which can
+  differ from the name displayed in an app. Choose **Secure printer** for IPPS.
+  This sends the name to the local network. Use a network you trust. The watch checks
+  whether that service is available without connecting to it. The first check sets
+  a starting point. A sleeping device or blocked multicast can look like an absence.
 - **This computer** (`system`) lets you watch just one type of change. For example,
   choose **Low battery** under **Events**, enter `15` under **Battery**, and set a fixed
   alert that says “Plug in your laptop.” It fires when the battery drops to 15% or less
@@ -537,10 +547,12 @@ use them with equipment and data suitable for that network. Pause the signal to 
   ONVIF account allowed to read events. Use HTTPS when your device has a trusted certificate.
   Optionally choose topic words like `Motion`. Events include the camera’s reported values.
   The signal does not collect video or control the camera.
-- **Modbus** reads one register value, coil or input from a local TCP device. Use the
-  address and format from the manual. The first holding register (often 40001) is address
-  `0`. Choose a scale such as `0.1` and the smallest change you want to hear about. The
-  first reading sets the starting value. No commands are sent to write to the device.
+- **Meter readings** (Modbus TCP) reads registers, coils or inputs on a local device.
+  Use the address and format from its manual. The first holding register (often 40001)
+  is address `0`. In **More readings**, add up to eight addresses with the same settings,
+  like `Kitchen=5, Patio=8`. Choose a scale such as `0.1` and the smallest change to report.
+  Each address has its own starting value and change threshold. If one reading fails,
+  the others continue. sedge only reads from the device.
 - **Serial** reads lines from a connected sensor. Select its port, such as `COM3`,
   `/dev/cu.usbmodem1` or `/dev/ttyUSB0`, and speed (default 9600, 8N1). You can keep only
   lines with a certain prefix and skip repeats. A line of JSON also makes its properties
@@ -826,6 +838,16 @@ For a separate **Discord channel** signal, give the bot **View Channel** and **R
 Message History** for the channel you choose. Enable **Message Content Intent** to
 read server message text. In Discord's settings enable Developer Mode, then right-click
 the channel or thread and choose **Copy Channel ID**. You can opt into other bots’ posts.
+
+Choose **Bot mentions** to follow posts that mention the bot. Or choose **Keywords**
+and list words or phrases, separated by commas. **Mentions or keywords** accepts either
+a mention or any of those phrases. A keyword match ignores case.
+
+By default sedge checks every 15 seconds. Turn on **Live updates** for quicker alerts.
+Discord’s [Gateway](https://docs.discord.com/developers/events/gateway) can send events
+for every server channel the bot can see. sedge uses the channel ID to check the history
+of just the channel you selected. It catches up after a reconnect and keeps checking
+every 15 seconds if the live connection drops. Private chats pair separately.
 
 ## ntfy
 

@@ -300,7 +300,7 @@ function SettingInput(props: { field: FieldInfo; kind: string; placeholder: stri
     if (f.choices?.length) {
         return (
             <PickerButton
-                title={'Choose ' + f.name}
+                title={'Choose ' + settingLabel(f.name, props.kind).toLowerCase()}
                 options={() => [
                     ...(f.optional ? [{ value: '', label: 'Use default' }] : []),
                     ...(f.choices ?? []).map((x) => ({ value: x, label: x })),
@@ -314,7 +314,7 @@ function SettingInput(props: { field: FieldInfo; kind: string; placeholder: stri
     return (
         <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
             <Input
-                accessibilityLabel={settingLabel(f.name)}
+                accessibilityLabel={settingLabel(f.name, props.kind)}
                 value={value()}
                 masked={f.secret}
                 placeholder={f.input === 'list' ? 'Separate items with commas' : props.placeholder}
@@ -357,7 +357,7 @@ function Field(props: { field: FieldInfo }) {
     return (
         <View style={{ gap: z(4) }}>
             <Label
-                text={settingLabel(f.name)}
+                text={settingLabel(f.name, kind)}
                 optional={!mailSignIn && (f.optional || !!f.instead)}
             />
             <If when={mailSignIn}>
@@ -642,7 +642,12 @@ export function ConnectForm() {
                                 get={() => values()?.name ?? ''}
                                 set={(x) => set({ name: x })}
                             />
-                            <Each of={needed()} key={(f: FieldInfo) => f.name}>
+                            <Each
+                                of={needed()}
+                                key={(f: FieldInfo) =>
+                                    f.name + ':' + f.optional + ':' + f.description
+                                }
+                            >
                                 {(f) => <Field field={f()} />}
                             </Each>
                         </If>

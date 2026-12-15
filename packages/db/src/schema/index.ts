@@ -93,7 +93,12 @@ export const timers = sqliteTable(
 /** What a message carries beside its text. */
 export interface OutboxExtra {
     /** A fixed signal alert or a workflow update. Keep its destination across restarts. */
-    readonly alert?: { readonly source: string; readonly local: boolean };
+    readonly alert?: {
+        readonly source: string;
+        readonly local: boolean;
+        /** A plain event preview for Inbox only. Never forward it to a paired channel or notification. */
+        readonly summary?: string;
+    };
     /** The channel to send it on (a workflow's Tell me that names one), when that channel runs. */
     readonly channel?: string;
     readonly choices?: ReadonlyArray<{ readonly label: string; readonly value: string }>;

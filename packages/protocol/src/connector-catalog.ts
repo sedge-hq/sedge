@@ -345,7 +345,12 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         title: 'Discord channel',
         category: 'Team chat',
         line: 'Follow new messages in a server’s text channel.',
-        keywords: 'guild room announcements chat team',
+        keywords: 'guild room announcements chat team live updates realtime gateway',
+        events: {
+            'Bot mentions': ['mentions', 'mention', 'bot mention'],
+            Keywords: ['keyword', 'words', 'phrases'],
+            'Mentions or keywords': [],
+        },
         example: 'Summarize new announcements and flag upcoming dates.',
     },
     {
@@ -476,11 +481,18 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         package: 'local',
         type: 'signal',
         name: 'presence',
-        summary: 'a device (a phone, a laptop) joining or leaving the local network: who is home',
-        title: 'Who is home',
+        summary: 'a network device or a named Bonjour service becoming available or going away',
+        title: 'Device presence',
         category: 'Devices',
         line: 'Notice a device joining or leaving the network.',
-        keywords: 'wifi arrives leaves phone lan local network',
+        keywords:
+            'wifi arrives leaves phone laptop lan local network who is home mac address bonjour mdns online offline',
+        events: {
+            'AirPrint printer': ['AirPrint', 'printer', 'printer online', 'printer offline'],
+            'Secure printer': ['IPPS'],
+            'AirPlay device': ['AirPlay', 'AirPlay speaker', 'AirPlay TV'],
+            'Google Cast device': ['Google Cast', 'Chromecast'],
+        },
         example: 'Tell me when this device comes home.',
     },
     {
@@ -649,7 +661,10 @@ function indexed(k: OfficialKind) {
 
 function eventFor(k: OfficialKind, terms: string[]) {
     if (!k.events) return;
-    const phrase = k.name === 'slack-activity' ? terms.filter((t) => t !== 'slack') : terms;
+    const phrase =
+        k.name === 'slack-activity' || k.name === 'discord-channel'
+            ? terms.filter((t) => t !== k.package)
+            : terms;
     return indexed(k).events.get(phrase.join(' '));
 }
 
@@ -741,6 +756,27 @@ export function setupFields<F extends FormField>(
             ? kind.fields.map((f) => (f.name === 'command' ? { ...f, optional: false } : f))
             : kind.fields.filter((f) => f.name !== 'command');
     }
+    if (kind.name === 'discord-channel' && kind.origin === '@sedge-hq/discord') {
+        return settings.events === 'Keywords' || settings.events === 'Mentions or keywords'
+            ? kind.fields.map((f) => (f.name === 'keywords' ? { ...f, optional: false } : f))
+            : kind.fields.filter((f) => f.name !== 'keywords');
+    }
+    if (kind.name === 'presence' && kind.origin === '@sedge-hq/local') {
+        const service = settings.events && settings.events !== 'Network device';
+        return kind.fields
+            .filter((f) => !service || f.name !== 'mac')
+            .map((f) =>
+                f.name === 'device'
+                    ? {
+                          ...f,
+                          optional: !service && !!settings.mac,
+                          description: service
+                              ? 'Enter the exact Bonjour name on your network. It can differ from the display name.'
+                              : 'Enter an address or host name like pixel.local, or use the MAC address below.',
+                      }
+                    : f,
+            );
+    }
     if (kind.name !== 'system' || kind.origin !== '@sedge-hq/local' || !settings.events)
         return kind.fields;
     const extra =
@@ -764,7 +800,9 @@ export function mainSetting(kind: string, field: FormField, events?: unknown) {
         'github-release': ['previews'],
         ftp: ['host', 'senders', 'port'],
         smtp: ['host', 'senders', 'port', 'to'],
-        modbus: ['kind', 'format'],
+        modbus: ['kind', 'format', 'addresses'],
+        presence: ['events', 'device', 'mac'],
+        'discord-channel': ['events', 'keywords', 'live'],
         serial: ['baud'],
         onvif: ['topics'],
         system: events
@@ -878,7 +916,14 @@ export function settingRequired(
     return !field.optional;
 }
 
-export function settingLabel(name: string) {
+export function settingLabel(name: string, kind?: string) {
+    if (kind === 'presence') {
+        if (name === 'events') return 'Device type';
+        if (name === 'mac') return 'MAC address';
+        if (name === 'name') return 'Nickname';
+    }
+    if (kind === 'modbus' && name === 'addresses') return 'More readings';
+    if (kind === 'discord-channel' && name === 'live') return 'Live updates';
     const labels: Record<string, string> = {
         account: 'Account',
         botToken: 'Bot token',

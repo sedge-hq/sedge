@@ -41,7 +41,14 @@ export function answer(messages: Message[]): Reply {
                 ].join('\n'),
             };
         }
-        return { say: 'Done: it went through without errors.' };
+        const command = messages.flatMap((m) => m.tool_calls ?? []).at(-1)?.function.arguments;
+        if (command?.includes('bun test'))
+            return {
+                say: 'The watering schedule check failed. I need your approval to run the test locally.',
+            };
+        if (command?.includes('deploy:staging'))
+            return { say: 'The garden app is on staging. The production site is unchanged.' };
+        return { say: 'The task is complete.' };
     }
     const asked = text(last);
     if (/approved request/i.test(asked)) {
