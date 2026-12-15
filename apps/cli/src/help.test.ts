@@ -1,11 +1,10 @@
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testFolder } from './test-folder';
 
 /** Runs the CLI as a user would, in a home of its own, and returns what it printed. */
 const sedge = async (...args: Array<string>) => {
-    const home = await mkdtemp(join(tmpdir(), 'sedge-help-'));
+    const home = await testFolder('help');
     const proc = Bun.spawn(['bun', join(import.meta.dirname, 'main.ts'), ...args], {
         env: { ...process.env, SEDGE_HOME: home, NO_COLOR: '1' },
         stdout: 'pipe',

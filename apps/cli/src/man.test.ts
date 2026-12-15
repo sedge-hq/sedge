@@ -1,10 +1,10 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { SedgeConfig, VERSION } from '@sedge-hq/core';
 import { MANUAL_PAGES } from '@sedge-hq/core/manual';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testFolder } from './test-folder';
 import { registerAccountTools } from './account-tools';
 import { registerAgentTools } from './agent-tools';
 import { registerConnectionTools } from './connection-tools';
@@ -27,8 +27,7 @@ const sedgeIn = async (home: string, ...args: Array<string>) => {
     return { out, err, code };
 };
 
-const sedge = async (...args: Array<string>) =>
-    sedgeIn(await mkdtemp(join(tmpdir(), 'sedge-manual-')), ...args);
+const sedge = async (...args: Array<string>) => sedgeIn(await testFolder('manual'), ...args);
 
 /** What a reader sees: roff's fonts and escapes taken out. */
 const plain = (roff: string) =>
@@ -75,7 +74,7 @@ describe('man sedge', () => {
     });
 
     it('is brought up to date after an update, where the installer put it', async () => {
-        const home = await mkdtemp(join(tmpdir(), 'sedge-manual-'));
+        const home = await testFolder('manual');
         const file = join(home, 'share/man/man1/sedge.1');
         await mkdir(join(home, 'share/man/man1'), { recursive: true });
         await mkdir(join(home, 'completions'), { recursive: true });

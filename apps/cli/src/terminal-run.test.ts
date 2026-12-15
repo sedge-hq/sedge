@@ -1,7 +1,7 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testFolder } from './test-folder';
 import { hasTerminals, isQuestion, runInTerminal, type Waiting } from './terminal-run';
 
 /** Runs a bash script, answering each question in turn; gives what it printed and asked. */
@@ -94,7 +94,7 @@ describe.skipIf(!hasTerminals)('a command in a terminal', () => {
 
     it('stops what waits for an answer, and what it started', async () => {
         const stop = new AbortController();
-        const dir = await mkdtemp(join(tmpdir(), 'sedge-terminal-'));
+        const dir = await testFolder('terminal');
         const done = run(
             // In the background of a script, so ^C alone doesn't end it.
             `sleep 30 & echo $! > ${dir}/pid; read -p "Name? " n; wait`,
@@ -118,7 +118,7 @@ describe.skipIf(!hasTerminals)('a command in a terminal', () => {
     });
 
     it('leaves what it put in the background running, without waiting for it', async () => {
-        const dir = await mkdtemp(join(tmpdir(), 'sedge-terminal-'));
+        const dir = await testFolder('terminal');
         const started = performance.now();
         const got = await run(`(sleep 1; echo still > ${dir}/out) & echo started`);
         expect(got.output).toBe('started\n');

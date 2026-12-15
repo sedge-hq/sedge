@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { testFolder } from './test-folder';
 
 type Line = {
     type: string;
@@ -17,9 +17,9 @@ type Line = {
 };
 
 const MAIN = join(import.meta.dirname, 'main.ts');
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-    for (const clean of cleanups.splice(0)) clean();
+const cleanups: Array<() => void | Promise<void>> = [];
+afterEach(async () => {
+    for (const clean of cleanups.splice(0)) await clean();
 });
 
 /** A stand-in model: asked anything, it writes the next of `files`, until it has the results. */
@@ -54,7 +54,7 @@ const model = (files: Array<string>) =>
 
 /** A throwaway home with the stand-in as its model, and `permissions.chat` if given. */
 const home = async (files: Array<string>, chat?: 'ask' | 'allow') => {
-    const dir = await mkdtemp(join(tmpdir(), 'sedge-chat-'));
+    const dir = await testFolder('chat');
     const server = model(files);
     cleanups.push(() => void server.stop(true));
     const agent = join(dir, 'agent');
@@ -105,7 +105,10 @@ const chat = (
         ['bun', MAIN, '--mode', 'rpc', '--session-dir', where.sessions, ...args],
         { cwd: where.work, env: where.env, stdin: 'pipe', stdout: 'pipe', stderr: 'ignore' },
     );
-    cleanups.push(() => proc.kill());
+    cleanups.push(async () => {
+        proc.kill();
+        await proc.exited;
+    });
     const seen: Array<Line> = [];
     const questions: Array<Line> = [];
     const waiting: Array<{ match: (line: Line) => boolean; done: (line: Line) => void }> = [];
@@ -224,7 +227,10 @@ describe('a chat', () => {
             stdout: 'ignore',
             stderr: 'ignore',
         });
-        cleanups.push(() => print.kill());
+        cleanups.push(async () => {
+            print.kill();
+            await print.exited;
+        });
         await print.exited;
         expect(existsSync(join(where.work, 'a.txt'))).toBe(false);
     }, 90_000);

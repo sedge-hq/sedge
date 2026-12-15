@@ -13,7 +13,7 @@ import {
     signalChanges,
 } from '@sedge-hq/protocol';
 import { Effect } from 'effect';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Type } from 'typebox';
@@ -208,15 +208,23 @@ export const kitPackage = async (
 };
 
 /** Bundles a module with everything it imports, using this binary as Bun. */
-export const bundleModule = async (file: string): Promise<{ code: string } | { error: string }> => {
-    const out = join(await mkdtemp(join(tmpdir(), 'sedge-kind-')), 'module.js');
-    const proc = Bun.spawn(
-        [process.execPath, 'build', file, '--target=bun', '--format=esm', `--outfile=${out}`],
-        { env: { ...process.env, BUN_BE_BUN: '1' }, stdout: 'ignore', stderr: 'pipe' },
-    );
-    const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
-    if (code !== 0) return { error: stderr.trim() };
-    return { code: await readFile(out, 'utf8') };
+export const bundleModule = async (
+    file: string,
+    temporaryParent = tmpdir(),
+): Promise<{ code: string } | { error: string }> => {
+    const dir = await mkdtemp(join(temporaryParent, 'sedge-kind-'));
+    try {
+        const out = join(dir, 'module.js');
+        const proc = Bun.spawn(
+            [process.execPath, 'build', file, '--target=bun', '--format=esm', `--outfile=${out}`],
+            { env: { ...process.env, BUN_BE_BUN: '1' }, stdout: 'ignore', stderr: 'pipe' },
+        );
+        const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+        if (code !== 0) return { error: stderr.trim() };
+        return { code: await readFile(out, 'utf8') };
+    } finally {
+        await rm(dir, { recursive: true, maxRetries: 3 });
+    }
 };
 
 const message = (error: unknown) =>
