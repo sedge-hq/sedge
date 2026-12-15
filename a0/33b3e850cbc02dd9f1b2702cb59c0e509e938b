@@ -1,0 +1,128 @@
+docs/screenshots/dash-outbox.svg
+  s_67cd6580727af5::t_2bf33f533cee01 12,28,30-32,35-36,39-41,44-51
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_9c5b165a23cddf 29-32
+packages/daemon/src/server.ts
+  s_67cd6580727af5::t_b924c003a9ef3c 424-425
+  s_67cd6580727af5::t_ccc01d9b7fe458 426-430
+docs/desktop.md
+  s_67cd6580727af5::t_9c5b165a23cddf 229
+apps/desktop/src/screens/connect-form.tsx
+  s_67cd6580727af5::t_9c5b165a23cddf 667
+  s_67cd6580727af5::t_2fe77760eb4e5c 668-673
+packages/daemon/src/connections.ts
+  s_67cd6580727af5::t_4a6e734d6c769b 305-306,439-446,684-686
+  s_67cd6580727af5::t_1bddeed4102e94 687-691,1638
+apps/cli/src/dashboard.ts
+  s_67cd6580727af5::t_b924c003a9ef3c 9-10
+  s_67cd6580727af5::t_7ef7b6c2fa9f3a 11-16,122-126,130-132,202-204
+apps/desktop/src/sidebar.tsx
+  s_67cd6580727af5::t_3caab9e905983d 109,1186-1187,1215
+  s_67cd6580727af5::t_fbf23a71aea942 1216-1217,1233-1251
+apps/desktop/src/notices.ts
+  s_67cd6580727af5::t_3caab9e905983d 30,95
+packages/protocol/src/activity.ts
+  s_67cd6580727af5::t_b924c003a9ef3c 1-34
+  s_67cd6580727af5::t_a6d55c09d656eb 35-36
+apps/cli/scripts/e2e-connectors.ts
+  s_67cd6580727af5::t_de0ed80a3c3f39 372,385-389
+  s_67cd6580727af5::t_faab98da2a2466 390-403
+apps/cli/scripts/demo-daemon.ts
+  s_67cd6580727af5::t_9c5b165a23cddf 23-24
+apps/cli/src/agent-tools.ts
+  s_67cd6580727af5::t_3caab9e905983d 312
+scripts/screenshots.ts
+  s_67cd6580727af5::t_9c5b165a23cddf 321-325
+  s_67cd6580727af5::t_0d2f232cac2f4d 326-335
+packages/daemon/src/notices.test.ts
+  s_67cd6580727af5::t_241bfeeb7647e8 297-301
+  s_67cd6580727af5::t_de0ed80a3c3f39 377,395,406-407,421
+  s_67cd6580727af5::t_9f6477fb6757b2 296,302,373-375,394,396-405,408-420,422-426
+  s_67cd6580727af5::t_78dfdb5ccc7ea5 427
+.changeset/local-inbox-alerts.md
+  s_67cd6580727af5::t_0eb808d188ea24 5
+  s_67cd6580727af5::t_4d17c640c4bef3 1-4
+docs/screenshots/dash-inbox.svg
+  s_67cd6580727af5::t_2bf33f533cee01 12,27,32,34-36,38,41-43,46-49,51-54,56-63,65-71
+packages/daemon/src/dispatcher.ts
+  s_67cd6580727af5::t_4a6e734d6c769b 65-67,103,109-111,114
+  s_67cd6580727af5::t_c2537a895d0c49 115-116
+apps/desktop/App.tsx
+  s_67cd6580727af5::t_3caab9e905983d 191,231-233,1392
+apps/cli/src/connectors.ts
+  s_67cd6580727af5::t_9f6477fb6757b2 246
+apps/desktop/src/screens/overview.tsx
+  s_67cd6580727af5::t_3caab9e905983d 5,17,177-181,217
+  s_67cd6580727af5::t_b666e10c9d2e91 302-303,308,314,318-322,328-333
+apps/desktop/src/store.ts
+  s_67cd6580727af5::t_3caab9e905983d 3-4,50,53-54,173-174
+  s_67cd6580727af5::t_165767985da51c 175-178,221-224
+packages/daemon/src/connections.test.ts
+  s_67cd6580727af5::t_de0ed80a3c3f39 212-215,521-526
+  s_67cd6580727af5::t_4d36fc721d820d 527-542
+docs/logs-and-runs.md
+  s_67cd6580727af5::t_9c5b165a23cddf 9-18
+packages/daemon/src/workflows.ts
+  s_67cd6580727af5::t_4a6e734d6c769b 411
+  s_67cd6580727af5::t_e625d1bcf4bf01 412-414,418-421
+apps/desktop/src/screens/activity.tsx
+  s_67cd6580727af5::t_f0b8ce9fa5699e 6-11,16,69,71,181-183,185-187,199-202,214-219,299-300,323,404-407,413-414,423,450
+  s_67cd6580727af5::t_0eb808d188ea24 81-82,169,177,180,184,188-198,203-213,296-298,306,312-322,403,408-412,469-473
+  s_67cd6580727af5::t_b81706df612572 301
+packages/db/src/schema/index.ts
+  s_67cd6580727af5::t_4a6e734d6c769b 95-96
+packages/protocol/src/activity.test.ts
+  s_67cd6580727af5::t_835150e1238c80 1-19
+  s_67cd6580727af5::t_a05817ae8e24d5 20-43
+apps/desktop/scripts/screenshots.ts
+  s_67cd6580727af5::t_9c5b165a23cddf 256-264
+  s_67cd6580727af5::t_7cb11ea9679ec5 265,548
+packages/daemon/src/workflows.test.ts
+  s_67cd6580727af5::t_de0ed80a3c3f39 110
+  s_67cd6580727af5::t_4a6e734d6c769b 38,533
+  s_67cd6580727af5::t_485bb23d263377 534-538
+apps/desktop/test/ui/journey.test.tsx
+  s_67cd6580727af5::t_9c5b165a23cddf 302
+  s_67cd6580727af5::t_b52764e33d362e 303-304
+packages/protocol/src/index.ts
+  s_67cd6580727af5::t_b924c003a9ef3c 9,435-436
+docs/notifications.md
+  s_67cd6580727af5::t_241bfeeb7647e8 10-15
+  s_67cd6580727af5::t_9c5b165a23cddf 21-27,29-33
+  s_67cd6580727af5::t_0eb808d188ea24 16,28
+  s_67cd6580727af5::t_d8615df79cf44a 34
+docs/workflows.md
+  s_67cd6580727af5::t_9c5b165a23cddf 105
+apps/desktop/src/daemon.ts
+  s_67cd6580727af5::t_3caab9e905983d 213,216-217
+apps/desktop/src/prefs.ts
+  s_67cd6580727af5::t_3caab9e905983d 20-21
+packages/daemon/src/notices.ts
+  s_67cd6580727af5::t_9f6477fb6757b2 179-184
+apps/desktop/assets/docs/dash-inbox.svg
+  s_67cd6580727af5::t_5a25f05730e031 12,27,32,34-36,38,41-43,46-49,51-54,56-63,65-71
+apps/desktop/assets/docs/dash-outbox.svg
+  s_67cd6580727af5::t_5edac8c2e77206 12,28,30-32,35-36,39-41,44-51
+apps/desktop/assets/docs/tui-sedge-inbox.svg
+  s_67cd6580727af5::t_89685ad27cc768 37,42,44-47,50-52,55-58,60-63,65-72
+apps/desktop/src/docs-images.gen.ts
+  s_67cd6580727af5::t_80d637e289aa6a 34-51,87-104
+docs/screenshots/tui-sedge-inbox.svg
+  s_67cd6580727af5::t_4ff6f54c6ae8fd 37,42,44-47,50-52,55-58,60-63,65-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a033b3e850cbc02dd9f1b2702cb59c0e509e938b",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
