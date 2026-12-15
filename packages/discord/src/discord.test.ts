@@ -30,6 +30,7 @@ const fakeDiscord = (options: { heartbeat?: number; ack?: boolean; close?: numbe
     let seq = 0;
     let rateLimited = 0;
     const server = Bun.serve({
+        hostname: '127.0.0.1',
         port: 0,
         fetch: async (request, srv) => {
             const url = new URL(request.url);
@@ -46,7 +47,7 @@ const fakeDiscord = (options: { heartbeat?: number; ack?: boolean; close?: numbe
             if (api === '/users/@me')
                 return Response.json({ id: 'B1', username: 'sedge_bot', bot: true });
             if (api === '/gateway/bot')
-                return Response.json({ url: `ws://localhost:${srv.port}/gateway` });
+                return Response.json({ url: `ws://${srv.url.host}/gateway` });
             if (api === '/users/@me/channels') return Response.json({ id: 'D9', type: 1 });
             const channel = /^\/channels\/([\w-]+)\/(messages|typing)$/.exec(api);
             if (channel?.[2] === 'typing') {
@@ -121,7 +122,7 @@ const fakeDiscord = (options: { heartbeat?: number; ack?: boolean; close?: numbe
                             s: ++seq,
                             d: {
                                 session_id: 'S1',
-                                resume_gateway_url: `ws://localhost:${server.port}/resume`,
+                                resume_gateway_url: `ws://${server.url.host}/resume`,
                                 user: { id: 'B1', username: 'sedge_bot', bot: true },
                             },
                         }),
@@ -455,12 +456,13 @@ describe('the gateway', () => {
         expect(fake.sent.filter((p) => p.op === 1).length).toBeGreaterThan(0);
     });
 
-    it('stops reconnecting and says why when Discord refuses the token', async () => {
+    it('reports a refused token to the host after one Gateway connection', async () => {
         const fake = fakeDiscord({ close: 4004 });
         const { statuses } = start(fake);
-        await until(() => statuses.some((s) => s.startsWith('failed')));
-        expect(statuses.find((s) => s.startsWith('failed'))).toMatch(
-            /Discord refused the bot token \(4004\)/,
+        // A REST retry before the Gateway opens is unrelated to its close code.
+        await until(() => statuses.some((s) => s.includes('(4004)')));
+        expect(statuses).toContainEqual(
+            expect.stringMatching(/^failed.*Discord refused the bot token \(4004\)/),
         );
         expect(fake.connected).toHaveLength(1);
     });
