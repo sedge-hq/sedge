@@ -369,7 +369,7 @@ try {
             settings: { url: status.url.origin + '/shop', failures: 1, events: 'Outages only' },
             secrets: {},
             instruction: null,
-            reaction: { set: { shopOnline: false } },
+            reaction: { set: { shopOnline: false }, send: 'Check the garden shop' },
         }),
     );
     await poll(
@@ -382,6 +382,25 @@ try {
     const shop = await rpc(({ client }) => client.SignalEvents({ name: 'shop' }));
     assert.equal(shop.length, 1);
     assert.match(shop[0]!.text, /HTTP 404/);
+    const alerts = async () =>
+        (await rpc(({ client }) => client.Outbox({ agent: 'main', limit: 10 }))).filter(
+            (m) => m.alert === 'shop',
+        );
+    await poll(
+        async () => (await alerts()).some((m) => m.status === 'local'),
+        'alert was never saved locally',
+    );
+    assert.deepEqual(
+        (await alerts()).map((m) => [m.text, m.attempts, m.error]),
+        [['Check the garden shop', 0, null]],
+    );
+    assert(
+        !(await rpc(({ client }) => client.Inbox({ agent: 'main', limit: 10 }))).some(
+            (e) => e.source === 'shop',
+        ),
+        'a local alert was delivered to the model',
+    );
+    console.log('One local alert in Inbox. No channel retries or model call.');
     await rpc(({ client }) => client.Disconnect({ name: 'shop' }));
     await run('uninstall', 'weather');
     const left = await rpc(({ client }) => client.Kinds());

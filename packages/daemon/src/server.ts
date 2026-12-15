@@ -421,7 +421,13 @@ const HandlersLive = SedgeRpcs.toLayer(
                                     thread: message.thread,
                                     kind: message.kind,
                                     text: message.text,
-                                    status: message.status,
+                                    status:
+                                        message.extra?.alert?.local && message.status === 'sent'
+                                            ? 'local'
+                                            : message.status,
+                                    ...(message.extra?.alert
+                                        ? { alert: message.extra.alert.source }
+                                        : {}),
                                     attempts: message.attempts,
                                     createdAt: message.createdAt,
                                     sentAt: message.sentAt ?? null,

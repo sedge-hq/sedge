@@ -226,6 +226,7 @@ through the tabs in the sidebar's order (Pinned's open ones, then Open), and ⌘
 
 The sidebar starts with New chat, Search and the Filter, then a row of places: **Home** (Overview),
 **Apps**, **Flows** (Workflows), **Agents** and **Inbox** (Activity, with the approvals waiting).
+A green dot on Inbox marks a [new alert](./notifications.md#read-an-alert-again). A number counts waiting approvals.
 Under them, **Pinned** holds what you keep at hand, of every kind: apps, dashboards, workflows,
 agents (each with its conversations folded under it; sedge is pinned until you unpin it) and chats.
 Its **+** makes a new app, dashboard, workflow or agent. While you filter, Pinned shows everything

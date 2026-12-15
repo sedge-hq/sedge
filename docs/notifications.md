@@ -7,16 +7,30 @@ sedge works while you're away, so it tells you when something needs you or is wo
 doesn't tell you about every event: a signal that fires and is handled quietly stays in the
 [inbox](./logs-and-runs.md). These are what make a notice:
 
-| Notice   | When                                                                                                                                               | Pops up                                    |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| message  | An agent sent you a message (`send_message`, a signal's `reaction`).                                                                               | Only when no channel delivered it          |
-| approval | A tool call is held for your answer (see [Security](./security.md#the-permission-policy)).                                                         | Yes                                        |
-| finished | A task you handed over from the terminal (`/sedge run`, `/sedge tell`), or a timer, finished or failed.                                            | Yes                                        |
-| goal     | A [goal](./agents.md#goals) was met, or is blocked until you do something.                                                                         | Yes                                        |
-| problem  | A channel or signal ended, couldn't start or keeps failing; an [account](./accounts.md) needs signing in again; the [budget](./limits.md) ran out. | Yes, the same problem at most once an hour |
+| Notice   | When                                                                                                                                         | Pops up                                    |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| message  | A message from an agent, a fixed alert or a workflow’s **Tell me** step.                                                                     | Only when no channel delivered it          |
+| approval | A tool call is held for your answer (see [Security](./security.md#the-permission-policy)).                                                   | Yes                                        |
+| finished | A task you handed over from the terminal (`/sedge run`, `/sedge tell`), or a timer, finished or failed.                                      | Yes                                        |
+| goal     | A [goal](./agents.md#goals) was met, or is blocked until you do something.                                                                   | Yes                                        |
+| problem  | A connection fails repeatedly or stops unexpectedly, an [account](./accounts.md) needs a new sign-in, or the [budget](./limits.md) runs out. | Yes, the same problem at most once an hour |
 
 A message your phone already got (Telegram delivered it) is still a notice, but doesn't pop up
 again on your computer. One that couldn't be delivered (the channel is down) does.
+
+## Read an alert again
+
+Open **Inbox** in the sidebar or run `sedge dash inbox`. Find the signal or workflow
+by name and select **View alert** to read the full message. In a terminal, press Enter.
+A green dot on **Inbox** means a new alert arrived. A number takes its place when approvals
+are waiting. Select **Inbox** on the Activity page to switch back to alerts.
+
+A watch stops quietly after its first match or at the end time you chose.
+Fixed alerts and **Tell me** steps work without a messaging app. You can turn off
+pop-ups and still find the message here. [Outbox](./logs-and-runs.md#inbox-and-outbox)
+shows whether sedge also sent it to a channel.
+
+![A garden alert alongside recent background tasks in Inbox](./screenshots/desktop-inbox.png)
 
 ## Where they show up
 

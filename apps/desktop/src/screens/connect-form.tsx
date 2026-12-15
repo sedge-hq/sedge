@@ -664,7 +664,13 @@ export function ConnectForm() {
                                 <TextOption
                                     label="Alert message"
                                     required
-                                    help="Send this exact text through your usual notifications. No model call or event content."
+                                    help={
+                                        connections().some(
+                                            (c) => c.type === 'channel' && c.enabled !== false,
+                                        )
+                                            ? 'Saves your message in Inbox and sends it to your usual channel. No model needed.'
+                                            : 'Saves your message in Inbox. No model or messaging app needed.'
+                                    }
                                     placeholder={
                                         kind().name === 'weather'
                                             ? 'Check the forecast before you leave'

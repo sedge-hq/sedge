@@ -106,6 +106,7 @@ import { pinnedFirst } from './pin-order';
 import {
     agents,
     approvals,
+    unseenAlerts,
     daemon,
     failure,
     ownerOf,
@@ -1182,7 +1183,8 @@ const PLACES: Array<{ label: string; icon: IconName; at: () => boolean; go: () =
         icon: 'inbox',
         at: () => screen() === 'activity',
         go: () => {
-            if (approvals().length) activityTab.set('Approvals');
+            activityAgent.set(null);
+            activityTab.set(approvals().length ? 'Approvals' : 'Inbox');
             screen.set('activity');
         },
     },
@@ -1210,7 +1212,9 @@ function Places() {
                                 : p().label === 'Home'
                                   ? 'Overview'
                                   : p().label === 'Inbox'
-                                    ? 'Activity: what happened, and approvals'
+                                    ? unseenAlerts()
+                                        ? 'New alerts in Inbox'
+                                        : 'Activity and approvals'
                                     : p().label,
                         )}
                         onPress={() => p().go()}
@@ -1226,6 +1230,25 @@ function Places() {
                     >
                         <View>
                             <Icon name={p().icon} size={16} color={p().at() ? C().fg : C().fg2} />
+                            <If
+                                when={
+                                    p().label === 'Inbox' &&
+                                    approvals().length === 0 &&
+                                    unseenAlerts()
+                                }
+                            >
+                                <View
+                                    style={{
+                                        position: 'absolute',
+                                        top: -z(2),
+                                        right: -z(4),
+                                        width: z(7),
+                                        height: z(7),
+                                        borderRadius: R.round(z(7)),
+                                        backgroundColor: SEDGE,
+                                    }}
+                                />
+                            </If>
                             <If when={p().label === 'Inbox' && approvals().length}>
                                 <View
                                     style={{

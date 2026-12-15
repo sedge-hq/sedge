@@ -210,8 +210,11 @@ export type InboxEntry = {
     finishedAt: number | null;
     error: string | null;
     result?: string | null;
+    label?: string | null;
 };
 export type OutboxEntry = {
+    alert?: string;
+    attempts?: number;
     id: string;
     thread: string;
     kind: string;

@@ -188,7 +188,7 @@ import {
     status,
     threadLabel,
     threads,
-    windowFocused,
+    windowFocusChanged,
 } from './src/store';
 import { front, sessions } from './src/sessions';
 import {
@@ -228,8 +228,9 @@ step('updates', () => startUpdates());
 // A pressed notification opens what it's about.
 step('notifications', () =>
     startNotices((target) => {
-        if (target.to === 'approval') {
-            activityTab.set('Approvals');
+        if (target.to === 'approval' || target.to === 'inbox') {
+            activityAgent.set(null);
+            activityTab.set(target.to === 'approval' ? 'Approvals' : 'Inbox');
             showWindow('activity');
         } else if (target.to === 'conversation') {
             selected.set(target.thread);
@@ -1388,7 +1389,7 @@ mount(() => (
         backdrop={config.hiddenTitleBar ? 'sidebar' : undefined}
         restoreBounds={!config.screenshots}
         open={windowOpen()}
-        onFocusChange={({ focused }) => focused && windowFocused()}
+        onFocusChange={({ focused }) => windowFocusChanged(focused)}
         onOpenChange={({ open }) => {
             console.log(`window: ${open ? 'opened' : 'closed'}`);
             windowOpen.set(open);

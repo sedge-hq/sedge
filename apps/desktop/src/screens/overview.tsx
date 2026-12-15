@@ -2,7 +2,7 @@
 // answer, today's use against the budget, each agent, the connections with a problem first, and
 // the latest events. Everything links to the page that has the rest.
 import { Scroll, Text, View } from 'nsh';
-import { activityTab } from './activity';
+import { activityAgent, activityTab } from './activity';
 import { openAgent } from './agent';
 import { selected } from './conversations';
 import { clock, relative } from '../chats';
@@ -14,7 +14,7 @@ import {
     approvals,
     connections,
     daemon,
-    inbox,
+    recentActivity,
     stats,
     status,
     threadLabel,
@@ -174,6 +174,11 @@ const tokens = (n: number) =>
 
 export function Overview() {
     const today = () => stats()?.today;
+    const openInbox = () => {
+        activityAgent.set(null);
+        activityTab.set('Inbox');
+        screen.set('activity');
+    };
     const troubled = () => connections().filter((c) => connectorStatus(c) === 'Needs attention');
     return (
         <View style={{ flex: 1 }}>
@@ -209,7 +214,7 @@ export function Overview() {
                             label="Waiting"
                             value={String(live()?.pending ?? 0)}
                             note={`${live()?.timers ?? 0} timer${live()?.timers === 1 ? '' : 's'} set`}
-                            onPress={() => (activityTab.set('Inbox'), screen.set('activity'))}
+                            onPress={openInbox}
                         />
                         <Tile
                             label="Held for you"
@@ -294,39 +299,38 @@ export function Overview() {
                             )}
                         </Each>
                     </Block>
-                    <Block
-                        title="Latest"
-                        more={[
-                            ['Activity', () => (activityTab.set('Inbox'), screen.set('activity'))],
-                        ]}
-                    >
-                        <If when={inbox().length === 0}>
+                    <Block title="Latest" more={[['Activity', openInbox]]}>
+                        <If when={recentActivity().length === 0}>
                             <View style={{ padding: S.md }}>
                                 <Muted>Nothing has happened yet.</Muted>
                             </View>
                         </If>
-                        <Each
-                            of={[...inbox()].sort((x, y) => y.createdAt - x.createdAt).slice(0, 6)}
-                        >
+                        <Each of={recentActivity().slice(0, 6)}>
                             {(e) => (
                                 <Line
                                     dot={
                                         e().error
                                             ? DANGER
-                                            : e().status === 'done'
+                                            : e().status === 'done' || e().status === 'alert'
                                               ? SEDGE
                                               : '#d29922'
                                     }
-                                    title={`${threadLabel(e().thread)} ← ${e().source}`}
+                                    title={
+                                        e().status === 'alert'
+                                            ? `Alert from ${e().source}`
+                                            : `${threadLabel(e().thread)} ← ${e().source}`
+                                    }
                                     detail={(e().error ?? e().result ?? e().prompt).replace(
                                         /\s+/g,
                                         ' ',
                                     )}
                                     right={relative(e().createdAt, clock())}
-                                    onPress={() => (
-                                        selected.set(e().thread),
-                                        screen.set('conversations')
-                                    )}
+                                    onPress={() =>
+                                        e().status === 'alert'
+                                            ? openInbox()
+                                            : (selected.set(e().thread),
+                                              screen.set('conversations'))
+                                    }
                                 />
                             )}
                         </Each>

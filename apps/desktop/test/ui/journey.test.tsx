@@ -299,6 +299,9 @@ describe('discovering signals', () => {
                 expect(app.enabled('text:Connect')).toBe(true);
                 await app.press('text:Send a fixed alert');
                 await app.waitFor('label:Alert message');
+                await app.waitFor(
+                    'text:Saves your message in Inbox. No model or messaging app needed.',
+                );
                 expect(app.enabled('text:Connect')).toBe(false);
                 expect(app.count('label:Instruction')).toBe(0);
                 await app.type('label:Alert message', 'Take an umbrella.');

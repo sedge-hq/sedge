@@ -20,6 +20,8 @@ export function demoDaemon(home: string) {
             run(({ client }) =>
                 client.Connect({ secrets: {}, instruction: null, ...request } as never),
             ),
+        emit: (name: string, text: string) => run(({ client }) => client.Emit({ name, text })),
+        disconnect: (name: string) => run(({ client }) => client.Disconnect({ name })),
         /** Hands `text` to sedge (or `agent`) and waits for the run, a minute at most. */
         prompt: (text: string, cwd: string, agent?: string) =>
             run(({ client }) =>

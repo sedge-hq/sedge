@@ -3,11 +3,17 @@
 // whether it got there), Timers, Approvals, Logs and Usage, each filtered by agent. Daemon RPCs:
 // Inbox, Runs, Outbox, Timers, WatchApprovals and Decide, Logs, Stats, Agents.
 import { PickerButton } from '../picker-button';
-import { effect, List, Scroll, signal, Text, View } from 'nsh';
+import { computed, effect, List, Scroll, signal, Text, View } from 'nsh';
+import { inboxActivity } from '../../../../packages/protocol/src/activity';
+import { notices } from '../notices';
+import { prefs, prefsLoaded, setPref } from '../prefs';
+import { screen } from '../shell';
+import { findConnector } from './connectors';
 import { ApprovalList } from '../approvals';
 import { clock, relative } from '../chats';
 import {
     approvals,
+    windowActive,
     daemon,
     agents,
     threadLabel,
@@ -60,7 +66,9 @@ const data = signal<{
     stats: Stats | null;
 }>({ inbox: [], runs: [], outbox: [], timers: [], logs: [], stats: null });
 
+let loading = 0;
 async function load() {
+    const request = ++loading;
     const a = agent();
     const [inbox, runs, outbox, timers, logs, stats] = await Promise.all([
         daemon.call<InboxEntry[]>('Inbox', { agent: a, limit: 100 }),
@@ -70,7 +78,8 @@ async function load() {
         daemon.call<Log[]>('Logs', { level: level(), limit: 200 }),
         daemon.call<Stats>('Stats'),
     ]);
-    data.set({ inbox, runs, outbox, timers, logs, stats });
+    if (request !== loading || a !== agent()) return;
+    data.set({ inbox: inboxActivity(inbox, outbox, 100), runs, outbox, timers, logs, stats });
 }
 
 const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
@@ -157,7 +166,7 @@ function Line(props: {
 }
 
 const statusDot = (s: string) =>
-    s === 'done' || s === 'sent'
+    s === 'done' || s === 'sent' || s === 'local' || s === 'alert'
         ? SEDGE
         : s === 'failed' || s === 'error'
           ? DANGER
@@ -165,8 +174,48 @@ const statusDot = (s: string) =>
             ? C().fg3
             : '#d29922';
 
-/** The runs unfolded, by id: the list reuses its rows for other runs. */
+/** Expanded runs and alerts, by id since the list reuses its rows. */
 const unfolded = signal<Record<string, boolean>>({});
+
+function InboxLine(props: { entry: () => InboxEntry }) {
+    const e = props.entry;
+    const alert = () => e().status === 'alert';
+    const open = () => !!unfolded()[e().id];
+    const toggle = () => unfolded.set({ ...unfolded(), [e().id]: !open() });
+    return (
+        <Line
+            dot={statusDot(e().status)}
+            title={
+                alert()
+                    ? `Alert from ${e().source}`
+                    : `${threadLabel(e().thread)} ← ${e().source}${e().label ? ` · ${e().label}` : ''}`
+            }
+            detail={
+                alert() && open()
+                    ? ''
+                    : (e().error ?? e().result ?? e().prompt.replace(/\s+/g, ' '))
+            }
+            right={alert() ? (open() ? 'Show less' : 'View alert') : e().status}
+            at={e().createdAt}
+            onPress={alert() ? toggle : undefined}
+            expanded={
+                <If when={alert() && open()}>
+                    <Text
+                        style={{
+                            paddingLeft: z(15),
+                            paddingTop: z(4),
+                            fontSize: T.ui,
+                            color: C().fg,
+                            userSelect: 'text',
+                        }}
+                    >
+                        {e().prompt}
+                    </Text>
+                </If>
+            }
+        />
+    );
+}
 
 function RunLine(props: { run: () => Run }) {
     const r = props.run;
@@ -244,16 +293,34 @@ function Meter(props: {
     );
 }
 
+const latestAlert = computed(
+    () => notices().findLast((n) => n.kind === 'message' && n.itemId?.startsWith('alert:'))?.id,
+);
+const loaded = signal(false);
+void prefsLoaded.then(() => loaded.set(true));
+
 export function Activity() {
     effect(() => {
         agent();
         level();
-        activityTab();
+        if (activityTab() === 'Inbox' || activityTab() === 'Outbox') latestAlert();
         clock();
         if (daemon.status() === 'connected')
             void load().catch((e) => console.warn(`activity: ${String(e)}`));
     });
     const d = data;
+    effect(() => {
+        if (
+            !loaded() ||
+            !windowActive() ||
+            screen() !== 'activity' ||
+            activityTab() !== 'Inbox' ||
+            agent()
+        )
+            return;
+        const newest = d().inbox.find((e) => e.status === 'alert')?.createdAt;
+        if (newest && newest > (prefs().alertsSeenAt ?? 0)) setPref('alertsSeenAt', newest);
+    });
     const held = () => approvals().filter((a) => !agent() || a.agent === agent());
     return (
         <View style={{ flex: 1 }}>
@@ -333,15 +400,18 @@ export function Activity() {
                             switch (activityTab()) {
                                 case 'Inbox':
                                     return d().inbox.length === 0 ? (
-                                        <Empty
-                                            title="Nothing has woken sedge yet"
-                                            text="Each message, signal event, timer and task lands here first, with where it came from and how its run went."
-                                            examples={[
-                                                'Remind me tomorrow at 9 to check the deploy',
-                                                'sedge emit <signal> "the build failed"',
-                                                '/sedge tell main summarize what changed today',
-                                            ]}
-                                        />
+                                        <View style={{ alignItems: 'flex-start' }}>
+                                            <Empty
+                                                title="Your inbox is empty"
+                                                text="Alerts, messages and background tasks will appear here."
+                                            />
+                                            <View style={{ paddingHorizontal: S.md }}>
+                                                <Button
+                                                    label="Browse connectors"
+                                                    onPress={() => findConnector()}
+                                                />
+                                            </View>
+                                        </View>
                                     ) : (
                                         <List
                                             each={d().inbox}
@@ -350,19 +420,7 @@ export function Activity() {
                                             viewport="parent"
                                             contentStyle={{ gap: z(1) }}
                                         >
-                                            {(e) => (
-                                                <Line
-                                                    dot={statusDot(e().status)}
-                                                    title={`${threadLabel(e().thread)} ← ${e().source}${(e() as InboxEntry & { label?: string | null }).label ? ` · ${(e() as InboxEntry & { label?: string | null }).label}` : ''}`}
-                                                    detail={
-                                                        e().error ??
-                                                        e().result ??
-                                                        e().prompt.replace(/\s+/g, ' ')
-                                                    }
-                                                    right={e().status}
-                                                    at={e().createdAt}
-                                                />
-                                            )}
+                                            {(e) => <InboxLine entry={e} />}
                                         </List>
                                     );
                                 case 'Runs':
@@ -389,7 +447,7 @@ export function Activity() {
                                     return d().outbox.length === 0 ? (
                                         <Empty
                                             title="sedge hasn't sent you anything yet"
-                                            text="What it tells you on your channels shows here, and whether it got there."
+                                            text="See what sedge saved in your inbox or sent to your messaging apps."
                                             examples={[
                                                 'Message me on Telegram when the nightly build fails',
                                             ]}
@@ -408,9 +466,11 @@ export function Activity() {
                                                     title={`${threadLabel(m().thread)} · ${m().kind}`}
                                                     detail={m().text.replace(/\s+/g, ' ')}
                                                     right={
-                                                        m().status === 'sent'
-                                                            ? 'delivered'
-                                                            : `${m().status}${(m() as OutboxEntry & { attempts?: number }).attempts ? ` · ${(m() as OutboxEntry & { attempts?: number }).attempts} tries` : ''}`
+                                                        m().status === 'local'
+                                                            ? 'Saved in Inbox'
+                                                            : m().status === 'sent'
+                                                              ? 'delivered'
+                                                              : `${m().status}${m().attempts ? ` · ${m().attempts} tries` : ''}`
                                                     }
                                                     at={m().createdAt}
                                                 />

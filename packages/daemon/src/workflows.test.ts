@@ -35,6 +35,7 @@ const setup = async (
     // What Action steps asked of a channel or signal; one called "broken" fails.
     const acted: Array<{ connection: string; action: string; input: unknown }> = [];
     const connections = {
+        inboxOnly: Effect.succeed(true),
         act: (connection: string, action: string, input: unknown) =>
             connection === 'broken'
                 ? Effect.fail(new Error('Slack said: not_in_channel'))
@@ -106,15 +107,7 @@ const setup = async (
     };
     const latest = async (name: string) =>
         (await run(Effect.flatMap(WorkflowRuns, (r) => r.recent(name, 5))))[0];
-    const outbox = () =>
-        run(
-            Effect.flatMap(Outbox, (o) => o.list({ thread: 'main', limit: 20 } as never)),
-        ) as Promise<
-            ReadonlyArray<{
-                text: string;
-                extra?: { choices?: ReadonlyArray<{ value: string }>; channel?: string } | null;
-            }>
-        >;
+    const outbox = () => run(Effect.flatMap(Outbox, (o) => o.list({ thread: 'main', limit: 20 })));
     return {
         run,
         get runtime() {
@@ -536,6 +529,12 @@ describe('workflows', () => {
         expect(Object.fromEntries(sent)).toEqual({
             'Anywhere: deploy done': undefined,
             'On the phone: deploy done': 'ci',
+        });
+        const messages = await t.outbox();
+        expect(messages.find((m) => m.extra?.channel)?.extra?.alert?.local).toBe(false);
+        expect(messages.find((m) => !m.extra?.channel)?.extra?.alert).toEqual({
+            source: 'ping',
+            local: true,
         });
         await t.runtime.dispose();
     });

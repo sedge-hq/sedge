@@ -309,7 +309,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'outbox',
         label: 'Outbox',
         description:
-            'What the daemon’s agents sent the user (or are about to), newest first, and whether it arrived.',
+            'Messages and alerts for the user, newest first. Status local means saved in Inbox with no external delivery.',
         parameters: Type.Object({ agent: agentParam, limit: Type.Optional(Type.Integer()) }),
         execute: async (_id, params) => {
             const messages = await withDaemon(({ client }) =>

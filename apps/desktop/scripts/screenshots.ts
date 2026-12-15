@@ -253,6 +253,16 @@ await connect({
     instruction:
         "Look at the failed run's log, tell me what broke and who pushed it, and suggest a fix.",
 });
+// A local alert before pairing a messaging app. Its copy stays in Inbox after the
+// temporary watch is removed, even with Telegram connected later.
+await connect({
+    name: 'seed-orders',
+    kind: 'files',
+    settings: { path: join(GARDEN, 'logs') },
+    reaction: { send: 'Your seed order is ready. Pick it up from the nursery before 5 pm.' },
+});
+await sedge.emit('seed-orders', 'New file: ready-for-pickup.pdf');
+await sedge.disconnect('seed-orders');
 await connect({
     name: 'telegram',
     kind: 'telegram',
@@ -535,6 +545,7 @@ await shot('chat', { screen: 'chat' }, 4);
 await shot('overview', { screen: 'overview' });
 await shot('approval', { screen: 'conversations', thread: 'agent:ci' });
 await shot('approvals', { tab: 'Approvals' });
+await shot('inbox', { tab: 'Inbox', activityAgent: null });
 await shot('signals', { screen: 'signals', connectForm: { kind: 'files' } }, 4);
 await command({ connectForm: false }, 1);
 await shot(

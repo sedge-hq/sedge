@@ -17,6 +17,8 @@ export type Prefs = {
     recentFiles?: string[];
     /** The welcome has been finished. */
     onboarded?: boolean;
+    /** Most recent alert shown in the unfiltered Inbox while this window was active. */
+    alertsSeenAt?: number;
     /** sedge starts at login (the launchd job). */
     startAtLogin?: boolean;
     /** The pid of the sedge this app started, to tell it from one the command started. */

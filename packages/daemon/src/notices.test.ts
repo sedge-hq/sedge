@@ -293,7 +293,13 @@ describe('notices', () => {
                     yield* notices.connectionStatus('ci', 'ops', 'failed, retrying in 4s: 502');
                 yield* notices.connectionStatus('ci', 'ops', 'failed, retrying in 8s: 502');
                 yield* notices.connectionStatus('ci', 'ops', 'failed, retrying in 16s: 502');
-                yield* notices.connectionStatus('door', 'main', 'ended: once');
+                yield* notices.connectionStatus('rain', 'main', 'ended: once');
+                yield* notices.connectionStatus(
+                    'delivery',
+                    'main',
+                    'ended: until 2026-01-08T00:00:00Z',
+                );
+                yield* notices.connectionStatus('door', 'main', 'ended: disconnected unexpectedly');
             }),
         );
         const problems = await replay();
@@ -364,8 +370,11 @@ describe('messages an agent sends', () => {
                 break;
             await Bun.sleep(50);
         }
+        const messagesAfter = await runtime.runPromise(
+            Effect.flatMap(Outbox, (o) => o.list({ limit: 20 })),
+        );
         await runtime.dispose();
-        return { notices, popups: env.popups, sent: env.sent };
+        return { notices, popups: env.popups, sent: env.sent, messagesAfter };
     };
 
     it('is a notice whether a channel delivered it or not, and pops up only when not', async () => {
@@ -381,6 +390,40 @@ describe('messages an agent sends', () => {
         expect(notices[1]!.text).toBe('unreachable: the build broke');
         expect(popups.map((p) => p.title)).toEqual(['Undelivered message from sedge']);
     }, 20_000);
+
+    it('keeps a local alert private even with a new channel and still retries real failures', async () => {
+        const { notices, sent, popups, messagesAfter } = await deliver([
+            {
+                thread: 'main',
+                text: 'Bring the plants in',
+                extra: { alert: { source: 'garden', local: true } },
+            },
+            {
+                thread: 'main',
+                text: 'unreachable: Check the shop',
+                extra: { alert: { source: 'shop', local: false }, channel: 'phone' },
+            },
+        ]);
+        expect(sent).toEqual([]);
+        const local = messagesAfter.find((m) => m.extra?.alert?.local);
+        expect(local).toMatchObject({ status: 'sent', attempts: 0, error: null });
+        expect(messagesAfter.find((m) => m.extra?.channel)).toMatchObject({
+            status: 'pending',
+            attempts: 1,
+            error: 'telegram is down',
+        });
+        const alert = notices.find((n) => n.itemId === 'alert:' + local?.id);
+        expect(alert).toMatchObject({
+            title: 'Alert from garden',
+            text: 'Bring the plants in',
+            popup: 'system',
+        });
+        expect(alert?.delivered).toBeUndefined();
+        expect(popups.map((p) => p.title).sort()).toEqual([
+            'Alert from garden',
+            'Undelivered message from sedge',
+        ]);
+    }, 20000);
 
     it('makes no message notice of an approval request or a quiet reply', async () => {
         const { notices, sent } = await deliver(

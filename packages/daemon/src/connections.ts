@@ -302,8 +302,8 @@ export class Connections extends Context.Service<
         readonly invite: (name: string) => Effect.Effect<string, ConnectionError>;
         readonly addKind: (name: string, code: string) => Effect.Effect<KindInfo, ConnectionError>;
         readonly reloadKinds: Effect.Effect<void>;
-        /** Delivers to the user. Threads no channel reaches (a terminal task) need no delivery. */
-        /** Gives back the messages it became, for `Outbox.markSent`. */
+        /** No messaging channel is configured, even one that is still starting or retrying. */
+        readonly inboxOnly: Effect.Effect<boolean>;
         /** Sends to where `thread` is reached; on `via` (a channel's name) when that one runs. */
         readonly send: (
             thread: string,
@@ -436,6 +436,14 @@ export class Connections extends Context.Service<
                 (level === 'info' ? console.log : console.warn)(`[connections] ${message}`);
             let kinds = yield* Effect.promise(() => discoverKinds(paths, report));
             const live = new Map<string, Live>();
+            // A signal can fire at startup before the user's channel starts. A missing route
+            // at that moment is not a request to keep their messages on this computer.
+            const inboxOnly = Effect.promise(async () =>
+                Object.values((await readConfig()).connections ?? {}).every(
+                    (entry) =>
+                        entry.enabled === false || kinds.get(entry.kind)?.plugin.kind === 'signal',
+                ),
+            );
             // Never let overlapping Add/Remove requests clear a newer connection's state.
             const editing = new Set<string>();
             const change = <A>(name: string, work: Effect.Effect<A, ConnectionError>) =>
@@ -673,7 +681,14 @@ export class Connections extends Context.Service<
                 if (reaction.set && Object.keys(reaction.set).length > 0)
                     done.push(`set ${Object.keys(reaction.set).join(', ')}`);
                 if (reaction.send) {
-                    await run(outbox.enqueue({ thread, text: reaction.send }));
+                    const local = await run(inboxOnly);
+                    await run(
+                        outbox.enqueue({
+                            thread,
+                            text: reaction.send,
+                            extra: { alert: { source: name, local } },
+                        }),
+                    );
                     done.push('sent its message');
                 }
                 if (reaction.run) done.push(await runCommand(name, reaction.run, happening));
@@ -1620,6 +1635,7 @@ export class Connections extends Context.Service<
 
             return Connections.of({
                 list,
+                inboxOnly,
                 kinds: Effect.sync(() => [...kinds.values()].map(kindInfo)),
                 check,
                 connect: (input) => change(input.name, Effect.uninterruptible(connect(input))),
