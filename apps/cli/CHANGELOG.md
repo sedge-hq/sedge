@@ -1,5 +1,36 @@
 # sedge
 
+## 0.27.0
+
+**Check your approval settings after updating.** In **Run freely**, sedge can now install and remove packages and save apps and dashboards without a second prompt. This also applies to chats that use the existing Run freely default. Choose **Ask first** or **Auto** to review setup changes. Background work still defaults to Ask first. Explicit blocks, required credentials and permissions from your operating system or provider still apply.
+
+### Getting started
+
+- Choose a provider or a local model that fits your computer, set separate defaults for chats and background work, then start with a blank chat or an editable suggestion.
+- In the terminal, use `/sedge setup` to pick a model and set approvals. Use `/sedge starters` to browse ideas. On a fresh install, the terminal shows **Choose a model to start** from the first screen. The terminal stays responsive while the background service starts.
+- Filter local models by download size, type, fit and format. Compare versions and page through more results. On Apple silicon, you can also find MLX models to run in a separate app. Cancelling a download no longer leaves a file error.
+
+### Chat, apps and extensions
+
+- Choose a project, agent and reasoning level from the composer. See current work and elapsed time while a reply is in progress. Expand grouped commands to inspect them. **Enter** steers the current reply. **Command+Enter** on Mac or **Ctrl+Enter** on Windows and Linux queues the next message.
+- Switch tabs or return from a chat preview without losing your place or unsaved work in an open app. Dashboard cards and controls fit smaller windows. App checks wait for data to load and flag overlapping labels.
+- Search, filter and page through extensions. Open **Details** or **Install** from the list. Choose a guide from the named model, use local instructions or skip setup. Reopen it from **Installed** or `/extensions setup`. Check which model will receive the package notes and actions before you continue.
+- In small windows, switch between the full canvas and step settings without losing your place. Fit centers your workflow above the zoom controls. Tidy up separates branches, and dragging a wire to an edge brings the new step into view. Cards show the question or app name, with full details on hover.
+- Browse the [desktop tour](https://sedge.sh/) and copy a prompt from any of the seven app examples. Screenshots load at a size suited to your screen.
+
+### Accounts and background work
+
+- Sign in to Microsoft and GitHub without creating a developer app. GitHub uses a one-time code. Choose additional permissions when connecting a service. Cancelling sign-in stops the pending request, and connections that share an account can renew access together.
+- Mailbox setup shows the signed-in address and accepts a mail folder or Gmail label directly. Gmail still needs a personal registration while Google reviews shared access. Invited testers can try [Google identity sign-in](https://auth.sedge.sh/google). Review [what the hosted service sees](https://sedge.sh/docs/privacy) before connecting.
+- Pausing a signal keeps its place. Removing a connection and reusing its name starts fresh, including watch history and channel pairings. Each sedge home keeps its own browser session.
+
+### Installation
+
+- Standalone builds include file and text search. Add supported package-based MCP servers without installing Node.js or npm. Some third-party extensions have their own requirements.
+- The Windows installer includes the required runtime files. Linux builds support more distributions and can start without a user service.
+
+[Getting started](https://sedge.sh/docs/getting-started) · [Desktop guide](https://sedge.sh/docs/desktop) · [Account permissions](https://sedge.sh/docs/accounts) · [Setup and chat](https://github.com/sedge-hq/sedge/pull/114) · [Workflows and tour](https://github.com/sedge-hq/sedge/pull/116) · [Terminal startup](https://github.com/sedge-hq/sedge/pull/117)
+
 ## 0.26.2
 
 ### Patch Changes

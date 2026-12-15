@@ -1,5 +1,11 @@
 # @sedge-hq/calendar
 
+## 0.1.5
+
+### Patch Changes
+
+- [#114](https://github.com/sedge-hq/sedge/pull/114) [`2191b9b`](https://github.com/sedge-hq/sedge/commit/2191b9bf583cb035b6a7d8edf0f4090ccedcfb7c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Explain where to get a private iCal link and who can see events through it. Calendar setup no longer suggests publishing a private calendar. Calendar links remain separate from mail sign-in.
+
 ## 0.1.4
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @sedge-hq/oauth
 
+## 0.3.0
+
+### Minor Changes
+
+- [#114](https://github.com/sedge-hq/sedge/pull/114) [`2191b9b`](https://github.com/sedge-hq/sedge/commit/2191b9bf583cb035b6a7d8edf0f4090ccedcfb7c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Use `startGitHubDeviceSignIn` to start GitHub device authorization with a public client ID. The flow supports cancellation, polling limits and renewal of expiring grants. `googleExchangeClient` and `supportsGoogleExchange` support the opt-in hosted Google flow for limited testing and review. Personal registrations keep using the direct flow.
+
 ## 0.2.2
 
 ### Patch Changes
