@@ -64,7 +64,14 @@ import {
 } from '../lifecycle';
 import { onboardingOpen, onboardingStep } from '../onboarding';
 import { askPermission, permission } from '../notices';
-import { appVersion, checkForUpdates, updatable, updateState } from '../updates';
+import {
+    appVersion,
+    checkForUpdates,
+    systemInstall,
+    updatable,
+    updateLabel,
+    updateState,
+} from '../updates';
 import { checkFailedWords, type UpdateAnswer, updatesItself, updateWords } from '../update-words';
 import { config as app } from '../config';
 import { openAgent } from './agent';
@@ -971,8 +978,10 @@ function settings(): Setting[] {
         {
             section: 'sedge in the background',
             group: 'Updates',
-            title: updatable() ? `Sedge ${appVersion()}` : 'Updates',
+            title: appVersion() ? `Sedge ${appVersion()}` : 'Updates',
             detail: (() => {
+                if (systemInstall)
+                    return 'Your administrator updates this installation for everyone.';
                 const u = updateState();
                 if (!updatable())
                     return "This build doesn't update itself (a development build, or one without an update source).";
@@ -986,25 +995,29 @@ function settings(): Setting[] {
             keywords: 'update version upgrade',
             control: () => (
                 <RowAction
-                    label="Check for Updates"
-                    disabled={!updatable() || updateState().at === 'checking'}
+                    label={updateLabel}
+                    disabled={(!systemInstall && !updatable()) || updateState().at === 'checking'}
                     onPress={() => void checkForUpdates(false)}
                 />
             ),
         },
-        {
-            section: 'sedge in the background',
-            group: 'Updates',
-            title: 'Check automatically',
-            detail: 'At launch and every six hours. Nothing installs without you saying so.',
-            keywords: 'update automatic check',
-            control: () => (
-                <Switch
-                    on={() => prefs().updateChecks !== false}
-                    onChange={(on) => setPref('updateChecks', on)}
-                />
-            ),
-        },
+        ...(systemInstall
+            ? []
+            : [
+                  {
+                      section: 'sedge in the background',
+                      group: 'Updates',
+                      title: 'Check automatically',
+                      detail: 'At launch and every six hours. Nothing installs without you saying so.',
+                      keywords: 'update automatic check',
+                      control: () => (
+                          <Switch
+                              on={() => prefs().updateChecks !== false}
+                              onChange={(on) => setPref('updateChecks', on)}
+                          />
+                      ),
+                  },
+              ]),
         // Background
         {
             section: 'sedge in the background',

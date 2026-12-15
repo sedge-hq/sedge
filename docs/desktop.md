@@ -37,13 +37,32 @@ in `~/.local/opt/sedge-desktop` and adds Sedge to your desktop's app list
 
 ```sh
 tar -xzf sedge-desktop-*-linux-x64.tar.gz
-./*/install.sh
+cd Sedge
+./install.sh
 ```
 
 The x64 build targets glibc 2.39 or newer, as on Ubuntu 24.04 and Debian 13.
 It needs GTK 4 and WebKitGTK 6.0, which shows [apps](./apps.md) (`libgtk-4-1` and
 `libwebkitgtk-6.0-4` on Debian and Ubuntu). You can also run the program in the unpacked folder as
 it is. There's no AppImage yet.
+
+**If an app or the terminal says “Linux couldn’t start the WebKit sandbox”**, chat still
+works. Check that `bubblewrap` is installed. On Ubuntu 24.04 and newer, AppArmor can also
+stop WebKit from starting in a personal installation.
+
+For a system installation, quit Sedge. If you installed a personal copy with the script,
+remove its launcher first with `./install.sh --uninstall` so it won’t take precedence.
+An administrator can then run this from the freshly unpacked official release folder after
+checking the download against its `.sha256` file.
+
+```sh
+sudo ./install.sh --system
+```
+
+This installs Sedge in `/opt/sedge-desktop`. On systems with the Ubuntu user namespace
+restriction, it adds an AppArmor profile for that administrator-owned executable only.
+It keeps any custom profile in place. Open Sedge normally from the app list, as your
+own user. To update, quit Sedge and repeat the system installation from the new release.
 
 ### Windows
 
@@ -437,7 +456,8 @@ Telegram, MQTT and other connections use a token you paste when you connect them
 
 ## Updates
 
-The app updates itself and the `sedge` inside it together. It checks the latest release at launch
+For a [Linux system installation](#linux), **Update instructions** opens the steps above.
+Other installations update the app and the `sedge` inside it together. It checks the latest release at launch
 and every six hours (Settings › sedge in the background › Check automatically turns that off),
 and Check for Updates… in Settings or the menu bar checks now. When there's a new version, the
 app asks, then installs it now (Install and Relaunch) or when you quit (Install on Quit).
@@ -471,8 +491,10 @@ Quit the app first (its icon in the menu bar or notification area › Quit).
   asks whether to remove the app's own settings too. Silently:
   `%LOCALAPPDATA%\Programs\Sedge\unins000.exe /VERYSILENT` stops sedge and keeps the settings
   (add `/REMOVESETTINGS` to remove them).
-- **Linux**: `~/.local/opt/sedge-desktop/install.sh --uninstall` (or delete the folder you
-  unpacked).
+- **Linux**: `~/.local/opt/sedge-desktop/install.sh --uninstall` removes a personal installation.
+  For a system installation, run `sudo /opt/sedge-desktop/install.sh --system --uninstall`.
+  This also removes the AppArmor profile if it is still the one Sedge installed. If you ran
+  Sedge straight from the unpacked folder, just remove that folder.
 
 Your sedge stays: its data in `~/.sedge`, and the daemon if it's running or starts at login
 (`sedge stop`; turn off start at login in Settings first, or remove sedge itself with

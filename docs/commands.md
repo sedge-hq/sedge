@@ -31,6 +31,9 @@ Every command takes `--help` (`sedge dash --help`, `sedge install --help`). The 
 take the agent's options (`--model`, `--continue`, `--resume`, `--thinking`, …); `sedge pi --help`
 lists them.
 
+The [Linux desktop installer](./desktop.md#linux) also accepts `./install.sh --system` for an
+administrator-managed installation. Add `--uninstall` to remove that copy.
+
 ### The manual
 
 sedge carries these docs inside it, cut into parts: each section, and each setting, command and

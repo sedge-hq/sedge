@@ -13,7 +13,10 @@ import {
     promptForUpdate,
     shellInfo,
 } from 'nsh/updater';
+import { config } from './config';
 import { prefs, prefsLoaded } from './prefs';
+import { openExternal } from './run';
+import { linuxSetup } from './webkit';
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 
@@ -36,11 +39,18 @@ export const appVersion = () => {
     }
 };
 
-/** Whether this build can update itself: packaged, with an update source (nsh.json "updater"). */
-export const updatable = () => appVersion() !== null;
+/** A system installation is owned and updated by the administrator. */
+export const systemInstall =
+    config.os === 'linux' && config.sedge.command === '/opt/sedge-desktop/sedge/sedge';
+export const updateLabel = systemInstall ? 'Update instructions' : 'Check for Updates';
+export const updatable = () => !systemInstall && appVersion() !== null;
 
 /** Asks for a newer version: quietly (shows only an update), or as the user asked (every outcome). */
 export async function checkForUpdates(quiet: boolean) {
+    if (systemInstall) {
+        if (!quiet) await openExternal(linuxSetup);
+        return;
+    }
     if (!updatable()) {
         updateState.set({ at: 'unsupported' });
         return;
@@ -65,6 +75,7 @@ export async function checkForUpdates(quiet: boolean) {
 
 /** At launch (once the window has settled) and every six hours, unless checks are turned off. */
 export function startUpdates() {
+    if (systemInstall) return;
     void prefsLoaded.then(() => {
         const auto = () => prefs().updateChecks !== false;
         setTimeout(() => auto() && void checkForUpdates(true), 15_000);
