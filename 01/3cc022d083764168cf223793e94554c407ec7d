@@ -1,0 +1,36 @@
+packages/daemon/src/connections.test.ts
+  s_67cd6580727af5::t_28f49646ea50d2 2,11,60,233-286,288-305
+  s_67cd6580727af5::t_90dd7bae08a58c 287,306
+docs/kit.md
+  s_67cd6580727af5::t_c96eca3c0a6403 60-65
+packages/local/src/command.ts
+  s_67cd6580727af5::t_c96eca3c0a6403 42
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_c96eca3c0a6403 109,112-115
+  s_67cd6580727af5::t_f2764ced21ac13 116
+packages/daemon/src/connections.ts
+  s_67cd6580727af5::t_38dfe25a508118 777-781,783-795,797-806,860,1022-1023,1282
+  s_67cd6580727af5::t_53591a9d9f6f35 782,796
+apps/cli/scripts/e2e-connectors.ts
+  s_67cd6580727af5::t_71072623b4b00d 433-463
+.changeset/signal-replay.md
+  s_67cd6580727af5::t_94d3d555fd6feb 1-7
+packages/web/src/page.ts
+  s_67cd6580727af5::t_c96eca3c0a6403 37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "013cc022d083764168cf223793e94554c407ec7d",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
