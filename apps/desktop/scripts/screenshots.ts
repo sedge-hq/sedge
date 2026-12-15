@@ -595,7 +595,14 @@ await shot('notifications', { settings: 'Notifications' });
 await shot('connectors', { ctab: 'All' });
 await shot('extensions', { extSearch: 'memory' }, 8);
 await shot('extension-setup', { extSearch: 'setup ' + journal });
-await shot('manual', { screen: 'manual', manual: { read: 'channels-and-signals' } }, 5);
+await shot(
+    'manual',
+    {
+        screen: 'manual',
+        manual: { search: 'low battery', read: 'channels-and-signals#signals-by-task/system' },
+    },
+    5,
+);
 // Use a real web view here. The headless UI runner can check the tab strip but
 // cannot tell if switching tabs recreated a document and lost its form and route.
 async function checkAppTabs() {

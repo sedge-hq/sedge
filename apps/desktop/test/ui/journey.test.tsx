@@ -258,6 +258,18 @@ describe('starting with sedge', () => {
 });
 
 describe('discovering signals', () => {
+    test('the manual takes a low battery search to the right connector and keeps its event', async () => {
+        const app = await open(entry, { platform: 'macos', width: 880, height: 680 });
+        await app.press('text:Signal help');
+        await app.waitFor('text:Low battery · This computer');
+        await app.press('text:Show in Connectors');
+        await app.waitUntil(() => app.count('text:Set up') === 1);
+        expect(app.count('label:Battery')).toBe(0);
+        await app.press('text:Set up');
+        await app.waitFor('label:Choose events: Low battery');
+        await app.waitFor('label:Battery');
+    });
+
     test('a low battery alert only asks for the threshold, and switching to app changes asks for names', async () => {
         const app = await open(entry, { platform: 'windows', width: 760, height: 650 });
         await app.press('text:Find a signal');

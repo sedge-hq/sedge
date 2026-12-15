@@ -13,6 +13,7 @@
         "test": "bun --bun vitest run --passWithNoTests"
     },
     "dependencies": {
+        "@sedge-hq/protocol": "workspace:*",
         "effect": "4.2.0",
         "node-html-markdown": "2.0.0"
     },

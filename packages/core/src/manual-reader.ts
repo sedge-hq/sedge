@@ -47,7 +47,9 @@ export const manualPage = (parts: ReadonlyArray<ManualPart>, id: string) => {
         id: slug,
         title: page.title,
         full: page.full,
-        section: part.id === slug ? null : part.id,
+        // Rows have a search ID, but only headings have scroll positions.
+        section: part.id === slug ? null : part.id.split('/')[0]!,
+        ...(part.connector ? { connector: part.connector } : {}),
         outline: parts
             .filter((p) => p.id.startsWith(`${slug}#`) && !p.row)
             .map((p) => ({
@@ -57,7 +59,7 @@ export const manualPage = (parts: ReadonlyArray<ManualPart>, id: string) => {
             })),
         prev: neighbour(at - 1),
         next: neighbour(at + 1),
-        url: siteUrl(slug),
+        url: siteUrl(part.id),
     };
 };
 

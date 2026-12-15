@@ -1,3 +1,4 @@
+import { connectorTopic } from '@sedge-hq/protocol/connector-catalog';
 import type { ManualPage } from './manual-pages';
 import { readPages } from './manual-pages' with { type: 'macro' };
 
@@ -23,6 +24,8 @@ export interface ManualPart {
     readonly full: string;
     /** Rows aren't listed with the sections; search finds them. */
     readonly row?: boolean;
+    /** Official connector named in the directory, available even before installation. */
+    readonly connector?: string;
 }
 
 /** An installed kind, as the daemon describes it (the protocol's KindInfo fits). */
@@ -168,20 +171,26 @@ const pageParts = (page: ManualPage): Array<ManualPart> => {
         for (let i = 0; i < own.length; i++) {
             if (!own[i]!.trim().startsWith('|') || !own[i + 1]?.includes('---')) continue;
             const header = cells(own[i]!);
+            // The connector directory leads with the label people see in the app.
+            const directory = header[0] === 'From Connectors' && header[1] === 'Kind';
             let r = i + 2;
             for (; r < own.length && own[r]!.trim().startsWith('|'); r++) {
                 const row = cells(own[r]!);
-                const term = /^`([^`]+)`/.exec(row[0] ?? '')?.[1];
+                const term = /^`([^`]+)`/.exec(row[directory ? 1 : 0] ?? '')?.[1];
                 if (!term) continue;
-                const described = row
-                    .map((cell, c) => (cell ? `${header[c] || 'Note'}: ${cell}` : ''))
-                    .filter(Boolean)
-                    .join('\n');
+                const described = directory
+                    ? `${row[2]}\n\nIn Connectors, choose **${row[0]}**. In a terminal chat, type \`/connectors ${term}\`.\n\nIncluded in the ${row[3]} package.`
+                    : row
+                          .map((cell, c) => (cell ? `${header[c] || 'Note'}: ${cell}` : ''))
+                          .filter(Boolean)
+                          .join('\n');
                 parts.push({
                     id: unique(`${id}/${slugOf(term)}`),
-                    title: `${row[0]} (${path} › ${heading.text})`,
+                    title: directory ? row[0]! : `${row[0]} (${path} › ${heading.text})`,
+                    ...(directory ? { connector: term } : {}),
                     headings: `${path} › ${heading.text}`,
-                    text: withIds(described),
+                    // Keep the repeated setup command and package URL out of the index.
+                    text: withIds(directory ? row[2]! : described),
                     full: withIds(`${described}\n\nThe whole table is ${id}.`),
                     row: true,
                 });
@@ -454,6 +463,11 @@ const bestLine = (part: ManualPart, weights: ReadonlyMap<string, number>) => {
     return line.length > 220 ? `${line.slice(0, 220)}…` : line;
 };
 
+// A heading path like “Accounts › GitHub” also answers “GitHub login”.
+// Only use these aliases for headings so we don't broaden full-text matches.
+const signIn = new Set(['signin', 'login', 'authorize', 'authorise'].map(stem));
+const headingWords = (text: string) => tokens(text).map((t) => (signIn.has(t) ? 'account' : t));
+
 /** The parts that best answer the query, best first. */
 export const searchManual = (
     parts: ReadonlyArray<ManualPart>,
@@ -468,6 +482,7 @@ export const searchManual = (
         const df = index.df.get(term) ?? 0;
         idf.set(term, df === 0 ? 0 : Math.log(1 + (n - df + 0.5) / (df + 0.5)));
     }
+    const requested = headingWords(query);
     const scored = parts.map((part, i) => {
         const counts = index.tf[i]!;
         const norm = K1 * (1 - B + (B * index.length[i]!) / index.average);
@@ -476,8 +491,29 @@ export const searchManual = (
             const tf = counts.get(term);
             if (tf) score += weight * idf.get(term)! * ((tf * (K1 + 1)) / (tf + norm));
         }
+        // For a multiword search, a heading path containing all the words is a
+        // stronger match than repeated mentions of one word and its synonyms.
+        if (requested.length > 1 && score > 0 && !part.row) {
+            const title = headingWords(part.title);
+            if (requested.every((word) => title.includes(word))) score *= 2.5;
+        }
         return { part, score };
     });
+    // An exact connector task can be phrased in words the docs never use. Keep all
+    // other results in relevance order, including settings for installed packages.
+    // A slash command can share a table row with other commands.
+    const command = query
+        .trim()
+        .toLowerCase()
+        .match(/^\/[a-z0-9-]+$/)?.[0];
+    const topic = connectorTopic(query);
+    const exact = command
+        ? scored.find(
+              ({ part }) =>
+                  part.row && part.title.split('`').some((cell) => cell.split(' ')[0] === command),
+          )
+        : topic && scored.find(({ part }) => part.connector === topic.name);
+    if (exact) exact.score = scored.reduce((best, s) => Math.max(best, s.score), 0) + 1;
     const weights = new Map([...terms].map(([t, w]) => [t, w * (idf.get(t) ?? 0)]));
     return scored
         .filter((s) => s.score > 0)

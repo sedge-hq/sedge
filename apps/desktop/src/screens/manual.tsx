@@ -8,7 +8,9 @@ import { colorScheme, Image, Scroll, signal, Text, View, type ScrollRef } from '
 import { Input, TextView } from 'nsh/base';
 import { DOCS_IMAGES } from '../docs-images.gen';
 import { bindKeys } from '../keys';
-import { highlight, linkTarget, sectionsOf, snippet } from '../manual-words';
+import { officialKind, suggestedEvent } from '../official-kinds';
+import { findConnector } from './connectors';
+import { connectorSearch, highlight, linkTarget, sectionsOf, snippet } from '../manual-words';
 import { key, prefs, setPref } from '../prefs';
 import { openExternal, sedgeRun } from '../run';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
@@ -21,6 +23,8 @@ type Page = {
     title: string;
     full: string;
     section: string | null;
+    connector?: string;
+    search?: string;
     outline: Array<{ id: string; title: string; depth: number }>;
     prev: { id: string; title: string } | null;
     next: { id: string; title: string } | null;
@@ -36,6 +40,7 @@ const toc = signal<Toc>([]);
 const page = signal<Page | null>(null);
 const query = signal('');
 const found = signal<Found | null>(null);
+const searching = signal(false);
 /** The highlighted search result, by its place in the flattened results. */
 const picked = signal(0);
 const problem = signal('');
@@ -43,10 +48,11 @@ const problem = signal('');
 const offsets: Record<string, number> = {};
 const reader: { scroll?: ScrollRef; search?: { focus(): void } } = {};
 
-async function ask<A>(q: string): Promise<A | null> {
+async function ask<A>(q: string, current = () => true): Promise<A | null> {
     const r = await sedgeRun(['manual', '--json', ...(q.trim() ? [q.trim()] : [])], 20_000).catch(
         () => null,
     );
+    if (!current()) return null;
     if (!r || r.code !== 0) {
         problem.set((r?.stderr || r?.stdout || 'The manual could not be read.').trim());
         return null;
@@ -64,31 +70,62 @@ export async function readPart(id: string) {
     opening = true;
     // Only the last page asked for opens, however the answers arrive.
     const mine = ++latest;
-    const answer = await ask<{ page: Page | null }>(id);
-    if (mine !== latest || !answer?.page) return;
+    const words = query();
+    const answer = await ask<{ page: Page | null }>(id, () => mine === latest);
+    if (mine !== latest) return;
+    opening = false;
+    if (!answer?.page) return;
     const same = page()?.id === answer.page.id;
-    page.set(answer.page);
+    page.set({ ...answer.page, search: words });
     setPref('manualPage', answer.page.id);
     const target = answer.page.section;
     // After the page has laid out its sections.
     setTimeout(
-        () => reader.scroll?.scrollTo({ y: target ? (offsets[target] ?? 0) : 0, animated: same }),
+        () => {
+            if (mine === latest)
+                reader.scroll?.scrollTo({ y: target ? (offsets[target] ?? 0) : 0, animated: same });
+        },
         same ? 0 : 120,
     );
 }
 
-/** Searches the manual: results replace the nav, grouped by page. Empty clears. */
+let searchId = 0;
+let openFirst = false;
+
+/** Searching starts a process. Wait for a typing pause and ignore superseded replies,
+ * even when someone clears the box while a search is still running. */
 export async function searchManual(q: string) {
+    const mine = ++searchId;
+    openFirst = false;
     query.set(q);
     picked.set(0);
+    searching.set(!!q.trim());
     if (!q.trim()) return found.set(null);
-    const answer = await ask<{ byPage?: Found; page?: Page }>(q);
+    found.set([]);
+    await new Promise((resolve) => setTimeout(resolve, 110));
+    if (mine !== searchId) return;
+    const answer = await ask<{ byPage?: Found; page?: Page }>(q, () => mine === searchId);
+    if (mine !== searchId) return;
+    searching.set(false);
     if (answer?.page) {
+        ++latest;
+        opening = false;
         found.set(null);
         page.set(answer.page);
+        reader.scroll?.scrollTo({ y: 0, animated: false });
         return;
     }
     found.set(answer?.byPage ?? []);
+    if (openFirst) openPicked();
+}
+
+function openPicked() {
+    if (searching()) {
+        openFirst = true;
+        return;
+    }
+    const hit = flat()[picked()];
+    if (hit) void readPart(hit.id);
 }
 
 const flat = () => (found() ?? []).flatMap((g) => g.hits);
@@ -173,7 +210,10 @@ function Snippet(props: { text: string }) {
 function Results() {
     return (
         <View style={{ gap: S.sm }}>
-            <If when={flat().length === 0}>
+            <If when={searching()}>
+                <Muted>Searching…</Muted>
+            </If>
+            <If when={!searching() && flat().length === 0}>
                 <Muted>{`Nothing in the manual matches "${query()}".`}</Muted>
             </If>
             <Each of={found() ?? []} key={(g: Found[number]) => g.page}>
@@ -261,6 +301,44 @@ function jumpToHeading() {
     );
 }
 
+/** Opens discovery, never installs a package or starts a watch. */
+export function ConnectorHint(props: { name: string; words: string }) {
+    const kind = () => officialKind(props.name);
+    const title = () => {
+        const selected = kind();
+        if (!selected) return '';
+        const event = suggestedEvent(selected, props.words);
+        return event ? event + ' · ' + selected.title : selected.title;
+    };
+    const open = () => {
+        const selected = kind();
+        if (selected) findConnector(connectorSearch(selected.name, props.words));
+    };
+    return (
+        <If when={kind()}>
+            <View
+                style={{
+                    backgroundColor: C().sunken,
+                    padding: S.md,
+                    borderRadius: R.md,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: S.md,
+                    marginBottom: S.md,
+                }}
+            >
+                <View style={{ flex: 1, gap: S.xs }}>
+                    <Text style={{ fontWeight: '600', fontSize: T.ui, color: C().fg }}>
+                        {title()}
+                    </Text>
+                    <Text style={{ fontSize: T.ui, color: C().fg2 }}>{kind()?.line}</Text>
+                </View>
+                <Button label="Show in Connectors" onPress={open} />
+            </View>
+        </If>
+    );
+}
+
 /** The open page: its outline, its sections (so the outline can scroll to one), Previous and Next. */
 function Reading() {
     const p = () => page()!;
@@ -284,7 +362,10 @@ function Reading() {
                 key={(s: { id: string; markdown: string }) => s.id}
             >
                 {(s) => (
-                    <View onLayout={(e) => (offsets[s().id] = e.bounds.origin.y)}>
+                    <View onLayout={(e) => (offsets[s().id] = e.bounds.origin.y + S.xl - S.md)}>
+                        <If when={p().connector && p().section === s().id}>
+                            <ConnectorHint name={p().connector ?? ''} words={p().search ?? ''} />
+                        </If>
                         <TextView
                             markdown={s().markdown}
                             selectable
@@ -360,8 +441,8 @@ export function Manual() {
         {
             'mod+f': () => reader.search?.focus(),
             up: () => found() && picked.set(Math.max(0, picked() - 1)),
-            down: () => found() && picked.set(Math.min(flat().length - 1, picked() + 1)),
-            escape: () => found() && void searchManual(''),
+            down: () => flat().length > 0 && picked.set(Math.min(flat().length - 1, picked() + 1)),
+            escape: () => query() && void searchManual(''),
         },
         { when: 'always' },
     );
@@ -379,10 +460,7 @@ export function Manual() {
                             ref={(r) => (reader.search = r as unknown as { focus(): void })}
                             value={query()}
                             onChange={({ value }) => void searchManual(value)}
-                            onSubmit={() => {
-                                const hit = flat()[picked()];
-                                if (hit) void readPart(hit.id);
-                            }}
+                            onSubmit={openPicked}
                             submitBehavior="submit"
                             placeholder={`Search the manual (${key('mod+f')})`}
                             style={{

@@ -3,6 +3,14 @@
 // tests can run it.
 
 import { plainLine } from './plain';
+import { searchConnectors } from './official-kinds';
+
+/** Preserve a task like "low battery" for the setup form, but never send someone
+ * to a different service if they picked a lower result in the manual. */
+export function connectorSearch(kind: string, words: string) {
+    const query = words.trim();
+    return query && searchConnectors(query)[0]?.name === kind ? query : kind;
+}
 
 /** The anchor a heading gets, as the docs' links and the manual's ids use it (core manual.ts). */
 export const anchorOf = (heading: string) =>

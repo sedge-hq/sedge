@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     OFFICIAL_KINDS,
     connectorList,
+    connectorTopic,
     connectorValue,
     searchConnectors,
     suggestedSettings,
@@ -9,6 +10,26 @@ import {
 import { findPackages, packageSpec } from './setup-words';
 
 describe('connector discovery', () => {
+    it('keeps general help searches out of the connector directory', () => {
+        for (const q of [
+            'apps',
+            'charge',
+            'terminal',
+            'daily',
+            'price',
+            'git',
+            'test',
+            'telegr',
+            'models',
+        ]) {
+            expect(connectorTopic(q), q).toBeUndefined();
+        }
+        expect(connectorTopic('watch a folder')?.name).toBe('files');
+        expect(connectorTopic('watch Slack')?.name).toBe('slack-channel');
+        expect(connectorTopic('chat on Slack')?.name).toBe('slack');
+        expect(connectorTopic('low battery')?.name).toBe('system');
+    });
+
     it('gives each recipe exactly one unambiguous install target', () => {
         expect(new Set(OFFICIAL_KINDS.map((k) => k.name)).size).toEqual(OFFICIAL_KINDS.length);
         for (const k of OFFICIAL_KINDS) {

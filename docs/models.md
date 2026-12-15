@@ -31,8 +31,10 @@ model with `/model` in the TUI, or the model button by the message box in the ap
 
 ## Run a model on your own computer
 
-Models you run yourself are free, work without a connection, and what you say to them stays on your
-computer. They're slower than the big ones and know less, so they suit simple work best.
+Download a local model once to chat offline. It runs on your computer without a provider fee.
+The model processes your messages here. Tools and connected services can still use the network.
+
+### Chat offline with a local model
 
 - In the app, choose **Models → Find a model**. During setup, choose **Review** beside the suggestion for your computer.
 - In the TUI, use `/local-models`, or `/local-models coder` to search at once.

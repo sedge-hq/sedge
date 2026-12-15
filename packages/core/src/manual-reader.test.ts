@@ -20,7 +20,7 @@ describe('the manual as a reader shows it', () => {
         expect(page.outline.map((o) => o.id)).toContain('desktop#macos');
         expect(page.outline.find((o) => o.id === 'desktop#macos')!.depth).toBe(2);
         expect(page.prev?.id).toBe('mcp-and-skills');
-        expect(page.url).toBe('https://sedge.sh/docs/desktop');
+        expect(page.url).toBe('https://sedge.sh/docs/desktop#install');
         expect(manualPage(parts, 'index')!.prev).toBeNull();
     });
 
@@ -40,5 +40,22 @@ describe('the manual as a reader shows it', () => {
         expect(siteUrl('channels-and-signals#signals')).toBe(
             'https://sedge.sh/docs/channels-and-signals#signals',
         );
+    });
+
+    it('opens the section containing a matched setting instead of jumping to the page title', () => {
+        const page = manualPage(parts, 'configuration#limits/limits.dailycost')!;
+        expect(page.section).toBe('configuration#limits');
+        expect(page.outline.some((h) => h.id === page.section)).toBe(true);
+    });
+
+    it('offers the matching connector and readable label on a help result', () => {
+        const first = manualSearchByPage(parts, 'Zulip')[0]!.hits[0]!;
+        expect(first.title).toBe('Zulip');
+        expect(first.text).toContain('privately');
+        expect(manualPage(parts, first.id)).toMatchObject({
+            section: 'channels-and-signals#channels',
+            url: 'https://sedge.sh/docs/channels-and-signals#channels',
+            connector: 'zulip',
+        });
     });
 });

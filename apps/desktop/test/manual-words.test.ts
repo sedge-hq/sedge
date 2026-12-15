@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { highlight, linkTarget, sectionsOf, snippet } from '../src/manual-words';
+import { connectorSearch, highlight, linkTarget, sectionsOf, snippet } from '../src/manual-words';
 
 describe('reading a manual page', () => {
+    it('keeps the task for the selected connector and respects a different choice', () => {
+        expect(connectorSearch('system', ' low battery ')).toBe('low battery');
+        expect(connectorSearch('slack-channel', 'watch Slack')).toBe('watch Slack');
+        expect(connectorSearch('slack', 'watch Slack')).toBe('slack');
+        expect(connectorSearch('telegram', '')).toBe('telegram');
+    });
+
     const page = `---
 title: Desktop app
 ---
