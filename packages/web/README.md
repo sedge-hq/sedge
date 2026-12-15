@@ -131,6 +131,8 @@ read these messages. Mattermost, Rocket.Chat and Zulip use direct messages. For 
 
 To follow a group, choose `matrix-room`, `mattermost-channel`, `rocketchat-channel` or `zulip-topic`. These watch new
 posts without pairing their authors. Only connect groups you have permission to share with your
-model. See the [setup instructions](https://sedge.sh/docs/channels-and-signals#private-chats-and-group-updates).
+model. A new Matrix room watch ignores older posts, even if you just removed another watch of
+that room. Pausing and resuming the same watch keeps your place. See the
+[setup instructions](https://sedge.sh/docs/channels-and-signals#private-chats-and-group-updates).
 
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT

@@ -96,8 +96,13 @@ export async function matrix(
         label: 'Matrix · ' + room,
         delay: 500,
         async read(after) {
+            // Synapse can reuse a previous watch's initial /sync for two minutes.
+            // Give just the initial filter a unique, namespaced field so we don't
+            // replay posts from before setup. A restart uses the saved cursor.
             const query = new URLSearchParams({
-                filter: JSON.stringify(filter),
+                filter: JSON.stringify(
+                    after ? filter : { ...filter, 'sh.sedge.initial_sync': crypto.randomUUID() },
+                ),
                 set_presence: 'offline',
                 timeout: after ? '25000' : '0',
             });

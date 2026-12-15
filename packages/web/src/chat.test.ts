@@ -152,7 +152,7 @@ describe('Matrix', () => {
         type: 'm.room.message',
         content: { body, msgtype: 'm.text' },
     });
-    const setup = () => {
+    const setup = (sync?: (params: URLSearchParams) => Response) => {
         const members = [bot, user];
         let encrypted = false;
         const sent: string[] = [];
@@ -183,6 +183,7 @@ describe('Matrix', () => {
                         end: 'before',
                     });
                 }
+                if (sync) return sync(url.searchParams);
                 const after = url.searchParams.get('since');
                 if (!after) return Response.json({ next_batch: 'before' });
                 if (after === 'before')
@@ -215,6 +216,40 @@ describe('Matrix', () => {
             },
         };
     };
+    it('skips old posts on a new watch but catches up after a restart with a cached initial sync', async () => {
+        const starts = new Map<string, string>();
+        const messages: ReturnType<typeof e>[] = [];
+        const { server, settings, h } = setup((params) => {
+            const since = params.get('since');
+            const now = String(messages.length);
+            if (!since) {
+                const key = params.toString();
+                if (!starts.has(key)) starts.set(key, now);
+                return Response.json({ next_batch: starts.get(key) });
+            }
+            const timeline = { events: messages.slice(Number(since)) };
+            return Response.json({ next_batch: now, rooms: { join: { [id]: { timeline } } } });
+        });
+        const read = async (host: typeof h) => {
+            const run = room.start(settings, host.host);
+            try {
+                await host.until(() => host.memo.get('cursor') === String(messages.length));
+            } finally {
+                await run.stop();
+            }
+        };
+        try {
+            await read(h);
+            messages.push(e('old', user, 'Before adding the room again'));
+            const fresh = testHost();
+            await read(fresh);
+            messages.push(e('new', user, 'While the app was closed'));
+            await read(fresh);
+            expect(fresh.events.map((post) => post.key)).toEqual(['new']);
+        } finally {
+            void server.stop(true);
+        }
+    });
     it('fills a limited timeline, ignores the bot and refuses to send after a third person joins', async () => {
         const { h, settings, server, add, sent } = setup();
         const run = matrix.start(settings, h.host);
