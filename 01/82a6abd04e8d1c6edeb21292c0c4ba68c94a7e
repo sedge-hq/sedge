@@ -1,0 +1,95 @@
+apps/site/components/home/apps-showcase.tsx
+  s_67cd6580727af5::t_44c71511eab46f 52-59
+  s_67cd6580727af5::t_f5a903db0ee7b4 1,3-7,9-10,12-22,24-35,38-51,60-73,75-77,79-100,102-110,113-118
+  s_67cd6580727af5::t_a0146dec95680c 37,101
+  s_67cd6580727af5::t_9cbf805d76ec3e 36,74,78
+docs/workflows.md
+  s_67cd6580727af5::t_24901ed8ca36ec 41-44
+  s_67cd6580727af5::t_1617ec3fd0b0c3 21
+  s_67cd6580727af5::t_d531d7b697e851 45-46
+  s_67cd6580727af5::t_13739c684607f0 36-37
+apps/desktop/src/workflow-canvas.ts
+  s_67cd6580727af5::t_d531d7b697e851 5,33-34,36-45
+  s_67cd6580727af5::t_13739c684607f0 14,55-60,112,118-119,124-128,135-141,143-150,157-160,163-168,170-173,214,219
+  s_67cd6580727af5::t_8a521dcd5ea0c8 142,151-152
+  s_67cd6580727af5::t_8f268ba72c5f63 13,18,20-22,48-49,52,61-62,77-80,83-95,101,105,108-111,113-117,120-123,129-134,153-154,181,185,208,231-233
+  s_67cd6580727af5::t_8a99e03e34c6fc 35
+  s_67cd6580727af5::t_ef51036547b23d 46,155
+apps/site/components/home/glyph.tsx
+  s_67cd6580727af5::t_2b86076b157b6c 103-119
+apps/desktop/test/workflow-canvas.test.ts
+  s_67cd6580727af5::t_8a521dcd5ea0c8 107-112
+  s_67cd6580727af5::t_13739c684607f0 10,54,56-60,62-72,74,78-81,85-89,94-98,102-106
+  s_67cd6580727af5::t_d531d7b697e851 9,113-115,129
+  s_67cd6580727af5::t_24901ed8ca36ec 8,11-13,53,55,61,73,75-77,82-84,90-93,99-101
+  s_67cd6580727af5::t_8a99e03e34c6fc 116-128
+  s_67cd6580727af5::t_b7e562bb44747a 130
+apps/desktop/scripts/screenshots.ts
+  s_67cd6580727af5::t_1617ec3fd0b0c3 29,320,338-343,350-353,356,395
+  s_67cd6580727af5::t_8a99e03e34c6fc 674-679
+  s_67cd6580727af5::t_d531d7b697e851 325-330,346-349,354-355,357-386,388-392,464-465,485,560-564,567-572,682-684
+apps/desktop/test/ui/canvas.test.tsx
+  s_67cd6580727af5::t_d531d7b697e851 61-62
+.changeset/metal-buttons-arrive.md
+  s_67cd6580727af5::t_44c71511eab46f 6-7
+  s_67cd6580727af5::t_52f6c3dcf2294b 2
+  s_67cd6580727af5::t_d531d7b697e851 5
+  s_67cd6580727af5::t_26ca0f198bfe95 1,3-4
+docs/desktop.md
+  s_67cd6580727af5::t_1617ec3fd0b0c3 190
+scripts/site-images.ts
+  s_67cd6580727af5::t_7a982aa6ceff70 1-16,18,24-27,30,32-36,39-41
+  s_67cd6580727af5::t_2b86076b157b6c 17,22,31,37
+  s_67cd6580727af5::t_52210fa8700150 19-21,23,28-29,38
+apps/site/previews.test.ts
+  s_67cd6580727af5::t_119f893e899a10 13,17-18,20,22-30,36-44,46
+  s_67cd6580727af5::t_2fc096ca9d9df2 1-12,14-16,19,21,31-35,45,47-55
+apps/desktop/scripts/screenshots/garden.ts
+  s_67cd6580727af5::t_d531d7b697e851 60,133
+  s_67cd6580727af5::t_8c90a0dd2eb68e 1-14,20-28,30-36,38-42,44-49,51-53,58-59,65,70-72,77,79-84,91-97,99-102,107-132,134-141,146
+  s_67cd6580727af5::t_8a521dcd5ea0c8 15-19,29,37,43,50,54-57,61-64,66-69,73-76,78,85-90,98,103-106,142-145
+apps/desktop/src/screens/workflows.tsx
+  s_67cd6580727af5::t_8a99e03e34c6fc 676-680
+  s_67cd6580727af5::t_13739c684607f0 60-61,143,240,563,580,591,694,704,710,766,789-790,796-797,801,890-892,928
+  s_67cd6580727af5::t_d531d7b697e851 58
+  s_67cd6580727af5::t_8f268ba72c5f63 59,62-64,127,142,144-145,666,686
+apps/site/components/home/screenshot.tsx
+  s_67cd6580727af5::t_19249d11be133b 1-16,18-20,22-42,44-53,55-59,61-71,73-89
+  s_67cd6580727af5::t_ef15bff441338d 17,21,43,54,60,72
+docs/apps.md
+  s_67cd6580727af5::t_1617ec3fd0b0c3 143
+apps/site/app/(home)/page.tsx
+  s_67cd6580727af5::t_2b86076b157b6c 1-2,4,52,54,72,83,85
+  s_67cd6580727af5::t_80823277098249 53
+apps/site/components/copy-command.tsx
+  s_67cd6580727af5::t_2b86076b157b6c 6
+apps/site/package.json
+  s_67cd6580727af5::t_2b86076b157b6c 13
+docs/development.md
+  s_67cd6580727af5::t_2b86076b157b6c 154-158
+  s_67cd6580727af5::t_d531d7b697e851 135-136
+apps/site/lib/previews.ts
+  s_67cd6580727af5::t_1a669b9bb1d070 1-108
+apps/site/components/home/desktop-tour.tsx
+  s_67cd6580727af5::t_53a369faae93fa 4-6,9-10,17,19,23,25-28,33,37,40,42-49,52
+apps/site/components/home/home.css
+  s_67cd6580727af5::t_96d376e00e49aa 56-86
+apps/site/components/home/use-tabs.ts
+  s_67cd6580727af5::t_da84638a6aff92 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0182a6abd04e8d1c6edeb21292c0c4ba68c94a7e",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
