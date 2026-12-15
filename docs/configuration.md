@@ -225,3 +225,10 @@ Model logins, `models.json`, `mcp.json` and skills are pi's, in `~/.pi/agent`.
 | `SEDGE_LLAMA_SERVER`        | Your own `llama-server` for [models on your computer](./models.md), instead of the one sedge fetches.                                                                                                                                                                                                                                                                                         |
 | `SEDGE_AZ`                  | Where Microsoft's Azure CLI (`az`) is, when sedge doesn't find it ([Azure with your Microsoft account](./models.md#azure-openai-and-microsoft-foundry)).                                                                                                                                                                                                                                      |
 | `HF_ENDPOINT`               | A mirror of Hugging Face to find and download those models from.                                                                                                                                                                                                                                                                                                                              |
+
+The Windows release workflow has separate [signing settings](./development.md#signing-windows-releases).
+They affect builds only. `SEDGE_WINDOWS_PUBLISHER` enables signing. `SEDGE_SIGNING_TENANT_ID`,
+`SEDGE_SIGNING_SUBSCRIPTION_ID`, `SEDGE_SIGNING_CLIENT_ID`, `SEDGE_SIGNING_ENDPOINT`,
+`SEDGE_SIGNING_ACCOUNT` and `SEDGE_SIGNING_PROFILE` identify the signing service. The jobs set
+`SEDGE_SIGNTOOL`, `SEDGE_SIGNING_DLIB`, `SEDGE_SIGNING_METADATA`, `SEDGE_SIGNED_FILE`,
+`SEDGE_WINDOWS_X64_SHA256` and `SEDGE_WINDOWS_ARM64_SHA256` for the build tools.

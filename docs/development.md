@@ -185,7 +185,9 @@ Publishing uses npm's trusted publishing, with no token: each `@sedge-hq` packag
 can publish it, and npm only sets it up for a package that exists: publish its first version by
 hand, then run
 `npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
-A release that stops partway can be run again: what's already on npm is skipped.
+Connectors publish before the CLI that lists them. If a package fails, the job skips its dependants,
+tries the other connectors and stops before shipping a new CLI. Rerun the job once the problem
+is fixed. It skips versions that are already on npm.
 
 ### Shared sign-in for desktop and terminal
 
@@ -261,6 +263,38 @@ do: it shows the daemon's notifications with sedge's icon, and has launchd start
 daemon so that it isn't part of the app (macOS keeps a quit app's Dock icon for as long as anything
 of it runs). To use it from source, build it once: `bun scripts/helper.ts`. macOS doesn't take
 notifications from apps in `/tmp`.
+
+### Signing Windows releases
+
+Windows releases currently ship without an Authenticode signature. The signed updater
+manifest serves a different purpose. It tells an installed app which archive to trust.
+[SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+can still warn about a new download even when Windows recognises the publisher.
+
+The optional signing job uses [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart).
+Confirm eligibility and pricing, validate the publisher's identity, then create a **Public Trust**
+certificate profile. Use a dedicated Sedge directory and subscription. The signing identity is
+separate from the public Microsoft sign-in client in the app.
+
+1. Create a dedicated signing identity. Give it the **Artifact Signing Certificate Profile Signer**
+   role on that profile only. Set up [GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-azure)
+   with subject `repo:sedge-hq/sedge:ref:refs/heads/main`. Protect the branch and review
+   changes to release code. No certificate, client secret or access token goes in the repository.
+2. In GitHub Actions **Variables**, set `SEDGE_SIGNING_TENANT_ID`, `SEDGE_SIGNING_SUBSCRIPTION_ID`
+   and `SEDGE_SIGNING_CLIENT_ID` for that identity. Set `SEDGE_SIGNING_ENDPOINT` to the regional HTTPS
+   URL from Azure, `SEDGE_SIGNING_ACCOUNT` to the account name and `SEDGE_SIGNING_PROFILE` to
+   the certificate profile name.
+3. Set `SEDGE_WINDOWS_PUBLISHER` **last**, to the exact certificate subject's simple name.
+   Its presence requires signing. Leaving it unset keeps the unsigned release path.
+
+A Windows runner builds both CLI architectures. [SignTool](https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations)
+uses SHA-256 and an RFC 3161 timestamp. The job checks Windows trust, the expected publisher
+and the timestamp. The macOS publisher checks the signed files against those hashes before
+building the npm packages. On Windows the desktop job verifies the bundled CLI, signs
+`Sedge.exe` before making the portable ZIP, and asks [Inno Setup](https://jrsoftware.org/ishelp/topic_setup_signtool.htm)
+to sign the installer and uninstaller. It verifies the installed copies before upload.
+Third-party tools keep their own signatures. A failure in required signing blocks promotion.
+A fresh signature requires a new release because published npm versions are immutable.
 
 ### Signing the macOS binaries
 

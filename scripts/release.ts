@@ -1,6 +1,7 @@
 import { mkdir, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { publishConnectors } from './publish-connectors';
 import { CLI_PACKAGE } from '../packages/core/src/packages';
 
 /*
@@ -11,7 +12,7 @@ import { CLI_PACKAGE } from '../packages/core/src/packages';
  * `--check` publishes nothing and prints `true` or `false`: whether there's something to publish. The
  * workflow asks on Linux first, and only then for a macOS machine.
  *
- * Order matters: platform packages first, the `sedge` launcher last, so nobody can install a
+ * Order matters: kit and connectors first, platform packages next, the launcher last. Avoid a
  * launcher whose binaries aren't on the registry yet. Then a git tag and a GitHub release.
  */
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,6 +99,7 @@ const packageAt = async (dir: string) =>
         name: string;
         version: string;
         private?: boolean;
+        dependencies?: Record<string, string>;
     };
 
 if (process.argv.includes('--check')) {
@@ -110,10 +112,35 @@ if (process.argv.includes('--check')) {
     process.exit(0);
 }
 
-if (released()) {
+const publishCli = !released();
+if (publishCli) await run(['bun', 'scripts/build.ts', '--all']);
+
+// Keep these tarballs apart from the per-platform package directories.
+const connectors = join(root, 'dist/connectors');
+await mkdir(connectors, { recursive: true });
+const packages = await Promise.all(
+    PACKAGES.map(async (dir) => ({ dir, ...(await packageAt(dir)) })),
+);
+await publishConnectors(
+    packages.filter((p) => !p.private),
+    async (pkg) => {
+        if (onNpm(pkg.name, pkg.version)) return;
+        const pack = Bun.spawnSync(['bun', 'pm', 'pack', '--destination', connectors, '--quiet'], {
+            cwd: join(root, pkg.dir),
+        });
+        if (pack.exitCode !== 0)
+            throw new Error('Could not pack ' + pkg.name + ' ' + pack.stderr.toString().trim());
+        const tarball = pack.stdout.toString().trim().split('\n').pop();
+        if (!tarball) throw new Error('Missing tarball for ' + pkg.name);
+        const file = resolve(connectors, tarball);
+        if (!(await Bun.file(file).exists())) throw new Error('Missing ' + file);
+        npmPublish([file, '--access', 'public', ...provenance], root, `${pkg.name}@${pkg.version}`);
+        console.log(`Released ${pkg.name}@${pkg.version}`);
+    },
+);
+if (!publishCli) {
     console.log(`${CLI_PACKAGE}@${version} is already released.`);
 } else {
-    await run(['bun', 'scripts/build.ts', '--all']);
     const platforms = (await readdir(out)).filter((name) => name !== 'sedge');
     const nameOf = async (dir: string) =>
         ((await Bun.file(join(dir, 'package.json')).json()) as { name: string }).name;
@@ -163,23 +190,4 @@ if (released()) {
         await Bun.write(join(root, 'dist', 'released'), version);
     }
     console.log(`Released ${CLI_PACKAGE}@${version}`);
-}
-
-// Each is packed the way bun publishes (workspace references rewritten) and published when its version
-// is new.
-await mkdir(out, { recursive: true });
-for (const dir of PACKAGES) {
-    const pkg = await packageAt(dir);
-    if (pkg.private || onNpm(pkg.name, pkg.version)) continue;
-    const pack = Bun.spawnSync(['bun', 'pm', 'pack', '--destination', out, '--quiet'], {
-        cwd: join(root, dir),
-    });
-    const tarball = pack.stdout.toString().trim().split('\n').pop()!;
-    // bun prints the tarball's path, absolute in newer versions; resolve takes either.
-    npmPublish(
-        [resolve(out, tarball), '--access', 'public', ...provenance],
-        root,
-        `${pkg.name}@${pkg.version}`,
-    );
-    console.log(`Released ${pkg.name}@${pkg.version}`);
 }

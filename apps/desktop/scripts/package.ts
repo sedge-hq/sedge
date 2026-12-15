@@ -16,6 +16,7 @@
  *   Windows  sedge-desktop-<version>-windows-<arch>.zip, and -setup.exe with Inno Setup (ISCC)
  */
 import { bundleRuntime } from './windows-runtime';
+import { windowsSigning } from '../../../scripts/windows-sign';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -271,6 +272,14 @@ if (os === 'macos') {
     await bundleSedge(join(dir, 'sedge'));
     if (os === 'windows') {
         await bundleRuntime(dir, arch);
+        const signer = dev ? undefined : windowsSigning();
+        if (signer) {
+            if (!process.env.ISCC)
+                throw new Error('Install Inno Setup before building a signed release.');
+            // The shipped CLI is the Windows job's signed release. Do not sign other vendors' tools.
+            await signer.verify(join(dir, 'sedge', 'sedge.exe'));
+            await signer.sign(join(dir, 'Sedge.exe'));
+        }
         // The folder itself, not what's in it: the app's updater takes an archive that holds one
         // folder, the app, and refuses one with Sedge.exe at the top.
         await sh([
@@ -285,12 +294,14 @@ if (os === 'macos') {
         if (iscc) {
             await sh([
                 iscc,
+                ...(signer?.installer ?? []),
                 `/DAppVersion=${version}`,
                 `/DSourceDir=${dir}`,
                 `/DOutputDir=${out}`,
                 `/DOutputName=${name}-setup`,
                 join(here, 'installer', 'sedge.iss'),
             ]);
+            if (signer) await signer.verify(join(out, name + '-setup.exe'));
         } else console.log("No installer: set ISCC to Inno Setup 6's ISCC.exe to build one.");
     } else {
         // An install script and the icon for its launcher entry (installer/install-linux.sh).
