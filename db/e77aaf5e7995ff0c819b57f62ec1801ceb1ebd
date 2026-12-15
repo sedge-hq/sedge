@@ -1,0 +1,29 @@
+docs/mcp-and-skills.md
+  s_67cd6580727af5::t_3244694cc51505 27-31
+docs/configuration.md
+  s_67cd6580727af5::t_186ea08c2c4650 258
+  s_67cd6580727af5::t_cd239b87c66692 257
+apps/cli/src/load-pi.ts
+  s_67cd6580727af5::t_3244694cc51505 48-52
+.changeset/pi-connector-directory.md
+  s_67cd6580727af5::t_1810828da7c85c 1-5
+apps/cli/scripts/e2e-connectors.ts
+  s_67cd6580727af5::t_a50efb3fea27c8 295-314
+  s_67cd6580727af5::t_7fa3c1a3a73eee 315-317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dbe77aaf5e7995ff0c819b57f62ec1801ceb1ebd",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
