@@ -1,0 +1,49 @@
+apps/site/lib/og.tsx
+  s_67cd6580727af5::t_e3da38b0b3b8a9 1,12
+apps/desktop/assets/docs/architecture-dark.svg
+  s_67cd6580727af5::t_18e683496e21ee 11-12,14,16,18-24,29-52,55-58,61-81,83-110
+docs/architecture-dark.svg
+  s_67cd6580727af5::t_18e683496e21ee 11-12,14,16,18-24,29-52,55-58,61-81,83-110
+apps/site/download.ts
+  s_67cd6580727af5::t_e3da38b0b3b8a9 1-2,109
+apps/site/components/home/home.css
+  s_67cd6580727af5::t_e3da38b0b3b8a9 2,6,8-10,15,21,28,31,1353
+  s_67cd6580727af5::t_c477c63ab5d5ea 11,14,32
+scripts/architecture.ts
+  s_67cd6580727af5::t_e3da38b0b3b8a9 8-9,12-21,23-24
+apps/site/theme.test.ts
+  s_67cd6580727af5::t_18e683496e21ee 1-29,35-51
+  s_67cd6580727af5::t_c477c63ab5d5ea 30-34
+docs/architecture-light.svg
+  s_67cd6580727af5::t_18e683496e21ee 12-24,29-52,55-58,61-81,86-110
+.changeset/website-colors.md
+  s_67cd6580727af5::t_ae88f842b405fe 1-5
+docs/development.md
+  s_67cd6580727af5::t_e3da38b0b3b8a9 161-166
+apps/site/components/home/screenshot.tsx
+  s_67cd6580727af5::t_c477c63ab5d5ea 81-82
+apps/web-theme.ts
+  s_67cd6580727af5::t_14ce0c46f4a8b5 1-30
+apps/desktop/assets/docs/architecture-light.svg
+  s_67cd6580727af5::t_18e683496e21ee 12-24,29-52,55-58,61-81,86-110
+apps/auth/src/information.ts
+  s_67cd6580727af5::t_e3da38b0b3b8a9 1-2,5,78,81,86,92,94-95,97,100-102,108-109,111,115
+apps/site/app/global.css
+  s_67cd6580727af5::t_e3da38b0b3b8a9 5-6,9-11,13-16,19-22,27-35,37-41,46-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21cedd550152a23ddc58960e77075d963061d065",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
