@@ -181,15 +181,19 @@ const bundleSedge = async (dest: string) => {
     await cp(sedgeDir, dest, { recursive: true });
     const x64 = flag('sedge-x64');
     if (os === 'macos' && arch === 'universal' && x64) {
-        // One binary for both: the two Bun builds joined.
-        await sh([
-            'lipo',
-            '-create',
-            join(sedgeDir, 'sedge'),
-            join(x64, 'sedge'),
-            '-output',
-            join(dest, 'sedge'),
-        ]);
+        // All of the programs inside a universal app must run on Intel too. Older
+        // development bundles can lack the optional helpers.
+        for (const exe of ['sedge', 'agent-browser', 'search-tools/fd', 'search-tools/rg']) {
+            if (exe !== 'sedge' && !existsSync(join(sedgeDir, exe))) continue;
+            await sh([
+                'lipo',
+                '-create',
+                join(sedgeDir, exe),
+                join(x64, exe),
+                '-output',
+                join(dest, exe),
+            ]);
+        }
     }
 };
 
@@ -217,6 +221,16 @@ if (os === 'macos') {
         // again either way.
         const { sign: signBinary } = await import('../../../scripts/macos-sign');
         await signBinary(join(app, 'Contents', 'Resources', 'sedge', 'sedge'), sign.identity);
+        if (arch === 'universal') {
+            for (const exe of ['agent-browser', 'search-tools/fd', 'search-tools/rg']) {
+                const file = join(app, 'Contents', 'Resources', 'sedge', exe);
+                if (existsSync(file))
+                    await signBinary(file, sign.identity, {
+                        identifier: `sh.sedge.${exe.split('/').at(-1)}`,
+                        jit: false,
+                    });
+            }
+        }
         if (hasHelper) await signBinary(helper, sign.identity, { identifier: id, jit: false });
         await sh([
             'codesign',

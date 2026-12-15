@@ -10,15 +10,21 @@ apps that sign in through Microsoft, and Google, GitHub and Slack prefer it to a
 those, you sign in to an **account** in your browser, and the channels and signals that need it name
 that account.
 
-In `sedge`, say "sign in to my Google account for mail", or let the agent do it when you connect
-something that needs one. In **Ask first** and **Auto**, you review what `sign_in` will request.
-**Run freely** skips this review. In every mode, you sign in with the provider in your browser
-and decide which access to grant.
+Open **Connectors › Accounts** or ask in a chat, “Sign in to my Google account for mail.”
+For Google, Microsoft and GitHub, signing in by itself starts with basic account information.
+Choose the features you want, or tell sedge which connection to set up. You can add access later.
+Installing a connector alone grants it nothing. Signing in again keeps the permissions already
+on that account. To reduce access, disconnect it, revoke the grant at the provider and start over.
+
+In **Ask first** and **Auto**, you review what `sign_in` will request. **Run freely** skips this
+review. You still choose whether to use the [shared Google service](#shared-google-sign-in),
+provide any required credentials privately and approve access in your browser.
 
 - **One sign-in serves several connections.** Sign in to `google` once, and the `mailbox` signal
   and `email` channel can both use it. The [Calendar signal](./channels-and-signals.md#calendars) uses a separate iCal link.
-- **Tokens stay in the daemon.** The refresh token goes to your keychain; the config only says who
-  the account is with and what it may do. Channels and signals ask the daemon for a current access
+- **Credentials stay out of chat.** The daemon stores the refresh token in your keychain or
+  [local secret store](./privacy.md#what-stays-on-this-computer). The config describes the provider,
+  account and permissions. Channels and signals ask the daemon for a current access
   token, for the scopes their kind declared and only for the accounts their settings name. The
   conversation never sees a token.
 - **Tokens renew themselves.** sedge refreshes an access token before it expires, and keeps the new
@@ -40,32 +46,52 @@ See [Privacy](./privacy.md) for what a connection reads, where it goes and how t
 
 ## Client IDs
 
-A provider needs a registered app to recognize sedge. When the build includes a registration,
-choose **Sign in** and follow the provider’s instructions. Otherwise, sedge asks once for a client
-ID and, if needed, a secret. It can reuse those details for other accounts on the same service.
-Enter them in the private fields. Leave the field empty in the terminal for registration help.
-
-[Shared registrations](./development.md#shared-sign-in-for-desktop-and-terminal) work on
-macOS, Linux and Windows. Google and Microsoft open your browser and return to this computer.
-GitHub can use a short code. No sedge server handles these sign-ins. You still choose the
-account and approve access with the provider, even in **Run freely** mode.
+A registered app tells the provider who is asking for access. Builds with [shared registrations](./development.md#shared-sign-in-for-desktop-and-terminal)
+can connect directly to Microsoft and GitHub on macOS, Linux and Windows. For your own registration,
+enter the client ID and any required secret in the private fields. In the terminal, leave the ID
+empty to see registration help. sedge can reuse a registration for other accounts on the same service.
 
 For browser redirects, the browser comes back to sedge on this machine, at a loopback address: `http://127.0.0.1:<port>/`
 or `http://localhost:<port>/`, the port picked each time unless the provider wants a fixed one.
 Register the address below exactly as written.
 
+### Shared Google sign-in
+
+[auth.sedge.sh](https://auth.sedge.sh/) lists the services whose sign-in goes through sedge.
+The [Google page](https://auth.sedge.sh/google) explains the connection. Start in **Connectors ›
+Accounts › Google** or ask to sign in from an interactive chat. The shared option appears only for
+an [invitation-only test](./configuration.md#environment-variables) and confirms your identity and
+email address. It cannot read Gmail.
+
+**Before you continue**, know that sedge’s server can see the sign-in code, email address and tokens
+when you sign in and the tokens when they renew automatically. It passes the result to your computer
+without saving it. Choose your own Google registration to connect directly. See [Privacy](./privacy.md#google-and-gmail).
+
 ### Sign in to Gmail
 
-1. Add **Mail** in Connectors first so sedge can show which Gmail permissions it needs.
-2. Open **Connectors › Accounts › Google**. Keep the suggested name or change it to something you’ll recognize, like `work`. In the terminal, ask “Help me log in to Gmail for mail.”
-3. Choose **Sign in**, select the right Google account in your browser and review the permissions. The [Gmail mail scope](https://developers.google.com/workspace/gmail/api/auth/scopes) allows reading, sending and permanently deleting messages.
-4. Return to sedge and choose the saved account for your email channel or mailbox signal. If you signed in before installing Mail, use **Sign in again** to add its permissions.
+Gmail needs a Google **Desktop app** registration of your own. Mail connects directly to Google.
 
-If sedge asks for a client ID, use a Google **Desktop app** registration. In the [Google Cloud console](https://console.cloud.google.com), create a project, enable the APIs you need and configure the OAuth consent screen. Add yourself as a test user. Under **Credentials › Create credentials › OAuth client ID**, choose **Desktop app**. Enter the client ID and, if required, the desktop client secret in sedge. Check the app name and permissions before granting access. Google’s testing mode can expire access after seven days.
+1. Add **Mail** in Connectors so sedge can show the permissions it needs.
+2. In **Connectors › Accounts › Google**, choose mail access and enter the details for your registration.
+   In a terminal chat, ask “Help me log in to Gmail for mail.”
+3. Choose **Sign in**, select the right account and read Google’s permission screen. The
+   [Gmail mail scope](https://developers.google.com/workspace/gmail/api/auth/scopes) allows reading,
+   sending and permanently deleting messages. Your model and workflows can receive message contents.
+4. Return to sedge and choose the saved account for your email channel or mailbox signal.
+
+In the [Google Cloud console](https://console.cloud.google.com), create a project, enable the APIs
+you need and configure the OAuth consent screen. Add yourself as a test user. Under **Credentials ›
+Create credentials › OAuth client ID**, choose **Desktop app**. Enter the client ID and desktop client
+secret in sedge’s private fields. A test grant for mail can expire after seven days.
 
 ### Microsoft
 
-For Outlook, choose **Connectors › Accounts › Microsoft**. If sedge asks for a client ID, use the [Entra admin center](https://entra.microsoft.com) to register a public desktop application. Choose the account types you want to support. Under **Authentication**, add the **Mobile and desktop applications** platform with the redirect URI `http://localhost` and allow public client flows. Enter the Application (client) ID in sedge. A work account may need its admin to approve the app.
+For Outlook, add Mail and choose **Connectors › Accounts › Microsoft**. Select the features you need.
+Reading and organizing mail uses a separate permission from sending as you. If sedge asks for a
+client ID, use the [Entra admin center](https://entra.microsoft.com) to register a public desktop
+application. Choose the account types you want to support. Under **Authentication**, add the
+**Mobile and desktop applications** platform with the redirect URI `http://localhost`. Enter the
+Application (client) ID in sedge. A work account may need its admin to approve the app.
 
 ### GitHub
 
@@ -87,8 +113,10 @@ If sedge asks for a client ID, use your own GitHub registration.
    For a registration with Device Flow turned off, provide the client ID and client secret.
    This uses a browser redirect to a port on your computer.
 
-The signals ask for the `repo` scope (private repositories, their issues, pull requests and
-Actions). Your login identifies the account. The Sedge registration uses
+Basic sign-in identifies your GitHub account. Choose **Private repositories** to use the signals.
+GitHub’s [`repo` scope](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
+allows reading **and changing** public and private repositories, even when a signal only watches
+for updates. The Sedge registration uses
 [expiring tokens](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#refreshing-an-access-token-with-a-refresh-token).
 sedge renews access for all connections that share the account and asks you to sign in again
 if you revoke access or the refresh token expires. [GitHub’s device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)

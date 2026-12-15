@@ -18,6 +18,17 @@
         "vitest": "5.1.2",
       },
     },
+    "apps/auth": {
+      "name": "@sedge-hq/auth",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261203.1",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+        "workerd": "1.20261201.1",
+        "wrangler": "4.171.0",
+      },
+    },
     "apps/cli": {
       "name": "@sedge-hq/sedge",
       "version": "0.26.2",
@@ -879,6 +890,8 @@
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
 
     "@sedge-hq/agent": ["@sedge-hq/agent@workspace:packages/agent"],
+
+    "@sedge-hq/auth": ["@sedge-hq/auth@workspace:apps/auth"],
 
     "@sedge-hq/calendar": ["@sedge-hq/calendar@workspace:packages/calendar"],
 

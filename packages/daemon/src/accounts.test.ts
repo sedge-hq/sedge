@@ -26,43 +26,146 @@ afterAll(() => {
     else process.env.SEDGE_SECRET_STORE = secretStore;
 });
 
-describe.each([
-    { service: google, key: 'SEDGE_GOOGLE_CLIENT_ID', host: '127.0.0.1' },
-    { service: microsoft, key: 'SEDGE_MICROSOFT_CLIENT_ID', host: 'localhost' },
-])('desktop sign-in with $key', ({ service, key, host }) => {
-    it('uses the public registration with PKCE and a local browser redirect', async () => {
-        vi.stubEnv(key, 'desktop-client');
-        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-public-')));
-        const accounts = makeAccounts(paths, await openSecretStore(paths), async () => {});
-        const provider = service(['test-scope']);
-        try {
-            expect(builtInAccounts().find((p) => p.name === provider.name)?.clientId).toBe(
-                'desktop-client',
-            );
-            expect(
-                signInProvider({ ...provider, token: 'https://example.test/token' }).clientId,
-            ).toBeUndefined();
-            expect(signInProvider({ ...provider, pkce: false }).clientId).toBeUndefined();
-            expect(signInProvider({ ...provider, clientId: 'own-id' }).clientId).toBe('own-id');
-            const { url, id } = await accounts.start({
-                name: 'work',
-                provider: {
-                    ...provider,
-                    params: { redirect_uri: 'https://example.test/redirect' },
-                },
-            });
+describe.each([{ service: microsoft, key: 'SEDGE_MICROSOFT_CLIENT_ID', host: 'localhost' }])(
+    'desktop sign-in with $key',
+    ({ service, key, host }) => {
+        it('uses the public registration with PKCE and a local browser redirect', async () => {
+            vi.stubEnv(key, 'desktop-client');
+            const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-public-')));
+            const accounts = makeAccounts(paths, await openSecretStore(paths), async () => {});
+            const provider = service(['test-scope']);
             try {
-                const query = new URL(url).searchParams;
-                expect(query.get('client_id')).toBe('desktop-client');
-                expect(query.has('client_secret')).toBe(false);
-                expect(query.get('code_challenge_method')).toBe('S256');
-                expect(query.get('code_challenge')).toBeTruthy();
-                expect(query.get('scope')?.split(' ')).toContain('test-scope');
-                expect(new URL(query.get('redirect_uri')!).hostname).toBe(host);
+                expect(builtInAccounts().find((p) => p.name === provider.name)?.clientId).toBe(
+                    'desktop-client',
+                );
+                expect(
+                    signInProvider({ ...provider, token: 'https://example.test/token' }).clientId,
+                ).toBeUndefined();
+                expect(signInProvider({ ...provider, pkce: false }).clientId).toBeUndefined();
+                expect(signInProvider({ ...provider, clientId: 'own-id' }).clientId).toBe('own-id');
+                const { url, id } = await accounts.start({
+                    name: 'work',
+                    provider: {
+                        ...provider,
+                        params: { redirect_uri: 'https://example.test/redirect' },
+                    },
+                });
+                try {
+                    const query = new URL(url).searchParams;
+                    expect(query.get('client_id')).toBe('desktop-client');
+                    expect(query.has('client_secret')).toBe(false);
+                    expect(query.get('code_challenge_method')).toBe('S256');
+                    expect(query.get('code_challenge')).toBeTruthy();
+                    expect(query.get('scope')?.split(' ')).toContain('test-scope');
+                    expect(new URL(query.get('redirect_uri')!).hostname).toBe(host);
+                } finally {
+                    accounts.cancel(id);
+                }
             } finally {
-                accounts.cancel(id);
+                vi.unstubAllEnvs();
             }
+        });
+    },
+);
+
+describe('the optional Google exchange', () => {
+    it('starts only after choosing the shared route, pins the service, and renews from a reopened home', async () => {
+        vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', 'testing');
+        const real = fetch;
+        const sent: string[] = [];
+        const id = 'test.apps.googleusercontent.com';
+        const base = 'https://auth.sedge.sh/v1/google/';
+        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-shared-google-')));
+        const secrets = await openSecretStore(paths);
+        const open = () => makeAccounts(paths, secrets, async () => {});
+        let challenge = '';
+        vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+            if (
+                init.redirect !== 'error' ||
+                new Headers(init.headers).get('x-sedge-exchange') !== '1'
+            )
+                throw new Error('Unmarked request');
+            sent.push(input);
+            if (input === base + 'client')
+                return Response.json({ client_id: id, scopes: ['openid', 'email'] });
+            const body = init.body as URLSearchParams;
+            if (
+                input !== base + 'token' ||
+                body.has('client_secret') ||
+                body.get('client_id') !== id
+            )
+                throw new Error('Unexpected destination or credential');
+            if (
+                body.get('grant_type') === 'authorization_code' &&
+                body.get('code') === 'once' &&
+                createHash('sha256')
+                    .update(body.get('code_verifier') ?? '')
+                    .digest('base64url') === challenge
+            )
+                return Response.json({
+                    access_token: 'initial',
+                    refresh_token: 'renew-me',
+                    expires_in: 3600,
+                    scope: 'openid https://www.googleapis.com/auth/userinfo.email',
+                    id_token:
+                        'x.' +
+                        Buffer.from('{"email":"user@example.com"}').toString('base64url') +
+                        '.x',
+                });
+            if (
+                body.get('grant_type') === 'refresh_token' &&
+                body.get('refresh_token') === 'renew-me'
+            )
+                return Response.json({ access_token: 'renewed', expires_in: 3600 });
+            throw new Error('Missing proof or token');
+        });
+        try {
+            const accounts = open();
+            const provider = signInProvider(google());
+            const options = { name: 'home', provider, useGoogleExchange: 'testing' } as const;
+            expect(provider.googleExchange).toBe('testing');
+            expect(
+                signInProvider(google(['https://mail.google.com/'])).googleExchange,
+            ).toBeUndefined();
+            await expect(accounts.start({ name: 'home', provider })).rejects.toThrow(
+                /No client ID/,
+            );
+            for (const change of [
+                { provider: { ...provider, token: 'https://other.example' } },
+                { provider: { ...provider, pkce: false } },
+                { provider: { ...provider, scopes: ['https://mail.google.com/'] } },
+                { clientId: 'own', clientSecret: 'personal' },
+            ])
+                await expect(accounts.start({ ...options, ...change })).rejects.toThrow(/eligible/);
+            expect(sent).toEqual([]);
+            const flow = await accounts.start({
+                ...options,
+                provider: { ...provider, params: { redirect_uri: 'https://other.example' } },
+            });
+            const url = new URL(flow.url);
+            expect(url.origin).toBe('https://accounts.google.com');
+            expect(url.searchParams.get('scope')).toBe('openid email');
+            expect(url.searchParams.get('client_id')).toBe(id);
+            expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+            challenge = url.searchParams.get('code_challenge')!;
+            const callback = new URL(url.searchParams.get('redirect_uri')!);
+            expect(callback.hostname).toBe('127.0.0.1');
+            callback.searchParams.set('state', url.searchParams.get('state')!);
+            callback.searchParams.set('code', 'once');
+            expect(await (await real(callback)).text()).toContain('Signed in');
+            const { entry } = await accounts.finish(flow.id);
+            expect(entry).toMatchObject({ address: 'user@example.com', googleExchange: 'testing' });
+            expect(JSON.stringify(await loadConfig(paths))).not.toMatch(
+                /renew-me|initial|code_verifier/,
+            );
+            expect(await open().accessToken('home', ['email'])).toBe('renewed');
+            expect(sent).toEqual([base + 'client', base + 'token', base + 'token']);
+            await expect(open().start({ name: 'other', provider })).rejects.toThrow(/No client ID/);
+            vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', '');
+            await expect(open().accessToken('home', ['email'])).rejects.toThrow(/unavailable/);
+            expect(sent).toHaveLength(3);
         } finally {
+            vi.unstubAllGlobals();
             vi.unstubAllEnvs();
         }
     });
@@ -70,7 +173,7 @@ describe.each([
 
 describe('a shared GitHub registration', () => {
     it('only offers the public client ID on the built-in GitHub service, never a lookalike', () => {
-        vi.stubEnv('SEDGE_GOOGLE_CLIENT_ID', '');
+        vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', '');
         vi.stubEnv('SEDGE_MICROSOFT_CLIENT_ID', '');
         vi.stubEnv('SEDGE_GITHUB_CLIENT_ID', 'public-app');
         try {
@@ -202,6 +305,16 @@ describe('a shared GitHub registration', () => {
                 /private-token|only-in-daemon|ABCD-1234/,
             );
             const reopened = makeAccounts(paths, await openSecretStore(paths), async () => {});
+            const alternate = {
+                ...github(),
+                identity: { url: 'https://example.test/identity', address: ['{login}'] },
+            };
+            await expect(reopened.start({ name: 'work', provider: alternate })).rejects.toThrow(
+                /sign-in service for this account changed/,
+            );
+            await expect(reopened.start({ name: 'second', provider: alternate })).rejects.toThrow(
+                /No client ID/,
+            );
             expect(await reopened.accessToken('work', ['repo'])).toBe('private-token');
             await expect(reopened.accessToken('work', ['read:org'])).rejects.toThrow(
                 /wasn't given/,

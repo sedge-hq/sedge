@@ -291,5 +291,6 @@ export const chatPermissions = (paths: SedgePaths) => {
                 ctx.ui.notify(WORDS[mode], 'info');
             },
         });
+        return show;
     };
 };

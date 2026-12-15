@@ -1,5 +1,6 @@
 import { chmod, cp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { AGENT_BROWSER_VERSION } from '../packages/core/src/pins';
+import { packSearchTool } from './search-tools';
 import { buildFor, downloadBuild } from '../packages/daemon/src/browser';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,11 +95,7 @@ for (const { os, cpu } of targets) {
             '--no-compile-autoload-bunfig',
             '--no-compile-autoload-dotenv',
             // Only public native app IDs can be distributed. Never embed a secret or token.
-            ...[
-                'SEDGE_GITHUB_CLIENT_ID',
-                'SEDGE_GOOGLE_CLIENT_ID',
-                'SEDGE_MICROSOFT_CLIENT_ID',
-            ].flatMap((key) => {
+            ...['SEDGE_GITHUB_CLIENT_ID', 'SEDGE_MICROSOFT_CLIENT_ID'].flatMap((key) => {
                 const id = process.env[key]?.trim();
                 return id ? [`--define=process.env.${key}=${JSON.stringify(id)}`] : [];
             }),
@@ -150,6 +147,13 @@ for (const { os, cpu } of targets) {
         recursive: true,
         filter: (path) => !path.split(/[\\/]/).includes('node_modules'),
     });
+    for (const tool of ['fd', 'rg'] as const) {
+        const binary = await packSearchTool(bin, os, cpu, tool);
+        if (os === 'darwin' && signer) {
+            await sign(binary, signer.identity, { identifier: `sh.sedge.${tool}`, jit: false });
+            if (signer.notary) toNotarize.push(binary);
+        }
+    }
     // The browser sedge drives (daemon/browser.ts looks beside sedge first): the pinned build,
     // checked against its checksum. Windows on ARM has none; there sedge says so when asked.
     const browserOs = os === 'windows' ? 'win32' : os;

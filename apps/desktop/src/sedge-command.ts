@@ -3,6 +3,7 @@
 // Memory); status, run, tell, approve, deny and stop call the daemon and say so in the chat; help
 // and an unknown word show the commands (packages/core sedge-help.ts, shared with the TUI).
 import { starterChoices } from '../../../packages/core/src/starters';
+import { onboardingOpen, onboardingStep } from './onboarding';
 import { chooseOption } from './modelpicker';
 import { pickAgent } from './agent-picker';
 import { startChat } from './screens/chat';
@@ -28,6 +29,11 @@ export async function sedgeCommand(args: string) {
             if (page.tab) activityTab.set(page.tab as never);
             screen.set(page.screen as never);
         }
+        return;
+    }
+    if (sub === 'setup') {
+        onboardingStep.set(0);
+        onboardingOpen.set(true);
         return;
     }
     if (sub === 'starters') {

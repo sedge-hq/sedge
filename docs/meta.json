@@ -22,13 +22,14 @@
         "limits",
         "notifications",
         "security",
-        "privacy",
         "sandbox",
         "---Look things up---",
         "commands",
         "configuration",
         "---Build on it---",
         "kit",
-        "development"
+        "development",
+        "---Legal---",
+        "privacy"
     ]
 }

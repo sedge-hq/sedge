@@ -214,6 +214,8 @@ export type AgentEntry = typeof AgentEntry.Type;
  * wants one, are in the keychain, as `account.<name>`.
  */
 const AccountEntry = Schema.Struct({
+    /** Visible route only. The keychain entry must agree before forwarding a token. */
+    googleExchange: Schema.optional(Schema.Literal('testing')),
     provider: Schema.String,
     title: Schema.String,
     address: Schema.optional(Schema.String),

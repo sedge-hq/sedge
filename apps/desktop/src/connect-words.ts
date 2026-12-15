@@ -210,13 +210,20 @@ export const valueText = (value: unknown) =>
  * in with its provider, or else the connections that use it. Empty when nothing says.
  */
 export const accountFor = (
-    account: Pick<Account, 'provider' | 'usedBy' | 'for'>,
+    account: Pick<Account, 'provider' | 'usedBy' | 'for'> & Partial<Pick<Account, 'scopes'>>,
     kinds: ReadonlyArray<Pick<KindInfo, 'name' | 'fields'>>,
 ): string[] => {
     if (account.for?.length) return [...account.for];
     const byProvider = kinds
         .filter((k) =>
-            k.fields.some((f) => (f.account ?? []).some((p) => p.name === account.provider)),
+            k.fields.some((f) =>
+                (f.account ?? []).some(
+                    (p) =>
+                        p.name === account.provider &&
+                        (!account.scopes ||
+                            (p.scopes ?? []).every((s) => account.scopes!.includes(s))),
+                ),
+            ),
         )
         .map((k) => k.name);
     return byProvider.length ? byProvider : [...account.usedBy];

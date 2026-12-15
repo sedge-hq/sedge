@@ -1,6 +1,6 @@
 import type { Provider } from '@sedge-hq/kit';
 import { createHash, randomBytes } from 'node:crypto';
-import { github } from './providers';
+import { github, google } from './providers';
 
 /** What a sign-in or a refresh gets back. */
 export interface Tokens {
@@ -25,6 +25,44 @@ export class SignInNeeded extends Error {}
 export interface Client {
     readonly clientId: string;
     readonly clientSecret?: string | undefined;
+    /** Only for the shared Google registration the user explicitly chose at sign-in. */
+    readonly googleExchange?: 'testing' | undefined;
+}
+
+const exchange = 'https://auth.sedge.sh/v1/google';
+const sharedHeaders = { 'x-sedge-exchange': '1' };
+const identity = google();
+
+export const supportsGoogleExchange = (scopes: readonly string[]) =>
+    scopes.every((scope) => identity.scopes.includes(scope));
+
+/** Resolve only a public ID, after the user chooses this route. Keep the browser URL,
+ * token endpoint, scopes and PKCE parameters independent of the discovery response. */
+export async function googleExchangeClient(scopes: readonly string[]): Promise<Client> {
+    if (!supportsGoogleExchange(scopes))
+        throw new Error(
+            'Shared Google sign-in currently supports identity only. Use your own Google registration for other permissions.',
+        );
+    const result = await fetch(exchange + '/client', {
+        headers: sharedHeaders,
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+    })
+        .then(async (response) => {
+            if (response.ok)
+                return (await response.json()) as { client_id?: unknown; scopes?: unknown };
+        })
+        .catch(() => undefined);
+    if (
+        typeof result?.client_id !== 'string' ||
+        !/^[a-zA-Z0-9_-]{1,256}\.apps\.googleusercontent\.com$/.test(result.client_id) ||
+        !Array.isArray(result.scopes) ||
+        !scopes.every((scope) => (result.scopes as unknown[]).includes(scope))
+    )
+        throw new Error(
+            'Shared Google sign-in is unavailable. Try again later or use your own Google registration.',
+        );
+    return { clientId: result.client_id, googleExchange: 'testing' };
 }
 
 const base64url = (data: Buffer) => data.toString('base64url');
@@ -135,19 +173,24 @@ const tokenRequest = async (
     provider: TokenProvider,
     form: Record<string, string>,
     signal?: AbortSignal,
+    via?: Client['googleExchange'],
 ): Promise<Tokens> => {
-    const response = await fetch(provider.token, {
+    if (via && (via !== 'testing' || provider.token !== identity.token || 'client_secret' in form))
+        throw new Error('Shared Google sign-in can only use the registered Google app.');
+    const response = await fetch(via ? exchange + '/token' : provider.token, {
         method: 'POST',
         headers: {
             'content-type': 'application/x-www-form-urlencoded',
             accept: 'application/json',
+            ...(via ? sharedHeaders : {}),
         },
         body: new URLSearchParams(form),
-        ...(form.grant_type === DEVICE_GRANT ? { redirect: 'error' as const } : {}),
+        redirect: 'error',
         signal: signal
             ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
             : AbortSignal.timeout(30_000),
     }).catch((error: unknown) => {
+        if (via) throw new Error('Couldn’t reach the Google sign-in service. Try again later.');
         if (form.grant_type === DEVICE_GRANT && !isTimeout(error)) unreachable();
         throw error;
     });
@@ -174,6 +217,19 @@ const tokenRequest = async (
     // Some answer an error with 200: GitHub with `error`, Slack with `ok: false`.
     if (!response.ok || !body.access_token || top.ok === false || top.error) {
         if (form.grant_type === DEVICE_GRANT) throw deviceError(top.error);
+        if (via) {
+            if (top.error === 'invalid_grant')
+                throw new SignInNeeded('Google needs you to sign in again.');
+            if (top.error === 'access_denied')
+                throw new SignInNeeded(
+                    'Shared Google sign-in is limited to the test account. Sign in with your own registration.',
+                );
+            if (top.error === 'invalid_scope')
+                throw new Error(
+                    'Shared Google sign-in cannot grant these permissions. Use your own Google registration.',
+                );
+            throw new Error('The Google sign-in service is unavailable. Try again later.');
+        }
         const why = `${top.error ?? `HTTP ${response.status}`}${top.error_description ? `: ${top.error_description}` : ''}`;
         if (top.error && SIGNED_OUT.has(top.error)) throw new SignInNeeded(why);
         throw new Error(`The provider refused: ${why}`);
@@ -345,6 +401,16 @@ export const startSignIn = (
     client: Client,
     { timeout = 10 * 60_000 }: { readonly timeout?: number } = {},
 ): SignIn => {
+    if (client.googleExchange) {
+        if (
+            provider.authorize !== identity.authorize ||
+            provider.token !== identity.token ||
+            client.clientSecret ||
+            !supportsGoogleExchange(provider.scopes)
+        )
+            throw new Error('Use shared Google sign-in only for Google identity.');
+        provider = identity;
+    }
     const state = base64url(randomBytes(24));
     const verifier = base64url(randomBytes(48));
     const pkce = provider.pkce !== false;
@@ -359,6 +425,8 @@ export const startSignIn = (
     // Nobody may be waiting yet; a failure is still reported to whoever awaits `done`.
     done.catch(() => undefined);
     let finished = false;
+    let exchanging = false;
+    const controller = new AbortController();
     let redirect = '';
     const listen = (fetch: (request: Request) => Promise<Response>) => {
         try {
@@ -383,21 +451,30 @@ export const startSignIn = (
             finish(new SignInNeeded(`The sign-in didn't go through (${why}).`));
             return page('Not signed in', escape(why));
         }
+        if (exchanging) return page('Signing in', 'Return to sedge to finish.');
+        exchanging = true;
         try {
-            const tokens = await tokenRequest(provider, {
-                grant_type: 'authorization_code',
-                code,
-                redirect_uri: redirect,
-                client_id: client.clientId,
-                ...(client.clientSecret ? { client_secret: client.clientSecret } : {}),
-                ...(pkce ? { code_verifier: verifier } : {}),
-            });
+            const tokens = await tokenRequest(
+                provider,
+                {
+                    grant_type: 'authorization_code',
+                    code,
+                    redirect_uri: redirect,
+                    client_id: client.clientId,
+                    ...(client.clientSecret ? { client_secret: client.clientSecret } : {}),
+                    ...(pkce ? { code_verifier: verifier } : {}),
+                },
+                controller.signal,
+                client.googleExchange,
+            );
             // A token that lasts can be kept as it is; one that expires needs a refresh token.
             if (!tokens.refreshToken && tokens.expiresAt !== undefined)
                 throw new Error(
                     `${provider.title} gave a token that expires and no refresh token, so sedge couldn't stay signed in.`,
                 );
-            const address = tokens.address ?? (await identify(provider, tokens.accessToken));
+            const address =
+                tokens.address ?? (await identify(provider, tokens.accessToken, controller.signal));
+            controller.signal.throwIfAborted();
             const signedIn = { ...tokens, ...(address ? { address } : {}) };
             finish(undefined, signedIn);
             return page(
@@ -431,6 +508,7 @@ export const startSignIn = (
     function finish(error?: Error, tokens?: Tokens) {
         if (finished) return;
         finished = true;
+        if (error) controller.abort(error);
         clearTimeout(timer);
         // Let the page reach the browser before closing.
         setTimeout(() => {
@@ -485,4 +563,5 @@ export const refresh = (
                 : {}),
         },
         signal,
+        client.googleExchange,
     );

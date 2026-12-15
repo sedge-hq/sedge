@@ -3,7 +3,7 @@
 import { mount, signal, Text, View } from 'nsh';
 import { Window } from 'nsh/desktop';
 import { accountSheet, AccountSheet, addServiceAccount } from './src/accounts';
-import { accountProviders } from './src/store';
+import { accountProviders, kinds } from './src/store';
 import { ApprovalChoice } from './src/approval-choice';
 import { Onboarding, onboardingStep } from './src/onboarding';
 import { askNewAgent, NewAgentSheet } from './src/screens/new-agent';
@@ -23,7 +23,15 @@ const registeredGitHub = {
     clientId: 'public-test-id',
     authorize: 'https://github.com/login/oauth/authorize',
     token: 'https://github.com/login/oauth/access_token',
-    scopes: ['repo'],
+    scopes: [] as string[],
+};
+const google = {
+    name: 'google',
+    title: 'Google',
+    authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+    token: 'https://oauth2.googleapis.com/token',
+    scopes: ['openid', 'email'],
+    googleExchange: 'testing' as const,
 };
 const server = signal('');
 const removed = signal(false);
@@ -156,6 +164,38 @@ function Journey() {
                     onPress={() => {
                         accountProviders.set([registeredGitHub]);
                         addServiceAccount('github');
+                    }}
+                />
+                <Button
+                    label="Connect Google"
+                    onPress={() => {
+                        accountProviders.set([google]);
+                        kinds.set([
+                            {
+                                name: 'mailbox',
+                                type: 'signal',
+                                summary: 'Mail',
+                                origin: 'fixture',
+                                fields: [
+                                    {
+                                        name: 'account',
+                                        secret: false,
+                                        optional: false,
+                                        description: 'Google mail',
+                                        account: [
+                                            {
+                                                ...google,
+                                                scopes: [
+                                                    ...google.scopes,
+                                                    'https://mail.google.com/',
+                                                ],
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                        ]);
+                        addServiceAccount('google');
                     }}
                 />
                 <Button

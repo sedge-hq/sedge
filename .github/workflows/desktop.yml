@@ -11,6 +11,7 @@ on:
             - packages/protocol/**
             - packages/daemon/helper/**
             - scripts/build.ts
+            - scripts/search-tools.ts
             - scripts/helper.ts
             - scripts/macos-sign.ts
             - scripts/entitlements.plist

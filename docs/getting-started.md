@@ -58,17 +58,24 @@ without a terminal, and it prints the lines to add instead. Installed with npm, 
 sedge
 ```
 
-This opens the TUI and starts the daemon in the background if it isn't running.
+This opens a chat in your terminal and starts the background service. On a fresh install, press
+**Enter** to start setup. You can also type `/sedge setup` at any time.
 
-![The sedge TUI, waiting for a message](./screenshots/tui.svg)
-The first time,
-log in to an AI model provider with `/login` (an API key, or a subscription such as Claude or
-ChatGPT), or download a model that runs on your computer with `/local-models`. The daemon uses the
-same logins and the same default model, so you only do this once ([Models](./models.md)).
+1. **Choose a model.** Sign in with an account, enter an API key privately or select a connected
+   model. If sedge finds a suitable local option, you can download it here. Open `/local-models`
+   any time for all local options. Press **Enter** to finish setup once the model is ready.
+2. **Set approvals.** Use **↑** and **↓** to move between new chats and background work, and **←**
+   and **→** to pick a mode. New chats run freely by default, including installs. Background work
+   asks first. Choose **Continue** to save these defaults for the desktop app and terminal.
+3. **Start a chat.** Pick an idea to edit or leave the message blank. Read the draft and press
+   **Enter** when you want to send it. Your first message is never sent just by picking an idea.
 
-Try `/sedge starters` to choose a first message to edit. Use `/permissions ask` if you want
-to review changes before they happen. New chats run tools freely by default, including installs.
-[Background work](./security.md#ask-auto-or-yolo) has a separate setting.
+![Choose how often sedge asks before acting in new chats and background work](./screenshots/tui-setup.svg)
+
+Try `/sedge starters` for more ideas. You can search by name or task. Use `/login` to add another
+provider and `/permissions ask` to review changes. See [Models](./models.md) and
+[Background work](./security.md#ask-auto-or-yolo). The standalone installer includes `fd` and `rg`,
+so the terminal can search files without waiting for a download on first launch.
 
 Ask it anything. For one answer without the TUI:
 

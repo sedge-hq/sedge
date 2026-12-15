@@ -15,10 +15,11 @@ information with the services you choose.
   and tool results, including content from a connected account. Background tasks can send this
   information while you’re away. Check the models used for chat, agents, filters and approvals.
   A [local model](./models.md) runs on your computer. Tools and connections can still use the network.
-- **Accounts.** Sign-in goes from your computer to the provider. The provider can share an account
-  identifier such as your email address or GitHub login, granted permissions and sign-in tokens.
-  sedge uses them to identify the account and keep your chosen connections working. No sedge
-  sign-in server handles that exchange.
+- **Accounts.** The provider can share an account identifier, such as your email address or GitHub
+  login, granted permissions and tokens. sedge uses these to identify your account and keep the
+  connections you choose working. Microsoft, GitHub and accounts using your own app registration
+  connect directly to their provider. [Shared Google sign-in](#google-and-gmail) uses an optional
+  service operated by sedge. You choose the method before signing in.
 - **Connections.** A signal can bring information such as a new message, a calendar event or a
   private pull request into your inbox. A workflow, tool or channel can send results to the people
   and services you select. Review destinations before letting work run unattended.
@@ -32,7 +33,21 @@ information with the services you choose.
 
 ## Google and Gmail
 
-When you connect Google, sedge uses the account email address to identify your sign-in.
+When you connect Google, sedge uses your email address to identify the account.
+
+- **Shared sign-in.** Only invited testers can use [auth.sedge.sh/google](https://auth.sedge.sh/google).
+  Your browser returns to sedge on your device. To complete sign-in, your device sends the code and
+  its proof key to sedge’s service on Cloudflare, which exchanges them with Google. At renewal it
+  sends the refresh token. The service can see your email address and tokens, checks that you’re
+  invited and returns the result to your device. It has no token storage or Worker request logs.
+  Cloudflare processes network details such as your IP address to deliver and rate-limit requests.
+  The shared service accepts only identity and email address permissions. It cannot read your inbox.
+- **Your own registration.** Sign-in and renewal go directly to Google. Use this option for Gmail.
+  sedge stores your registration details and tokens on this computer. Only the client secret and
+  tokens need the secret store. Keep these details private.
+
+### Mail access
+
 The Mail package uses IMAP and SMTP. Google’s [mail permission](https://developers.google.com/workspace/gmail/api/auth/scopes)
 allows reading, sending and permanently deleting email. Check the permission screen before
 continuing. You can cancel sign-in.
@@ -45,7 +60,15 @@ calendar link.
 
 These features can put mail in local records and share it with your configured model, tools,
 workflows or message recipients. Check their privacy and retention terms before connecting.
-If those services should never see your mail, leave the mailbox disconnected.
+If those services should never see your mail, leave the mailbox disconnected. sedge uses Google
+data to provide the features you request. The sign-in service does not sell data, serve ads or train
+models. sedge’s use and transfer of information received from Google APIs is subject to the
+[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
+including its Limited Use requirements. Only connect a model or service that respects those limits.
+
+The sign-in service retains no Google account data after the request. Local mail data, including
+quoted messages, remains until you remove the relevant conversations, records or data directory.
+Disconnecting stops new deliveries. See [Stop access and remove data](#stop-access-and-remove-data).
 
 ## What stays on this computer
 
@@ -75,6 +98,5 @@ and keep them out of chats and screenshots.
 4. Removing local data leaves any copies already sent to providers or recipients with them.
    Use those services’ controls to manage those copies.
 
-For questions about data handling, contact the maintainers through the
-[sedge project](https://github.com/sedge-hq/sedge). Keep personal information, tokens, logs
-and message contents out of public reports.
+For privacy questions, email [hello@thebinary.dev](mailto:hello@thebinary.dev). Keep personal
+information, tokens, logs and message contents out of public reports.

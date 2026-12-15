@@ -5,6 +5,7 @@ import { isListening } from './client';
 import { sedgeExtension, sedgeHeader } from './extension';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { SetupActions } from './first-run';
 import { loadPi } from './load-pi';
 
 /**
@@ -46,8 +47,10 @@ export const runSedgeTui = async (paths: SedgePaths, args: Array<string>) => {
             // Not worth failing the TUI over: it shows the changelog again next time.
         }
     };
+    const actions: SetupActions = {};
     installEarlyHeader(InteractiveMode.prototype);
-    await main(args, { extensionFactories: [sedgeExtension(paths)] });
+    connectSetup(InteractiveMode.prototype, actions);
+    await main(args, { extensionFactories: [sedgeExtension(paths, actions)] });
     // pi returns once its session ends, but MCP connections, HTTP agents and the daemon client
     // can keep the event loop alive; the process is done either way.
     process.exit(process.exitCode ?? 0);
@@ -93,5 +96,40 @@ const installEarlyHeader = (proto: object) => {
                 (d) => d.type !== 'warning' || !d.message?.startsWith(signIn),
             );
         return original.apply(this, args);
+    };
+};
+
+/**
+ * Only an editor submission should start setup. A global Enter shortcut would swallow
+ * Enter in other extensions' dialogs, in autocomplete, and in pi's login prompts.
+ * These selectors belong to the pinned pi version. Without them /sedge setup can
+ * still leave /login or /model in the editor for the user to run.
+ */
+const connectSetup = (proto: object, actions: SetupActions) => {
+    const mode = proto as {
+        setupEditorSubmitHandler?: () => void;
+        defaultEditor?: { onSubmit?: (text: string) => unknown };
+        showModelSelector?: () => void;
+        showLoginProviderSelector?: (mode: 'oauth' | 'api_key') => void;
+    };
+    const original = mode.setupEditorSubmitHandler;
+    if (!original) return;
+    mode.setupEditorSubmitHandler = function (this: typeof mode) {
+        original.call(this);
+        const editor = this.defaultEditor;
+        const submit = editor?.onSubmit;
+        if (!editor || !submit) return;
+        if (
+            typeof this.showModelSelector === 'function' &&
+            typeof this.showLoginProviderSelector === 'function'
+        ) {
+            actions.open = (page) =>
+                page === 'model'
+                    ? this.showModelSelector?.()
+                    : this.showLoginProviderSelector?.(page);
+        }
+        editor.onSubmit = (text) => {
+            if (!actions.submit?.(text)) return submit(text);
+        };
     };
 };

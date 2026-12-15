@@ -90,6 +90,25 @@ describe('starting with sedge', () => {
         const cancel = app.layout('text:Cancel')!;
         expect(cancel.y + cancel.height).toBeLessThan(600);
     });
+    test('Google identity describes renewal before sign-in and keeps Gmail on the direct route', async () => {
+        const app = await open(entry, { platform: 'macos', width: 930, height: 800 });
+        await app.press('text:Connect Google');
+        await app.waitFor('text:Google sign-in uses auth.sedge.sh');
+        expect(app.enabled('text:Continue with Google')).toBe(true);
+        expect(app.count('text:Client ID')).toBe(0);
+        await app.press('label:Mail');
+        await app.waitFor('text:Desktop client secret');
+        expect(app.count('text:Google sign-in uses auth.sedge.sh')).toBe(0);
+        expect(app.count('text:Continue with Google')).toBe(0);
+        expect(app.enabled('text:Sign in')).toBe(false);
+        await app.press('label:Mail');
+        await app.waitFor('text:Google sign-in uses auth.sedge.sh');
+        await app.press('text:Use my own Google registration');
+        await app.waitFor('text:Client ID');
+        expect(app.count('text:Google sign-in uses auth.sedge.sh')).toBe(0);
+        expect(app.enabled('text:Sign in')).toBe(false);
+    });
+
     test('a first agent starts from an editable purpose, with the saved name and actions in view', async () => {
         const app = await open(entry, { platform: 'windows', width: 740, height: 480 });
         await app.press('text:Add a helper');

@@ -1,0 +1,141 @@
+import { reject, reply } from './http';
+
+/**
+ * Google issues a Desktop client secret even for PKCE. Only this Worker holds it.
+ * There are no cookies, redirects, token storage, request logs or configurable upstreams.
+ * Keep test and production deployments separate. This deployment supports identity only.
+ */
+export interface GoogleRegistration {
+    readonly GOOGLE_CLIENT_ID: string;
+    readonly GOOGLE_CLIENT_SECRET: string;
+    readonly GOOGLE_TESTER: string;
+}
+
+const GOOGLE = 'https://oauth2.googleapis.com/token';
+const SCOPES = ['openid', 'email'];
+const EMAIL = 'https://www.googleapis.com/auth/userinfo.email';
+const MAX_BODY = 8192;
+
+const field = (value: unknown) =>
+    typeof value === 'string' && /^[!-~]{1,4096}$/.test(value) ? value : undefined;
+
+/** Copy only supported fields. A caller cannot provide credentials, a scope or an endpoint. */
+const grant = (body: string, id: string): URLSearchParams | undefined => {
+    const params = new URLSearchParams(body);
+    if (params.get('client_id') !== id) return;
+    const grant_type = params.get('grant_type');
+    if (grant_type === 'refresh_token' && params.size === 3) {
+        const refresh_token = field(params.get('refresh_token'));
+        if (refresh_token) return new URLSearchParams({ grant_type, refresh_token });
+    }
+    if (grant_type === 'authorization_code' && params.size === 5) {
+        const code = field(params.get('code'));
+        const code_verifier = params.get('code_verifier') ?? '';
+        const redirect_uri = params.get('redirect_uri') ?? '';
+        const port = Number(/^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})\/$/.exec(redirect_uri)?.[1]);
+        if (
+            code &&
+            /^[A-Za-z0-9._~-]{43,128}$/.test(code_verifier) &&
+            port >= 1024 &&
+            port <= 65535
+        )
+            return new URLSearchParams({ grant_type, code, code_verifier, redirect_uri });
+    }
+    return;
+};
+
+/** Until verification, return tokens only for our tester. Read identity exclusively from a
+ * direct Google token response over TLS. Never trust an ID token supplied by the caller. */
+function isTester(token: string | undefined, env: GoogleRegistration) {
+    if (!token) return false;
+    const part = token.split('.')[1];
+    if (!part) return false;
+    try {
+        const claims = JSON.parse(atob(part.replaceAll('-', '+').replaceAll('_', '/'))) as Record<
+            string,
+            unknown
+        >;
+        return (
+            (claims.iss === 'accounts.google.com' ||
+                claims.iss === 'https://accounts.google.com') &&
+            claims.aud === env.GOOGLE_CLIENT_ID &&
+            claims.email_verified === true &&
+            typeof claims.email === 'string' &&
+            claims.email.toLowerCase() === env.GOOGLE_TESTER.toLowerCase()
+        );
+    } catch {
+        return false;
+    }
+}
+
+async function exchange(request: Request, env: GoogleRegistration) {
+    if (
+        request.headers.get('content-type')?.split(';', 1)[0]?.trim() !==
+            'application/x-www-form-urlencoded' ||
+        request.headers.has('content-encoding')
+    )
+        return reject(415);
+    const size = Number(request.headers.get('content-length'));
+    if (!Number.isSafeInteger(size) || size < 1 || size > MAX_BODY) return reject(413);
+    const body = await request.text();
+    if (body.length > MAX_BODY) return reject(413);
+    const form = grant(body, env.GOOGLE_CLIENT_ID);
+    if (!form) return reject(400);
+    form.set('client_id', env.GOOGLE_CLIENT_ID);
+    form.set('client_secret', env.GOOGLE_CLIENT_SECRET);
+    const upstream = await fetch(GOOGLE, {
+        method: 'POST',
+        headers: {
+            accept: 'application/json',
+            'content-type': 'application/x-www-form-urlencoded',
+        },
+        redirect: 'error',
+        body: form,
+        signal: AbortSignal.timeout(15_000),
+    });
+    const result = (await upstream.json()) as Record<string, unknown>;
+    if (!upstream.ok || result.error) {
+        // A revoked grant needs another sign-in. Other errors must not sign someone out.
+        return result.error === 'invalid_grant'
+            ? reject(400, 'invalid_grant')
+            : reject(502, 'exchange_failed');
+    }
+    const scopes =
+        typeof result.scope === 'string' ? result.scope.split(/\s+/).filter(Boolean) : [];
+    if (
+        !scopes.includes('openid') ||
+        !scopes.some((s) => s === EMAIL || s === 'email') ||
+        scopes.some((s) => s !== EMAIL && !SCOPES.includes(s))
+    )
+        return reject(403, 'invalid_scope');
+    const access_token = field(result.access_token);
+    const refresh_token = field(result.refresh_token);
+    const id_token = field(result.id_token);
+    const expires_in = result.expires_in;
+    if (
+        !access_token ||
+        typeof expires_in !== 'number' ||
+        !Number.isSafeInteger(expires_in) ||
+        expires_in <= 0 ||
+        (form.get('grant_type') === 'authorization_code' && (!refresh_token || !id_token)) ||
+        (result.refresh_token !== undefined && !refresh_token)
+    )
+        return reject(502, 'exchange_failed');
+    if (!isTester(id_token, env)) return reject(403, 'access_denied');
+    return reply({ access_token, refresh_token, expires_in, id_token, scope: scopes.join(' ') });
+}
+
+export async function googleRequest(
+    endpoint: 'client' | 'token',
+    request: Request,
+    env: GoogleRegistration,
+) {
+    if (
+        !env.GOOGLE_CLIENT_ID?.endsWith('.apps.googleusercontent.com') ||
+        !env.GOOGLE_CLIENT_SECRET ||
+        !env.GOOGLE_TESTER
+    )
+        return reject(503, 'unavailable');
+    if (endpoint === 'client') return reply({ client_id: env.GOOGLE_CLIENT_ID, scopes: SCOPES });
+    return exchange(request, env);
+}

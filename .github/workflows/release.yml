@@ -124,7 +124,6 @@ jobs:
                   publish: bun run release
               env:
                   SEDGE_GITHUB_CLIENT_ID: ${{ vars.SEDGE_GITHUB_CLIENT_ID }}
-                  SEDGE_GOOGLE_CLIENT_ID: ${{ vars.SEDGE_GOOGLE_CLIENT_ID }}
                   SEDGE_MICROSOFT_CLIENT_ID: ${{ vars.SEDGE_MICROSOFT_CLIENT_ID }}
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}

@@ -455,6 +455,7 @@ const SEDGE_ARGS = [
     'timers',
     'memory',
     'logs',
+    'setup',
     'starters',
     'status',
     'run',

@@ -4,6 +4,8 @@
 '@sedge-hq/calendar': patch
 ---
 
+Open `/sedge setup` in the terminal to choose a model, change approval defaults and start a chat. Search `/sedge starters` for an idea to edit. The standalone app includes file and text search tools so first launch works without downloading them. The terminal stays responsive while the daemon starts.
+
 Choose a provider or a local model that fits your computer, pick when sedge should ask, then open a blank chat or an editable draft. Find models, agents and open tabs faster. Keep your place and unsaved work in open app tabs, including when switching between a full tab and a chat preview. Browse, filter and page through extensions, install directly from the list and choose whether to get help setting up. See which model will prepare a guide before sharing package notes and available actions. Local instructions also work without a model call. Reopen setup from Installed or with `/extensions setup` in the terminal. Add package-based MCP servers without installing Node.js or npm.
 
 Filter local models by download size, type and fit, see more results and compare versions. On Apple silicon, browse MLX models and connect to a separate app that runs them. Cancelling a download no longer leaves a file error.
@@ -12,7 +14,7 @@ See current work above the chat composer, with command details folded until you 
 
 Run freely now applies setup changes, including installs, removals, apps and dashboards, without an extra approval. This includes chats using the default Run freely setting. Use Ask first or Auto to review setup changes. Blocked actions stay blocked and required credentials still need you.
 
-Sign in to GitHub with a one-time code. Connections that share the same GitHub account keep working together when their access token renews. Builds can carry public desktop client IDs for Google, Microsoft and GitHub so users can sign in without creating their own OAuth apps. On computers without a keychain, simultaneous sign-ins and renewals no longer overwrite each other. Cancelling sign-in stops the pending request. Signing out also ends unfinished sign-ins for that account. Calendar setup explains how to use a private iCal link separately from a mail account.
+Sign in to GitHub with a one-time code. Connections that share the same GitHub account keep working together when their access token renews. Microsoft and GitHub sign-in can use the built-in registrations. Start with basic account details and select additional permissions for each connection. Invited testers can choose Google identity sign-in through auth.sedge.sh after reviewing what the server sees. Gmail still requires a personal registration. On computers without a keychain, simultaneous sign-ins and renewals no longer overwrite each other. Cancelling sign-in stops the pending request. Signing out also ends unfinished sign-ins for that account. Calendar setup explains how to use a private iCal link separately from a mail account.
 
 Pausing a signal keeps its place. Removing and reusing a connection name starts fresh, including folder watches, filter history and channel pairings.
 

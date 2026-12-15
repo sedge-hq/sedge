@@ -3,10 +3,16 @@
 // gives the page, FinishSignIn waits for it) and the daemon keeps the tokens in the keychain. The
 // providers come from the daemon: the ones installed kinds sign in with (Kinds: every setting with
 // `account`), each with what uses it. A client ID and secret the user types go only into the RPC.
+import {
+    GOOGLE_EXCHANGE_TITLE,
+    GOOGLE_EXCHANGE_NOTICE,
+    GOOGLE_EXCHANGE_ACCESS,
+    GMAIL_NOTICE,
+} from '../../../packages/core/src/account-words';
 import { Clipboard, Image, Scroll, signal, Text, View } from 'nsh';
 import { kindMark, markSource } from './brand';
 import { Working } from './sprout';
-import { Input } from 'nsh/base';
+import { Button as Press, Input } from 'nsh/base';
 import { Icon } from './glyphs';
 import { openExternal } from './run';
 import {
@@ -17,13 +23,33 @@ import {
     kinds,
     refreshSettings,
     type Account,
+    type FieldInfo,
 } from './store';
 import { connectorsTab } from './screens/connectors';
 import { screen } from './shell';
 import { Popup } from './popup';
-import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from './theme';
-import { Button, Muted } from './ui';
-import { mergeProviders, newAccountName, type Found } from './builtin-providers';
+import {
+    C,
+    R,
+    S,
+    SEDGE,
+    SEDGE_DIM,
+    SEDGE_EDGE,
+    T,
+    z,
+    DANGER,
+    DANGER_DIM,
+    DANGER_EDGE,
+} from './theme';
+import { Button, focusRing, Muted } from './ui';
+import {
+    accountAccess,
+    accountRequest,
+    mergeProviders,
+    newAccountName,
+    type Feature,
+    type Found,
+} from './builtin-providers';
 import {
     customProvider,
     NO_ADVANCED,
@@ -32,6 +58,7 @@ import {
     featureOf,
     listWords,
     permissionPoints,
+    scopePoint,
     redirectFor,
     type Provider,
 } from './oauth-words';
@@ -82,6 +109,35 @@ const name = signal('');
 const clientId = signal('');
 const clientSecret = signal('');
 const advanced = signal(false);
+const selected = signal<string[]>([]);
+type Target = { kind: string; field: FieldInfo; use: (name: string) => void };
+let target: Target | undefined;
+const relevant = (found: Found) =>
+    !target ||
+    target.field.anyProvider ||
+    target.field.account?.some((p) => p.name === found.provider.name);
+const needed = (found: Found) =>
+    target
+        ? (found.features ?? []).filter((f) => f.kinds.includes(target!.kind)).map((f) => f.key)
+        : [];
+
+function resetRegistration() {
+    advanced.set(false);
+    clientId.set('');
+    clientSecret.set('');
+}
+
+function requestFor(found: Found, again: boolean) {
+    const existing = again ? accounts().find((a) => a.name === name()) : undefined;
+    const request = accountRequest(found, selected(), existing);
+    const canReuse =
+        !existing?.googleExchange &&
+        accounts().some((a) => a.provider === found.provider.name && !a.googleExchange);
+    const direct = !!request.provider.clientId || canReuse;
+    const hosted = !!request.useGoogleExchange && !advanced();
+    const own = !direct && !hosted;
+    return { existing, request, hosted, own };
+}
 /** The Custom… form. */
 const custom = {
     name: signal(''),
@@ -105,14 +161,21 @@ export function closeAccountSheet() {
     attempt++;
     const current = accountSheet();
     if (current?.at === 'waiting') void cancelSignIn(current.id);
+    if (
+        current?.at === 'done' &&
+        target &&
+        accountAccess(current.account, target.field) === 'ready'
+    )
+        target.use(current.account.name);
+    target = undefined;
     accountSheet.set(null);
-    clientSecret.set('');
+    resetRegistration();
+    selected.set([]);
 }
 
 function chooseProvider(found: Found) {
-    clientId.set('');
-    clientSecret.set('');
-    advanced.set(false);
+    resetRegistration();
+    selected.set(needed(found));
     name.set(newAccountName(found.provider.name, accounts()));
     accountSheet.set({ at: 'details', found, again: false });
 }
@@ -123,14 +186,20 @@ export function addServiceAccount(provider: string) {
 }
 
 /** Opens the sheet: at the provider list, or straight at a provider (Sign in again). */
-export function addAccount(again?: { name: string; provider: string }) {
+export function addAccount(again?: { name: string; provider: string }, forConnection?: Target) {
     if (accountSheet()) closeAccountSheet();
+    target = forConnection;
     name.set(again?.name ?? '');
-    clientId.set('');
-    clientSecret.set('');
-    advanced.set(false);
-    const found = again && providers().find((f) => f.provider.name === again.provider);
-    accountSheet.set(found ? { at: 'details', found, again: true } : { at: 'choose' });
+    resetRegistration();
+    selected.set([]);
+    const available = providers().filter(relevant);
+    const found = again && available.find((f) => f.provider.name === again.provider);
+    if (found) {
+        selected.set(needed(found));
+        accountSheet.set({ at: 'details', found, again: true });
+    } else if (target && !target.field.anyProvider && available.length === 1)
+        chooseProvider(available[0]);
+    else accountSheet.set({ at: 'choose' });
 }
 
 function openCustom() {
@@ -151,12 +220,14 @@ async function start(found: Found, accountName: string, isCustom = false) {
     const mine = ++attempt;
     const previous = accountSheet();
     const again = previous?.at === 'details' && previous.again;
-    const client = clientId().trim()
-        ? {
-              clientId: clientId().trim(),
-              ...(clientSecret().trim() ? { clientSecret: clientSecret().trim() } : {}),
-          }
-        : {};
+    const { request, hosted } = requestFor(found, again);
+    const client =
+        clientId().trim() && !hosted
+            ? {
+                  clientId: clientId().trim(),
+                  ...(clientSecret().trim() ? { clientSecret: clientSecret().trim() } : {}),
+              }
+            : {};
     accountSheet.set({ at: 'starting', found });
     clientSecret.set('');
     try {
@@ -166,7 +237,9 @@ async function start(found: Found, accountName: string, isCustom = false) {
             userCode?: string;
         }>('StartSignIn', {
             name: accountName,
-            provider: found.provider,
+            provider: request.provider,
+            ...(request.for ? { for: request.for } : {}),
+            ...(hosted ? { useGoogleExchange: request.useGoogleExchange } : {}),
             ...client,
         });
         if (mine !== attempt) {
@@ -327,7 +400,9 @@ function OwnApp(props: { provider: () => Provider; intro: string }) {
             <Label>
                 {p().name === 'github'
                     ? 'Client secret (only if Device Flow is off)'
-                    : 'Client secret (optional)'}
+                    : p().name === 'google'
+                      ? 'Desktop client secret'
+                      : 'Client secret (optional)'}
             </Label>
             <Input
                 masked
@@ -336,6 +411,94 @@ function OwnApp(props: { provider: () => Provider; intro: string }) {
                 placeholder="Only if the service gave you one"
                 style={field()}
             />
+        </View>
+    );
+}
+
+function AccessChoice(props: { feature: Feature }) {
+    const feature = props.feature;
+    const on = () => selected().includes(feature.key);
+    const detail = [...new Set(feature.scopes.map(scopePoint))].join(' · ');
+    return (
+        <Press
+            role="checkbox"
+            accessibilityLabel={feature.title}
+            accessibilityHint={detail}
+            accessibilityState={{ checked: on() }}
+            focusVisibleStyle={focusRing()}
+            hoverStyle={{ backgroundColor: C().hover }}
+            onPress={() => {
+                selected.set(
+                    on()
+                        ? selected().filter((key) => key !== feature.key)
+                        : [...selected(), feature.key],
+                );
+                if (!clientId() && !clientSecret()) resetRegistration();
+                else advanced.set(true);
+            }}
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: S.md,
+                padding: S.md,
+                borderWidth: 1,
+                borderRadius: R.md,
+                borderColor: on() ? SEDGE_EDGE : C().border,
+                backgroundColor: on() ? SEDGE_DIM : C().sunken,
+            }}
+        >
+            <View
+                style={{
+                    width: z(16),
+                    height: z(16),
+                    borderRadius: R.xs,
+                    borderWidth: 1,
+                    borderColor: on() ? SEDGE : C().fg3,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                }}
+            >
+                <If when={on()}>
+                    <Icon name="check" size={13} color={C().fg} />
+                </If>
+            </View>
+            <View style={{ flex: 1, gap: z(3) }}>
+                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                    {feature.title}
+                </Text>
+                <Muted>{detail}</Muted>
+            </View>
+        </Press>
+    );
+}
+
+function GoogleNotice() {
+    return (
+        <View
+            style={{
+                gap: S.xs,
+                padding: S.md,
+                backgroundColor: C().sunken,
+                borderWidth: 1,
+                borderColor: C().border,
+                borderRadius: R.md,
+            }}
+        >
+            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                {GOOGLE_EXCHANGE_TITLE}
+            </Text>
+            <Muted>{GOOGLE_EXCHANGE_NOTICE}</Muted>
+            <Muted>
+                {GOOGLE_EXCHANGE_ACCESS} Use your own registration below to connect directly to
+                Google.
+            </Muted>
+            <View style={{ alignSelf: 'flex-start' }}>
+                <Button
+                    label="How Google sign-in works"
+                    icon="globe"
+                    onPress={() => void openExternal('https://auth.sedge.sh/google')}
+                />
+            </View>
         </View>
     );
 }
@@ -461,9 +624,6 @@ function DeviceCode(props: { code: string }) {
 export function AccountSheet() {
     const close = closeAccountSheet;
     const step = () => accountSheet()!;
-    // A provider with no client ID of its own, and none an account already uses: the user's own app.
-    const ownApp = (f: Found) =>
-        !f.provider.clientId && !accounts().some((a) => a.provider === f.provider.name);
     const form = () =>
         customProvider({
             name: custom.name(),
@@ -492,7 +652,7 @@ export function AccountSheet() {
                         const s = step();
                         switch (s.at) {
                             case 'choose': {
-                                const list = providers();
+                                const list = providers().filter(relevant);
                                 return (
                                     <>
                                         <Title>Add a service account</Title>
@@ -529,46 +689,54 @@ export function AccountSheet() {
                                                 </View>
                                             </View>
                                         </If>
-                                        <View
-                                            role="button"
-                                            onPress={openCustom}
-                                            style={{
-                                                flexDirection: 'row',
-                                                gap: S.md,
-                                                alignItems: 'center',
-                                                padding: S.md,
-                                                borderRadius: R.md,
-                                                borderWidth: 1,
-                                                borderColor: C().border,
-                                                borderStyle: 'dashed',
-                                            }}
-                                        >
+                                        <If when={!target || !!target.field.anyProvider}>
                                             <View
+                                                role="button"
+                                                onPress={openCustom}
                                                 style={{
-                                                    width: z(32),
-                                                    height: z(32),
+                                                    flexDirection: 'row',
+                                                    gap: S.md,
                                                     alignItems: 'center',
-                                                    justifyContent: 'center',
+                                                    padding: S.md,
+                                                    borderRadius: R.md,
+                                                    borderWidth: 1,
+                                                    borderColor: C().border,
+                                                    borderStyle: 'dashed',
                                                 }}
                                             >
-                                                <Icon name="plus" size={14} color={C().fg2} />
-                                            </View>
-                                            <View style={{ flex: 1, gap: z(2) }}>
-                                                <Text
+                                                <View
                                                     style={{
-                                                        fontSize: T.ui,
-                                                        fontWeight: '600',
-                                                        color: C().fg,
+                                                        width: z(32),
+                                                        height: z(32),
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
                                                     }}
                                                 >
-                                                    Custom…
-                                                </Text>
-                                                <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                                    Any OAuth 2.0 service, with your own app.
-                                                </Text>
+                                                    <Icon name="plus" size={14} color={C().fg2} />
+                                                </View>
+                                                <View style={{ flex: 1, gap: z(2) }}>
+                                                    <Text
+                                                        style={{
+                                                            fontSize: T.ui,
+                                                            fontWeight: '600',
+                                                            color: C().fg,
+                                                        }}
+                                                    >
+                                                        Custom…
+                                                    </Text>
+                                                    <Text
+                                                        style={{ fontSize: T.meta, color: C().fg2 }}
+                                                    >
+                                                        Any OAuth 2.0 service, with your own app.
+                                                    </Text>
+                                                </View>
+                                                <Icon
+                                                    name="chevronRight"
+                                                    size={12}
+                                                    color={C().fg3}
+                                                />
                                             </View>
-                                            <Icon name="chevronRight" size={12} color={C().fg3} />
-                                        </View>
+                                        </If>
                                         <Actions>
                                             <Button label="Cancel" onPress={close} />
                                         </Actions>
@@ -577,7 +745,17 @@ export function AccountSheet() {
                             }
                             case 'details': {
                                 const f = s.found;
-                                const own = ownApp(f);
+                                const { existing, request, hosted, own } = requestFor(f, s.again);
+                                const base = f.basic ?? f.provider;
+                                const adding =
+                                    f.features?.filter(
+                                        (item) =>
+                                            !item.scopes.every((scope) =>
+                                                existing?.scopes.includes(scope),
+                                            ),
+                                    ) ?? [];
+                                const canChoose = !!request.useGoogleExchange;
+                                const personal = own || (canChoose && advanced());
                                 return (
                                     <>
                                         <Title>
@@ -585,17 +763,45 @@ export function AccountSheet() {
                                                 ? `Sign in to ${f.provider.title} again`
                                                 : `Sign in to ${f.provider.title}`}
                                         </Title>
-                                        <Muted>
-                                            {f.usedBy.length
-                                                ? `Used by ${listWords(f.usedBy)}.`
-                                                : notUsedYet(f.provider.name)}
-                                        </Muted>
-                                        <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                            {f.provider.name === 'github' &&
-                                            !f.provider.scopes.length
-                                                ? 'Sign in with your GitHub username. Private repositories need separate permission.'
-                                                : permissionPoints(f.provider.scopes)}
-                                        </Text>
+                                        <View style={{ gap: S.xs }}>
+                                            <Label>
+                                                {s.again
+                                                    ? 'Current access'
+                                                    : f.basic
+                                                      ? 'Basic sign-in'
+                                                      : 'Access'}
+                                            </Label>
+                                            <Muted>
+                                                {permissionPoints(
+                                                    existing?.scopes ?? base.scopes,
+                                                    base.name,
+                                                )}
+                                            </Muted>
+                                        </View>
+                                        <If when={adding.length > 0}>
+                                            <View style={{ gap: S.sm }}>
+                                                <Label>Optional access</Label>
+                                                {adding.map((feature) => (
+                                                    <AccessChoice feature={feature} />
+                                                ))}
+                                                <Muted>
+                                                    You can add access later with Sign in again.
+                                                </Muted>
+                                            </View>
+                                        </If>
+                                        <If when={!s.again && !f.usedBy.length}>
+                                            <Muted>{notUsedYet(f.provider.name)}</Muted>
+                                        </If>
+                                        <If
+                                            when={request.provider.scopes.includes(
+                                                'https://mail.google.com/',
+                                            )}
+                                        >
+                                            <Muted>{GMAIL_NOTICE}</Muted>
+                                        </If>
+                                        <If when={hosted}>
+                                            <GoogleNotice />
+                                        </If>
                                         <If when={f.provider.name === 'slack'}>
                                             <Muted>
                                                 sedge reads and posts in Slack under your name. The
@@ -625,12 +831,16 @@ export function AccountSheet() {
                                             <Problem message="This name belongs to a saved account. Pick a different name or sign in again from the saved account." />
                                         </If>
                                         <If
-                                            when={own}
+                                            when={own && !canChoose}
                                             else={
                                                 <View style={{ gap: S.sm }}>
                                                     <View
                                                         role="button"
-                                                        onPress={() => advanced.set(!advanced())}
+                                                        onPress={() =>
+                                                            advanced()
+                                                                ? resetRegistration()
+                                                                : advanced.set(true)
+                                                        }
                                                         style={{
                                                             flexDirection: 'row',
                                                             alignItems: 'center',
@@ -654,13 +864,19 @@ export function AccountSheet() {
                                                                 color: C().fg2,
                                                             }}
                                                         >
-                                                            Advanced
+                                                            {canChoose
+                                                                ? 'Use my own Google registration'
+                                                                : 'Advanced'}
                                                         </Text>
                                                     </View>
                                                     <If when={advanced()}>
                                                         <OwnApp
                                                             provider={() => f.provider}
-                                                            intro={`sedge signs in to ${f.provider.title} with its own app. To use yours instead, give its client ID.`}
+                                                            intro={
+                                                                canChoose
+                                                                    ? 'This option connects directly to Google for sign-in and renewal.'
+                                                                    : `To use a different ${f.provider.title} registration, enter its client ID.`
+                                                            }
                                                         />
                                                     </If>
                                                 </View>
@@ -669,7 +885,7 @@ export function AccountSheet() {
                                             <Label>Use your own app</Label>
                                             <OwnApp
                                                 provider={() => f.provider}
-                                                intro={`sedge has no ${f.provider.title} app of its own yet: make one (it's free) and give sedge its client ID.`}
+                                                intro={`For this access, connect directly to ${f.provider.title} with a registration of your own.`}
                                             />
                                         </If>
                                         <Actions>
@@ -679,7 +895,7 @@ export function AccountSheet() {
                                                 onPress={() => accountSheet.set({ at: 'choose' })}
                                             />
                                             <Button
-                                                label="Sign in"
+                                                label={hosted ? 'Continue with Google' : 'Sign in'}
                                                 tone="primary"
                                                 disabled={
                                                     !validName() ||
@@ -687,7 +903,10 @@ export function AccountSheet() {
                                                         accounts().some(
                                                             (a) => a.name === name(),
                                                         )) ||
-                                                    (own && !clientId().trim())
+                                                    (personal && !clientId().trim()) ||
+                                                    (f.provider.name === 'google' &&
+                                                        !!clientId().trim() &&
+                                                        !clientSecret().trim())
                                                 }
                                                 onPress={() => void start(f, name())}
                                             />
@@ -1087,9 +1306,15 @@ export function AccountSheet() {
                                             <Title>{`Signed in as ${s.account.address ?? s.account.name}`}</Title>
                                         </View>
                                         <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                            {permissionPoints(s.account.scopes)}
+                                            {permissionPoints(s.account.scopes, s.account.provider)}
                                         </Text>
-                                        <Muted>{`Name "${s.account.name}" in a channel or signal's sign-in setting to use it.`}</Muted>
+                                        <Muted>
+                                            {target
+                                                ? accountAccess(s.account, target.field) === 'ready'
+                                                    ? 'Choose Done to use this account and finish connecting.'
+                                                    : 'This account still needs additional access for this connection. You can add it when you return to setup.'
+                                                : `Choose “${s.account.name}” when setting up a channel or signal.`}
+                                        </Muted>
                                         <Actions>
                                             <Button label="Done" tone="primary" onPress={close} />
                                         </Actions>

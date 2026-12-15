@@ -329,4 +329,5 @@ export const registerLocalModels = (
             }
         },
     });
+    return manage;
 };

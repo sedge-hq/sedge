@@ -3,6 +3,8 @@ import {
     type Client,
     github,
     google,
+    googleExchangeClient,
+    supportsGoogleExchange,
     microsoft,
     slack,
     refresh,
@@ -23,6 +25,7 @@ interface Stored {
     readonly refreshToken?: string;
     readonly accessToken?: string;
     readonly clientSecret?: string;
+    readonly googleExchange?: 'testing';
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -36,7 +39,9 @@ const isGitHub = (p: ProviderInfo) =>
 
 /** A shared public registration uses the built-in endpoints and PKCE settings. Never
  * redirect it through an extension's alternate identity service or extra parameters. */
-export const signInProvider = (provider: ProviderInfo): ProviderInfo => {
+export const signInProvider = (source: ProviderInfo): ProviderInfo => {
+    // Only this daemon can advertise a shared route. Do not trust metadata from a kind or client.
+    const { googleExchange: _offered, ...provider } = source;
     if (provider.clientId || provider.clientSecret) return provider;
     if (isGitHub(provider)) {
         const clientId = process.env.SEDGE_GITHUB_CLIENT_ID?.trim();
@@ -53,11 +58,13 @@ export const signInProvider = (provider: ProviderInfo): ProviderInfo => {
               : undefined;
     if (!builtin || provider.authorize !== builtin.authorize || provider.token !== builtin.token)
         return provider;
-    const clientId = (
-        builtin.name === 'google'
-            ? process.env.SEDGE_GOOGLE_CLIENT_ID
-            : process.env.SEDGE_MICROSOFT_CLIENT_ID
-    )?.trim();
+    if (builtin.name === 'google') {
+        return process.env.SEDGE_GOOGLE_EXCHANGE === 'testing' &&
+            supportsGoogleExchange(builtin.scopes)
+            ? { ...builtin, googleExchange: 'testing' }
+            : provider;
+    }
+    const clientId = process.env.SEDGE_MICROSOFT_CLIENT_ID?.trim();
     return clientId ? { ...builtin, clientId } : provider;
 };
 
@@ -133,6 +140,16 @@ export const makeAccounts = (
                 return cached.token;
             const saved = await stored(name);
             if (!saved) throw new Error(`The account "${name}" needs signing in again.`);
+            if (
+                entry.googleExchange !== saved.googleExchange ||
+                (saved.googleExchange &&
+                    (process.env.SEDGE_GOOGLE_EXCHANGE !== saved.googleExchange ||
+                        entry.provider !== 'google' ||
+                        !supportsGoogleExchange(entry.scopes)))
+            )
+                throw new Error(
+                    'Shared Google sign-in is unavailable for this account. Sign in again with your own registration.',
+                );
             // A token that lasts: nothing to refresh, until the provider refuses it.
             if (!saved.refreshToken) {
                 const problem = problems.get(name);
@@ -145,7 +162,11 @@ export const makeAccounts = (
             try {
                 const tokens = await refresh(
                     entry,
-                    { clientId: entry.clientId, clientSecret: saved.clientSecret },
+                    {
+                        clientId: entry.clientId,
+                        clientSecret: saved.clientSecret,
+                        googleExchange: saved.googleExchange,
+                    },
                     saved.refreshToken,
                     scopes,
                 );
@@ -177,6 +198,7 @@ export const makeAccounts = (
     const start = (input: {
         readonly name: string;
         readonly provider: ProviderInfo;
+        readonly useGoogleExchange?: 'testing' | undefined;
         readonly clientId?: string | undefined;
         readonly clientSecret?: string | undefined;
         readonly for?: ReadonlyArray<string> | undefined;
@@ -197,30 +219,50 @@ export const makeAccounts = (
             const sameService = (entry: AccountEntry) =>
                 entry.provider === provider.name &&
                 entry.token === provider.token &&
-                entry.authorize === provider.authorize;
+                entry.authorize === provider.authorize &&
+                entry.identity?.url === provider.identity?.url;
             if (existing && !sameService(existing))
                 throw new Error(
                     'The sign-in service for this account changed. Use a new account name.',
                 );
+            // Signing in again keeps what it had and adds what's new. Never silently
+            // route a personal registration, its secret or its token through a hosted service.
+            const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
+            const hosted = input.useGoogleExchange;
+            if (
+                hosted &&
+                (provider.googleExchange !== hosted ||
+                    input.clientId ||
+                    input.clientSecret ||
+                    !supportsGoogleExchange(scopes) ||
+                    (existing && existing.googleExchange !== hosted))
+            )
+                throw new Error(
+                    'Use an eligible Google account or sign in with your own Google registration.',
+                );
             const sibling = existing
-                ? ([name, existing] as const)
-                : Object.entries(accounts).find(([, entry]) => sameService(entry));
-            const client: Client | undefined = input.clientId
-                ? { clientId: input.clientId, clientSecret: input.clientSecret }
-                : !existing && provider.clientId
-                  ? { clientId: provider.clientId, clientSecret: provider.clientSecret }
-                  : sibling
-                    ? {
-                          clientId: sibling[1].clientId,
-                          clientSecret: (await stored(sibling[0]))?.clientSecret,
-                      }
-                    : undefined;
+                ? existing.googleExchange
+                    ? undefined
+                    : ([name, existing] as const)
+                : Object.entries(accounts).find(
+                      ([, entry]) => sameService(entry) && !entry.googleExchange,
+                  );
+            const client: Client | undefined = hosted
+                ? await googleExchangeClient(scopes)
+                : input.clientId
+                  ? { clientId: input.clientId, clientSecret: input.clientSecret }
+                  : !existing && provider.clientId
+                    ? { clientId: provider.clientId, clientSecret: provider.clientSecret }
+                    : sibling
+                      ? {
+                            clientId: sibling[1].clientId,
+                            clientSecret: (await stored(sibling[0]))?.clientSecret,
+                        }
+                      : undefined;
             if (!client)
                 throw new Error(
                     `No client ID for ${provider.title}: sedge has none of its own yet, so give one of yours. ${provider.help ?? ''}`.trim(),
                 );
-            // Signing in again keeps what it had and adds what's new.
-            const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
             const signIn =
                 isGitHub(provider) && !client.clientSecret
                     ? await startGitHubDeviceSignIn(client.clientId, scopes)
@@ -268,6 +310,7 @@ export const makeAccounts = (
             const granted = tokens.scopes;
             const entry: AccountEntry = {
                 provider: provider.name,
+                ...(client.googleExchange ? { googleExchange: client.googleExchange } : {}),
                 title: provider.title,
                 ...((tokens.address ?? previous?.address)
                     ? { address: tokens.address ?? previous?.address }
@@ -305,6 +348,7 @@ export const makeAccounts = (
                         ? { refreshToken: tokens.refreshToken }
                         : { accessToken: tokens.accessToken }),
                     ...(client.clientSecret ? { clientSecret: client.clientSecret } : {}),
+                    ...(client.googleExchange ? { googleExchange: client.googleExchange } : {}),
                 } satisfies Stored),
             );
             await updateConfig(paths, (config) => ({

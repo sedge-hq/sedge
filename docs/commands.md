@@ -67,6 +67,7 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/sedge`                              | Open the dashboard: agents, inbox, runs, outbox, timers, memory, logs ([Agents](./agents.md)).                                                                                                      |
 | `/sedge <tab> [agent]`                | Open the dashboard on a tab (agents, inbox, runs, outbox, timers, memory, logs), for one agent if you name it. In the desktop app's chat it opens the matching page.                                |
 | `/sedge status`                       | Show sedge's version and what it's working on.                                                                                                                                                      |
+| `/sedge setup`                        | Choose a model, set separate approval defaults for new chats and background work, then start with an editable message or a blank chat.                                                              |
 | `/sedge starters`                     | Pick a first message, app, dashboard or workflow. Edit the draft before sending it.                                                                                                                 |
 | `/sedge run <task>`                   | Run a task in the background; you're told when it's done. `/sedge bg` still works.                                                                                                                  |
 | `/sedge tell`                         | Choose an agent by name and purpose, then type your task.                                                                                                                                           |
@@ -85,6 +86,11 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/apps`                               | Your [apps](./apps.md) and dashboards. The desktop app shows them; here, ask sedge to change them.                                                                                                  |
 | `/local-models [words]`               | Search, filter by size, type and fit, load more results and manage downloads ([Models](./models.md)).                                                                                               |
 | `/endpoints [address]`                | Servers of your own that speak OpenAI's API: add, remove ([Models](./models.md#add-an-endpoint)).                                                                                                   |
+
+In `/sedge starters`, type to filter the list. Press **←** or **→** to change pages, **↑** or **↓** to
+move between ideas and **Enter** to edit one in your chat. **Esc** goes back.
+
+![Searchable ideas for chats, workflows, apps and dashboards](./screenshots/tui-starters.svg)
 
 All of pi's commands work too (`/login`, `/model`, `/mcp`, …), in the desktop app's chat as well:
 see [Commands in the app](./desktop.md#commands-in-the-app).

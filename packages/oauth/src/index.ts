@@ -30,6 +30,8 @@ export {
     type ProviderSpec,
 } from './providers';
 export {
+    googleExchangeClient,
+    supportsGoogleExchange,
     refresh,
     SignInNeeded,
     startSignIn,

@@ -376,6 +376,7 @@ export class Connections extends Context.Service<
         readonly startSignIn: (input: {
             readonly name: string;
             readonly provider: ProviderInfo;
+            readonly useGoogleExchange?: 'testing' | undefined;
             readonly clientId?: string | undefined;
             readonly clientSecret?: string | undefined;
             readonly for?: ReadonlyArray<string> | undefined;
@@ -523,6 +524,7 @@ export class Connections extends Context.Service<
                 return new AccountInfo({
                     name,
                     provider: entry.provider,
+                    ...(entry.googleExchange ? { googleExchange: entry.googleExchange } : {}),
                     title: entry.title,
                     ...(entry.address ? { address: entry.address } : {}),
                     scopes: entry.scopes,

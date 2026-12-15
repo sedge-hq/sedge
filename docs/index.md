@@ -67,7 +67,8 @@ attention, it can send an update to your inbox or phone.
   model that runs on your computer, free and offline. See [Models](./models.md).
 - **It's yours.** It runs on your machine, with your model logins, MCP servers and skills (add
   more from [skills.sh](./mcp-and-skills.md#add-skills), no node needed). Your MCP servers can
-  wake it too. There is no sedge server, and it sends no telemetry.
+  wake it too. sedge sends no usage telemetry. See [Privacy](./privacy.md) for what reaches a
+  model, a connector or the optional sign-in service.
 
 [Use cases](./use-cases.md) has more, from watering plants to catching a spike in errors.
 
@@ -88,3 +89,7 @@ attention, it can send an update to your inbox or phone.
 ## Build on it
 
 [The kit](./kit.md) · [Development](./development.md)
+
+## Legal
+
+[Privacy](./privacy.md)

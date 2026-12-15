@@ -42,6 +42,7 @@ ${bold('Usage')}
 Each command has its own help: sedge <command> --help.
 
 ${bold('In the TUI')}
+Type /sedge setup to choose a model and permissions, or /sedge starters for ideas.
 Ask for what you want ("set up telegram", "tell me when my CI fails"): sedge sets it up, and
 asks you for secrets in a hidden field.
 

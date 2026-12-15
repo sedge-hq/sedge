@@ -38,6 +38,10 @@ sedge update
 sedge pi …             # the agent's own commands (packages, mcp, config, …)
 ```
 
+The first time you open `sedge`, press Enter to [choose a model and permissions](docs/getting-started.md#first-run).
+Type `/sedge setup` to return or `/sedge starters` for ideas you can edit before sending.
+The standalone installer includes the tools for file and text search.
+
 To reach sedge from your phone, ask it to set up Telegram. It asks for the bot token in a
 hidden field, keeps it in your keychain, and gives you a link that pairs your account.
 

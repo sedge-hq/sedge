@@ -3,6 +3,7 @@
 
 /** A provider as the daemon describes it (ProviderInfo). */
 export type Provider = {
+    googleExchange?: 'testing';
     name: string;
     title: string;
     authorize: string;
@@ -79,40 +80,7 @@ export function featureOf(kind: string, summary = ''): string {
 export const listWords = (items: readonly string[]) =>
     items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
-/** What a scope lets sedge do, as a short point ("Read, send and permanently delete Gmail messages"). */
-export function scopePoint(scope: string): string {
-    const known: Array<[RegExp, string]> = [
-        [/^(openid|email|profile)$|userinfo|read:user|user:email/, 'See your email address'],
-        [/^offline_access$/, 'Stay signed in'],
-        [/^https:\/\/mail\.google\.com\/?$/, 'Read, send and permanently delete Gmail messages'],
-        [/gmail\.readonly$/, 'Read Gmail'],
-        [/gmail\.(modify|send)$/, 'Read and send Gmail'],
-        [/calendar\.readonly$/, 'See your calendars'],
-        [/calendar(\.events)?$/, 'See and change your calendars'],
-        [/drive\.readonly$/, 'See your Drive files'],
-        [/IMAP\.AccessAsUser\.All$/, 'Read and organise Outlook mail'],
-        [/SMTP\.Send$/, 'Send mail as you'],
-        [/Calendars\.Read/, 'See your Outlook calendars'],
-        [/^notifications$/, 'Read your GitHub notifications'],
-        [/^repo$/, 'Read and change public and private repositories'],
-        [/^chat:write/, 'Post messages'],
-        [/^files:read$/, 'Read shared files'],
-        [/^files:write$/, 'Upload files'],
-        [/^im:history$/, 'Read direct messages'],
-        [/history$/, 'Read messages'],
-    ];
-    return known.find(([re]) => re.test(scope))?.[1] ?? scope.replace(/^https?:\/\/[^/]+\//, '');
-}
-
-/**
- * The permissions as short points: "See your email address · Read, send and permanently delete Gmail messages · Stay
- * signed in". Every account sedge keeps stays signed in (it refreshes its tokens).
- */
-export function permissionPoints(scopes: readonly string[]): string {
-    const points = [...new Set(scopes.map(scopePoint))].filter((p) => p !== 'Stay signed in');
-    const first: string[] = points.filter((p) => p === 'See your email address');
-    return [...first, ...points.filter((p) => !first.includes(p)), 'Stay signed in'].join(' · ');
-}
+export { scopePoint, permissionPoints } from '../../../packages/core/src/account-words';
 
 /**
  * The redirect to register with the service: the daemon listens on the loopback address on a

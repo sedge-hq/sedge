@@ -178,10 +178,35 @@ tokens out of these variables. Unset variables leave the [own-app setup](./accou
 available.
 
 - `SEDGE_GITHUB_CLIENT_ID` uses a GitHub OAuth app with [Device Flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) enabled.
-- `SEDGE_GOOGLE_CLIENT_ID` uses a [Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) with a loopback redirect and PKCE. Check token exchange and refresh with your registration before distribution. Gmail’s full mail permission is a [restricted scope](https://developers.google.com/workspace/gmail/api/auth/scopes). Plan for Google’s verification requirements before offering it publicly.
 - `SEDGE_MICROSOFT_CLIENT_ID` uses a [public desktop application](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-registration) with a system browser, `http://localhost` and PKCE.
 
 Test with a separate account through sign-in, token refresh and sign-out before releasing. If a provider needs a confidential web client, use a separate backend for that client. Sedge doesn’t embed confidential credentials.
+
+### Hosted sign-in
+
+The Worker in `apps/auth` serves [auth.sedge.sh](https://auth.sedge.sh/). The directory, provider
+pages and API routes come from one list of services in `src/worker.ts`. Give each service a stable
+path, a plain-language description of the data exchanged, an explicit grant policy and a handler
+with fixed upstream URLs. Keep registration secrets in the Worker's encrypted bindings.
+
+- `/google` explains what happens. The app starts sign-in in the system browser. The browser returns
+  to the loopback address on the user's computer.
+- `GET /v1/google/client` supplies the public Desktop ID and allowed scopes. `POST /v1/google/token`
+  handles the code with PKCE and subsequent refreshes. Both use the native client’s exchange header.
+  The Worker checks the returned identity and permissions before returning tokens.
+- The daemon offers this route only with `SEDGE_GOOGLE_EXCHANGE=testing`. The user must opt in.
+  The registration is for invited identity tests only. A personal registration always talks directly
+  to Google. Gmail’s [mail scope](https://developers.google.com/workspace/gmail/api/auth/scopes) is
+  restricted. Keep it out of this service. Use a separate project and complete Google’s required
+  [verification](https://developers.google.com/identity/protocols/oauth2/policies) before public use.
+
+Use Cloudflare Workers Builds with the `sedge-google-exchange` Worker, `main` branch and `apps/auth`
+root. Run `bun run typecheck && bun run test` before `bun run wrangler deploy`. Keep preview builds,
+preview URLs, Worker logs and traces off. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the
+[Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) registration and
+`GOOGLE_TESTER` to the invited address as **runtime secrets**. Keep all three out of build variables,
+logs, Git and application binaries. Tests use synthetic credentials and a local Worker runtime.
+See [Privacy](./privacy.md#google-and-gmail) for the user-facing disclosure.
 
 ### When a release becomes the latest
 

@@ -927,7 +927,8 @@ function settings(): Setting[] {
                 accountUses(a).length
                     ? `Used by ${accountUses(a).join(', ')}`
                     : "Not used yet: name it in a channel or signal's sign-in setting",
-                permissionPoints(a.scopes),
+                permissionPoints(a.scopes, a.provider),
+                a.googleExchange ? 'Google sign-in and renewal use auth.sedge.sh.' : '',
                 a.problem ?? '',
                 signOutMessage()[a.name] ? `Not signed out: ${signOutMessage()[a.name]}` : '',
             ]

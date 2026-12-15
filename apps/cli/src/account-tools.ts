@@ -1,3 +1,10 @@
+import {
+    GOOGLE_EXCHANGE_TITLE,
+    GOOGLE_EXCHANGE_NOTICE,
+    GOOGLE_EXCHANGE_ACCESS,
+    GMAIL_NOTICE,
+    permissionPoints,
+} from '@sedge-hq/core';
 import { confirmChange } from './chat-permissions';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { AccountInfo, KindInfo, ProviderInfo } from '@sedge-hq/protocol';
@@ -71,7 +78,17 @@ export const providerFor = (
             : [],
     );
     const first = matches[0];
-    if (!first) return undefined;
+    if (
+        !first ||
+        matches.some(
+            ({ provider: p }) =>
+                p.authorize !== first.provider.authorize ||
+                p.token !== first.provider.token ||
+                p.clientId !== first.provider.clientId ||
+                p.identity?.url !== first.provider.identity?.url,
+        )
+    )
+        return undefined;
     return {
         provider: {
             ...first.provider,
@@ -82,7 +99,7 @@ export const providerFor = (
 };
 
 const describeAccount = (account: AccountInfo) =>
-    `- ${account.name}: ${account.title}${account.address ? ` (${account.address})` : ''}; used by ${account.usedBy.join(', ') || 'nothing yet'}${account.problem ? `; ${account.problem}` : ''}`;
+    `- ${account.name}: ${account.title}${account.address ? ` (${account.address})` : ''} · ${permissionPoints(account.scopes, account.provider)}${account.googleExchange ? ' · sign-in and renewal via auth.sedge.sh' : ''} · used by ${account.usedBy.join(', ') || 'nothing yet'}${account.problem ? `; ${account.problem}` : ''}`;
 
 /**
  * Accounts in the TUI: signing in to Google, Microsoft and other OAuth providers. The browser does
@@ -116,6 +133,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             'Sign in to a Google, Microsoft, GitHub, Slack or other OAuth account for mail, repository updates or messaging.',
         promptGuidelines: [
             'Sign in before connecting a kind whose sign-in setting needs an account, and name that account in the setting.',
+            'Use the for list to request just the connectors the user wants. Omit it for basic Google, Microsoft or GitHub sign-in. Adding a connector later can require a second sign-in.',
             'Never ask for passwords, tokens or sign-in codes in the chat. The browser handles sign-in. Sedge asks privately for any required client details.',
         ],
         parameters: Type.Object({
@@ -129,7 +147,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             for: Type.Optional(
                 Type.Array(Type.String(), {
                     description:
-                        'The kinds it is for (mailbox, email, …). Default: every installed kind that takes this provider.',
+                        'Choose only the kinds the user wants, like mailbox or github. Without this, Google, Microsoft and GitHub start with basic sign-in.',
                 }),
             ),
             custom: Type.Optional(
@@ -205,13 +223,17 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             const anyKinds = kinds
                 .filter((kind) => kind.fields.some((f) => f.anyProvider))
                 .map((kind) => kind.name);
+            const basic =
+                !params.for?.length && ['google', 'microsoft', 'github'].includes(params.provider);
             let found: ReturnType<typeof providerFor> = params.custom
                 ? {
                       provider: { name: params.provider, ...params.custom },
                       kinds: params.for ?? anyKinds,
                   }
-                : providerFor(kinds, params.provider, params.for);
-            if (!found && !params.for) {
+                : basic
+                  ? undefined
+                  : providerFor(kinds, params.provider, params.for);
+            if (!found && !params.for?.length) {
                 const defaults = await withDaemon(({ client }) => client.AccountProviders());
                 const provider = defaults.find((p) => p.name === params.provider);
                 if (provider) found = { provider, kinds: [] };
@@ -222,19 +244,65 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                 );
             }
             const { provider } = found;
-            const ok = await confirmChange(
-                pi,
-                ctx,
-                `Sign in to ${provider.title} as the account "${params.name}"?`,
-                [
-                    `For: ${found.kinds.join(', ') || 'your service account'}`,
-                    ...(params.custom
-                        ? [`Signs in at: ${provider.authorize}`, `Tokens from: ${provider.token}`]
-                        : []),
-                    `It may: ${provider.scopes.join(', ') || 'what the service gives by default'}`,
-                    'Your browser opens for you to sign in. sedge keeps the sign-in in your keychain and never shows the conversation a token.',
-                ].join('\n'),
-            );
+            const existing = params.custom
+                ? undefined
+                : (await withDaemon(({ client }) => client.Accounts())).find(
+                      (a) => a.name === params.name,
+                  );
+            const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
+            const gmail = scopes.includes('https://mail.google.com/');
+            const canShare =
+                !!provider.googleExchange &&
+                !params.custom &&
+                (!existing || existing.googleExchange === provider.googleExchange) &&
+                scopes.every((s) => s === 'openid' || s === 'email');
+            let useGoogleExchange = false;
+            let bringClient = false;
+            if (canShare) {
+                if (ctx.hasUI === false)
+                    return text(
+                        'Choose a Google sign-in method from an interactive chat or Connectors › Accounts.',
+                        true,
+                    );
+                const methods = [
+                    'Use Sedge’s sign-in service',
+                    'Use my own Google registration',
+                    'Cancel',
+                ];
+                const choice = await ctx.ui.select(
+                    [
+                        GOOGLE_EXCHANGE_TITLE,
+                        GOOGLE_EXCHANGE_NOTICE,
+                        GOOGLE_EXCHANGE_ACCESS,
+                        'Your own registration connects directly to Google.',
+                        'How this works · https://auth.sedge.sh/google',
+                    ].join('\n'),
+                    methods,
+                );
+                if (!choice || !methods.slice(0, 2).includes(choice))
+                    return text('Sign-in cancelled.');
+                useGoogleExchange = choice === methods[0];
+                bringClient = !useGoogleExchange;
+            }
+            const ok =
+                canShare ||
+                (await confirmChange(
+                    pi,
+                    ctx,
+                    `Sign in to ${provider.title} as the account "${params.name}"?`,
+                    [
+                        `For: ${found.kinds.join(', ') || 'your service account'}`,
+                        ...(params.custom
+                            ? [
+                                  `Signs in at: ${provider.authorize}`,
+                                  `Tokens from: ${provider.token}`,
+                              ]
+                            : []),
+                        permissionPoints(scopes, provider.name),
+                        ...(gmail ? [GMAIL_NOTICE] : []),
+                        'Your browser opens for you to sign in. sedge keeps the sign-in in your keychain and never shows the conversation a token.',
+                    ].join('\n'),
+                ));
             if (!ok) return text('The user declined; nothing was signed in to.');
 
             const start = (client?: { clientId: string; clientSecret?: string }) =>
@@ -244,14 +312,27 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                             name: params.name,
                             provider,
                             ...client,
+                            ...(useGoogleExchange ? { useGoogleExchange: 'testing' as const } : {}),
                             ...(found.kinds.length ? { for: [...found.kinds] } : {}),
                         })
                         .pipe(Effect.result),
                 );
-            let started = await start();
-            if (started._tag === 'Failure' && message(started.failure).startsWith('No client ID')) {
-                // Until sedge has its own registration with this provider, the user brings one.
-                ctx.ui.notify(message(started.failure), 'info');
+            let started = bringClient ? undefined : await start();
+            if (
+                !started ||
+                (started._tag === 'Failure' && message(started.failure).startsWith('No client ID'))
+            ) {
+                if (ctx.hasUI === false)
+                    return text(
+                        needsClientId(provider, 'it needs to be entered in an interactive chat'),
+                        true,
+                    );
+                ctx.ui.notify(
+                    started
+                        ? message(started.failure)
+                        : (provider.help ?? 'Use your own Google Desktop app.'),
+                    'info',
+                );
                 const clientId = await ctx.ui.input(
                     `${provider.title} client ID`,
                     'From your own app registration (see above)',
@@ -263,9 +344,16 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                     `${provider.title} client secret`,
                     provider.name === 'github'
                         ? 'Leave this blank for GitHub Device Flow. Enter the secret for a browser redirect.'
-                        : 'Enter a secret if your registration has one. Esc skips this field.',
-                    true,
+                        : provider.name === 'google'
+                          ? 'Enter the secret from your Google Desktop app. It stays in your credential store.'
+                          : 'Enter a secret if your registration has one. Esc skips this field.',
+                    provider.name !== 'google',
                 );
+                if (provider.name === 'google' && !clientSecret)
+                    return text(
+                        'Google sign-in cancelled. Use the private field for the Desktop client secret.',
+                        true,
+                    );
                 started = await start({
                     clientId: clientId.trim(),
                     ...(clientSecret ? { clientSecret } : {}),

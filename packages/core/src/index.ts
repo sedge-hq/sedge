@@ -103,3 +103,4 @@ export * from './mcp-spec';
 export * from './pins';
 export { builtinSkills } from './builtin-skills';
 export * from './starters';
+export * from './account-words';

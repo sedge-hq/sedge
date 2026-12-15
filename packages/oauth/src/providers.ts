@@ -28,7 +28,7 @@ export const google = defineProvider({
     // A refresh token comes only with offline access, and only when consent is asked again.
     params: { access_type: 'offline', prompt: 'consent' },
     loopback: '127.0.0.1',
-    help: 'In the Google Cloud console (console.cloud.google.com): make a project, enable the APIs the kind uses (the Gmail API for mail, the Calendar API for calendars), set up the OAuth consent screen with yourself as a user and publish it ("In production", or refresh tokens last only 7 days), then Credentials → Create credentials → OAuth client ID → Desktop app. Give sedge its client ID and client secret.',
+    help: 'In the Google Cloud console, create a project. Enable the APIs you need, set up consent and add yourself as a test user. Choose Credentials → Create credentials → OAuth client ID → Desktop app. Enter the ID and secret here. Test access to Gmail can expire after seven days.',
 });
 
 /**
@@ -45,7 +45,7 @@ export const microsoft = defineProvider({
     loopback: 'localhost',
     // A Microsoft token is for one API: refreshing with the scopes gets one for the API asked for.
     scopeOnRefresh: true,
-    help: 'In the Microsoft Entra admin center (entra.microsoft.com): App registrations → New registration, for accounts in any organization and personal Microsoft accounts; under Authentication add the "Mobile and desktop applications" platform with the redirect URI http://localhost and allow public client flows. Give sedge its Application (client) ID; it needs no secret.',
+    help: 'In the Microsoft Entra admin center (entra.microsoft.com): App registrations → New registration, for accounts in any organization and personal Microsoft accounts; under Authentication add the "Mobile and desktop applications" platform with the redirect URI http://localhost. Give sedge its Application (client) ID; it needs no secret.',
 });
 
 /**

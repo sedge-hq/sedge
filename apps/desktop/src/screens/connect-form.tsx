@@ -6,6 +6,7 @@
 import { effect, Image, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { AlertDialog, Input } from 'nsh/base';
 import { addAccount } from '../accounts';
+import { accountAccess } from '../builtin-providers';
 import { showToast } from '../chatmeta';
 import {
     connectRequest,
@@ -266,12 +267,19 @@ function Field(props: { field: FieldInfo }) {
     const f = props.field;
     const value = () => values()?.settings[f.name] ?? '';
     const long = isLongHelp(f);
-    const usable = () =>
-        accounts().filter(
-            (a) =>
-                f.anyProvider ||
-                (f.account ?? []).some((p) => a.provider.toLowerCase() === p.name.toLowerCase()),
-        );
+    const usable = () => accounts().filter((a) => accountAccess(a, f) === 'ready');
+    const needsAccess = () => accounts().filter((a) => accountAccess(a, f) === 'missing');
+    const signIn = (again?: { name: string; provider: string }) => {
+        const form = connectForm();
+        if (!form) return;
+        addAccount(again, {
+            kind: form.kind.name,
+            field: f,
+            use: (account) => {
+                if (connectForm() === form) setting(f.name, account);
+            },
+        });
+    };
     return (
         <View style={{ gap: z(4) }}>
             <Label
@@ -326,8 +334,18 @@ function Field(props: { field: FieldInfo }) {
                             />
                         </View>
                     </If>
-                    <Button label="Sign in" onPress={() => addAccount()} />
+                    <Button label="Sign in" onPress={() => signIn()} />
                 </View>
+                {() =>
+                    needsAccess().map((a) => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                            <View style={{ flex: 1 }}>
+                                <Muted>{`${a.address ?? a.name} needs more access to connect.`}</Muted>
+                            </View>
+                            <Button label="Add access" onPress={() => signIn(a)} />
+                        </View>
+                    ))
+                }
             </If>
             <If
                 when={

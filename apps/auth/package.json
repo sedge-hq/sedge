@@ -1,0 +1,18 @@
+{
+    "name": "@sedge-hq/auth",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Hosted sign-in and stateless token exchange for Sedge",
+    "type": "module",
+    "scripts": {
+        "typecheck": "tsc --noEmit && tsc --project test --noEmit",
+        "test": "bun --bun vitest run"
+    },
+    "devDependencies": {
+        "@cloudflare/workers-types": "5.20261203.1",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+        "workerd": "1.20261201.1",
+        "wrangler": "4.171.0"
+    }
+}
