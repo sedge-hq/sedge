@@ -39,12 +39,12 @@ const request = (
         body,
     });
 };
-const identity = (email: string, verified = true) =>
+const identity = (email: string, verified = true, audience = env.GOOGLE_CLIENT_ID) =>
     'id.' +
     btoa(
         JSON.stringify({
             iss: 'https://accounts.google.com',
-            aud: env.GOOGLE_CLIENT_ID,
+            aud: audience,
             email,
             email_verified: verified,
         }),
@@ -60,6 +60,58 @@ const tokens = {
 
 afterEach(() => vi.unstubAllGlobals());
 describe('shared Google sign-in', () => {
+    it('keeps the Gmail demo off by default and separate from identity sign-in, including renewal', async () => {
+        const review = {
+            ...env,
+            GOOGLE_REVIEWER: 'review@example.test',
+            GOOGLE_REVIEW_CLIENT_ID: 'review.apps.googleusercontent.com',
+            GOOGLE_REVIEW_CLIENT_SECRET: 'for demonstration',
+        };
+        const mail = 'https://mail.google.com/';
+        const marker = { 'x-sedge-google-review': 'mail' };
+        const id = review.GOOGLE_REVIEW_CLIENT_ID;
+        const form = { ...authorization, client_id: id };
+        const upstream = vi.fn();
+        vi.stubGlobal('fetch', upstream);
+        for (const blocked of [
+            env,
+            { ...review, GOOGLE_REVIEWER: '' },
+            { ...review, GOOGLE_REVIEW_CLIENT_ID: env.GOOGLE_CLIENT_ID },
+        ]) {
+            expect((await worker.fetch(request(form, marker), blocked)).status).toBe(403);
+        }
+        expect((await worker.fetch(request(form), review)).status).toBe(400);
+        expect((await worker.fetch(request(authorization, marker), review)).status).toBe(400);
+        expect(upstream).not.toHaveBeenCalled();
+        const allowed = {
+            ...tokens,
+            scope: tokens.scope + ' ' + mail,
+            id_token: identity(review.GOOGLE_REVIEWER, true, id),
+        };
+        for (const denied of [
+            { ...allowed, scope: tokens.scope },
+            { ...allowed, scope: allowed.scope + ' https://www.googleapis.com/auth/drive' },
+            { ...allowed, id_token: identity(env.GOOGLE_TESTER, true, id) },
+            { ...allowed, id_token: identity(review.GOOGLE_REVIEWER) },
+        ]) {
+            upstream.mockResolvedValueOnce(Response.json(denied));
+            const refusal = await worker.fetch(request(form, marker), review);
+            expect(refusal.status).toBe(403);
+            expect(await refusal.text()).not.toContain(denied.access_token);
+        }
+        for (const grant of [form, { ...renewal, client_id: id }]) {
+            upstream.mockResolvedValueOnce(Response.json(allowed));
+            const result = await worker.fetch(request(grant, marker), review);
+            expect(result.status).toBe(200);
+            expect(
+                (upstream.mock.lastCall?.[1].body as URLSearchParams | undefined)?.get(
+                    'client_secret',
+                ),
+            ).toBe(review.GOOGLE_REVIEW_CLIENT_SECRET);
+            expect(await result.text()).not.toContain(review.GOOGLE_REVIEW_CLIENT_SECRET);
+        }
+    });
+
     it('lists every available service and keeps each access summary on its own page', async () => {
         const pages = informationPages([
             {

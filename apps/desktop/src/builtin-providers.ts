@@ -7,7 +7,7 @@ export type Found = {
     basic?: Provider;
     features?: Feature[];
 };
-type Saved = { scopes: string[]; googleExchange?: 'testing' };
+type Saved = { scopes: string[]; googleExchange?: 'testing' | 'review' };
 
 type Kind = { name: string; summary: string; fields: { account?: Provider[] }[] };
 
@@ -81,7 +81,12 @@ export function accountRequest(found: Found, selected: readonly string[], existi
     const via =
         base.googleExchange &&
         (!existing || existing.googleExchange === base.googleExchange) &&
-        scopes.every((scope) => base.scopes.includes(scope))
+        (base.googleExchange === 'review'
+            ? scopes.includes('https://mail.google.com/') &&
+              scopes.every(
+                  (scope) => base.scopes.includes(scope) || scope === 'https://mail.google.com/',
+              )
+            : scopes.every((scope) => base.scopes.includes(scope)))
             ? base.googleExchange
             : undefined;
     const { googleExchange: _offer, ...provider } = base;

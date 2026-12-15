@@ -3,16 +3,21 @@ import { reject, reply } from './http';
 /**
  * Google issues a Desktop client secret even for PKCE. Only this Worker holds it.
  * There are no cookies, redirects, token storage, request logs or configurable upstreams.
- * Keep test and production deployments separate. This deployment supports identity only.
+ * The public test is identity-only. An independent, temporary reviewer allowlist gates
+ * the production project's demonstration. Removing GOOGLE_REVIEWER closes that route.
  */
 export interface GoogleRegistration {
     readonly GOOGLE_CLIENT_ID: string;
     readonly GOOGLE_CLIENT_SECRET: string;
     readonly GOOGLE_TESTER: string;
+    readonly GOOGLE_REVIEW_CLIENT_ID?: string;
+    readonly GOOGLE_REVIEW_CLIENT_SECRET?: string;
+    readonly GOOGLE_REVIEWER?: string;
 }
 
 const GOOGLE = 'https://oauth2.googleapis.com/token';
 const SCOPES = ['openid', 'email'];
+const MAIL = 'https://mail.google.com/';
 const EMAIL = 'https://www.googleapis.com/auth/userinfo.email';
 const MAX_BODY = 8192;
 
@@ -68,7 +73,7 @@ function isTester(token: string | undefined, env: GoogleRegistration) {
     }
 }
 
-async function exchange(request: Request, env: GoogleRegistration) {
+async function exchange(request: Request, env: GoogleRegistration, review: boolean) {
     if (
         request.headers.get('content-type')?.split(';', 1)[0]?.trim() !==
             'application/x-www-form-urlencoded' ||
@@ -105,7 +110,8 @@ async function exchange(request: Request, env: GoogleRegistration) {
     if (
         !scopes.includes('openid') ||
         !scopes.some((s) => s === EMAIL || s === 'email') ||
-        scopes.some((s) => s !== EMAIL && !SCOPES.includes(s))
+        scopes.includes(MAIL) !== review ||
+        scopes.some((s) => s !== EMAIL && !SCOPES.includes(s) && !(review && s === MAIL))
     )
         return reject(403, 'invalid_scope');
     const access_token = field(result.access_token);
@@ -130,12 +136,33 @@ export async function googleRequest(
     request: Request,
     env: GoogleRegistration,
 ) {
+    const review = request.headers.get('x-sedge-google-review');
+    if (review !== null) {
+        if (
+            review !== 'mail' ||
+            !env.GOOGLE_REVIEW_CLIENT_ID ||
+            !env.GOOGLE_REVIEW_CLIENT_SECRET ||
+            !env.GOOGLE_REVIEWER ||
+            env.GOOGLE_REVIEW_CLIENT_ID === env.GOOGLE_CLIENT_ID
+        )
+            return reject(403, 'access_denied');
+        // No client-selected destinations, identities, permissions or secrets.
+        env = {
+            GOOGLE_CLIENT_ID: env.GOOGLE_REVIEW_CLIENT_ID,
+            GOOGLE_CLIENT_SECRET: env.GOOGLE_REVIEW_CLIENT_SECRET,
+            GOOGLE_TESTER: env.GOOGLE_REVIEWER,
+        };
+    }
     if (
         !env.GOOGLE_CLIENT_ID?.endsWith('.apps.googleusercontent.com') ||
         !env.GOOGLE_CLIENT_SECRET ||
         !env.GOOGLE_TESTER
     )
         return reject(503, 'unavailable');
-    if (endpoint === 'client') return reply({ client_id: env.GOOGLE_CLIENT_ID, scopes: SCOPES });
-    return exchange(request, env);
+    if (endpoint === 'client')
+        return reply({
+            client_id: env.GOOGLE_CLIENT_ID,
+            scopes: review ? [...SCOPES, MAIL] : SCOPES,
+        });
+    return exchange(request, env, review !== null);
 }

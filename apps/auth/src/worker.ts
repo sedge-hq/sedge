@@ -21,7 +21,7 @@ const services = new Map<string, Service>([
             info: {
                 name: 'Google',
                 summary: 'Identity and email address · By invitation',
-                access: 'Shared Google sign-in is available by invitation. It confirms your identity and email address without giving Sedge access to your Gmail messages.',
+                access: 'Shared Google sign-in is available by invitation. It confirms your identity and email address without giving Sedge access to your Gmail messages. A separate review flow is limited to a designated account. It requests full Gmail access to demonstrate mail features. Its tokens can read, send and permanently delete email.',
                 exchange:
                     'To sign you in and keep you connected, this service exchanges a code or refresh token with Google. It checks your email address and returns the tokens to your device without saving them here.',
             },

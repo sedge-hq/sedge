@@ -32,20 +32,21 @@ import shot29 from '../assets/docs/desktop-extension-setup.png';
 import shot30 from '../assets/docs/desktop-extensions.png';
 import shot31 from '../assets/docs/desktop-gallery.png';
 import shot32 from '../assets/docs/desktop-local-models.png';
-import shot33 from '../assets/docs/desktop-manual.png';
-import shot34 from '../assets/docs/desktop-models.png';
-import shot35 from '../assets/docs/desktop-new-chat.png';
-import shot36 from '../assets/docs/desktop-notifications.png';
-import shot37 from '../assets/docs/desktop-onboarding.png';
-import shot38 from '../assets/docs/desktop-overview.png';
-import shot39 from '../assets/docs/desktop-signals.png';
-import shot40 from '../assets/docs/desktop-skills.png';
-import shot41 from '../assets/docs/desktop-workflows.png';
-import shot42 from '../assets/docs/desktop-working.png';
-import shot43 from '../assets/docs/tui-sedge-inbox.svg';
-import shot44 from '../assets/docs/tui-setup.svg';
-import shot45 from '../assets/docs/tui-starters.svg';
-import shot46 from '../assets/docs/tui.svg';
+import shot33 from '../assets/docs/desktop-mailbox.png';
+import shot34 from '../assets/docs/desktop-manual.png';
+import shot35 from '../assets/docs/desktop-models.png';
+import shot36 from '../assets/docs/desktop-new-chat.png';
+import shot37 from '../assets/docs/desktop-notifications.png';
+import shot38 from '../assets/docs/desktop-onboarding.png';
+import shot39 from '../assets/docs/desktop-overview.png';
+import shot40 from '../assets/docs/desktop-signals.png';
+import shot41 from '../assets/docs/desktop-skills.png';
+import shot42 from '../assets/docs/desktop-workflows.png';
+import shot43 from '../assets/docs/desktop-working.png';
+import shot44 from '../assets/docs/tui-sedge-inbox.svg';
+import shot45 from '../assets/docs/tui-setup.svg';
+import shot46 from '../assets/docs/tui-starters.svg';
+import shot47 from '../assets/docs/tui.svg';
 
 /** By file name, as the docs' Markdown names them (`./screenshots/<name>`). */
 export const DOCS_IMAGES: Record<string, typeof shot0> = {
@@ -82,18 +83,19 @@ export const DOCS_IMAGES: Record<string, typeof shot0> = {
     "desktop-extensions.png": shot30,
     "desktop-gallery.png": shot31,
     "desktop-local-models.png": shot32,
-    "desktop-manual.png": shot33,
-    "desktop-models.png": shot34,
-    "desktop-new-chat.png": shot35,
-    "desktop-notifications.png": shot36,
-    "desktop-onboarding.png": shot37,
-    "desktop-overview.png": shot38,
-    "desktop-signals.png": shot39,
-    "desktop-skills.png": shot40,
-    "desktop-workflows.png": shot41,
-    "desktop-working.png": shot42,
-    "tui-sedge-inbox.svg": shot43,
-    "tui-setup.svg": shot44,
-    "tui-starters.svg": shot45,
-    "tui.svg": shot46,
+    "desktop-mailbox.png": shot33,
+    "desktop-manual.png": shot34,
+    "desktop-models.png": shot35,
+    "desktop-new-chat.png": shot36,
+    "desktop-notifications.png": shot37,
+    "desktop-onboarding.png": shot38,
+    "desktop-overview.png": shot39,
+    "desktop-signals.png": shot40,
+    "desktop-skills.png": shot41,
+    "desktop-workflows.png": shot42,
+    "desktop-working.png": shot43,
+    "tui-sedge-inbox.svg": shot44,
+    "tui-setup.svg": shot45,
+    "tui-starters.svg": shot46,
+    "tui.svg": shot47,
 };

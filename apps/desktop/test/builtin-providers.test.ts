@@ -91,6 +91,19 @@ describe('the providers the Add account sheet offers', () => {
         const mail = accountRequest(offer!, [offer!.features![0]!.key]);
         expect(mail.useGoogleExchange).toBeUndefined();
         expect(mail.provider).not.toHaveProperty('googleExchange');
+        const review = { ...offer!, basic: { ...google, googleExchange: 'review' as const } };
+        const mailFeatures = [offer!.features![0]!.key];
+        expect(accountRequest(review, []).useGoogleExchange).toBeUndefined();
+        expect(accountRequest(review, mailFeatures).useGoogleExchange).toBe('review');
+        expect(
+            accountRequest(review, mailFeatures, { scopes: google.scopes }).useGoogleExchange,
+        ).toBeUndefined();
+        expect(
+            accountRequest(review, mailFeatures, {
+                scopes: google.scopes,
+                googleExchange: 'testing',
+            }).useGoogleExchange,
+        ).toBeUndefined();
         const field = { account: [mail.provider] };
         expect(accountAccess({ provider: 'google', scopes: before.provider.scopes }, field)).toBe(
             'missing',

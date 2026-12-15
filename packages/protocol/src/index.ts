@@ -124,7 +124,7 @@ export class UpdateInfo extends Schema.Class<UpdateInfo>('sedge/protocol/UpdateI
 /** Where people sign in with OAuth, and how its tokens behave (the kit's `Provider`). */
 export const ProviderInfo = Schema.Struct({
     /** Offered by the daemon. Only an explicit choice in StartSignIn may use the exchange. */
-    googleExchange: Schema.optional(Schema.Literal('testing')),
+    googleExchange: Schema.optional(Schema.Literals(['testing', 'review'])),
     name: Schema.String,
     title: Schema.String,
     authorize: Schema.String,
@@ -175,7 +175,7 @@ export class FieldInfo extends Schema.Class<FieldInfo>('sedge/protocol/FieldInfo
 
 /** An account signed in to with OAuth, shared by the connections that name it. */
 export class AccountInfo extends Schema.Class<AccountInfo>('sedge/protocol/AccountInfo')({
-    googleExchange: Schema.optional(Schema.Literal('testing')),
+    googleExchange: Schema.optional(Schema.Literals(['testing', 'review'])),
     name: Schema.String,
     provider: Schema.String,
     title: Schema.String,
@@ -1583,7 +1583,7 @@ export class SedgeRpcs extends RpcGroup.make(
         payload: {
             name: Schema.String,
             provider: ProviderInfo,
-            useGoogleExchange: Schema.optional(Schema.Literal('testing')),
+            useGoogleExchange: Schema.optional(Schema.Literals(['testing', 'review'])),
             clientId: Schema.optional(Schema.String),
             clientSecret: Schema.optional(Schema.String),
             /** The kinds it's for, kept with the account to say what it's for. */

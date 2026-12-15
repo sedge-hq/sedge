@@ -8,6 +8,19 @@ const yaml = (globalThis as unknown as { Bun: { YAML: { parse: (text: string) =>
     .YAML;
 
 describe("the docs' pages", () => {
+    it('renders the page title only once above the manual content', async () => {
+        const duplicates = [];
+        for (const file of (await readdir(docs)).filter((name) => name.endsWith('.md'))) {
+            const text = await readFile(join(docs, file), 'utf8');
+            // The layout already renders an h1. Ignore examples like "# zsh" in shell snippets.
+            const body = text
+                .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
+                .replace(/^```[\s\S]*?^```\s*$/gm, '');
+            if (/^#\s+\S/m.test(body)) duplicates.push(file);
+        }
+        expect(duplicates).toEqual([]);
+    });
+
     // The site reads each page's front matter as YAML: an unquoted `: ` in a description is a
     // nested mapping, which fails the site's build and nothing else.
     it('each have front matter the site can read, with a title and a description', async () => {

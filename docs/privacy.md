@@ -3,8 +3,6 @@ title: Privacy
 description: What sedge stores, what your model and connected services can see, and how to remove access and local data.
 ---
 
-# Privacy
-
 sedge runs on your computer. You choose a model, the services to connect and which tasks can run
 while you’re away. sedge sends no usage telemetry. A chat or a background task can still share
 information with the services you choose.
@@ -41,7 +39,13 @@ When you connect Google, sedge uses your email address to identify the account.
   sends the refresh token. The service can see your email address and tokens, checks that you’re
   invited and returns the result to your device. It has no token storage or Worker request logs.
   Cloudflare processes network details such as your IP address to deliver and rate-limit requests.
-  The shared service accepts only identity and email address permissions. It cannot read your inbox.
+  The invitation-only identity test cannot read mail.
+- **Gmail review.** A separate Google registration lets a designated reviewer demonstrate Mail.
+  The same service sees full Gmail tokens during sign-in and automatic renewal. These tokens can
+  read, send and permanently delete messages across the account. Choosing one folder in sedge
+  limits what the signal watches. Google still grants account-wide access. The service checks the
+  reviewer's identity and returns the tokens without storing them. The computer connects to Gmail
+  directly.
 - **Your own registration.** Sign-in and renewal go directly to Google. Use this option for Gmail.
   sedge stores your registration details and tokens on this computer. Only the client secret and
   tokens need the secret store. Keep these details private.

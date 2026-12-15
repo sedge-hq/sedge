@@ -15,6 +15,7 @@ import {
     formFrom,
     isLongHelp,
     isPathField,
+    mainSetting,
     missing,
     updateRequest,
     type FormValues,
@@ -47,9 +48,6 @@ import { run } from './connectors';
 import { askNewAgent } from './new-agent';
 import { PickerButton } from '../picker-button';
 import { Switch } from './settings';
-
-/** Optional settings that are still the main choice, so they show before More settings. */
-const UP_FRONT: Record<string, ReadonlyArray<string>> = { mcp: ['tool', 'arguments'] };
 
 /** The open form: a new connection of `kind`, or `edit` of an existing signal. */
 export const connectForm = signal<{ kind: KindInfo; edit?: ConnectionInfo } | null>(null);
@@ -266,6 +264,8 @@ function McpChoices(props: { field: 'server' | 'tool'; value: string }) {
 function Field(props: { field: FieldInfo }) {
     const f = props.field;
     const value = () => values()?.settings[f.name] ?? '';
+    const kind = connectForm()?.kind.name ?? '';
+    const mailbox = kind === 'mailbox' && f.name === 'folder';
     const long = isLongHelp(f);
     const usable = () => accounts().filter((a) => accountAccess(a, f) === 'ready');
     const needsAccess = () => accounts().filter((a) => accountAccess(a, f) === 'missing');
@@ -286,7 +286,10 @@ function Field(props: { field: FieldInfo }) {
                 text={f.name.replace(/^./, (c) => c.toUpperCase())}
                 optional={f.optional || !!f.instead}
             />
-            <If when={long || f.instead}>
+            <If when={mailbox}>
+                <Help text="Enter a mail folder or Gmail label. Leave this blank to watch your inbox. This choice only limits what this signal watches." />
+            </If>
+            <If when={!mailbox && (long || f.instead)}>
                 <Help
                     text={`${f.description}${f.instead ? ` Or give ${f.instead} instead.` : ''}`}
                 />
@@ -298,11 +301,11 @@ function Field(props: { field: FieldInfo }) {
                         <Input
                             value={value()}
                             masked={f.secret}
-                            placeholder={long ? '' : f.description}
+                            placeholder={mailbox ? 'INBOX' : long ? '' : f.description}
                             onChange={({ value: v }) => setting(f.name, v)}
                             style={{ ...inputStyle(), flex: 1 }}
                         />
-                        <If when={isPathField(f)}>
+                        <If when={isPathField(kind, f)}>
                             <Button
                                 label="Choose"
                                 onPress={() =>
@@ -324,8 +327,8 @@ function Field(props: { field: FieldInfo }) {
                                 options={() =>
                                     usable().map((a) => ({
                                         value: a.name,
-                                        label: a.title,
-                                        detail: a.address ?? a.provider,
+                                        label: a.address ?? a.name,
+                                        detail: a.title + ' · ' + a.name,
                                     }))
                                 }
                                 value={value() || undefined}
@@ -491,9 +494,7 @@ export function ConnectForm() {
     const kind = () => form().kind;
     const editing = () => !!form().edit;
     const signalKind = () => kind().type === 'signal';
-    // What it can't do without, and a choice between two of those; the rest waits under More settings.
-    const isNeeded = (f: FieldInfo) =>
-        !f.optional || !!f.account || !!f.instead || !!UP_FRONT[kind().name]?.includes(f.name);
+    const isNeeded = (f: FieldInfo) => mainSetting(kind().name, f);
     const needed = () => kind().fields.filter(isNeeded);
     const rare = () => kind().fields.filter((f) => !isNeeded(f));
     const title = () =>

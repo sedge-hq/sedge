@@ -60,9 +60,18 @@ export const emptyForm = (kind: KindInfo, taken: string[] = []): FormValues => {
     };
 };
 
+/** Keep the mailbox destination visible when connecting, including for Gmail labels. */
+export const mainSetting = (kind: string, field: FieldInfo) =>
+    !field.optional ||
+    !!field.account ||
+    !!field.instead ||
+    (kind === 'mcp' && (field.name === 'tool' || field.name === 'arguments')) ||
+    (kind === 'mailbox' && field.name === 'folder');
+
 /** A setting that names a folder or file on this computer: it gets a Choose… button. */
-export const isPathField = (field: FieldInfo) =>
+export const isPathField = (kind: string, field: FieldInfo) =>
     !field.secret &&
+    !(kind === 'mailbox' && field.name === 'folder') &&
     (/^(path|folder|dir|directory|root|cwd)$/i.test(field.name) ||
         /^(the|a) (folder|directory)\b/i.test(field.description));
 

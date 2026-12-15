@@ -8,6 +8,8 @@ import {
     GOOGLE_EXCHANGE_NOTICE,
     GOOGLE_EXCHANGE_ACCESS,
     GMAIL_NOTICE,
+    GOOGLE_REVIEW_ACCESS,
+    GOOGLE_REVIEW_NOTICE,
 } from '../../../packages/core/src/account-words';
 import { Clipboard, Image, Scroll, signal, Text, View } from 'nsh';
 import { kindMark, markSource } from './brand';
@@ -472,7 +474,7 @@ function AccessChoice(props: { feature: Feature }) {
     );
 }
 
-function GoogleNotice() {
+function GoogleNotice(props: { mail: boolean }) {
     return (
         <View
             style={{
@@ -487,10 +489,10 @@ function GoogleNotice() {
             <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
                 {GOOGLE_EXCHANGE_TITLE}
             </Text>
-            <Muted>{GOOGLE_EXCHANGE_NOTICE}</Muted>
+            <Muted>{props.mail ? GOOGLE_REVIEW_NOTICE : GOOGLE_EXCHANGE_NOTICE}</Muted>
             <Muted>
-                {GOOGLE_EXCHANGE_ACCESS} Use your own registration below to connect directly to
-                Google.
+                {props.mail ? GOOGLE_REVIEW_ACCESS : GOOGLE_EXCHANGE_ACCESS} Use your own
+                registration below to connect directly to Google.
             </Muted>
             <View style={{ alignSelf: 'flex-start' }}>
                 <Button
@@ -793,14 +795,19 @@ export function AccountSheet() {
                                             <Muted>{notUsedYet(f.provider.name)}</Muted>
                                         </If>
                                         <If
-                                            when={request.provider.scopes.includes(
-                                                'https://mail.google.com/',
-                                            )}
+                                            when={
+                                                !hosted &&
+                                                request.provider.scopes.includes(
+                                                    'https://mail.google.com/',
+                                                )
+                                            }
                                         >
                                             <Muted>{GMAIL_NOTICE}</Muted>
                                         </If>
                                         <If when={hosted}>
-                                            <GoogleNotice />
+                                            <GoogleNotice
+                                                mail={request.useGoogleExchange === 'review'}
+                                            />
                                         </If>
                                         <If when={f.provider.name === 'slack'}>
                                             <Muted>

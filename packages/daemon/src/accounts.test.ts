@@ -69,106 +69,128 @@ describe.each([{ service: microsoft, key: 'SEDGE_MICROSOFT_CLIENT_ID', host: 'lo
 );
 
 describe('the optional Google exchange', () => {
-    it('starts only after choosing the shared route, pins the service, and renews from a reopened home', async () => {
-        vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', 'testing');
-        const real = fetch;
-        const sent: string[] = [];
-        const id = 'test.apps.googleusercontent.com';
-        const base = 'https://auth.sedge.sh/v1/google/';
-        const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-shared-google-')));
-        const secrets = await openSecretStore(paths);
-        const open = () => makeAccounts(paths, secrets, async () => {});
-        let challenge = '';
-        vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-            if (
-                init.redirect !== 'error' ||
-                new Headers(init.headers).get('x-sedge-exchange') !== '1'
-            )
-                throw new Error('Unmarked request');
-            sent.push(input);
-            if (input === base + 'client')
-                return Response.json({ client_id: id, scopes: ['openid', 'email'] });
-            const body = init.body as URLSearchParams;
-            if (
-                input !== base + 'token' ||
-                body.has('client_secret') ||
-                body.get('client_id') !== id
-            )
-                throw new Error('Unexpected destination or credential');
-            if (
-                body.get('grant_type') === 'authorization_code' &&
-                body.get('code') === 'once' &&
-                createHash('sha256')
-                    .update(body.get('code_verifier') ?? '')
-                    .digest('base64url') === challenge
-            )
-                return Response.json({
-                    access_token: 'initial',
-                    refresh_token: 'renew-me',
-                    expires_in: 3600,
-                    scope: 'openid https://www.googleapis.com/auth/userinfo.email',
-                    id_token:
-                        'x.' +
-                        Buffer.from('{"email":"user@example.com"}').toString('base64url') +
-                        '.x',
-                });
-            if (
-                body.get('grant_type') === 'refresh_token' &&
-                body.get('refresh_token') === 'renew-me'
-            )
-                return Response.json({ access_token: 'renewed', expires_in: 3600 });
-            throw new Error('Missing proof or token');
-        });
-        try {
-            const accounts = open();
-            const provider = signInProvider(google());
-            const options = { name: 'home', provider, useGoogleExchange: 'testing' } as const;
-            expect(provider.googleExchange).toBe('testing');
-            expect(
-                signInProvider(google(['https://mail.google.com/'])).googleExchange,
-            ).toBeUndefined();
-            await expect(accounts.start({ name: 'home', provider })).rejects.toThrow(
-                /No client ID/,
-            );
-            for (const change of [
-                { provider: { ...provider, token: 'https://other.example' } },
-                { provider: { ...provider, pkce: false } },
-                { provider: { ...provider, scopes: ['https://mail.google.com/'] } },
-                { clientId: 'own', clientSecret: 'personal' },
-            ])
-                await expect(accounts.start({ ...options, ...change })).rejects.toThrow(/eligible/);
-            expect(sent).toEqual([]);
-            const flow = await accounts.start({
-                ...options,
-                provider: { ...provider, params: { redirect_uri: 'https://other.example' } },
+    it.each(['testing', 'review'] as const)(
+        'pins the chosen %s route and renews from a reopened home',
+        async (mode) => {
+            vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', mode);
+            const mail = 'https://mail.google.com/';
+            const extras = mode === 'review' ? [mail] : [];
+            const real = fetch;
+            const sent: string[] = [];
+            const id = 'test.apps.googleusercontent.com';
+            const base = 'https://auth.sedge.sh/v1/google/';
+            const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-shared-google-')));
+            const secrets = await openSecretStore(paths);
+            const open = () => makeAccounts(paths, secrets, async () => {});
+            let challenge = '';
+            vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+                if (
+                    init.redirect !== 'error' ||
+                    new Headers(init.headers).get('x-sedge-exchange') !== '1' ||
+                    new Headers(init.headers).get('x-sedge-google-review') !==
+                        (mode === 'review' ? 'mail' : null)
+                )
+                    throw new Error('Unmarked request');
+                sent.push(input);
+                if (input === base + 'client')
+                    return Response.json({ client_id: id, scopes: ['openid', 'email', ...extras] });
+                const body = init.body as URLSearchParams;
+                if (
+                    input !== base + 'token' ||
+                    body.has('client_secret') ||
+                    body.get('client_id') !== id
+                )
+                    throw new Error('Unexpected destination or credential');
+                if (
+                    body.get('grant_type') === 'authorization_code' &&
+                    body.get('code') === 'once' &&
+                    createHash('sha256')
+                        .update(body.get('code_verifier') ?? '')
+                        .digest('base64url') === challenge
+                )
+                    return Response.json({
+                        access_token: 'initial',
+                        refresh_token: 'renew-me',
+                        expires_in: 3600,
+                        scope: [
+                            'openid',
+                            'https://www.googleapis.com/auth/userinfo.email',
+                            ...extras,
+                        ].join(' '),
+                        id_token:
+                            'x.' +
+                            Buffer.from('{"email":"user@example.com"}').toString('base64url') +
+                            '.x',
+                    });
+                if (
+                    body.get('grant_type') === 'refresh_token' &&
+                    body.get('refresh_token') === 'renew-me'
+                )
+                    return Response.json({ access_token: 'renewed', expires_in: 3600 });
+                throw new Error('Missing proof or token');
             });
-            const url = new URL(flow.url);
-            expect(url.origin).toBe('https://accounts.google.com');
-            expect(url.searchParams.get('scope')).toBe('openid email');
-            expect(url.searchParams.get('client_id')).toBe(id);
-            expect(url.searchParams.get('code_challenge_method')).toBe('S256');
-            challenge = url.searchParams.get('code_challenge')!;
-            const callback = new URL(url.searchParams.get('redirect_uri')!);
-            expect(callback.hostname).toBe('127.0.0.1');
-            callback.searchParams.set('state', url.searchParams.get('state')!);
-            callback.searchParams.set('code', 'once');
-            expect(await (await real(callback)).text()).toContain('Signed in');
-            const { entry } = await accounts.finish(flow.id);
-            expect(entry).toMatchObject({ address: 'user@example.com', googleExchange: 'testing' });
-            expect(JSON.stringify(await loadConfig(paths))).not.toMatch(
-                /renew-me|initial|code_verifier/,
-            );
-            expect(await open().accessToken('home', ['email'])).toBe('renewed');
-            expect(sent).toEqual([base + 'client', base + 'token', base + 'token']);
-            await expect(open().start({ name: 'other', provider })).rejects.toThrow(/No client ID/);
-            vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', '');
-            await expect(open().accessToken('home', ['email'])).rejects.toThrow(/unavailable/);
-            expect(sent).toHaveLength(3);
-        } finally {
-            vi.unstubAllGlobals();
-            vi.unstubAllEnvs();
-        }
-    });
+            try {
+                const accounts = open();
+                const provider = signInProvider(google(extras));
+                const options = { name: 'home', provider, useGoogleExchange: mode } as const;
+                expect(provider.googleExchange).toBe(mode);
+                expect(
+                    signInProvider(google(['https://www.googleapis.com/auth/drive']))
+                        .googleExchange,
+                ).toBeUndefined();
+                await expect(accounts.start({ name: 'home', provider })).rejects.toThrow(
+                    /No client ID/,
+                );
+                for (const change of [
+                    { provider: { ...provider, token: 'https://other.example' } },
+                    { provider: { ...provider, pkce: false } },
+                    { provider: google(mode === 'review' ? [] : [mail]) },
+                    {
+                        useGoogleExchange:
+                            mode === 'testing' ? ('review' as const) : ('testing' as const),
+                    },
+                    { clientId: 'own', clientSecret: 'personal' },
+                ])
+                    await expect(accounts.start({ ...options, ...change })).rejects.toThrow(
+                        /eligible/,
+                    );
+                expect(sent).toEqual([]);
+                const flow = await accounts.start({
+                    ...options,
+                    provider: { ...provider, params: { redirect_uri: 'https://other.example' } },
+                });
+                const url = new URL(flow.url);
+                expect(url.origin).toBe('https://accounts.google.com');
+                expect(url.searchParams.get('scope')).toBe(
+                    ['openid', 'email', ...extras].join(' '),
+                );
+                expect(url.searchParams.get('client_id')).toBe(id);
+                expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+                challenge = url.searchParams.get('code_challenge')!;
+                const callback = new URL(url.searchParams.get('redirect_uri')!);
+                expect(callback.hostname).toBe('127.0.0.1');
+                callback.searchParams.set('state', url.searchParams.get('state')!);
+                callback.searchParams.set('code', 'once');
+                expect(await (await real(callback)).text()).toContain('Signed in');
+                const { entry } = await accounts.finish(flow.id);
+                expect(entry).toMatchObject({ address: 'user@example.com', googleExchange: mode });
+                expect(JSON.stringify(await loadConfig(paths))).not.toMatch(
+                    /renew-me|initial|code_verifier/,
+                );
+                expect(await open().accessToken('home', ['email'])).toBe('renewed');
+                expect(sent).toEqual([base + 'client', base + 'token', base + 'token']);
+                await expect(open().start({ name: 'other', provider })).rejects.toThrow(
+                    /No client ID/,
+                );
+                vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', '');
+                await expect(open().accessToken('home', ['email'])).rejects.toThrow(/unavailable/);
+                expect(sent).toHaveLength(3);
+            } finally {
+                vi.unstubAllGlobals();
+                vi.unstubAllEnvs();
+            }
+        },
+    );
 });
 
 describe('a shared GitHub registration', () => {

@@ -25,7 +25,7 @@ interface Stored {
     readonly refreshToken?: string;
     readonly accessToken?: string;
     readonly clientSecret?: string;
-    readonly googleExchange?: 'testing';
+    readonly googleExchange?: 'testing' | 'review';
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -59,9 +59,13 @@ export const signInProvider = (source: ProviderInfo): ProviderInfo => {
     if (!builtin || provider.authorize !== builtin.authorize || provider.token !== builtin.token)
         return provider;
     if (builtin.name === 'google') {
-        return process.env.SEDGE_GOOGLE_EXCHANGE === 'testing' &&
-            supportsGoogleExchange(builtin.scopes)
-            ? { ...builtin, googleExchange: 'testing' }
+        const mode = process.env.SEDGE_GOOGLE_EXCHANGE;
+        if (mode !== 'testing' && mode !== 'review') return provider;
+        // A basic Google entry advertises the review option so Mail can be selected.
+        // Starting a review exchange still requires explicit mail access.
+        return supportsGoogleExchange(builtin.scopes, mode) ||
+            (mode === 'review' && supportsGoogleExchange(builtin.scopes))
+            ? { ...builtin, googleExchange: mode }
             : provider;
     }
     const clientId = process.env.SEDGE_MICROSOFT_CLIENT_ID?.trim();
@@ -145,7 +149,7 @@ export const makeAccounts = (
                 (saved.googleExchange &&
                     (process.env.SEDGE_GOOGLE_EXCHANGE !== saved.googleExchange ||
                         entry.provider !== 'google' ||
-                        !supportsGoogleExchange(entry.scopes)))
+                        !supportsGoogleExchange(entry.scopes, saved.googleExchange)))
             )
                 throw new Error(
                     'Shared Google sign-in is unavailable for this account. Sign in again with your own registration.',
@@ -198,7 +202,7 @@ export const makeAccounts = (
     const start = (input: {
         readonly name: string;
         readonly provider: ProviderInfo;
-        readonly useGoogleExchange?: 'testing' | undefined;
+        readonly useGoogleExchange?: 'testing' | 'review' | undefined;
         readonly clientId?: string | undefined;
         readonly clientSecret?: string | undefined;
         readonly for?: ReadonlyArray<string> | undefined;
@@ -234,7 +238,7 @@ export const makeAccounts = (
                 (provider.googleExchange !== hosted ||
                     input.clientId ||
                     input.clientSecret ||
-                    !supportsGoogleExchange(scopes) ||
+                    !supportsGoogleExchange(scopes, hosted) ||
                     (existing && existing.googleExchange !== hosted))
             )
                 throw new Error(
@@ -248,7 +252,7 @@ export const makeAccounts = (
                       ([, entry]) => sameService(entry) && !entry.googleExchange,
                   );
             const client: Client | undefined = hosted
-                ? await googleExchangeClient(scopes)
+                ? await googleExchangeClient(scopes, hosted)
                 : input.clientId
                   ? { clientId: input.clientId, clientSecret: input.clientSecret }
                   : !existing && provider.clientId

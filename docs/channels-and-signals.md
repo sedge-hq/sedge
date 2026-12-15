@@ -484,11 +484,16 @@ works too.
   and you answer with the number or the word. Mail it took is marked read; the rest of a shared
   mailbox is left alone, and so are auto-replies, so an out-of-office can't start a loop.
 - **`mailbox`** is a signal: each new mail in a folder (`INBOX` by default) wakes the agent with its
-  sender, subject and text. It only looks (mail stays unread) and starts with what arrives after
+  sender, subject and text. In **Signals › New signal › Mailbox**, choose the account by its
+  address and type the mail folder or Gmail label into **Folder**. Leaving it blank watches your
+  inbox. That choice limits the signal. It does not narrow Google's account-wide permission.
+  The signal leaves mail unread and starts with what arrives after
   you connect it. Set `attachments` to keep them for the agent to open. Its actions send mail,
   reply, file a mail away and mark it. Mail is outside content like any signal's, so "file the
   newsletters" and "tell me when Ada writes" are things you ask for, and replies go through your
   permissions.
+
+![Mailbox setup with the Gmail label Garden notices in the Folder field](./screenshots/desktop-mailbox.png)
 
 ## Calendars
 

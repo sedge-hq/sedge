@@ -199,11 +199,15 @@ with fixed upstream URLs. Keep registration secrets in the Worker's encrypted bi
 - `GET /v1/google/client` supplies the public Desktop ID and allowed scopes. `POST /v1/google/token`
   handles the code with PKCE and subsequent refreshes. Both use the native client’s exchange header.
   The Worker checks the returned identity and permissions before returning tokens.
-- The daemon offers this route only with `SEDGE_GOOGLE_EXCHANGE=testing`. The user must opt in.
-  The registration is for invited identity tests only. A personal registration always talks directly
-  to Google. Gmail’s [mail scope](https://developers.google.com/workspace/gmail/api/auth/scopes) is
-  restricted. Keep it out of this service. Use a separate project and complete Google’s required
-  [verification](https://developers.google.com/identity/protocols/oauth2/policies) before public use.
+- Set `SEDGE_GOOGLE_EXCHANGE=testing` on the daemon to offer an identity test by invitation.
+  Users must choose the service. Personal registrations always talk directly to Google.
+- The Gmail demonstration uses a separate Google project. Set `SEDGE_GOOGLE_EXCHANGE=review`
+  on an isolated daemon and supply the Worker's encrypted `GOOGLE_REVIEW_CLIENT_ID`,
+  `GOOGLE_REVIEW_CLIENT_SECRET` and `GOOGLE_REVIEWER` bindings. Only that verified account can
+  use this flow, which requires explicit mail access. Use synthetic data. Revoke the demo grant
+  and remove `GOOGLE_REVIEWER` after recording. Keep the restricted [mail permission](https://developers.google.com/workspace/gmail/api/auth/scopes)
+  closed to public use until Google completes
+  [verification](https://developers.google.com/identity/protocols/oauth2/policies).
 
 Use Cloudflare Workers Builds with the `sedge-google-exchange` Worker, `main` branch and `apps/auth`
 root. Run `bun run typecheck && bun run test` before `bun run wrangler deploy`. Keep preview builds,

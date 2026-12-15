@@ -26,25 +26,37 @@ export interface Client {
     readonly clientId: string;
     readonly clientSecret?: string | undefined;
     /** Only for the shared Google registration the user explicitly chose at sign-in. */
-    readonly googleExchange?: 'testing' | undefined;
+    readonly googleExchange?: 'testing' | 'review' | undefined;
 }
 
 const exchange = 'https://auth.sedge.sh/v1/google';
-const sharedHeaders = { 'x-sedge-exchange': '1' };
+const sharedHeaders = (mode: NonNullable<Client['googleExchange']>) => ({
+    'x-sedge-exchange': '1',
+    ...(mode === 'review' ? { 'x-sedge-google-review': 'mail' } : {}),
+});
 const identity = google();
+const mail = 'https://mail.google.com/';
 
-export const supportsGoogleExchange = (scopes: readonly string[]) =>
-    scopes.every((scope) => identity.scopes.includes(scope));
+/** The isolated review route requires the mail permission and accepts no other extras. */
+export const supportsGoogleExchange = (
+    scopes: readonly string[],
+    mode: Client['googleExchange'] = 'testing',
+) =>
+    (mode === 'testing' || (mode === 'review' && scopes.includes(mail))) &&
+    scopes.every(
+        (scope) => identity.scopes.includes(scope) || (mode === 'review' && scope === mail),
+    );
 
 /** Resolve only a public ID, after the user chooses this route. Keep the browser URL,
  * token endpoint, scopes and PKCE parameters independent of the discovery response. */
-export async function googleExchangeClient(scopes: readonly string[]): Promise<Client> {
-    if (!supportsGoogleExchange(scopes))
-        throw new Error(
-            'Shared Google sign-in currently supports identity only. Use your own Google registration for other permissions.',
-        );
+export async function googleExchangeClient(
+    scopes: readonly string[],
+    mode: NonNullable<Client['googleExchange']> = 'testing',
+): Promise<Client> {
+    if (!supportsGoogleExchange(scopes, mode))
+        throw new Error('Use your own Google registration for these permissions.');
     const result = await fetch(exchange + '/client', {
-        headers: sharedHeaders,
+        headers: sharedHeaders(mode),
         redirect: 'error',
         signal: AbortSignal.timeout(15_000),
     })
@@ -62,7 +74,7 @@ export async function googleExchangeClient(scopes: readonly string[]): Promise<C
         throw new Error(
             'Shared Google sign-in is unavailable. Try again later or use your own Google registration.',
         );
-    return { clientId: result.client_id, googleExchange: 'testing' };
+    return { clientId: result.client_id, googleExchange: mode };
 }
 
 const base64url = (data: Buffer) => data.toString('base64url');
@@ -175,14 +187,19 @@ const tokenRequest = async (
     signal?: AbortSignal,
     via?: Client['googleExchange'],
 ): Promise<Tokens> => {
-    if (via && (via !== 'testing' || provider.token !== identity.token || 'client_secret' in form))
+    if (
+        via &&
+        ((via !== 'testing' && via !== 'review') ||
+            provider.token !== identity.token ||
+            'client_secret' in form)
+    )
         throw new Error('Shared Google sign-in can only use the registered Google app.');
     const response = await fetch(via ? exchange + '/token' : provider.token, {
         method: 'POST',
         headers: {
             'content-type': 'application/x-www-form-urlencoded',
             accept: 'application/json',
-            ...(via ? sharedHeaders : {}),
+            ...(via ? sharedHeaders(via) : {}),
         },
         body: new URLSearchParams(form),
         redirect: 'error',
@@ -406,10 +423,10 @@ export const startSignIn = (
             provider.authorize !== identity.authorize ||
             provider.token !== identity.token ||
             client.clientSecret ||
-            !supportsGoogleExchange(provider.scopes)
+            !supportsGoogleExchange(provider.scopes, client.googleExchange)
         )
-            throw new Error('Use shared Google sign-in only for Google identity.');
-        provider = identity;
+            throw new Error('Use a Google registration that supports these permissions.');
+        provider = client.googleExchange === 'review' ? google([mail]) : identity;
     }
     const state = base64url(randomBytes(24));
     const verifier = base64url(randomBytes(48));

@@ -3,8 +3,6 @@ title: Accounts and sign-in
 description: Sign in to Google, Microsoft, GitHub, Slack or any OAuth 2 service once, and let channels and signals share the account.
 ---
 
-# Accounts and sign-in
-
 Some services don't take a password from apps like sedge: Outlook.com and Microsoft 365 only let in
 apps that sign in through Microsoft, and Google, GitHub and Slack prefer it to a pasted token. For
 those, you sign in to an **account** in your browser, and the channels and signals that need it name
@@ -59,9 +57,12 @@ Register the address below exactly as written.
 
 [auth.sedge.sh](https://auth.sedge.sh/) lists the services whose sign-in goes through sedge.
 The [Google page](https://auth.sedge.sh/google) explains the connection. Start in **Connectors ›
-Accounts › Google** or ask to sign in from an interactive chat. The shared option appears only for
-an [invitation-only test](./configuration.md#environment-variables) and confirms your identity and
-email address. It cannot read Gmail.
+Accounts › Google** or ask to sign in from an interactive chat. The [invitation-only test](./configuration.md#environment-variables)
+confirms your identity and email address. It cannot read Gmail.
+
+A separate review setup lets a designated account demonstrate Mail. If you see a full Gmail
+access warning, the service will handle tokens that can read, send and permanently delete
+messages across your mailbox. This route is closed to general use.
 
 **Before you continue**, know that sedge’s server can see the sign-in code, email address and tokens
 when you sign in and the tokens when they renew automatically. It passes the result to your computer

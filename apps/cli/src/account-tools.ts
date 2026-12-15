@@ -3,6 +3,8 @@ import {
     GOOGLE_EXCHANGE_NOTICE,
     GOOGLE_EXCHANGE_ACCESS,
     GMAIL_NOTICE,
+    GOOGLE_REVIEW_ACCESS,
+    GOOGLE_REVIEW_NOTICE,
     permissionPoints,
 } from '@sedge-hq/core';
 import { confirmChange } from './chat-permissions';
@@ -255,7 +257,10 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                 !!provider.googleExchange &&
                 !params.custom &&
                 (!existing || existing.googleExchange === provider.googleExchange) &&
-                scopes.every((s) => s === 'openid' || s === 'email');
+                (provider.googleExchange === 'review' ? gmail : !gmail) &&
+                scopes.every(
+                    (s) => s === 'openid' || s === 'email' || s === 'https://mail.google.com/',
+                );
             let useGoogleExchange = false;
             let bringClient = false;
             if (canShare) {
@@ -272,8 +277,8 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                 const choice = await ctx.ui.select(
                     [
                         GOOGLE_EXCHANGE_TITLE,
-                        GOOGLE_EXCHANGE_NOTICE,
-                        GOOGLE_EXCHANGE_ACCESS,
+                        gmail ? GOOGLE_REVIEW_NOTICE : GOOGLE_EXCHANGE_NOTICE,
+                        gmail ? GOOGLE_REVIEW_ACCESS : GOOGLE_EXCHANGE_ACCESS,
                         'Your own registration connects directly to Google.',
                         'How this works · https://auth.sedge.sh/google',
                     ].join('\n'),
@@ -299,7 +304,7 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                               ]
                             : []),
                         permissionPoints(scopes, provider.name),
-                        ...(gmail ? [GMAIL_NOTICE] : []),
+                        ...(gmail && !useGoogleExchange ? [GMAIL_NOTICE] : []),
                         'Your browser opens for you to sign in. sedge keeps the sign-in in your keychain and never shows the conversation a token.',
                     ].join('\n'),
                 ));
@@ -312,7 +317,9 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                             name: params.name,
                             provider,
                             ...client,
-                            ...(useGoogleExchange ? { useGoogleExchange: 'testing' as const } : {}),
+                            ...(useGoogleExchange && provider.googleExchange
+                                ? { useGoogleExchange: provider.googleExchange }
+                                : {}),
                             ...(found.kinds.length ? { for: [...found.kinds] } : {}),
                         })
                         .pipe(Effect.result),

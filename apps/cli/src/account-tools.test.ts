@@ -89,12 +89,31 @@ describe('choosing access in a chat', () => {
             fields: [{ account: [remaining('https://www.googleapis.com/auth/calendar.readonly')] }],
         },
     ];
-    async function choose(option: number, forKinds?: string[], interactive = true) {
+    async function choose(option: number, forKinds?: string[], interactive = true, review = false) {
         const tools: Tool[] = [];
         const prompts: string[] = [];
         const started: unknown[] = [];
         const client = {
-            Kinds: () => Effect.succeed(installed),
+            Kinds: () =>
+                Effect.succeed(
+                    review
+                        ? [
+                              {
+                                  name: 'mailbox',
+                                  fields: [
+                                      {
+                                          account: [
+                                              {
+                                                  ...remaining('https://mail.google.com/'),
+                                                  googleExchange: 'review',
+                                              },
+                                          ],
+                                      },
+                                  ],
+                              },
+                          ]
+                        : installed,
+                ),
             Accounts: () => Effect.succeed([]),
             AccountProviders: () => Effect.succeed([google]),
             StartSignIn: (input: unknown) => {
@@ -155,5 +174,14 @@ describe('choosing access in a chat', () => {
             },
         ]);
         expect(mail.started[0]).not.toHaveProperty('useGoogleExchange');
+    });
+    it('presents the full mail warning before a reviewer opts in and lets them cancel', async () => {
+        const mail = await choose(0, ['mailbox'], true, true);
+        expect(mail.prompts).toContain('automatic renewal');
+        expect(mail.prompts).toContain('permanently delete');
+        expect(mail.prompts).not.toContain('requires a Google Desktop app of your own');
+        expect(mail.started[0]).toHaveProperty('useGoogleExchange', 'review');
+        expect((await choose(2, ['mailbox'], true, true)).started).toEqual([]);
+        expect((await choose(0, ['mailbox'], false, true)).started).toEqual([]);
     });
 });

@@ -228,7 +228,7 @@ for (let i = 0; ; i++) {
 await Bun.sleep(1500);
 log('daemon up');
 
-for (const pkg of ['local', 'github', 'telegram']) {
+for (const pkg of ['local', 'github', 'telegram', 'mail']) {
     const install = Bun.spawnSync([...cli, 'install', join(repo, 'packages', pkg)], { env });
     if (install.exitCode !== 0)
         throw new Error(`installing ${pkg} failed: ${install.stderr.toString()}`);
@@ -508,6 +508,12 @@ await shot('overview', { screen: 'overview' });
 await shot('approval', { screen: 'conversations', thread: 'agent:ci' });
 await shot('approvals', { tab: 'Approvals' });
 await shot('signals', { screen: 'signals', connectForm: { kind: 'files' } }, 4);
+await command({ connectForm: false }, 1);
+await shot(
+    'mailbox',
+    { screen: 'signals', connectForm: { kind: 'mailbox', settings: { folder: 'Garden notices' } } },
+    3,
+);
 await command({ connectForm: false }, 1);
 // SHOTS_CHECK=1: a look at what the docs don't show (the edit form, Named values), into /tmp only.
 if (process.env.SHOTS_CHECK) {
