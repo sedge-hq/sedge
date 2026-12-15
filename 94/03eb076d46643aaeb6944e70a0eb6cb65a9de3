@@ -1,0 +1,51 @@
+apps/desktop/src/open-tabs.tsx
+  s_67cd6580727af5::t_9f41247de8aaf6 161-162
+apps/desktop/src/sidebar.tsx
+  s_67cd6580727af5::t_9f41247de8aaf6 38,1443,1446-1449,1558-1559,1571-1578,1597-1606,1608-1613,1615-1616,1842
+  s_67cd6580727af5::t_e96b890dd5e5c1 1607,1614
+apps/desktop/sidebar-test-app.tsx
+  s_67cd6580727af5::t_8595a83059ce46 1,15-18,20,53-54
+  s_67cd6580727af5::t_53d2be5278c366 19
+apps/desktop/src/tab-list.ts
+  s_67cd6580727af5::t_f2d3a915e32249 105-110,115-121
+  s_67cd6580727af5::t_2a958040e9d2f9 111-114
+docs/desktop.md
+  s_67cd6580727af5::t_340703d4600364 217
+  s_67cd6580727af5::t_9f41247de8aaf6 216
+  s_67cd6580727af5::t_f2d3a915e32249 218
+apps/desktop/test/ui/sidebar.test.tsx
+  s_67cd6580727af5::t_8595a83059ce46 174-175,178,181,187,190-215,225,235
+apps/desktop/scripts/screenshots.ts
+  s_67cd6580727af5::t_340703d4600364 577-578,580-581
+  s_67cd6580727af5::t_6e7bc4afbebf20 579
+apps/desktop/src/tab-list.test.ts
+  s_67cd6580727af5::t_f2d3a915e32249 22-29
+docs/apps.md
+  s_67cd6580727af5::t_340703d4600364 75
+  s_67cd6580727af5::t_9f41247de8aaf6 121,137-139
+skills/sedge-apps/SKILL.md
+  s_67cd6580727af5::t_9f41247de8aaf6 18,69
+apps/desktop/App.tsx
+  s_67cd6580727af5::t_340703d4600364 102,970,1045
+.changeset/pinned-tiles.md
+  s_67cd6580727af5::t_f6017f68e51af1 1-4
+  s_67cd6580727af5::t_85452b50387670 5
+apps/desktop/src/tabs.ts
+  s_67cd6580727af5::t_f2d3a915e32249 350
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9403eb076d46643aaeb6944e70a0eb6cb65a9de3",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
