@@ -1,0 +1,47 @@
+.changeset/site-and-mentions.md
+  s_67cd6580727af5::t_dc54288740df0e 8
+packages/protocol/src/connector-catalog.test.ts
+  s_67cd6580727af5::t_dc54288740df0e 7,39-40,58,65,72
+  s_67cd6580727af5::t_11bf02d42a17c4 59-64,66-71,73-74
+  s_67cd6580727af5::t_cc98ae790618ce 75
+packages/protocol/src/connector-catalog.ts
+  s_67cd6580727af5::t_676054428148bb 19-20,180,330-337,463-472,623-627,632-636,639,644,650-660,690
+  s_67cd6580727af5::t_e2a7c0bb208a53 661-668,677,728,734-743
+apps/desktop/src/screens/connectors.tsx
+  s_67cd6580727af5::t_1a64fc77d1e118 368,386
+apps/desktop/src/connect-words.ts
+  s_67cd6580727af5::t_1a64fc77d1e118 10,57,63
+apps/desktop/test/ui/journey.test.tsx
+  s_67cd6580727af5::t_1a64fc77d1e118 267
+apps/desktop/src/screens/connect-form.tsx
+  s_67cd6580727af5::t_1a64fc77d1e118 75,82,791,795,811,907
+  s_67cd6580727af5::t_6bacf0bd47e1bf 908,983
+apps/cli/src/connectors.test.ts
+  s_67cd6580727af5::t_dc54288740df0e 85,88
+  s_67cd6580727af5::t_11bf02d42a17c4 17,57-66,71-84,86-87
+  s_67cd6580727af5::t_204aa452c786a2 89
+apps/desktop/test/connect-words.test.ts
+  s_67cd6580727af5::t_dc54288740df0e 52-54
+  s_67cd6580727af5::t_11bf02d42a17c4 28-51
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_dc54288740df0e 22-26
+apps/cli/src/connectors.ts
+  s_67cd6580727af5::t_1a64fc77d1e118 17,42,62-67
+  s_67cd6580727af5::t_223cbc42f32933 68-70,156,164-167,328-330,381
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbcfb2c48ba45e0d39a257dc89efd508f9556a9a",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
