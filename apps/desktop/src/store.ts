@@ -62,12 +62,20 @@ export type ConnectionInfo = {
     status: string;
     running: boolean;
     instruction: string | null;
+    remember?: string | null;
+    reaction?: {
+        send?: string;
+        set?: Record<string, unknown>;
+        run?: string;
+        wake?: boolean;
+    } | null;
     match?: string | null;
     ignore?: string | null;
     batch?: string | null;
     when?: string | null;
     throttle?: string | null;
     debounce?: string | null;
+    once?: boolean;
     triage?: boolean;
     labels?: string[];
     thread?: string | null;
@@ -77,6 +85,8 @@ export type ConnectionInfo = {
 };
 /** A setting a kind takes (the protocol's FieldInfo). */
 export type FieldInfo = {
+    input?: 'number' | 'flag' | 'list';
+    choices?: string[];
     name: string;
     description: string;
     secret: boolean;

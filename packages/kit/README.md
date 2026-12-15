@@ -46,4 +46,9 @@ the agent asks (`actions`: publish, post), and hand over files that came in (`ki
 [The kit](https://github.com/sedge-hq/sedge/blob/main/docs/kit.md), and
 [`@sedge-hq/telegram`](https://www.npmjs.com/package/@sedge-hq/telegram) is a complete channel.
 
+Use `field.oneOf`, `field.number`, `field.list` and `field.flag` so the desktop and terminal can
+offer the right input. Add `validate(settings)` to catch mistakes before a connection is saved.
+Throw an error telling the user how to fix it. Only check public settings here. Network calls
+and credential checks belong in `connect` or `watch`.
+
 MIT

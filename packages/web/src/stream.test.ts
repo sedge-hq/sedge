@@ -79,6 +79,69 @@ describe('stream', () => {
         expect(memo.get('lastEventId')).toBe('2');
     });
 
+    it('does not skip later events in a chunk when the stream stops during delivery', async () => {
+        const { host, happened, memo } = fakeHost();
+        const server = Bun.serve({
+            port: 0,
+            fetch: () =>
+                new Response('id: 11\ndata: apple\n\nid: 12\ndata: pear\n\n', {
+                    headers: { 'content-type': 'text/event-stream' },
+                }),
+        });
+        const pending = Promise.withResolvers<void>();
+        const running = stream.start(
+            { url: server.url.href },
+            {
+                ...host,
+                happened: async (h) => {
+                    await host.happened(h);
+                    if (h.key === 'id:12') await pending.promise;
+                },
+            },
+        );
+        try {
+            await until(() => happened.length === 2);
+            expect(happened.map((h) => h.key)).toEqual(['id:11', 'id:12']);
+            expect(memo.get('lastEventId')).toBe('11');
+        } finally {
+            pending.resolve();
+            await running.stop();
+            void server.stop(true);
+        }
+    });
+
+    it('announces a sustained outage once, then a recovery without leaking the stream address', async () => {
+        const { host, happened } = fakeHost();
+        let step = 0;
+        const streamReply = (data: string) =>
+            new Response(data, { headers: { 'content-type': 'text/event-stream' } });
+        const server = Bun.serve({
+            port: 0,
+            fetch: () => {
+                step++;
+                if (step === 1) return streamReply('retry: 100\n\nevent: ping\ndata: start\n\n');
+                if (step < 6) return new Response('offline', { status: 503 });
+                return streamReply('event: ping\ndata: healthy\n\n');
+            },
+        });
+        const running = stream.start(
+            { url: server.url.href + 'news?token={token}', token: 'hidden', outages: true },
+            host,
+        );
+        try {
+            await until(() => happened.length >= 2);
+            expect(happened.map((h) => h.details)).toEqual([
+                { event: 'down', host: server.url.host, failures: 3 },
+                { event: 'up', host: server.url.host },
+            ]);
+            expect(JSON.stringify(happened)).not.toContain('token');
+            expect(step).toBeGreaterThanOrEqual(6);
+        } finally {
+            await running.stop();
+            void server.stop(true);
+        }
+    });
+
     it('sends the token and the hello messages on a WebSocket, and reports what comes back', async () => {
         const got: Array<string> = [];
         let auth: string | null = null;

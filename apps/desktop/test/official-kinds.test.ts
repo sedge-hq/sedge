@@ -59,7 +59,27 @@ it('what is installed is used, what is not is fetched, and your own kinds are th
         ['Discord', 'discord'],
         ['ntfy', 'ntfy'],
         ['Email', 'mail'],
+        ['Matrix', 'web'],
+        ['Zulip', 'web'],
+        ['Mattermost', 'web'],
+        ['Rocket.Chat', 'web'],
         ['pager', 'here'],
     ]);
     expect(choices[1]!.summary).toBe('a newer description');
+});
+
+it('gives each connector a working package link and every signal a filter reference in the manual', async () => {
+    const page = await readFile(join(packages, '..', 'docs', 'channels-and-signals.md'), 'utf8');
+    const [kinds, filters] = page.split('### Details for filters');
+    const lines = kinds!.split('\n').map((line) => line.split('|').map((s) => s.trim()));
+    for (const kind of OFFICIAL_KINDS) {
+        const key = '`' + kind.name + '`';
+        const row = lines.find((cells) => cells[2] === key);
+        expect(row, kind.name).toHaveLength(6);
+        expect(row?.[4]).toContain('packages/' + kind.package + ')');
+        if (kind.type === 'signal')
+            expect(filters!.split('\n').some((line) => line.split('|')[1]?.includes(key))).toBe(
+                true,
+            );
+    }
 });

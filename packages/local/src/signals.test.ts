@@ -7,7 +7,14 @@ import files, { settled } from './files';
 import { mac, neighbours, presence, type Machine as PresenceMachine } from './presence';
 import type { Ran } from './run';
 import syslog, { framer, parseSyslog } from './syslog';
-import { macPower, system, type Machine as SystemMachine, windowsPower } from './system';
+import {
+    activeApps,
+    look,
+    macPower,
+    system,
+    type Machine as SystemMachine,
+    windowsPower,
+} from './system';
 
 const fakeHost = () => {
     const memo = new Map<string, string>();
@@ -343,6 +350,121 @@ describe('presence', () => {
 });
 
 describe('system', () => {
+    it('compares names across operating systems without matching helpers or partial names', () => {
+        const apps = ['Sedge', 'Zoom', 'Spotify', 'Safari', 'Mail'];
+        expect(
+            activeApps(
+                apps,
+                '/Applications/Safari.app/Contents/MacOS/Safari\n/Applications/zoom.us.app/Contents/MacOS/Zoom\n/Applications/Mail.app/Contents/Frameworks/MailHelper',
+                'darwin',
+            ),
+        ).toEqual(['Zoom', 'Safari']);
+        expect(activeApps(apps, 'COMMAND\nspotify\nmy-mail\nzoom-helper', 'linux')).toEqual([
+            'Spotify',
+        ]);
+        expect(activeApps(apps, '"SEDGE.EXE","589"\n"MailHelper.exe","4"', 'win32')).toEqual([
+            'Sedge',
+        ]);
+    });
+    it('spots drives appearing and disappearing without listing their files or reporting failed checks as removals', async () => {
+        const base = '20 1 0:9 / / rw - tmpfs tmpfs rw';
+        const cases = [
+            [
+                'darwin',
+                '/dev/test on / (apfs, local)',
+                '//secret.host/share on /Volumes/Family photos (smbfs, nodev)',
+                '/Volumes/Family photos',
+            ],
+            [
+                'linux',
+                base,
+                '23 1 8:65 / /run/media/demo/Family\\040photos rw - ext4 /dev/sdz1 rw',
+                '/run/media/demo/Family photos',
+            ],
+            ['win32', 'C:\\', 'D:\\', 'D:\\'],
+        ] as const;
+        for (const [platform, initial, row, expected] of cases) {
+            let table: string | undefined = initial;
+            const m: SystemMachine = {
+                platform,
+                now: Date.now,
+                read: async (path) => (path === '/proc/self/mountinfo' ? table : undefined),
+                list: async () => [],
+                run: async () => ({ code: table ? 0 : 1, out: table ?? '' }),
+                space: async () => ({ total: 1000, free: 900 }),
+            };
+            const settings = { volumes: true };
+            const start = await look(settings, m, undefined);
+            expect(start.found).toEqual([]);
+            table += '\n' + row;
+            const plugged = await look(settings, m, start.seen);
+            expect(plugged.found.map((e) => e.details)).toContainEqual(
+                expect.objectContaining({ event: 'mounted', path: expected }),
+            );
+            expect(JSON.stringify(plugged)).not.toContain('secret.host');
+            table = undefined;
+            const unavailable = await look(settings, m, plugged.seen);
+            expect(unavailable.found).toEqual([]);
+            table = initial;
+            const removed = await look(settings, m, unavailable.seen);
+            expect(removed.found.map((e) => e.details)).toContainEqual(
+                expect.objectContaining({ event: 'unmounted', path: expected }),
+            );
+            expect((await look(settings, m, removed.seen)).found).toEqual([]);
+        }
+    });
+
+    it('sends one event per app or interface change and keeps other processes and addresses private', async () => {
+        let ps: Ran = { code: 0, out: 'my-unrelated-process\nzoom' };
+        let active = '';
+        const m: SystemMachine = {
+            platform: 'linux',
+            run: async () => ps,
+            now: Date.now,
+            read: async () => undefined,
+            list: async () => [],
+            space: async () => ({ total: 1000, free: 900 }),
+            network: () =>
+                active
+                    ? {
+                          [active]: [
+                              {
+                                  internal: false,
+                                  address: '192.168.0.3',
+                                  family: 'IPv4',
+                                  mac: '11:22:33:44:55:66',
+                                  netmask: '255.255.255.0',
+                                  cidr: '192.168.0.3/24',
+                              },
+                          ],
+                      }
+                    : {},
+        };
+        const settings = { apps: ['Zoom', 'Sedge'], network: true };
+        const baseline = await look(settings, m, undefined);
+        expect(baseline.found).toEqual([]);
+        ps = { code: 1, out: '' };
+        const missing = await look(settings, m, baseline.seen);
+        expect(missing.found).toEqual([]);
+        ps = { code: 0, out: 'my-unrelated-process\nsedge' };
+        active = 'eth0';
+        const on = await look(settings, m, missing.seen);
+        expect(on.found.map((h) => h.details)).toEqual([
+            { event: 'app-closed', app: 'Zoom', open: false },
+            { event: 'app-opened', app: 'Sedge', open: true },
+            { event: 'network-up', active: true, count: 1 },
+        ]);
+        expect(JSON.stringify(on)).not.toMatch(/my-unrelated-process|192\.168|11:22/);
+        expect((await look(settings, m, on.seen)).found).toEqual([]);
+        active = 'wlan0';
+        expect((await look(settings, m, on.seen)).found[0]?.details).toMatchObject({
+            event: 'network-changed',
+        });
+        active = '';
+        expect((await look(settings, m, on.seen)).found[0]?.details).toMatchObject({
+            event: 'network-down',
+        });
+    });
     it('reads macOS and Windows power', () => {
         expect(
             macPower(

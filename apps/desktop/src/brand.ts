@@ -24,6 +24,18 @@ const NEUTRAL: Record<string, string> = {
     system: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     presence: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/>',
     syslog: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    weather:
+        '<path d="M6 15a4 4 0 1 1 0-8 6 6 0 0 1 11.7 1.7A3.2 3.2 0 1 1 18 15Z"/><path d="m8 18-1 2m6-2-1 3m6-3-1 2"/>',
+    ftp: '<path d="M4 13v6h16v-6M12 15V4m-5 5 5-5 5 5"/>',
+    modbus: '<path d="M4 18a10 10 0 1 1 16 0ZM12 14l5-6"/><circle cx="12" cy="14" r="1"/>',
+    serial: '<path d="M6 8h12v3a6 6 0 0 1-12 0ZM9 3v5m6-5v5m-3 9v4"/>',
+    onvif: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/>',
+    'home-assistant':
+        '<path d="m3 11 9-8 9 8M5 10v10h14V10M12 20v-6"/><circle cx="12" cy="12" r="2"/>',
+    bluesky: '<path d="M3 5h18v11H9l-6 4zM7 9h10M7 12h6"/>',
+    'npm-version': '<path d="M12 3 3 7v10l9 4 9-4V7ZM3 7l9 4 9-4M12 11v10M8 5l9 4"/>',
+    statuspage: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    'web-value': '<path d="M4 4v16h16M8 14l4-4 3 3 5-7"/>',
     package:
         '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m12 12 8-4.5M12 12v9M12 12 4 7.5"/>',
     model: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
@@ -59,7 +71,8 @@ export function kindMark(name: string): string {
     if (n.includes('mqtt')) return 'mqtt';
     if (n.includes('gmail')) return 'gmail';
     if (n.includes('calendar')) return 'calendar';
-    if (n.includes('mail')) return 'mail';
+    if (n.includes('mail') || n === 'smtp') return 'mail';
+    if (/^(matrix|zulip|mattermost|rocketchat)(-|$)/.test(n)) return 'chat';
     if (n.includes('google')) return 'google';
     if (n.includes('microsoft') || n.includes('outlook')) return 'microsoft';
     if (n in NEUTRAL) return n;

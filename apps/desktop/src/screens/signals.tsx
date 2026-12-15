@@ -18,7 +18,7 @@ import {
 import { Button, Card, Dot, Empty, Header, Muted, Row, time } from '../ui';
 import { parseValue, testExample, validValueName, valueText } from '../connect-words';
 import { AlertDialog } from 'nsh/base';
-import { kindChoices } from '../official-kinds';
+import { kindChoices, connectorStatus } from '../official-kinds';
 import { Icon, type IconName } from '../glyphs';
 import { Working } from '../sprout';
 import { ReloadKinds, unknown, UnknownCards } from './channels';
@@ -165,7 +165,7 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
             >
                 <View style={{ flex: 1, minWidth: z(160) }}>
                     <Dot
-                        on={c().running}
+                        on={connectorStatus(c()) === 'Connected'}
                         label={`${c().name} · ${c().kind}${c().enabled === false ? ' · off' : ''}`}
                     />
                 </View>
@@ -199,12 +199,22 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                 label="handled by"
                 value={c().agent && c().agent !== 'main' ? c().agent! : 'sedge'}
             />
-            <Row label="instruction" value={c().instruction ?? '—'} />
+            <If when={c().remember}>
+                <Row label="save as" value={'state.' + (c().remember ?? '')} />
+            </If>
+            <If when={c().reaction?.send}>
+                <Row label="fixed alert" value={c().reaction?.send ?? ''} />
+            </If>
+            <If when={!c().remember && (!c().reaction || !!c().reaction?.wake)}>
+                <Row label="instruction" value={c().instruction ?? 'Let sedge decide'} />
+            </If>
             <Row
                 label="filters"
                 value={
                     [
                         c().match && `match ${c().match}`,
+                        c().ignore && `ignore ${c().ignore}`,
+                        c().once && 'stop after one match',
                         c().when && `when ${c().when}`,
                         c().throttle && `throttle ${c().throttle}`,
                         c().debounce && `debounce ${c().debounce}`,
@@ -213,10 +223,18 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                         .join(' · ') || 'none'
                 }
             />
-            <Row
-                label="conversation"
-                value={c().thread === 'own' ? 'Separate conversation' : 'Agent’s conversation'}
-            />
+            <If when={!c().remember && (!c().reaction || !!c().reaction?.wake)}>
+                <Row
+                    label="conversation"
+                    value={
+                        c().thread === 'own'
+                            ? 'Separate conversation'
+                            : c().thread === 'each'
+                              ? 'One conversation per event'
+                              : 'Agent’s conversation'
+                    }
+                />
+            </If>
             <Text style={{ fontSize: T.ui, color: C().fg2 }}>
                 Preview checks the filters. Send event runs the signal and can start work.
             </Text>

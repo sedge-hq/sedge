@@ -1,7 +1,4 @@
-// What sedge connects to, as a directory: a segmented control (All, Channels, Signals, MCP
-// servers, Extensions, Accounts), cards in a grid with a logo, a line and their state, one quiet
-// button each, and a sheet with the details, the settings form and the actions. sedge's own
-// packages under "By sedge"; npm search results (sedge-kit and pi packages) under "Community".
+// A directory of individual connectors. The setup form is shared with Channels and Signals.
 // Daemon RPCs where it has them (Kinds, Connections, Connect, Disconnect, ReloadKinds, Accounts,
 // SignOut); the `sedge` CLI where it doesn't (install / uninstall, `pi mcp`, `pi install`). The
 // CLI runs with the build's environment: a dev build's throwaway folders, or yours in a release.
@@ -9,8 +6,25 @@ import type { McpServerSpec } from '../../../../packages/core/src/mcp-spec';
 import { messageOf } from '../daemon';
 import { serverStatus } from '../mcp-words';
 import { mcpServersChanged } from '../pi';
-import { effect, Image, Scroll, signal, Text, View } from 'nsh';
-import { Input } from 'nsh/base';
+import { computed, effect, Image, Scroll, signal, Text, View, type ScrollRef } from 'nsh';
+import { AlertDialog, Input } from 'nsh/base';
+import {
+    connectorCards,
+    isConfigured,
+    categories,
+    filterOptions,
+    sectionsFor,
+    type Directory,
+    type Section,
+    type Item,
+    type Status,
+    type Category,
+} from '../connector-directory';
+import { officialKind } from '../official-kinds';
+import { Choice } from '../browse-controls';
+import { screen } from '../shell';
+import { isMac } from '../prefs';
+import { openAdd, openEdit, remove } from './connect-form';
 import { config } from '../config';
 import { sedgeRun } from '../run';
 import { Icon } from '../glyphs';
@@ -92,35 +106,6 @@ function Mark(props: { item: () => Item; size: number }) {
     );
 }
 
-type Item = {
-    id: string;
-    name: string;
-    logo: string;
-    line: string;
-    publisher: string;
-    section: 'By sedge' | 'Community' | 'Configured' | 'Installed' | 'Accounts';
-    kind: 'channel' | 'signal' | 'mcp' | 'account';
-    state?: 'Connected' | 'Installed' | 'Failed' | 'Sign in again';
-    /** npm package or CLI target. */
-    pkg?: string;
-    detail?: string;
-    /** The emoji sedge gave it (`set_icon`), shown instead of its mark. */
-    icon?: string;
-};
-
-const FIRST_PARTY: Array<[string, Item['kind'], string]> = [
-    ['telegram', 'channel', 'Chat with sedge on Telegram, with approve and deny buttons.'],
-    ['slack', 'channel', 'Chat with sedge in Slack.'],
-    ['discord', 'channel', 'Chat with sedge in a DM with your Discord bot.'],
-    ['ntfy', 'channel', 'Push notifications on your phone, with replies and approve buttons.'],
-    ['mail', 'channel', 'Mail: new messages wake sedge; it can send.'],
-    ['github', 'signal', 'CI runs, pull requests and issues.'],
-    ['web', 'signal', 'Pages and feeds that change.'],
-    ['local', 'signal', 'Webhooks, files and commands on this machine.'],
-    ['mqtt', 'signal', 'MQTT topics: sensors and home automation.'],
-    ['calendar', 'signal', 'Event reminders and a daily agenda from an iCal link.'],
-];
-
 /**
  * The agent folder every CLI child uses. pi reads it from `<APP>_CODING_AGENT_DIR`, where APP is
  * the name in the package.json it was branded with: sedge's load-pi.ts brands it "sedge", so the
@@ -134,9 +119,10 @@ export function sedge(args: string[], timeoutMs = 120_000) {
 }
 
 type NpmHit = { name: string; description?: string; publisher?: { username?: string } };
-async function searchNpm(keyword: string, text: string): Promise<NpmHit[]> {
+async function searchNpm(keyword: string, text: string, signal: AbortSignal): Promise<NpmHit[]> {
     const q = encodeURIComponent(`keywords:${keyword} ${text}`.trim());
-    const res = await fetch(`https://registry.npmjs.org/-/v1/search?text=${q}&size=12`);
+    const res = await fetch(`https://registry.npmjs.org/-/v1/search?text=${q}&size=40`, { signal });
+    if (!res.ok) throw new Error('The community directory is unavailable.');
     return ((await res.json()) as { objects: Array<{ package: NpmHit }> }).objects.map(
         (o) => o.package,
     );
@@ -225,22 +211,52 @@ export function loadCli(changed = false): Promise<void> {
     return listing;
 }
 
-let request = 0;
-let delayed: ReturnType<typeof setTimeout> | undefined;
-function queueSearch(text: string, delay = 0) {
-    clearTimeout(delayed);
-    const mine = ++request;
-    query.set(text);
+const category = signal<Category>('All');
+const status = signal<Status>('All states');
+const searchState = signal<'idle' | 'searching' | 'done' | 'failed'>('idle');
+let request: AbortController | undefined;
+let content: ScrollRef | undefined;
+function top() {
+    content?.scrollTo({ y: 0, animated: false });
+}
+
+function newSearch(value: string) {
+    request?.abort();
+    request = undefined;
     community.set([]);
-    if (['Skills', 'Extensions', 'MCP servers', 'Accounts'].includes(connectorsTab())) return;
-    delayed = setTimeout(() => {
-        void searchNpm('sedge-kit', text)
-            .then((found) => {
-                if (request === mine)
-                    community.set(found.filter((h) => !h.name.startsWith('@sedge-hq/')));
-            })
-            .catch(() => undefined);
-    }, delay);
+    searchState.set('idle');
+    query.set(value);
+    top();
+}
+function switchTab(t: Tab, text = '') {
+    category.set('All');
+    status.set('All states');
+    connectorsTab.set(t);
+    newSearch(text);
+    if (t === 'MCP servers' || t === 'All') void loadCli();
+}
+export function findConnector(text = '') {
+    screen.set('connectors');
+    switchTab('All', text);
+}
+
+async function searchCommunity() {
+    if (searchState() === 'searching') return;
+    const controller = new AbortController();
+    request = controller;
+    searchState.set('searching');
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    try {
+        const found = await searchNpm('sedge-kit', query().trim(), controller.signal);
+        if (request === controller) {
+            community.set(found.filter((h) => !h.name.startsWith('@sedge-hq/')));
+            searchState.set('done');
+        }
+    } catch {
+        if (request === controller) searchState.set('failed');
+    } finally {
+        clearTimeout(timeout);
+    }
 }
 
 /** Runs a `sedge` command and shows its progress as `label`; says why it failed, if it did. */
@@ -261,54 +277,19 @@ export async function run(label: string, args: string[]): Promise<string | null>
 }
 
 function items(): Item[] {
-    const kindNamed = (n: string) =>
-        kinds().find((k) => k.name === n || k.origin === `@sedge-hq/${n}`);
-    // A package's kinds can have other names (github's github-ci, local's files): by its origin.
-    const connected = (n: string) =>
-        connections().some(
-            (c) =>
-                c.running &&
-                (c.kind === n ||
-                    kinds().find((k) => k.name === c.kind)?.origin === `@sedge-hq/${n}`),
-        );
-    const own: Item[] = FIRST_PARTY.map(([n, kind, line]) => ({
-        id: n,
-        name:
-            ({ github: 'GitHub', mqtt: 'MQTT', ntfy: 'ntfy' } as Record<string, string>)[n] ??
-            n[0]!.toUpperCase() + n.slice(1),
-        logo: kindMark(n),
-        line,
-        publisher: 'sedge',
-        section: 'By sedge',
-        kind,
-        pkg: n,
-        state: connected(n) ? 'Connected' : kindNamed(n) ? 'Installed' : undefined,
-        icon: icons()[`kind:${kindNamed(n)?.name ?? n}`],
-    }));
-    const yours: Item[] = kinds()
-        .filter((k) => k.origin === 'yours')
-        .map((k) => ({
-            id: k.name,
-            name: k.name,
+    const own = connectorCards(kinds(), connections(), icons());
+    const comm: Item[] = community()
+        .filter((h) => !kinds().some((k) => k.origin === h.name))
+        .map((h) => ({
+            id: 'npm:' + h.name,
+            name: h.name,
             logo: 'package',
-            line: k.summary,
-            publisher: 'you',
-            section: 'Installed',
-            kind: k.type as Item['kind'],
-            state: connected(k.name) ? 'Connected' : 'Installed',
-            icon: icons()[`kind:${k.name}`],
+            line: h.description ?? '',
+            publisher: h.publisher?.username ?? 'npm',
+            section: 'Community',
+            kind: 'package',
+            pkg: h.name,
         }));
-    const comm: Item[] = community().map((h) => ({
-        id: h.name,
-        name: h.name,
-        logo: 'package',
-        line: h.description ?? '',
-        publisher: h.publisher?.username ?? 'npm',
-        section: 'Community',
-        kind: 'signal',
-        pkg: h.name,
-        state: kinds().some((k) => k.origin === h.name) ? 'Installed' : undefined,
-    }));
     const mcp: Item[] = mcpList().map((m) => ({
         id: `mcp:${m.name}`,
         name: m.name,
@@ -371,21 +352,37 @@ function items(): Item[] {
                 kind: 'account' as const,
             })),
     ];
-    const tab = connectorsTab();
-    const all =
-        tab === 'Channels'
-            ? [...own, ...yours, ...comm].filter((i) => i.kind === 'channel')
-            : tab === 'Signals'
-              ? [...own, ...yours, ...comm].filter((i) => i.kind === 'signal')
-              : tab === 'MCP servers'
-                ? mcp
-                : tab === 'Accounts'
-                  ? acc
-                  : [...own, ...yours, ...mcp, ...acc, ...comm];
-    const q = query().toLowerCase();
-    return all.filter(
-        (i) => !q || `${i.name} ${i.line}`.toLowerCase().includes(q) || i.section === 'Community',
+    return [...own, ...mcp, ...acc, ...comm];
+}
+
+const installedKind = (item: Item): KindInfo | undefined =>
+    kinds().find(
+        (k) =>
+            k.name === item.connector && k.type === item.kind && k.origin === (item.pkg ?? 'yours'),
     );
+const macOnly = (item: Item) => item.id === 'imessage' && !isMac;
+
+/** Installing the package never activates its other connectors. Only open the kind the user chose. */
+async function setup(item: Item) {
+    if (busy() || macOnly(item)) return;
+    let kind = installedKind(item);
+    if (!kind && item.section === 'By sedge') {
+        const previous = sheet();
+        const error = await run('Installing ' + item.name, ['install', item.pkg!]);
+        if (error) return showToast(error);
+        if (sheet() !== previous || screen() !== 'connectors') return;
+        kind = installedKind(item);
+    }
+    if (!kind)
+        return showToast(
+            'Couldn’t find ' +
+                item.name +
+                ' in ' +
+                item.pkg +
+                '. Check for an update or a local connector with the same name.',
+        );
+    sheet.set(null);
+    openAdd(kind);
 }
 
 function StateDot(props: { state?: Item['state'] }) {
@@ -400,7 +397,7 @@ function StateDot(props: { state?: Item['state'] }) {
                         backgroundColor:
                             props.state === 'Connected'
                                 ? SEDGE
-                                : props.state === 'Failed'
+                                : props.state === 'Failed' || props.state === 'Needs attention'
                                   ? DANGER
                                   : C().fg3,
                     }}
@@ -411,31 +408,32 @@ function StateDot(props: { state?: Item['state'] }) {
     );
 }
 
-function CardView(props: { item: () => Item }) {
+function CardView(props: { item: () => Item; width: number }) {
     const hover = signal(false);
     const i = props.item;
     const open = () =>
         i().kind === 'account' && !i().state ? addServiceAccount(i().detail!) : sheet.set(i());
+    const configure = () => !!i().connector && !isConfigured(i());
     const action = () =>
-        i().kind === 'mcp'
-            ? 'Manage'
-            : i().kind === 'account'
-              ? i().state
-                  ? 'Manage'
-                  : 'Sign in'
-              : i().state === 'Connected'
-                ? 'Manage'
-                : i().state
-                  ? 'Connect'
-                  : 'Add';
+        macOnly(i())
+            ? 'Mac only'
+            : i().kind === 'package'
+              ? 'Review'
+              : i().kind === 'account' && !i().state
+                ? 'Sign in'
+                : configure()
+                  ? 'Set up'
+                  : 'Manage';
+    const act = () => (configure() ? void setup(i()) : open());
     return (
         <View
             role="button"
+            accessibilityLabel={'Details for ' + i().name}
             onPress={open}
             onMouseEnter={() => hover.set(true)}
             onMouseLeave={() => hover.set(false)}
             style={{
-                width: z(268),
+                width: props.width,
                 minHeight: z(112),
                 padding: S.md + 2,
                 gap: S.sm,
@@ -500,62 +498,62 @@ function CardView(props: { item: () => Item }) {
                 <View style={{ flex: 1 }}>
                     <StateDot state={i().state} />
                 </View>
-                <Button label={action()} onPress={open} />
+                <Button
+                    label={action()}
+                    onPress={act}
+                    disabled={macOnly(i()) || (!!busy() && configure())}
+                    tooltip={
+                        macOnly(i())
+                            ? 'iMessage requires a Mac.'
+                            : configure() && !i().state
+                              ? 'Install ' + i().pkg + ' and show settings for ' + i().name
+                              : undefined
+                    }
+                />
             </View>
         </View>
     );
 }
 
-/** The detail sheet: what it is and does, its settings (secrets hidden), and its actions. */
+/** All instances of a connector are manageable here. Uninstall applies to the entire package. */
 function Sheet() {
-    // As it is now, not as it was when pressed: an install changes it while it's open.
-    const i = () => items().find((item) => item.id === sheet()!.id) ?? sheet()!;
-    const kind = (): KindInfo | undefined =>
-        kinds().find(
-            (k) => k.name === i().id || k.origin === `@sedge-hq/${i().id}` || k.origin === i().pkg,
-        );
-    const values = signal<Record<string, string>>({});
-    const name = signal(
-        i()
-            .id.replace(/[^a-z0-9-]/gi, '-')
-            .toLowerCase(),
-    );
-    const error = signal('');
-    const invite = signal('');
-    /** A package from someone else: pressed Install, not confirmed yet. */
+    const original = sheet()!;
+    const i = () => items().find((item) => item.id === original.id) ?? original;
+    const kind = () => installedKind(i());
+    const instances = () => (kind() ? connections().filter((c) => c.kind === i().connector) : []);
+    const official = () => (i().section === 'By sedge' ? officialKind(i().id) : undefined);
+    const siblings = () => kinds().filter((k) => k.origin === i().pkg);
+    const used = () => connections().filter((c) => siblings().some((k) => k.name === c.kind));
     const confirming = signal(false);
-    const act = async (label: string, args: string[], closes = false) => {
-        confirming.set(false);
-        error.set('');
-        const why = await run(label, args);
+    const error = signal('');
+    const uninstall = async () => {
+        const item = i();
+        const result = await AlertDialog.show({
+            title: 'Uninstall ' + item.pkg + '?',
+            description:
+                'This removes the following connectors from this computer. ' +
+                siblings()
+                    .map((k) => officialKind(k.name)?.title ?? k.name)
+                    .join(', ') +
+                '.',
+            actions: [
+                { id: 'cancel', label: 'Cancel', role: 'cancel' },
+                { id: 'remove', label: 'Uninstall', role: 'destructive' },
+            ],
+        });
+        if (result.action !== 'remove') return;
+        const why = await run('Uninstalling ' + item.pkg, ['uninstall', item.pkg!]);
         if (why) error.set(why);
-        else if (closes) sheet.set(null);
+        else sheet.set(null);
     };
-    const install = () => void act(`Installing ${i().name}`, ['install', i().pkg!]);
-    const connection = () => connections().find((c) => c.kind === kind()?.name);
-    const connect = async () => {
-        const k = kind()!;
-        const settings: Record<string, unknown> = {};
-        const secrets: Record<string, string> = {};
-        for (const f of k.fields) {
-            const v = values()[f.name];
-            if (!v) continue;
-            if (f.secret) secrets[f.name] = v;
-            else settings[f.name] = Number.isFinite(Number(v)) && v.trim() !== '' ? Number(v) : v;
-        }
-        try {
-            const { invite: link } = await daemon.call<{ invite: string | null }>('Connect', {
-                name: name(),
-                kind: k.name,
-                settings,
-                secrets,
-                instruction: null,
-            });
-            invite.set(link ?? '');
-            await refresh();
-        } catch (e) {
-            error.set(/"message":"([^"]+)"/.exec(String(e))?.[1] ?? "Couldn't connect.");
-        }
+    const install = async () => {
+        if (!confirming()) return confirming.set(true);
+        const item = i();
+        error.set('');
+        const why = await run('Installing ' + item.name, ['install', item.pkg!]);
+        if (why) return error.set(why);
+        sheet.set(null);
+        newSearch(item.pkg!);
     };
     return (
         <Popup
@@ -604,77 +602,74 @@ function Sheet() {
                             )}
                         </Each>
                     </If>
-                    <If
-                        when={
-                            kind() &&
-                            !connection() &&
-                            (i().kind === 'channel' || i().kind === 'signal')
-                        }
-                    >
-                        <Text
-                            style={{
-                                fontSize: T.meta,
-                                fontWeight: '600',
-                                color: C().fg3,
-                                marginTop: S.sm,
-                            }}
-                        >
-                            Settings
+                    <If when={official()?.example}>
+                        <Text style={{ fontSize: T.meta, color: C().fg3, fontWeight: '600' }}>
+                            Try this instruction
                         </Text>
-                        <Input
-                            value={name()}
-                            onChange={({ value }) => name.set(value)}
-                            placeholder="Name"
-                            style={{
-                                fontSize: T.ui,
-                                paddingHorizontal: S.sm,
-                                height: z(30),
-                                borderWidth: 1,
-                                borderColor: C().border,
-                                borderRadius: R.sm,
-                                color: C().fg,
-                                backgroundColor: C().sunken,
-                                placeholderColor: C().fg3,
-                            }}
-                        />
-                        <Each of={kind()?.fields ?? []}>
-                            {(f) => (
-                                <View style={{ gap: z(3) }}>
-                                    <Text
-                                        style={{ fontSize: T.meta, color: C().fg2 }}
-                                    >{`${f().name}${f().secret ? ' (kept in the keychain)' : ''}`}</Text>
-                                    <Input
-                                        masked={f().secret}
-                                        value={values()[f().name] ?? ''}
-                                        onChange={({ value }) =>
-                                            values.set({ ...values(), [f().name]: value })
+                        <Text style={{ fontSize: T.ui, color: C().fg, userSelect: 'text' }}>
+                            {official()?.example ?? ''}
+                        </Text>
+                    </If>
+                    <If when={!!i().pkg && !!i().connector}>
+                        <Muted>
+                            {i().pkg! +
+                                (official() && !kind()
+                                    ? ' · Set up installs this package. You choose which connectors to turn on.'
+                                    : '')}
+                        </Muted>
+                    </If>
+                    <Each of={instances()} key={(c) => c.name}>
+                        {(c) => (
+                            <View
+                                style={{
+                                    gap: S.sm,
+                                    borderTopWidth: 1,
+                                    borderColor: C().border,
+                                    paddingVertical: S.md,
+                                }}
+                            >
+                                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
+                                    {c().name}
+                                </Text>
+                                <Muted>{c().status}</Muted>
+                                <View style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap' }}>
+                                    <If when={c().type === 'signal'}>
+                                        <Button
+                                            label="Edit"
+                                            onPress={() => {
+                                                const selected = c();
+                                                sheet.set(null);
+                                                openEdit(selected);
+                                            }}
+                                        />
+                                    </If>
+                                    <Button
+                                        label={
+                                            c().type === 'channel'
+                                                ? 'View channels'
+                                                : 'View signals'
                                         }
-                                        placeholder={f().description}
-                                        style={{
-                                            fontSize: T.ui,
-                                            paddingHorizontal: S.sm,
-                                            height: z(30),
-                                            borderWidth: 1,
-                                            borderColor: C().border,
-                                            borderRadius: R.sm,
-                                            color: C().fg,
-                                            backgroundColor: C().sunken,
-                                            placeholderColor: C().fg3,
+                                        onPress={() => {
+                                            const target = c().type;
+                                            sheet.set(null);
+                                            screen.set(
+                                                target === 'channel' ? 'channels' : 'signals',
+                                            );
                                         }}
                                     />
+                                    <Button
+                                        label="Remove"
+                                        tone="danger"
+                                        onPress={() => void remove(c())}
+                                    />
                                 </View>
-                            )}
-                        </Each>
-                    </If>
+                            </View>
+                        )}
+                    </Each>
                     <If when={confirming()}>
                         <Text style={{ fontSize: T.ui, color: C().fg, lineHeight: z(19) }}>
                             {`${i().pkg} is published on npm by ${i().publisher}, not by sedge. Its code runs on this machine as you. Install it only if you trust them.`}
                         </Text>
-                    </If>
-                    <If when={invite()}>
-                        <Text
-                            style={{ fontSize: T.ui, color: SEDGE, userSelect: 'text' }}
-                        >{`Open this link to pair: ${invite()}`}</Text>
                     </If>
                     <If when={error()}>
                         <Text style={{ fontSize: T.meta, color: DANGER }}>{error()}</Text>
@@ -687,47 +682,46 @@ function Sheet() {
                     gap: S.sm,
                     justifyContent: 'flex-end',
                     marginTop: S.sm,
+                    flexWrap: 'wrap',
                 }}
             >
-                <If when={i().kind === 'channel' || i().kind === 'signal'}>
-                    <If when={kind() && i().pkg}>
-                        <Button
-                            label="Uninstall"
-                            tone="danger"
-                            disabled={!!busy()}
-                            onPress={() =>
-                                void act(`Uninstalling ${i().name}`, ['uninstall', i().pkg!], true)
-                            }
-                        />
-                    </If>
-                    <If when={connection()}>
-                        <Button
-                            label="Disconnect"
-                            disabled={!!busy()}
-                            onPress={() =>
-                                void daemon
-                                    .call('Disconnect', { name: connection()!.name })
-                                    .then(refresh)
-                            }
-                        />
-                    </If>
-                    <If when={!kind() && i().pkg}>
-                        <Button
-                            label={
-                                busy() ? `${busy()}…` : confirming() ? 'Install anyway' : 'Install'
-                            }
-                            tone="primary"
-                            disabled={!!busy()}
-                            onPress={() =>
-                                i().section === 'By sedge' || confirming()
-                                    ? install()
-                                    : confirming.set(true)
-                            }
-                        />
-                    </If>
-                    <If when={kind() && !connection()}>
-                        <Button label="Connect" tone="primary" onPress={() => void connect()} />
-                    </If>
+                <If when={kind() && !!i().pkg}>
+                    <Button
+                        label="Uninstall package"
+                        tone="danger"
+                        disabled={!!busy() || !!used().length}
+                        tooltip={
+                            used().length
+                                ? 'Remove connections using this package first. ' +
+                                  used()
+                                      .map((c) => c.name)
+                                      .join(', ')
+                                : undefined
+                        }
+                        onPress={() => void uninstall()}
+                    />
+                </If>
+                <If when={!!i().connector}>
+                    <Button
+                        label={
+                            macOnly(i())
+                                ? 'Mac only'
+                                : instances().length
+                                  ? 'Add another'
+                                  : 'Set up'
+                        }
+                        tone="primary"
+                        disabled={!!busy() || macOnly(i())}
+                        onPress={() => void setup(i())}
+                    />
+                </If>
+                <If when={i().kind === 'package'}>
+                    <Button
+                        label={confirming() ? 'Install anyway' : 'Install'}
+                        disabled={!!busy()}
+                        tone="primary"
+                        onPress={() => void install()}
+                    />
                 </If>
                 <If when={i().kind === 'mcp'}>
                     <Button
@@ -735,8 +729,7 @@ function Sheet() {
                         disabled={!!busy()}
                         onPress={() => {
                             sheet.set(null);
-                            connectorsTab.set('MCP servers');
-                            void loadCli();
+                            switchTab('MCP servers');
                         }}
                     />
                 </If>
@@ -772,21 +765,20 @@ export function Connectors() {
     effect(() => {
         if (daemon.status() === 'connected') void refreshSettings();
     });
-    queueSearch(query());
-    if (['All', 'MCP servers'].includes(connectorsTab())) void loadCli();
-    const sections = () => {
-        const list = items();
-        const order: Item['section'][] = [
-            'Configured',
-            'Installed',
-            'By sedge',
-            'Accounts',
-            'Community',
-        ];
-        return order
-            .map((s) => ({ label: s, items: list.filter((i) => i.section === s) }))
-            .filter((s) => s.items.length > 0);
+    const catalog = () => ['All', 'Channels', 'Signals'].includes(connectorsTab());
+    const directory = () => catalog() || connectorsTab() === 'Accounts';
+    const width = signal(0);
+    const cardWidth = () => {
+        const columns = Math.max(1, Math.min(3, Math.floor((width() + S.md) / (z(235) + S.md))));
+        return Math.floor((width() - S.md * (columns - 1)) / columns);
     };
+    const sections = computed(() =>
+        directory()
+            ? sectionsFor(items(), connectorsTab() as Directory, query(), category(), status())
+            : [],
+    );
+    const count = () => sections().reduce((n, s) => n + s.items.length, 0);
+    if (['All', 'MCP servers'].includes(connectorsTab())) void loadCli();
     return (
         <View style={{ flex: 1 }}>
             <Header title="Connectors">
@@ -824,17 +816,15 @@ export function Connectors() {
                         padding: z(2),
                         borderRadius: R.md,
                         backgroundColor: C().sunken,
+                        maxWidth: '100%',
+                        flexWrap: 'wrap',
                         gap: z(2),
                     }}
                 >
                     {TABS.map((t) => (
                         <View
                             role="tab"
-                            onPress={() => {
-                                connectorsTab.set(t);
-                                queueSearch('');
-                                if (t === 'MCP servers' || t === 'All') void loadCli();
-                            }}
+                            onPress={() => switchTab(t)}
                             style={{
                                 paddingHorizontal: S.md - 2,
                                 height: z(24),
@@ -886,10 +876,16 @@ export function Connectors() {
                     <Icon name="search" size={13} />
                     <Input
                         value={query()}
-                        onChange={({ value }) => queueSearch(value, 300)}
-                        onSubmit={() => queueSearch(query())}
+                        onChange={({ value }) => newSearch(value)}
+                        accessibilityLabel="Find a connector"
                         submitBehavior="submit"
-                        placeholder="Search"
+                        placeholder={
+                            connectorsTab() === 'Accounts'
+                                ? 'Find an account'
+                                : connectorsTab() === 'Channels'
+                                  ? 'Search channels'
+                                  : 'Search by task or service'
+                        }
                         style={{
                             flex: 1,
                             fontSize: T.ui,
@@ -899,12 +895,80 @@ export function Connectors() {
                             placeholderColor: C().fg3,
                         }}
                     />
+                    <If when={query()}>
+                        <View
+                            role="button"
+                            accessibilityLabel="Clear search"
+                            onPress={() => newSearch('')}
+                            style={{ padding: S.xs }}
+                        >
+                            <Icon name="x" size={13} />
+                        </View>
+                    </If>
                 </View>
             </View>
+            <If when={connectorsTab() === 'Channels' || connectorsTab() === 'Signals'}>
+                <View
+                    style={{
+                        paddingHorizontal: S.xl,
+                        paddingTop: S.md,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: S.sm,
+                        flexWrap: 'wrap',
+                    }}
+                >
+                    <If when={connectorsTab() === 'Signals'}>
+                        {(['All', ...categories] as Category[]).map((group) => (
+                            <View
+                                role="button"
+                                onPress={() => {
+                                    category.set(group);
+                                    top();
+                                }}
+                                style={{
+                                    paddingHorizontal: S.md,
+                                    height: z(28),
+                                    justifyContent: 'center',
+                                    borderRadius: R.sm,
+                                    backgroundColor:
+                                        group === category() ? C().selected : 'transparent',
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        fontSize: T.ui,
+                                        fontWeight: group === category() ? '600' : '400',
+                                        color: group === category() ? C().fg : C().fg2,
+                                    }}
+                                >
+                                    {group}
+                                </Text>
+                            </View>
+                        ))}
+                    </If>
+                    <View style={{ flex: 1 }} />
+                    <Muted>{count() + (count() === 1 ? ' result' : ' results')}</Muted>
+                    <Choice
+                        title="Filter by setup"
+                        options={filterOptions}
+                        value={status()}
+                        choose={(s: Status) => {
+                            status.set(s);
+                            top();
+                        }}
+                    />
+                </View>
+            </If>
             <If
                 when={connectorsTab() === 'Extensions'}
                 else={
-                    <Scroll style={{ flex: 1 }}>
+                    <Scroll
+                        ref={(ref) => {
+                            content = ref;
+                        }}
+                        style={{ flex: 1, minHeight: 0 }}
+                    >
                         <View style={{ padding: S.xl, gap: S.xl }}>
                             <If when={connectorsTab() === 'Skills'}>
                                 <Skills />
@@ -971,57 +1035,111 @@ export function Connectors() {
                                     </Each>
                                 </View>
                             </If>
-                            <If
-                                when={
-                                    !['MCP servers', 'Extensions', 'Skills'].includes(
-                                        connectorsTab(),
-                                    ) && sections().length === 0
-                                }
-                            >
-                                <Muted>
-                                    {query().trim()
-                                        ? `Nothing matches “${query().trim()}”.`
-                                        : 'Nothing here yet.'}
-                                </Muted>
+                            <If when={directory() && !sections().length}>
+                                <View style={{ gap: S.sm, alignItems: 'flex-start' }}>
+                                    <Muted>
+                                        {query().trim()
+                                            ? 'No results for “' + query().trim() + '”.'
+                                            : 'No connectors match those filters.'}
+                                    </Muted>
+                                    <Button
+                                        label="Show all"
+                                        onPress={() => switchTab(connectorsTab())}
+                                    />
+                                </View>
                             </If>
-                            <Each
-                                of={
-                                    ['MCP servers', 'Extensions', 'Skills'].includes(
-                                        connectorsTab(),
-                                    )
-                                        ? []
-                                        : sections()
-                                }
-                                key={(s: { label: string; items: Item[] }) => s.label}
-                            >
+                            <Each of={sections()} key={(s: Section) => s.label}>
                                 {(s) => (
                                     <View style={{ gap: S.md }}>
-                                        <Text
+                                        <View
                                             style={{
-                                                fontSize: T.ui,
-                                                fontWeight: '600',
-                                                color: C().fg2,
+                                                flexDirection: 'row',
+                                                gap: S.sm,
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                flexWrap: 'wrap',
                                             }}
                                         >
-                                            {s().label === 'Accounts' &&
-                                            connectorsTab() === 'Accounts'
-                                                ? 'Available services'
-                                                : s().label}
-                                        </Text>
+                                            <Text
+                                                style={{
+                                                    fontSize: T.body,
+                                                    fontWeight: '600',
+                                                    color: C().fg,
+                                                }}
+                                            >
+                                                {s().label}
+                                            </Text>
+                                            <If when={s().more}>
+                                                <Button
+                                                    label={s().more?.title ?? ''}
+                                                    onPress={() => switchTab(s().more!.tab)}
+                                                />
+                                            </If>
+                                        </View>
                                         <View
+                                            onLayout={(e) => width.set(e.bounds.size.width)}
                                             style={{
                                                 flexDirection: 'row',
                                                 flexWrap: 'wrap',
                                                 gap: S.md,
                                             }}
                                         >
-                                            <Each of={s().items} key={(i: Item) => i.id}>
-                                                {(i) => <CardView item={i} />}
-                                            </Each>
+                                            <If when={width() > 0}>
+                                                <Each of={s().items} key={(i: Item) => i.id}>
+                                                    {(i) => (
+                                                        <CardView item={i} width={cardWidth()} />
+                                                    )}
+                                                </Each>
+                                            </If>
                                         </View>
                                     </View>
                                 )}
                             </Each>
+                            <If when={catalog()}>
+                                <View
+                                    style={{
+                                        gap: S.md,
+                                        borderTopWidth: 1,
+                                        borderColor: C().border,
+                                        paddingVertical: S.lg,
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        flexWrap: 'wrap',
+                                    }}
+                                >
+                                    <View style={{ flex: 1, minWidth: z(220) }}>
+                                        <If
+                                            when={searchState() === 'searching'}
+                                            else={
+                                                <Muted>
+                                                    {searchState() === 'failed'
+                                                        ? 'Couldn’t reach npm. Check your connection and try again.'
+                                                        : searchState() === 'done'
+                                                          ? sections().some(
+                                                                (s) =>
+                                                                    s.label ===
+                                                                    'Community packages',
+                                                            )
+                                                              ? 'Community packages run code on your computer. Only install packages you trust.'
+                                                              : 'No other matching packages found on npm.'
+                                                          : 'Looking for more? Community search sends your search terms to npm.'}
+                                                </Muted>
+                                            }
+                                        >
+                                            <Working label="Searching community packages…" />
+                                        </If>
+                                    </View>
+                                    <Button
+                                        label={
+                                            searchState() === 'failed'
+                                                ? 'Retry'
+                                                : 'Search community'
+                                        }
+                                        disabled={searchState() === 'searching'}
+                                        onPress={() => void searchCommunity()}
+                                    />
+                                </View>
+                            </If>
                         </View>
                     </Scroll>
                 }

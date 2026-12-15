@@ -5,6 +5,7 @@ export { ExtensionBrief, ExtensionPlan };
 
 export * from './local-words';
 export * from './setup-words';
+export * from './connector-catalog';
 
 /**
  * The contract between `sedge` (the client) and `sedge start` (the daemon). Both ends are built
@@ -165,6 +166,8 @@ export class FieldInfo extends Schema.Class<FieldInfo>('sedge/protocol/FieldInfo
     description: Schema.String,
     secret: Schema.Boolean,
     optional: Schema.Boolean,
+    input: Schema.optional(Schema.Literals(['number', 'flag', 'list'])),
+    choices: Schema.optional(Schema.Array(Schema.String)),
     /** A sign-in setting: the name of an account with one of these providers. */
     account: Schema.optional(Schema.Array(ProviderInfo)),
     /** A sign-in setting that takes an account with any provider, the user's own included. */

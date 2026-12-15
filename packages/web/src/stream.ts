@@ -101,6 +101,7 @@ async function* sse(
         signal,
     });
     if (!response.ok) {
+        await response.body?.cancel();
         failed(response.status);
         throw new Error(`${response.status} ${response.statusText}`.trim());
     }
@@ -113,11 +114,10 @@ async function* sse(
     const reader = sseReader();
     const decoder = new TextDecoder();
     for await (const chunk of response.body) {
-        for (const received of reader.push(decoder.decode(chunk, { stream: true }))) {
-            if (reader.state.lastId !== undefined) lastId.value = reader.state.lastId;
-            yield received;
-        }
-        if (reader.state.retry !== undefined) lastId.retry = reader.state.retry;
+        const events = reader.push(decoder.decode(chunk, { stream: true }));
+        if (reader.state.retry !== undefined)
+            lastId.retry = Math.max(100, Math.min(reader.state.retry, LAST_DELAY));
+        yield* events;
     }
 }
 
@@ -201,6 +201,7 @@ interface Settings {
     readonly account?: Account | undefined;
     readonly send?: ReadonlyArray<string> | undefined;
     readonly skip?: ReadonlyArray<string> | undefined;
+    readonly outages?: boolean | undefined;
 }
 
 /** Connects, hands over each message, and connects again with backoff, for as long as it runs. */
@@ -214,11 +215,14 @@ export async function* follow(s: Settings, kit: Kit): AsyncGenerator<Happening> 
     };
     let saved = last.value;
     let delay = FIRST_DELAY;
+    let failures = 0;
+    let down = !!s.outages && (await kit.memo.get('down')) === 'yes';
     while (!kit.signal.aborted) {
         const connection = new AbortController();
         const signal = AbortSignal.any([kit.signal, connection.signal]);
         const started = Date.now();
         let reason = 'it closed the connection';
+        let first = true;
         try {
             kit.status(`connecting to ${where}`);
             // Each connection with a current token: an account's may have been refreshed.
@@ -229,19 +233,29 @@ export async function* follow(s: Settings, kit: Kit): AsyncGenerator<Happening> 
             const messages = ws
                 ? websocket(url, headers, send, signal)
                 : sse(url, headers, last, signal, (status) => refusedIf(status, s));
-            let first = true;
             for await (const message of messages) {
                 if (first) {
                     kit.status(`connected to ${where}`);
                     first = false;
+                    failures = 0;
+                    if (down) {
+                        yield {
+                            text: where + ' is sending updates again.',
+                            details: { event: 'up', host: where },
+                        };
+                        down = false;
+                        await kit.memo.set('down', 'no');
+                    }
                 }
                 delay = FIRST_DELAY;
-                if (last.value !== undefined && last.value !== saved) {
-                    saved = last.value;
-                    await kit.memo.set('lastEventId', saved);
-                }
                 const happening = happeningOf(s.url, message, quiet);
                 if (happening) yield happening;
+                // One chunk can contain several events. Advance only after this event was delivered.
+                if (message.id !== undefined && message.id !== saved) {
+                    saved = message.id;
+                    last.value = saved;
+                    await kit.memo.set('lastEventId', saved);
+                }
             }
         } catch (error) {
             reason = error instanceof Error ? error.message : String(error);
@@ -250,6 +264,14 @@ export async function* follow(s: Settings, kit: Kit): AsyncGenerator<Happening> 
         }
         if (kit.signal.aborted) return;
         if (Date.now() - started > STEADY) delay = FIRST_DELAY;
+        if (s.outages && first && !down && ++failures >= 3) {
+            yield {
+                text: 'No updates from ' + where + ' after three failed connections.',
+                details: { event: 'down', host: where, failures },
+            };
+            down = true;
+            await kit.memo.set('down', 'yes');
+        }
         const wait = last.retry ?? delay * (0.8 + Math.random() * 0.4);
         kit.status(`${where}: ${reason}; connecting again in ${Math.round(wait / 1000)}s`);
         await kit.sleep(wait);
@@ -278,6 +300,11 @@ export default defineSignal({
         send: field.optional(
             field.list(
                 'WebSocket messages to send once connected, in order: Home Assistant wants {"type": "auth", "access_token": "{token}"}, then {"id": 1, "type": "subscribe_events"}.',
+            ),
+        ),
+        outages: field.optional(
+            field.flag(
+                'Tell me after three failed connections and again when the stream sends data.',
             ),
         ),
         skip: field.optional(

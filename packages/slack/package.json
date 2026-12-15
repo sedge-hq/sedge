@@ -41,7 +41,9 @@
     },
     "sedge": {
         "plugins": [
-            "./src/slack.ts"
+            "./src/slack.ts",
+            "./src/channel.ts",
+            "./src/activity.ts"
         ]
     }
 }

@@ -1,5 +1,5 @@
 import { defineSignal, field, type Happening, type Kit, type Plugin } from '@sedge-hq/kit';
-import { homedir } from 'node:os';
+import { homedir, networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 import { list, read, type Run, run, space } from './run';
 
@@ -18,6 +18,7 @@ export interface Machine {
     readonly space: (path: string) => Promise<{ total: number; free: number }>;
     /** The wall clock: a look that comes much later than planned means the machine slept. */
     readonly now: () => number;
+    readonly network?: typeof networkInterfaces;
 }
 
 const machine: Machine = { run, platform: process.platform, read, list, space, now: Date.now };
@@ -137,6 +138,9 @@ export interface Seen {
     readonly low?: boolean;
     readonly full?: Readonly<Record<string, boolean>>;
     readonly locked?: boolean;
+    readonly running?: ReadonlyArray<string>;
+    readonly links?: ReadonlyArray<string>;
+    readonly volumes?: ReadonlyArray<string>;
 }
 
 interface Settings {
@@ -147,11 +151,83 @@ interface Settings {
     readonly sleep?: boolean | undefined;
     readonly lock?: boolean | undefined;
     readonly seconds?: number | undefined;
+    readonly apps?: ReadonlyArray<string> | undefined;
+    readonly network?: boolean | undefined;
+    readonly volumes?: boolean | undefined;
 }
 
 const expand = (path: string) => resolve(path.replace(/^~(?=$|[/\\])/, homedir()));
 const gb = (bytes: number) => Math.round((bytes / 1e9) * 10) / 10;
 const minutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));
+
+/** Read process names only. Never store or emit unrelated names, arguments, IPs or MACs. */
+const appName = (name: string) =>
+    name
+        .trim()
+        .replace(/\.(app|exe)$/i, '')
+        .toLowerCase();
+export function activeApps(watched: readonly string[], printed: string, platform: NodeJS.Platform) {
+    const live = new Set<string>();
+    for (const raw of printed.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (platform === 'win32') {
+            const file = /^"([^"]+)"/.exec(line)?.[1];
+            if (file) live.add(appName(file));
+        } else {
+            const app = /\/([^/]+)\.app\/Contents\/MacOS\/[^/]+$/.exec(line)?.[1];
+            if (app) live.add(appName(app));
+            live.add(appName(line.split('/').at(-1)!));
+        }
+    }
+    return Array.from(
+        new Set(watched.map((s) => s.trim()).filter((s) => s && live.has(appName(s)))),
+    );
+}
+
+/** Only retain mount points. Device names, file names, network addresses and mount options stay out. */
+async function mounted(m: Machine): Promise<string[] | undefined> {
+    if (m.platform === 'linux') {
+        const table = await m.read('/proc/self/mountinfo');
+        if (!table?.trim()) return;
+        const paths = table
+            .split('\n')
+            .map((row) => row.split(' ')[4] ?? '')
+            .filter((path) => /^\/(?:run\/media|media|mnt)\/.+/.test(path))
+            .map((path) =>
+                path.replace(/\\(040|011|012|134)/g, (_, digits: string) =>
+                    String.fromCharCode(Number.parseInt(digits, 8)),
+                ),
+            );
+        return [...new Set(paths)].sort();
+    }
+    if (m.platform === 'darwin') {
+        const { code, out } = await m.run(['/sbin/mount']);
+        if (code !== 0 || !out.includes(' on / ')) return;
+        return [
+            ...new Set(
+                out.split('\n').flatMap((line) => {
+                    const path = / on (\/Volumes\/.+) \([^(]*\)$/.exec(line)?.[1];
+                    return path ? [path] : [];
+                }),
+            ),
+        ].sort();
+    }
+    if (m.platform === 'win32') {
+        const { code, out } = await m.run([
+            'powershell.exe',
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            '[Environment]::GetLogicalDrives()',
+        ]);
+        if (code !== 0) return;
+        const paths = out
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter((s) => /^[a-z]:\\$/i.test(s));
+        return paths.length ? [...new Set(paths)].sort() : undefined;
+    }
+}
 
 /** One look: the state now, what changed since `before`, and a status line. */
 export const look = async (
@@ -220,6 +296,77 @@ export const look = async (
             }
         }
     }
+    if (s.apps?.length) {
+        const names = await m.run(
+            m.platform === 'win32'
+                ? ['tasklist', '/FO', 'CSV', '/NH']
+                : ['ps', '-A', '-o', 'comm='],
+        );
+        if (names.code !== 0 || !names.out.trim()) {
+            notes.push('App names unavailable');
+            seen = { ...seen, running: before?.running };
+        } else {
+            const running = activeApps(s.apps, names.out, m.platform);
+            seen = { ...seen, running };
+            notes.push(running.length ? running.join(', ') + ' open' : 'Watched apps closed');
+            if (before?.running)
+                for (const app of new Set(s.apps.map((n) => n.trim()).filter(Boolean))) {
+                    const open = running.includes(app);
+                    if (before.running.includes(app) !== open)
+                        found.push({
+                            text: app + (open ? ' opened.' : ' closed.'),
+                            details: { event: open ? 'app-opened' : 'app-closed', app, open },
+                        });
+                }
+        }
+    }
+    if (s.volumes) {
+        const paths = await mounted(m);
+        if (!paths) {
+            notes.push('Drive list unavailable');
+            if (before?.volumes) seen = { ...seen, volumes: before.volumes };
+        } else {
+            seen = { ...seen, volumes: paths };
+            notes.push('Watching drives');
+            const previous = before?.volumes;
+            if (previous) {
+                for (const path of new Set([...previous, ...paths])) {
+                    const connected = paths.includes(path);
+                    if (connected === previous.includes(path)) continue;
+                    const name = path.split('/').at(-1) ?? path;
+                    found.push({
+                        text: 'Drive ' + (connected ? 'connected' : 'disconnected') + ' — ' + name,
+                        details: { event: connected ? 'mounted' : 'unmounted', name, path },
+                    });
+                }
+            }
+        }
+    }
+    if (s.network) {
+        const links = Object.entries((m.network ?? networkInterfaces)())
+            .filter(([, entries]) =>
+                entries?.some((e) => !e.internal && !/^(fe80:|169\.254\.)/i.test(e.address)),
+            )
+            .map(([name]) => name)
+            .sort();
+        seen = { ...seen, links };
+        notes.push(links.length ? 'Network active' : 'No active network');
+        if (before?.links && JSON.stringify(before.links) !== JSON.stringify(links)) {
+            const event = !links.length
+                ? 'network-down'
+                : !before.links.length
+                  ? 'network-up'
+                  : 'network-changed';
+            found.push({
+                text: !links.length
+                    ? 'All network links disconnected.'
+                    : !before.links.length
+                      ? 'Network connected.'
+                      : 'Active network links changed.',
+                details: { event, active: links.length > 0, count: links.length },
+            });
+        }
+    }
     return { seen, found, status: notes.join(', ') };
 };
 
@@ -259,8 +406,7 @@ async function* watch(s: Settings, kit: Kit, m: Machine): AsyncGenerator<Happeni
 export const system = (m: Machine): Plugin =>
     defineSignal({
         name: 'system',
-        summary:
-            'this machine: low battery, plugged in or not, a disk nearly full, waking from sleep, the screen locking',
+        summary: 'this computer’s battery, power, storage, sleep, lock, network and selected apps',
         settings: {
             battery: field.optional(
                 field.number(
@@ -282,6 +428,21 @@ export const system = (m: Machine): Plugin =>
             lock: field.optional(
                 field.flag(
                     'Say when the screen locks and unlocks (macOS, Linux with systemd, Windows). Default: no.',
+                ),
+            ),
+            apps: field.optional(
+                field.list(
+                    'App names to watch opening or closing, like Zoom or Spotify. Use the process name on Linux.',
+                ),
+            ),
+            volumes: field.optional(
+                field.flag(
+                    'Tell me when a drive appears or disappears. This shares the drive name and mount path.',
+                ),
+            ),
+            network: field.optional(
+                field.flag(
+                    'Tell me when network connections appear, change or disconnect. No outside checks.',
                 ),
             ),
             seconds: field.optional(field.number('How often to look, in seconds. Default: 60.')),

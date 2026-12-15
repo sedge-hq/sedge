@@ -12,7 +12,8 @@ import { highlight, linkTarget, sectionsOf, snippet } from '../manual-words';
 import { key, prefs, setPref } from '../prefs';
 import { openExternal, sedgeRun } from '../run';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
-import { Header, Muted } from '../ui';
+import { Button, Header, Muted } from '../ui';
+import { chooseOption } from '../modelpicker';
 
 type Toc = Array<{ title: string | null; pages: Array<{ id: string; title: string }> }>;
 type Page = {
@@ -238,6 +239,28 @@ function DocImage(props: { src: string; alt?: string }) {
     );
 }
 
+// A long page such as Channels and signals should open on its first paragraph.
+// Keep the outline within reach even after scrolling down to the last section.
+function jumpToHeading() {
+    const current = page();
+    if (!current) return;
+    chooseOption(
+        current.title,
+        [
+            { value: '', label: 'Back to top' },
+            ...current.outline.map((item) => ({
+                value: item.id,
+                label: '    '.repeat(Math.max(0, item.depth - 1)) + item.title.replace(/`/g, ''),
+            })),
+        ],
+        null,
+        (id) => {
+            if (page()?.id !== current.id) return;
+            reader.scroll?.scrollTo({ y: id ? (offsets[id] ?? 0) : 0, animated: true });
+        },
+    );
+}
+
 /** The open page: its outline, its sections (so the outline can scroll to one), Previous and Next. */
 function Reading() {
     const p = () => page()!;
@@ -256,39 +279,6 @@ function Reading() {
                     <Text style={{ fontSize: T.meta, color: C().fg3 }}>Open on sedge.sh ↗</Text>
                 </View>
             </View>
-            <If when={p().outline.length > 1}>
-                <View
-                    style={{
-                        gap: z(3),
-                        padding: S.md,
-                        borderRadius: R.md,
-                        borderWidth: 1,
-                        borderColor: C().border,
-                    }}
-                >
-                    <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().fg2 }}>
-                        On this page
-                    </Text>
-                    <Each of={p().outline} key={(o: Page['outline'][number]) => o.id}>
-                        {(o) => (
-                            <View
-                                role="link"
-                                onPress={() =>
-                                    reader.scroll?.scrollTo({
-                                        y: offsets[o().id] ?? 0,
-                                        animated: true,
-                                    })
-                                }
-                                style={{ paddingLeft: (o().depth - 1) * 14 }}
-                            >
-                                <Text style={{ fontSize: T.meta, color: C().fg2 }}>
-                                    {o().title.replace(/`/g, '')}
-                                </Text>
-                            </View>
-                        )}
-                    </Each>
-                </View>
-            </If>
             <Each
                 of={sectionsOf(p().full, p().id)}
                 key={(s: { id: string; markdown: string }) => s.id}
@@ -377,7 +367,11 @@ export function Manual() {
     );
     return (
         <View style={{ flex: 1 }}>
-            <Header title={page()?.title ?? 'Manual'} />
+            <Header title="Manual">
+                <If when={(page()?.outline.length ?? 0) > 1}>
+                    <Button label="On this page" menu onPress={jumpToHeading} />
+                </If>
+            </Header>
             <View style={{ flex: 1, flexDirection: 'row' }}>
                 <View style={{ width: z(250), borderRightWidth: 1, borderColor: C().border }}>
                     <View style={{ padding: S.md, paddingBottom: S.sm }}>

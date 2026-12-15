@@ -7,6 +7,7 @@ import {
     isPathField,
     mainSetting,
     missing,
+    setSetting,
     problemScreen,
     screenOf,
     testExample,
@@ -45,7 +46,7 @@ describe('the add form', () => {
         expect(form.name).toBe('files-2');
         expect(missing(files, form)).toEqual(['path: The folder to watch']);
         expect(missing(files, { ...form, name: 'bad name' })).toContain(
-            'A name: letters, digits and dashes.',
+            'Start with a lowercase letter. Use up to 32 lowercase letters, numbers and dashes.',
         );
     });
 
@@ -127,6 +128,63 @@ describe('the edit form', () => {
         labels: ['deploy'],
     };
 
+    it('sends only a fixed message, keeps the filters and can switch back to the agent', () => {
+        const ask = { ...before, labels: [] };
+        const values = {
+            ...formFrom(ask),
+            response: 'alert' as const,
+            alert: '  Check the folder.  ',
+            debounce: '1h',
+            triage: true,
+        };
+        const request = connectRequest(files, values);
+        expect(request.reaction).toEqual({ send: 'Check the folder.' });
+        expect(request.instruction).toBeNull();
+        expect(request.throttle).toBe('5m');
+        expect(request.triage).toBeUndefined();
+        expect(request.debounce).toBeUndefined();
+        expect(missing(files, { ...values, alert: '    ', settings: { path: '/tmp' } })).toEqual([
+            'Enter a message to send.',
+        ]);
+        expect(updateRequest(ask, values)).toEqual({
+            name: before.name,
+            reaction: request.reaction,
+        });
+        const alerted = { ...ask, reaction: { send: 'Check the folder.' } };
+        expect(formFrom(alerted).response).toBe('alert');
+        expect(updateRequest(alerted, formFrom(alerted))).toEqual({ name: before.name });
+        expect(updateRequest(alerted, { ...formFrom(alerted), response: 'ask' })).toEqual({
+            name: before.name,
+            reaction: null,
+        });
+    });
+    it('can keep or clear one-time mode without touching the alert or changing its filters', () => {
+        const alert = {
+            ...before,
+            labels: [],
+            reaction: { send: 'Check the folder.' },
+            once: true,
+        };
+        const form = formFrom(alert);
+        expect(connectRequest(files, form).once).toBe(true);
+        expect(updateRequest(alert, form)).toEqual({ name: alert.name });
+        expect(updateRequest(alert, { ...form, once: false })).toEqual({
+            name: alert.name,
+            once: false,
+        });
+    });
+    it('leaves a custom reaction intact when changing a filter', () => {
+        const advanced = {
+            ...before,
+            labels: [],
+            reaction: { send: 'Ready', set: { done: true }, wake: true },
+        };
+        expect(formFrom(advanced).response).toBe('ask');
+        expect(updateRequest(advanced, { ...formFrom(advanced), throttle: '1m' })).toEqual({
+            name: before.name,
+            throttle: '1m',
+        });
+    });
     it('changes only what was edited, and clears what was emptied', () => {
         const values = { ...formFrom(before), throttle: '', instruction: 'Summarise the changes' };
         expect(updateRequest(before, values)).toEqual({
@@ -193,4 +251,89 @@ describe('what an account is for, on its card', () => {
         expect(accountFor({ provider: 'x', usedBy: ['my-x'] }, kinds)).toEqual(['my-x']);
         expect(accountFor({ provider: 'x', usedBy: [] }, kinds)).toEqual([]);
     });
+});
+
+it('keeps long channel IDs intact and uses the plugin’s actual types for flags, lists and numbers', () => {
+    const field = { optional: true, secret: false, description: '' };
+    const kind: KindInfo = {
+        ...files,
+        fields: [
+            { ...field, name: 'id' },
+            { ...field, name: 'network', input: 'flag' },
+            { ...field, name: 'senders', input: 'list' },
+            { ...field, name: 'seconds', input: 'number' },
+            { ...field, name: 'mode', choices: ['brief', 'full'] },
+        ],
+    };
+    const settings = {
+        id: '0042226785676345799',
+        network: 'false',
+        senders: ' 10.0.0.12, 10.0.0.31, ',
+        seconds: '0',
+        mode: 'brief',
+    };
+    const form = { ...emptyForm(kind), settings };
+    expect(missing(kind, form)).toEqual([]);
+    expect(connectRequest(kind, form).settings).toEqual({
+        id: settings.id,
+        network: false,
+        senders: ['10.0.0.12', '10.0.0.31'],
+        seconds: 0,
+        mode: 'brief',
+    });
+    expect(missing(kind, { ...form, settings: { seconds: 'twenty' } }).join()).toContain('number');
+    expect(connectRequest(kind, emptyForm(kind)).settings).toEqual({});
+});
+
+it('offers an actionable alternative when neither mail sign-in nor password is set', () => {
+    const mail: KindInfo = {
+        ...telegram,
+        name: 'email',
+        fields: ['account', 'address', 'password'].map((name) => ({
+            name,
+            description: name,
+            secret: name === 'password',
+            optional: true,
+        })),
+    };
+    const form = emptyForm(mail);
+    expect(missing(mail, form)).toHaveLength(2);
+    const signedIn = setSetting(
+        mail,
+        { address: 'a@example.org', password: 'changed-my-mind' },
+        'account',
+        'work',
+    );
+    expect(missing(mail, { ...form, settings: signedIn })).toEqual([]);
+    expect(connectRequest(mail, { ...form, settings: signedIn }).secrets).toEqual({});
+    const byPassword = setSetting(mail, signedIn, 'password', 'local');
+    expect(connectRequest(mail, { ...form, settings: byPassword }).settings).toEqual({
+        address: 'a@example.org',
+    });
+});
+it('keeps public release watches account-free and requires one way to sign in for private watches', () => {
+    const github: KindInfo = {
+        ...files,
+        name: 'github',
+        fields: [
+            { name: 'token', description: 'token', optional: true, secret: true },
+            {
+                name: 'account',
+                description: 'sign-in',
+                instead: 'token',
+                optional: true,
+                secret: false,
+            },
+        ],
+    };
+    const form = emptyForm(github);
+    expect(missing(github, form)).toEqual(['Sign in or enter token.']);
+    expect(missing(github, { ...form, settings: { account: 'my-login' } })).toEqual([]);
+    expect(missing(github, { ...form, settings: { token: 'abc' } })).toEqual([]);
+    const releases = {
+        ...github,
+        name: 'github-release',
+        fields: github.fields.map(({ instead: _instead, ...rest }) => rest),
+    };
+    expect(missing(releases, form)).toEqual([]);
 });

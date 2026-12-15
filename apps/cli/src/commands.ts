@@ -17,7 +17,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Daemon, DaemonLive, isListening, waitUntil } from './client';
 import { loadPi } from './load-pi';
-import { packageSpec } from '@sedge-hq/protocol';
+import { OFFICIAL, connectorList, packageSpec } from '@sedge-hq/protocol';
 import { isSedgeHome } from './sedge-home';
 import { TABS } from './tabs';
 
@@ -74,6 +74,29 @@ const sedge = Command.make(
     },
     () => Console.log('Run `sedge` to open the TUI; `sedge --help` lists the commands.'),
 ).pipe(Command.withDescription('An always-on, event-driven agent that lives on your machine.'));
+
+const connectors = Command.make(
+    'connectors',
+    {
+        words: Argument.String('words').pipe(
+            Argument.withDescription('Service or task, like rain or price drop'),
+            Argument.variadic(),
+        ),
+    },
+    ({ words }) => {
+        const result = connectorList(words.join(' '));
+        return Console.log(
+            result
+                ? result +
+                      '\n\nUse /connectors in a chat to set one up, or sedge install <name> to install its package.'
+                : 'No connectors matched. Try sedge connectors to see all channels and signals.',
+        );
+    },
+).pipe(
+    Command.withDescription(
+        'Find official channels and signals without connecting to the internet.',
+    ),
+);
 
 /** `sedge dash`: main.ts opens it straight away; this gives it help and completions. */
 const dash = Command.make(
@@ -243,30 +266,36 @@ const localPackage = async (name: string): Promise<string | undefined> => {
     const local = join(paths.packages, 'local');
     await mkdir(local, { recursive: true });
     const destination = await mkdtemp(join(tmpdir(), 'sedge-pack-'));
-    const keep = async (tarball: string) => {
-        const kept = join(local, basename(tarball));
-        await rename(tarball, kept).catch(() => copyFile(tarball, kept));
-        return kept;
-    };
+    try {
+        const keep = async (tarball: string) => {
+            const kept = join(local, basename(tarball));
+            await rename(tarball, kept).catch(() => copyFile(tarball, kept));
+            return kept;
+        };
 
-    const siblings = await workspacePackages(dir);
-    const overrides: Record<string, string> = {};
-    const visit = async (deps: Record<string, string> | undefined) => {
-        for (const [dep, range] of Object.entries(deps ?? {})) {
-            const sibling = siblings.get(dep);
-            if (!range.startsWith('workspace:') || !sibling || overrides[dep]) continue;
-            overrides[dep] = `file:${await keep(await pack(sibling, destination))}`;
-            await visit((await readJson<Manifest>(join(sibling, 'package.json')))?.dependencies);
+        const siblings = await workspacePackages(dir);
+        const overrides: Record<string, string> = {};
+        const visit = async (deps: Record<string, string> | undefined) => {
+            for (const [dep, range] of Object.entries(deps ?? {})) {
+                const sibling = siblings.get(dep);
+                if (!range.startsWith('workspace:') || !sibling || overrides[dep]) continue;
+                overrides[dep] = `file:${await keep(await pack(sibling, destination))}`;
+                await visit(
+                    (await readJson<Manifest>(join(sibling, 'package.json')))?.dependencies,
+                );
+            }
+        };
+        await visit(manifest.dependencies);
+        if (Object.keys(overrides).length > 0) {
+            const file = join(paths.packages, 'package.json');
+            const project = (await readJson<Manifest>(file)) ?? {};
+            project.overrides = { ...project.overrides, ...overrides };
+            await writeFile(file, `${JSON.stringify(project, null, 4)}\n`);
         }
-    };
-    await visit(manifest.dependencies);
-    if (Object.keys(overrides).length > 0) {
-        const file = join(paths.packages, 'package.json');
-        const project = (await readJson<Manifest>(file)) ?? {};
-        project.overrides = { ...project.overrides, ...overrides };
-        await writeFile(file, `${JSON.stringify(project, null, 4)}\n`);
+        return await keep(await pack(dir, destination));
+    } finally {
+        await rm(destination, { recursive: true, force: true });
     }
-    return keep(await pack(dir, destination));
 };
 
 /**
@@ -292,19 +321,43 @@ const install = Command.make(
                 ),
             );
         });
-        const spec = yield* Effect.promise(() => localPackage(name)).pipe(
-            Effect.map((packed) => packed ?? packageSpec(name)),
-        );
-        const code = yield* Effect.promise(async () => {
-            const proc = Bun.spawn([process.execPath, 'add', spec], {
-                cwd: paths.packages,
-                env: { ...process.env, BUN_BE_BUN: '1' },
-                stdout: 'ignore',
-                stderr: 'inherit',
-            });
-            return proc.exited;
+        const packed = yield* Effect.promise(() => localPackage(name));
+        const spec = packed ?? packageSpec(name);
+        const result = yield* Effect.promise(async () => {
+            // A new connector can live in a package the user installed before updating sedge.
+            // Bun caches the old latest tag, even when passed @latest explicitly.
+            const bare = spec.replace(/@latest$/, '');
+            const official =
+                bare.startsWith('@sedge-hq/') && OFFICIAL.has(bare.slice('@sedge-hq/'.length));
+            const refresh = official && (await readJson<Manifest>(manifest))?.dependencies?.[bare];
+            const proc = Bun.spawn(
+                [process.execPath, 'add', ...(refresh ? ['--no-cache'] : []), spec],
+                {
+                    cwd: paths.packages,
+                    env: { ...process.env, BUN_BE_BUN: '1' },
+                    stdout: 'ignore',
+                    stderr: 'inherit',
+                },
+            );
+            let expired = false;
+            const timer = setTimeout(() => {
+                expired = true;
+                proc.kill();
+            }, 120_000);
+            try {
+                const code = await proc.exited;
+                return { code, expired };
+            } finally {
+                clearTimeout(timer);
+            }
         });
-        if (code !== 0) return yield* refuse(`Could not install ${spec}`);
+        if (result.expired)
+            return yield* refuse(
+                'Installing ' +
+                    spec +
+                    ' took too long. Check your internet connection and try again.',
+            );
+        if (result.code !== 0) return yield* refuse(`Could not install ${spec}`);
         if (yield* isListening(paths)) {
             const types = yield* withDaemon(({ client }) =>
                 client.ReloadKinds().pipe(Effect.andThen(client.Kinds())),
@@ -590,6 +643,7 @@ export const runSedgeCommand = () =>
             stop,
             update,
             doctorCommand,
+            connectors,
             install,
             uninstall,
             emit,

@@ -508,7 +508,7 @@ export const setupExtension = (host: AgentHost, runFor: (conversationId: number)
                 name: 'find_packages',
                 deferred,
                 description:
-                    'Set up sedge: search npm for packages of channels and signals, the official ones and the community’s. install adds one.',
+                    'Find official channels and signals locally by task or service. Prefix a query with npm: only for a public community search. Use install to add a package.',
                 parameters: obj({ query: opt(str({ description: 'Words to look for.' })) }),
                 execute: async (args, api) =>
                     text(await host.findPackages(runFor(api.conversationId), args.query)),
@@ -537,7 +537,7 @@ export const setupExtension = (host: AgentHost, runFor: (conversationId: number)
                 name: 'install',
                 deferred,
                 description:
-                    'Set up sedge: install a package of channels and signals from npm: an official short name (telegram, slack, ntfy, github, web, local, mqtt, mail, calendar) or a package’s name.',
+                    'Install channels and signals from npm by official connector name (like matrix, weather or github-release) or package name. See find_packages first.',
                 parameters: obj({ name: str() }),
                 execute: setUp('install'),
             }),

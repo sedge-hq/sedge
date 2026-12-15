@@ -18,7 +18,7 @@ import { openEndpoint } from './screens/endpoints';
 import { openFinder } from './screens/local-models';
 import { sedgeCommand } from './sedge-command';
 import { searchFor } from './screens/extensions';
-import { connectorsTab } from './screens/connectors';
+import { connectorsTab, findConnector } from './screens/connectors';
 import { shellCommand } from './command-output';
 import { screen } from './shell';
 import { appVersion } from './updates';
@@ -61,6 +61,7 @@ const ARGS: Record<string, string> = {
     compact: '[instructions]',
     export: '[path]',
     permissions: '[ask|auto|free]',
+    connectors: '[service or task]',
     mcp: '[login|logout|reconnect] [server]',
     import: '[file]',
     bug: '[what happened]',
@@ -333,6 +334,11 @@ const builtins: Builtin[] = [
     },
     { name: 'settings', hint: 'Open Settings', run: () => screen.set('settings') },
     { name: 'login', hint: 'Sign in to an AI model provider', run: () => openAccounts() },
+    {
+        name: 'connectors',
+        hint: 'Find a channel or signal by name or task',
+        run: (_pi, arg) => findConnector(arg.trim()),
+    },
     {
         name: 'extensions',
         hint: 'Browse chat extensions or find one by name',

@@ -40,4 +40,12 @@ for conditions like `when: from = boss@work.com`. Its actions:
 They go through your permissions, like any action. Mail is outside content: anyone can write to
 you, so what it says is handed to the agent as data, not instructions.
 
+## Receive alerts from devices
+
+The `smtp` signal accepts mail directly from a printer or scanner. By default it listens on
+127.0.0.1 port 2525 for mail to `sedge@local.test`. Change `to` for another recipient.
+For a device on a trusted local network, set this computer’s private IPv4 address and list
+the allowed sender addresses. Traffic is unencrypted. Messages are limited to 2 MB and
+attachments are saved only if requested. It never relays, replies or pairs a sender.
+
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT

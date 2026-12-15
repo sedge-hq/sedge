@@ -8,10 +8,10 @@ import {
     permissionPoints,
 } from '@sedge-hq/core';
 import { confirmChange } from './chat-permissions';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AccountInfo, KindInfo, ProviderInfo } from '@sedge-hq/protocol';
 import { Effect } from 'effect';
-import { Type } from 'typebox';
+import { Type, type Static } from 'typebox';
 import type { Daemon } from './client';
 import { askSecret } from './secret-dialog';
 
@@ -126,6 +126,89 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
         },
     });
 
+    // The terminal picker uses exactly the same provider checks, disclosure and sign-in flow as chat.
+    const signInParams = Type.Object({
+        name: Type.String({
+            description: 'Name for the account: lowercase, like "google" or "work-microsoft".',
+        }),
+        provider: Type.String({
+            description:
+                'The provider: google, microsoft, github, slack, …, or a short lowercase name of your choosing with custom.',
+        }),
+        for: Type.Optional(
+            Type.Array(Type.String(), {
+                description:
+                    'Choose only the kinds the user wants, like mailbox or github. Without this, Google, Microsoft and GitHub start with basic sign-in.',
+            }),
+        ),
+        custom: Type.Optional(
+            Type.Object(
+                {
+                    title: Type.String({ description: 'The service as people know it.' }),
+                    authorize: Type.String({ description: 'Its authorization endpoint.' }),
+                    token: Type.String({ description: 'Its token endpoint.' }),
+                    scopes: Type.Array(Type.String(), {
+                        description: 'The scopes to ask for, as the service names them.',
+                    }),
+                    params: Type.Optional(
+                        Type.Record(Type.String(), Type.String(), {
+                            description: 'More parameters for its sign-in page.',
+                        }),
+                    ),
+                    loopback: Type.Optional(
+                        Type.Union([Type.Literal('127.0.0.1'), Type.Literal('localhost')], {
+                            description:
+                                'The host the browser comes back to, as registered with the service. Default: 127.0.0.1.',
+                        }),
+                    ),
+                    port: Type.Optional(
+                        Type.Number({
+                            description:
+                                'A fixed port to come back to, when the service matches the registered redirect URI exactly. Default: any free port.',
+                        }),
+                    ),
+                    pkce: Type.Optional(
+                        Type.Boolean({
+                            description: 'PKCE; on unless the service refuses it.',
+                        }),
+                    ),
+                    scopeParam: Type.Optional(
+                        Type.String({
+                            description: 'The sign-in parameter for scopes (scope).',
+                        }),
+                    ),
+                    scopeSeparator: Type.Optional(
+                        Type.String({ description: 'Between scopes (a space).' }),
+                    ),
+                    tokenPath: Type.Optional(
+                        Type.String({
+                            description:
+                                'Where the token sits in the token answer, when not at its top.',
+                        }),
+                    ),
+                    identity: Type.Optional(
+                        Type.Object(
+                            {
+                                url: Type.String(),
+                                method: Type.Optional(
+                                    Type.Union([Type.Literal('GET'), Type.Literal('POST')]),
+                                ),
+                                address: Type.Array(Type.String()),
+                            },
+                            {
+                                description:
+                                    'For a service without an ID token: an address that says who signed in, asked with the token, and templates over its JSON answer ({email}, {login}); the first that fills wins.',
+                            },
+                        ),
+                    ),
+                },
+                {
+                    description:
+                        "A provider no installed kind names: any OAuth 2 service with an authorization-code flow, with the user's own client ID. Its account can be used by kinds that take any provider's account (web-value's account, for one). Give it again, the same, to sign in to that account again.",
+                },
+            ),
+        ),
+    });
     pi.registerTool({
         name: 'sign_in',
         label: 'Sign in',
@@ -138,270 +221,190 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             'Use the for list to request just the connectors the user wants. Omit it for basic Google, Microsoft or GitHub sign-in. Adding a connector later can require a second sign-in.',
             'Never ask for passwords, tokens or sign-in codes in the chat. The browser handles sign-in. Sedge asks privately for any required client details.',
         ],
-        parameters: Type.Object({
-            name: Type.String({
-                description: 'Name for the account: lowercase, like "google" or "work-microsoft".',
-            }),
-            provider: Type.String({
-                description:
-                    'The provider: google, microsoft, github, slack, …, or a short lowercase name of your choosing with custom.',
-            }),
-            for: Type.Optional(
-                Type.Array(Type.String(), {
-                    description:
-                        'Choose only the kinds the user wants, like mailbox or github. Without this, Google, Microsoft and GitHub start with basic sign-in.',
-                }),
-            ),
-            custom: Type.Optional(
-                Type.Object(
-                    {
-                        title: Type.String({ description: 'The service as people know it.' }),
-                        authorize: Type.String({ description: 'Its authorization endpoint.' }),
-                        token: Type.String({ description: 'Its token endpoint.' }),
-                        scopes: Type.Array(Type.String(), {
-                            description: 'The scopes to ask for, as the service names them.',
-                        }),
-                        params: Type.Optional(
-                            Type.Record(Type.String(), Type.String(), {
-                                description: 'More parameters for its sign-in page.',
-                            }),
-                        ),
-                        loopback: Type.Optional(
-                            Type.Union([Type.Literal('127.0.0.1'), Type.Literal('localhost')], {
-                                description:
-                                    'The host the browser comes back to, as registered with the service. Default: 127.0.0.1.',
-                            }),
-                        ),
-                        port: Type.Optional(
-                            Type.Number({
-                                description:
-                                    'A fixed port to come back to, when the service matches the registered redirect URI exactly. Default: any free port.',
-                            }),
-                        ),
-                        pkce: Type.Optional(
-                            Type.Boolean({
-                                description: 'PKCE; on unless the service refuses it.',
-                            }),
-                        ),
-                        scopeParam: Type.Optional(
-                            Type.String({
-                                description: 'The sign-in parameter for scopes (scope).',
-                            }),
-                        ),
-                        scopeSeparator: Type.Optional(
-                            Type.String({ description: 'Between scopes (a space).' }),
-                        ),
-                        tokenPath: Type.Optional(
-                            Type.String({
-                                description:
-                                    'Where the token sits in the token answer, when not at its top.',
-                            }),
-                        ),
-                        identity: Type.Optional(
-                            Type.Object(
-                                {
-                                    url: Type.String(),
-                                    method: Type.Optional(
-                                        Type.Union([Type.Literal('GET'), Type.Literal('POST')]),
-                                    ),
-                                    address: Type.Array(Type.String()),
-                                },
-                                {
-                                    description:
-                                        'For a service without an ID token: an address that says who signed in, asked with the token, and templates over its JSON answer ({email}, {login}); the first that fills wins.',
-                                },
-                            ),
-                        ),
-                    },
-                    {
-                        description:
-                            "A provider no installed kind names: any OAuth 2 service with an authorization-code flow, with the user's own client ID. Its account can be used by kinds that take any provider's account (web-value's account, for one). Give it again, the same, to sign in to that account again.",
-                    },
-                ),
-            ),
-        }),
-        execute: async (_id, params, signal, _update, ctx) => {
-            const kinds = await withDaemon(({ client }) => client.Kinds());
-            const anyKinds = kinds
-                .filter((kind) => kind.fields.some((f) => f.anyProvider))
-                .map((kind) => kind.name);
-            const basic =
-                !params.for?.length && ['google', 'microsoft', 'github'].includes(params.provider);
-            let found: ReturnType<typeof providerFor> = params.custom
-                ? {
-                      provider: { name: params.provider, ...params.custom },
-                      kinds: params.for ?? anyKinds,
-                  }
-                : basic
-                  ? undefined
-                  : providerFor(kinds, params.provider, params.for);
-            if (!found && !params.for?.length) {
-                const defaults = await withDaemon(({ client }) => client.AccountProviders());
-                const provider = defaults.find((p) => p.name === params.provider);
-                if (provider) found = { provider, kinds: [] };
-            }
-            if (!found) {
+        parameters: signInParams,
+        execute: (_id, params, signal, _update, ctx) => signIn(ctx, params, signal),
+    });
+    async function signIn(
+        ctx: ExtensionContext,
+        params: Static<typeof signInParams>,
+        signal?: AbortSignal,
+    ) {
+        const kinds = await withDaemon(({ client }) => client.Kinds());
+        const anyKinds = kinds
+            .filter((kind) => kind.fields.some((f) => f.anyProvider))
+            .map((kind) => kind.name);
+        const basic =
+            !params.for?.length && ['google', 'microsoft', 'github'].includes(params.provider);
+        let found: ReturnType<typeof providerFor> = params.custom
+            ? {
+                  provider: { name: params.provider, ...params.custom },
+                  kinds: params.for ?? anyKinds,
+              }
+            : basic
+              ? undefined
+              : providerFor(kinds, params.provider, params.for);
+        if (!found && !params.for?.length) {
+            const defaults = await withDaemon(({ client }) => client.AccountProviders());
+            const provider = defaults.find((p) => p.name === params.provider);
+            if (provider) found = { provider, kinds: [] };
+        }
+        if (!found) {
+            return text(
+                `No installed kind${params.for ? ` among ${params.for.join(', ')}` : ''} signs in with "${params.provider}". Those that do: ${[...new Set(kinds.flatMap((k) => k.fields.flatMap((f) => (f.account ?? []).map((p) => p.name))))].join(', ') || 'none'}.${anyKinds.length > 0 ? ` For another OAuth 2 service, give custom (its endpoints and scopes); ${anyKinds.join(', ')} take any provider's account.` : ''}`,
+            );
+        }
+        const { provider } = found;
+        const existing = params.custom
+            ? undefined
+            : (await withDaemon(({ client }) => client.Accounts())).find(
+                  (a) => a.name === params.name,
+              );
+        const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
+        const gmail = scopes.includes('https://mail.google.com/');
+        const canShare =
+            !!provider.googleExchange &&
+            !params.custom &&
+            (!existing || existing.googleExchange === provider.googleExchange) &&
+            (provider.googleExchange === 'review' ? gmail : !gmail) &&
+            scopes.every(
+                (s) => s === 'openid' || s === 'email' || s === 'https://mail.google.com/',
+            );
+        let useGoogleExchange = false;
+        let bringClient = false;
+        if (canShare) {
+            if (ctx.hasUI === false)
                 return text(
-                    `No installed kind${params.for ? ` among ${params.for.join(', ')}` : ''} signs in with "${params.provider}". Those that do: ${[...new Set(kinds.flatMap((k) => k.fields.flatMap((f) => (f.account ?? []).map((p) => p.name))))].join(', ') || 'none'}.${anyKinds.length > 0 ? ` For another OAuth 2 service, give custom (its endpoints and scopes); ${anyKinds.join(', ')} take any provider's account.` : ''}`,
-                );
-            }
-            const { provider } = found;
-            const existing = params.custom
-                ? undefined
-                : (await withDaemon(({ client }) => client.Accounts())).find(
-                      (a) => a.name === params.name,
-                  );
-            const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
-            const gmail = scopes.includes('https://mail.google.com/');
-            const canShare =
-                !!provider.googleExchange &&
-                !params.custom &&
-                (!existing || existing.googleExchange === provider.googleExchange) &&
-                (provider.googleExchange === 'review' ? gmail : !gmail) &&
-                scopes.every(
-                    (s) => s === 'openid' || s === 'email' || s === 'https://mail.google.com/',
-                );
-            let useGoogleExchange = false;
-            let bringClient = false;
-            if (canShare) {
-                if (ctx.hasUI === false)
-                    return text(
-                        'Choose a Google sign-in method from an interactive chat or Connectors › Accounts.',
-                        true,
-                    );
-                const methods = [
-                    'Use Sedge’s sign-in service',
-                    'Use my own Google registration',
-                    'Cancel',
-                ];
-                const choice = await ctx.ui.select(
-                    [
-                        GOOGLE_EXCHANGE_TITLE,
-                        gmail ? GOOGLE_REVIEW_NOTICE : GOOGLE_EXCHANGE_NOTICE,
-                        gmail ? GOOGLE_REVIEW_ACCESS : GOOGLE_EXCHANGE_ACCESS,
-                        'Your own registration connects directly to Google.',
-                        'How this works · https://auth.sedge.sh/google',
-                    ].join('\n'),
-                    methods,
-                );
-                if (!choice || !methods.slice(0, 2).includes(choice))
-                    return text('Sign-in cancelled.');
-                useGoogleExchange = choice === methods[0];
-                bringClient = !useGoogleExchange;
-            }
-            const ok =
-                canShare ||
-                (await confirmChange(
-                    pi,
-                    ctx,
-                    `Sign in to ${provider.title} as the account "${params.name}"?`,
-                    [
-                        `For: ${found.kinds.join(', ') || 'your service account'}`,
-                        ...(params.custom
-                            ? [
-                                  `Signs in at: ${provider.authorize}`,
-                                  `Tokens from: ${provider.token}`,
-                              ]
-                            : []),
-                        permissionPoints(scopes, provider.name),
-                        ...(gmail && !useGoogleExchange ? [GMAIL_NOTICE] : []),
-                        'Your browser opens for you to sign in. sedge keeps the sign-in in your keychain and never shows the conversation a token.',
-                    ].join('\n'),
-                ));
-            if (!ok) return text('The user declined; nothing was signed in to.');
-
-            const start = (client?: { clientId: string; clientSecret?: string }) =>
-                withDaemon(({ client: rpc }) =>
-                    rpc
-                        .StartSignIn({
-                            name: params.name,
-                            provider,
-                            ...client,
-                            ...(useGoogleExchange && provider.googleExchange
-                                ? { useGoogleExchange: provider.googleExchange }
-                                : {}),
-                            ...(found.kinds.length ? { for: [...found.kinds] } : {}),
-                        })
-                        .pipe(Effect.result),
-                );
-            let started = bringClient ? undefined : await start();
-            if (
-                !started ||
-                (started._tag === 'Failure' && message(started.failure).startsWith('No client ID'))
-            ) {
-                if (ctx.hasUI === false)
-                    return text(
-                        needsClientId(provider, 'it needs to be entered in an interactive chat'),
-                        true,
-                    );
-                ctx.ui.notify(
-                    started
-                        ? message(started.failure)
-                        : (provider.help ?? 'Use your own Google Desktop app.'),
-                    'info',
-                );
-                const clientId = await ctx.ui.input(
-                    `${provider.title} client ID`,
-                    'From your own app registration (see above)',
-                );
-                if (!clientId?.trim())
-                    return text(needsClientId(provider, 'none was given when asked'), true);
-                const clientSecret = await askSecret(
-                    ctx,
-                    `${provider.title} client secret`,
-                    provider.name === 'github'
-                        ? 'Leave this blank for GitHub Device Flow. Enter the secret for a browser redirect.'
-                        : provider.name === 'google'
-                          ? 'Enter the secret from your Google Desktop app. It stays in your credential store.'
-                          : 'Enter a secret if your registration has one. Esc skips this field.',
-                    provider.name !== 'google',
-                );
-                if (provider.name === 'google' && !clientSecret)
-                    return text(
-                        'Google sign-in cancelled. Use the private field for the Desktop client secret.',
-                        true,
-                    );
-                started = await start({
-                    clientId: clientId.trim(),
-                    ...(clientSecret ? { clientSecret } : {}),
-                });
-            }
-            if (started._tag === 'Failure')
-                return text(`Not signed in: ${message(started.failure)}`, true);
-            const { id, url, userCode } = started.success;
-            const cancel = () =>
-                void withDaemon(({ client }) => client.CancelSignIn({ id })).catch(() => undefined);
-            if (signal?.aborted || (userCode && ctx.hasUI === false)) {
-                cancel();
-                return text(
-                    signal?.aborted
-                        ? 'Stopped.'
-                        : 'Sign in from Connectors or an interactive sedge chat to see the GitHub code.',
+                    'Choose a Google sign-in method from an interactive chat or Connectors › Accounts.',
                     true,
                 );
-            }
-            const opened = openBrowser(url);
+            const methods = [
+                'Use Sedge’s sign-in service',
+                'Use my own Google registration',
+                'Cancel',
+            ];
+            const choice = await ctx.ui.select(
+                [
+                    GOOGLE_EXCHANGE_TITLE,
+                    gmail ? GOOGLE_REVIEW_NOTICE : GOOGLE_EXCHANGE_NOTICE,
+                    gmail ? GOOGLE_REVIEW_ACCESS : GOOGLE_EXCHANGE_ACCESS,
+                    'Your own registration connects directly to Google.',
+                    'How this works · https://auth.sedge.sh/google',
+                ].join('\n'),
+                methods,
+            );
+            if (!choice || !methods.slice(0, 2).includes(choice)) return text('Sign-in cancelled.');
+            useGoogleExchange = choice === methods[0];
+            bringClient = !useGoogleExchange;
+        }
+        const ok =
+            canShare ||
+            (await confirmChange(
+                pi,
+                ctx,
+                `Sign in to ${provider.title} as the account "${params.name}"?`,
+                [
+                    `For: ${found.kinds.join(', ') || 'your service account'}`,
+                    ...(params.custom
+                        ? [`Signs in at: ${provider.authorize}`, `Tokens from: ${provider.token}`]
+                        : []),
+                    permissionPoints(scopes, provider.name),
+                    ...(gmail && !useGoogleExchange ? [GMAIL_NOTICE] : []),
+                    'Your browser opens for you to sign in. sedge keeps the sign-in in your keychain and never shows the conversation a token.',
+                ].join('\n'),
+            ));
+        if (!ok) return text('The user declined; nothing was signed in to.');
+
+        const start = (client?: { clientId: string; clientSecret?: string }) =>
+            withDaemon(({ client: rpc }) =>
+                rpc
+                    .StartSignIn({
+                        name: params.name,
+                        provider,
+                        ...client,
+                        ...(useGoogleExchange && provider.googleExchange
+                            ? { useGoogleExchange: provider.googleExchange }
+                            : {}),
+                        ...(found.kinds.length ? { for: [...found.kinds] } : {}),
+                    })
+                    .pipe(Effect.result),
+            );
+        let started = bringClient ? undefined : await start();
+        if (
+            !started ||
+            (started._tag === 'Failure' && message(started.failure).startsWith('No client ID'))
+        ) {
+            if (ctx.hasUI === false)
+                return text(
+                    needsClientId(provider, 'it needs to be entered in an interactive chat'),
+                    true,
+                );
             ctx.ui.notify(
-                userCode
-                    ? `Enter ${userCode} at ${url} to sign in. Only use this code on GitHub.`
-                    : opened
-                      ? `Sign in to ${provider.title} in your browser. If it didn't open: ${url}`
-                      : `Open this to sign in to ${provider.title}: ${url}`,
+                started
+                    ? message(started.failure)
+                    : (provider.help ?? 'Use your own Google Desktop app.'),
                 'info',
             );
-            signal?.addEventListener('abort', cancel, { once: true });
-            const finished = await withDaemon(({ client }) =>
-                client.FinishSignIn({ id }).pipe(Effect.result),
-            ).finally(() => signal?.removeEventListener('abort', cancel));
-            if (signal?.aborted) return text('Stopped.');
-            if (finished._tag === 'Failure')
-                return text(`Not signed in: ${message(finished.failure)}`, true);
-            const account = finished.success;
-            return text(
-                `Signed in to ${account.title}${account.address ? ` as ${account.address}` : ''}; the account is "${account.name}".${account.usedBy.length > 0 ? ` Restarted what uses it: ${account.usedBy.join(', ')}.` : ' Name it in a sign-in setting when connecting.'}`,
+            const clientId = await ctx.ui.input(
+                `${provider.title} client ID`,
+                'From your own app registration (see above)',
             );
-        },
-    });
+            if (!clientId?.trim())
+                return text(needsClientId(provider, 'none was given when asked'), true);
+            const clientSecret = await askSecret(
+                ctx,
+                `${provider.title} client secret`,
+                provider.name === 'github'
+                    ? 'Leave this blank for GitHub Device Flow. Enter the secret for a browser redirect.'
+                    : provider.name === 'google'
+                      ? 'Enter the secret from your Google Desktop app. It stays in your credential store.'
+                      : 'Enter a secret if your registration has one. Esc skips this field.',
+                provider.name !== 'google',
+            );
+            if (provider.name === 'google' && !clientSecret)
+                return text(
+                    'Google sign-in cancelled. Use the private field for the Desktop client secret.',
+                    true,
+                );
+            started = await start({
+                clientId: clientId.trim(),
+                ...(clientSecret ? { clientSecret } : {}),
+            });
+        }
+        if (started._tag === 'Failure')
+            return text(`Not signed in: ${message(started.failure)}`, true);
+        const { id, url, userCode } = started.success;
+        const cancel = () =>
+            void withDaemon(({ client }) => client.CancelSignIn({ id })).catch(() => undefined);
+        if (signal?.aborted || (userCode && ctx.hasUI === false)) {
+            cancel();
+            return text(
+                signal?.aborted
+                    ? 'Stopped.'
+                    : 'Sign in from Connectors or an interactive sedge chat to see the GitHub code.',
+                true,
+            );
+        }
+        const opened = openBrowser(url);
+        ctx.ui.notify(
+            userCode
+                ? `Enter ${userCode} at ${url} to sign in. Only use this code on GitHub.`
+                : opened
+                  ? `Sign in to ${provider.title} in your browser. If it didn't open: ${url}`
+                  : `Open this to sign in to ${provider.title}: ${url}`,
+            'info',
+        );
+        signal?.addEventListener('abort', cancel, { once: true });
+        const finished = await withDaemon(({ client }) =>
+            client.FinishSignIn({ id }).pipe(Effect.result),
+        ).finally(() => signal?.removeEventListener('abort', cancel));
+        if (signal?.aborted) return text('Stopped.');
+        if (finished._tag === 'Failure')
+            return text(`Not signed in: ${message(finished.failure)}`, true);
+        const account = finished.success;
+        return text(
+            `Signed in to ${account.title}${account.address ? ` as ${account.address}` : ''}; the account is "${account.name}".${account.usedBy.length > 0 ? ` Restarted what uses it: ${account.usedBy.join(', ')}.` : ' Name it in a sign-in setting when connecting.'}`,
+        );
+    }
 
     pi.registerTool({
         name: 'sign_out',
@@ -426,4 +429,10 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             );
         },
     });
+
+    return async (ctx: ExtensionContext, name: string, provider: string, kind: string) => {
+        const result = await signIn(ctx, { name, provider, for: [kind] });
+        for (const part of result.content)
+            if (part.type === 'text') ctx.ui.notify(part.text, 'info');
+    };
 };

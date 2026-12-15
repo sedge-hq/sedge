@@ -1,26 +1,17 @@
+import { OFFICIAL_KINDS, officialKind, searchConnectors } from './connector-catalog';
 import type { ConnectionInfo, KindInfo } from './index';
 
 // What setting sedge up is described as, and how it's put together, shared by the tools of the chat's
 // agent (which the user confirms on the spot) and of the daemon's agents (which wait for an approval).
 
 /** The official packages of channels and signals, each `@sedge-hq/<name>`. */
-export const OFFICIAL = new Set([
-    'telegram',
-    'slack',
-    'whatsapp',
-    'imessage',
-    'discord',
-    'ntfy',
-    'github',
-    'web',
-    'local',
-    'mqtt',
-    'mail',
-    'calendar',
-]);
+export const OFFICIAL = new Set(OFFICIAL_KINDS.map((k) => k.package));
 
-/** `telegram` means the official `@sedge-hq/telegram`; any other name is as given. */
-export const packageSpec = (name: string) => (OFFICIAL.has(name) ? `@sedge-hq/${name}` : name);
+/** Resolve either the short package name or any one of the connectors it includes. */
+export const packageSpec = (name: string) => {
+    const short = OFFICIAL.has(name) ? name : officialKind(name)?.package;
+    return short ? '@sedge-hq/' + short : name;
+};
 
 /** What a package is, for the user to say yes to: an official one, a folder's, or a community one. */
 export const installWords = (spec: string) => {
@@ -36,7 +27,7 @@ export const describeKind = (kind: KindInfo) =>
         `- ${kind.name} (${kind.origin}): ${kind.summary}`,
         ...kind.fields.map(
             (field) =>
-                `    ${field.name}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.account ? ` (an account's name, signed in to with ${[...field.account.map((p) => p.name), ...(field.anyProvider ? ['any provider (sign_in with custom for your own)'] : [])].join(' or ')}: sign_in first${field.instead ? `; instead of ${field.instead}, so give one of the two` : ''})` : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
+                `    ${field.name}${field.choices ? ' (choose ' + field.choices.join(' or ') + ')' : field.input ? ' (' + { flag: 'true or false', number: 'number', list: 'list of text values' }[field.input] + ')' : ''}${field.secret ? ' (secret: leave it out, the user types it)' : ''}${field.account ? ` (an account's name, signed in to with ${[...field.account.map((p) => p.name), ...(field.anyProvider ? ['any provider (sign_in with custom for your own)'] : [])].join(' or ')}: sign_in first${field.instead ? `; instead of ${field.instead}, so give one of the two` : ''})` : ''}${field.optional ? ' (optional)' : ''}: ${field.description}`,
         ),
         ...(kind.actions ?? []).map(
             (action) =>
@@ -212,16 +203,30 @@ interface NpmSearch {
     }>;
 }
 
-/** Searches npm for packages of channels and signals, as text for the agent. */
-export const findPackages = async (query?: string): Promise<string> => {
+/** Look locally first. Only an explicit npm: search sends words to the public registry. */
+export const findPackages = async (query = ''): Promise<string> => {
+    if (!/^npm:/i.test(query.trim())) {
+        const matches = searchConnectors(query);
+        const help =
+            'Use npm:<words> to search community packages on npm. That sends those words to the public registry.';
+        if (!matches.length) return 'No official channel or signal matches. ' + help;
+        return [
+            'Official connectors. Install the package once, then connect the named channel or signal.',
+            ...matches.map(
+                (k) => '- ' + k.name + ' (' + k.type + ', @sedge-hq/' + k.package + ') ' + k.line,
+            ),
+            help,
+        ].join('\n');
+    }
+    query = query.trim().slice(4).trim();
     const url = new URL('https://registry.npmjs.org/-/v1/search');
     url.searchParams.set('text', `keywords:${KEYWORD}${query ? ` ${query}` : ''}`);
     url.searchParams.set('size', '20');
-    const found = await fetch(url).then(
+    const found = await fetch(url, { signal: AbortSignal.timeout(6000) }).then(
         async (response) => (response.ok ? ((await response.json()) as NpmSearch) : undefined),
         () => undefined,
     );
-    if (!found) return 'npm could not be searched just now.';
+    if (!found) return 'npm could not be searched just now. Try a local search without npm:.';
     if (found.objects.length === 0) {
         return `No packages${query ? ` for "${query}"` : ''} yet. Nothing fits? Write a signal and register it with create_signal.`;
     }

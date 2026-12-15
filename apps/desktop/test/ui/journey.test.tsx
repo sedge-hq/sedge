@@ -256,3 +256,44 @@ describe('starting with sedge', () => {
         await app.waitUntil(() => app.count('text:npm:@sedge-qa/notes') === 0);
     });
 });
+
+describe('discovering signals', () => {
+    for (const platform of ['macos', 'windows', 'linux'] as const) {
+        test(
+            platform + ' can find an alert by task, open its setup and correct a setting',
+            async () => {
+                const app = await open(entry, {
+                    platform,
+                    width: platform === 'linux' ? 608 : 920,
+                    height: 650,
+                });
+                await app.press('text:Find a signal');
+                await app.waitFor('text:Weather forecast');
+                await app.type('label:Find a connector', 'rain');
+                await app.waitUntil(() => app.count('text:GitHub Actions') === 0);
+                expect(app.count('text:Weather forecast')).toBe(1);
+                expect(app.count('text:Set up')).toBe(1);
+                await app.press('text:Set up');
+                await app.waitFor('label:Location');
+                expect(app.enabled('text:Connect')).toBe(false);
+                await app.type('label:Location', '51.51, -0.13');
+                expect(app.enabled('text:Connect')).toBe(true);
+                await app.press('text:Send a fixed alert');
+                await app.waitFor('label:Alert message');
+                expect(app.enabled('text:Connect')).toBe(false);
+                expect(app.count('label:Instruction')).toBe(0);
+                await app.type('label:Alert message', 'Take an umbrella.');
+                expect(app.enabled('text:Connect')).toBe(true);
+                await app.press('text:Ask sedge');
+                await app.waitFor('label:Instruction');
+                await app.type('label:Hours', 'invalid');
+                expect(app.enabled('text:Connect')).toBe(false);
+                await app.press('text:Cancel');
+                await app.waitUntil(() => app.count('label:Location') === 0);
+                await app.press('text:Set up');
+                await app.waitFor('label:Location');
+                expect(app.enabled('text:Connect')).toBe(false);
+            },
+        );
+    }
+});

@@ -49,8 +49,15 @@ it is. There's no AppImage yet.
 
 Run `sedge-desktop-<version>-windows-x64-setup.exe`. It installs Sedge for you alone, with no
 administrator prompt, in `%LOCALAPPDATA%\Programs\Sedge`, adds it to the Start menu (and the
-desktop, if you tick it), and lists it in Apps & features to uninstall. The installer isn't code
-signed yet, so SmartScreen warns about an unrecognized app the first time: More info › Run anyway.
+desktop, if you tick it), and lists it in Apps & features to uninstall.
+
+**Check the download.** Windows builds currently ship unsigned. SmartScreen may warn you.
+Download from [Sedge releases](https://github.com/sedge-hq/sedge/releases), and compare
+`Get-FileHash .\sedge-desktop-<version>-windows-x64-setup.exe -Algorithm SHA256` in PowerShell
+with the matching `.sha256` file. This checks the download against the release. A publisher
+signature is a separate check in **Properties → Digital Signatures**. If the hash differs or
+you’re unsure of the source, stop. The [release process](./development.md#signing-windows-releases)
+also supports signed Windows builds.
 
 The installer and the portable app include the Visual C++ runtime. Keep the DLLs beside
 `Sedge.exe` when moving the app. [Apps and dashboards](./apps.md) use Microsoft Edge WebView2.
@@ -131,7 +138,7 @@ particular agent. **Agents** lists what each one does, with **Chat** and **Manag
 - **Channels**: where you and sedge talk. New channel… adds one with a form
   built from its settings (the rarer ones under More settings): secrets in hidden fields that go to the keychain, an account picker that
   offers to sign in, and which agent handles it (sedge or one of its agents). A channel shows its
-  invite link once it's connected, New invite link makes another, and Remove… disconnects it after
+  invitation once it's connected, **New invitation** makes another, and **Remove** disconnects it after
   you confirm.
 - **Apps and dashboards**: the [apps](./apps.md) sedge makes for you, each in a tab, and
   dashboards of them as tiles you drag and resize on a grid of square cells. **Ask sedge** beside one
@@ -160,11 +167,14 @@ particular agent. **Agents** lists what each one does, with **Chat** and **Manag
   hands it that channel or signal: a name and what it's for.
 - **Activity**, MCP servers and extensions, each on its own page.
 - **Connectors**: the channels and signals you can add, your MCP servers, extensions, skills
-  ([add skills](./mcp-and-skills.md#add-skills)) and accounts. Each card shows its brand's mark,
-  or an emoji sedge gave it (ask it to: `set_icon`), so a channel it made for you doesn't look like
-  every other; an account's card says who it is and what it's for (`81NARY · for x-publisher`).
-  Install gets a package from npm and then offers its settings; Uninstall removes one that isn't
-  connected. **Extensions** has a **Discover** tab for browsing by topic, searching or pasting
+  ([add skills](./mcp-and-skills.md#add-skills)) and accounts.
+  **Your connections** puts what you use first. Search by service or goal, for example
+  `price drop` or `rain`. **Channels** and **Signals** show the full lists, with filters for
+  setup status and, for signals, category. **Set up** installs the package if needed and opens
+  just the settings for that connector. **Manage** shows the connections you have already
+  set up. Use community search to send your query to npm. See
+  [Channels and signals](./channels-and-signals.md#connect-one).
+  **Extensions** has a **Discover** tab for browsing by topic, searching or pasting
   a source, filters and sorting, and an **Installed** tab for managing what you have. Review the publisher and
   package details before installing. Ask your selected model for a guide, use the local
   instructions, or skip setup and return later from **+ › Set up extensions** in a chat.
@@ -174,10 +184,10 @@ particular agent. **Agents** lists what each one does, with **Chat** and **Manag
   saves.
 - **Overview**: what's working and waiting, the calls held for you, today's use, each agent, the
   connections with a problem first, and the latest events.
-- **The manual**: these docs, read in the app: the pages grouped as on sedge.sh, each with its
-  outline, code you can copy, its screenshots, and Previous and Next; search (`/` or Ctrl/⌘F)
-  shows the matches by page. It opens on the page you read last. The same parts sedge's agents
-  read with their manual tool and `sedge manual` prints.
+- **Manual** opens where you left off. Choose **On this page** to jump to a section
+  or return to the top. On longer pages you can type a few words to filter the headings.
+  Press `/` or Ctrl/⌘F to search across the manual. The pages include screenshots and code
+  you can copy. Agents can read the same pages with the manual tool or `sedge manual`.
 
 ![A project chat in progress with routine steps folded and elapsed time above the message box](./screenshots/desktop-working.png)
 
@@ -189,9 +199,9 @@ particular agent. **Agents** lists what each one does, with **Chat** and **Manag
 
 ![A garden workflow with its decision step open for editing](./screenshots/desktop-workflows.png)
 
-![Connectors: the official channels and signals, with their marks, and the Google and Microsoft accounts](./screenshots/desktop-connectors.png)
+![Search Connectors by task or browse private chats, alerts and connections in use](./screenshots/desktop-connectors.png)
 
-![The manual: the docs' pages grouped in the sidebar, and the open page with its outline](./screenshots/desktop-manual.png)
+![The manual with navigation, a section picker and the open page](./screenshots/desktop-manual.png)
 
 ## Tabs
 

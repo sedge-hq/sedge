@@ -39,4 +39,16 @@ Subscriptions**, subscribe to `message.im` on behalf of users. Give sedge the cl
 secret ([Accounts](https://github.com/sedge-hq/sedge/blob/main/docs/accounts.md#slack)). Give
 `botToken` or `account`, not both.
 
+## Watch a channel
+
+For new top-level messages choose `slack-channel`. Enter the channel ID from **About**, add
+your bot to it and use a bot token with `channels:history` or `groups:history`. It checks
+one page of history a minute. Choose `bots` to include other bots’ posts.
+
+Use `slack-activity` with Socket Mode to receive messages, thread replies, edits, deletions,
+pins, reactions, membership and channel changes live. The optional `command` setting also accepts a registered slash command by exact name in this channel. Its arguments can reach your model. Leave the setting blank to ignore commands. Enable the matching bot event subscriptions
+in Slack and select your events in sedge. Use the same app-level token as your sedge Slack
+chat to share one socket. Delivery can be split if a second program uses the same app token.
+A watcher is separate from direct messages and never accepts pairing from a channel.
+
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT

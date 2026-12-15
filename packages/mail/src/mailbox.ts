@@ -1,4 +1,4 @@
-import { defineSignal, field, type Happening, type ReceivedFile } from '@sedge-hq/kit';
+import { defineSignal, field, type Happening, type Kit, type ReceivedFile } from '@sedge-hq/kit';
 import type { ImapFlow } from 'imapflow';
 import type { ParsedMail } from 'mailparser';
 import {
@@ -17,6 +17,21 @@ import {
 /** How much of a mail's text the agent gets. */
 const KEEP = 20_000;
 const POLL = 5 * 60 * 1000;
+
+/** Save non-inline attachments only when the person connecting asked to keep them. */
+export const keepAttachments = async (mail: ParsedMail, kit: Kit) => {
+    const files: Array<ReceivedFile> = [];
+    for (const attachment of mail.attachments) {
+        if (attachment.related) continue;
+        const name = attachment.filename ?? 'attachment';
+        files.push({
+            path: await kit.save(name, attachment.content),
+            name,
+            type: attachment.contentType,
+        });
+    }
+    return files;
+};
 
 /** A new mail, as the agent and `when` conditions read it. */
 export const happeningOf = async (
@@ -294,18 +309,7 @@ export default defineSignal({
                 for (const message of fresh.sort((a, b) => a.uid - b.uid)) {
                     if (message.uid <= seen.uid || !message.source) continue;
                     const mail = await parse(message.source);
-                    const files: Array<ReceivedFile> = [];
-                    if (settings.attachments) {
-                        for (const attachment of mail.attachments) {
-                            if (attachment.related) continue;
-                            const name = attachment.filename ?? 'attachment';
-                            files.push({
-                                path: await kit.save(name, new Uint8Array(attachment.content)),
-                                name,
-                                type: attachment.contentType,
-                            });
-                        }
-                    }
+                    const files = settings.attachments ? await keepAttachments(mail, kit) : [];
                     yield await happeningOf(mail, `${seen.validity}:${message.uid}`, files);
                     seen = { ...seen, uid: message.uid };
                     await kit.memo.set('seen', JSON.stringify(seen));

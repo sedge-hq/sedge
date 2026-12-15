@@ -1,12 +1,12 @@
 # @sedge-hq/web
 
-The web for [sedge](https://sedge.sh), the always-on agent. Four signals:
+The web for [sedge](https://sedge.sh), the always-on agent. Follow a page, feed or live service.
 
 - **`web-page`**: a page whose text changes (a status page, release notes), with what was added;
   optionally only when it mentions something.
 - **`web-value`**: one value on a page or from an API (a price, a stock count, a status), or
   several named ones, reported when it changes; and the site going down and coming back.
-- **`feed`**: new posts on an RSS or Atom feed (a blog, releases, a forum).
+- **`feed`**: new posts on an RSS, Atom or JSON Feed (a blog, releases, a forum).
 - **`stream`**: messages pushed over server-sent events or a WebSocket (ntfy, Gotify, Home
   Assistant, any live feed), each one an event.
 
@@ -19,6 +19,19 @@ alerts topic".
 Both learn what's there first and report only what's new. Settings: `url`, and `minutes` between
 looks (default 15 for a page, 30 for a feed); `web-page` also takes `contains`, to stay quiet
 until the changed page mentions it. Details: `url` (and for a page, the lines `removed`).
+
+For a public site you can paste the blog link. sedge looks for a feed advertised on the
+same origin. Use the direct address for a private feed or a different host.
+
+## Profiles, releases and home devices
+
+- `bluesky` checks the latest 100 entries from a public `profile` every five minutes.
+  Only original posts count. An optional `contains` phrase is matched on this computer.
+- `npm-version` follows a public `package` on npm by link or name. The release `tag` defaults
+  to `latest`. It reads the registry every 30 minutes and never installs the package.
+- `home-assistant` reads one `entity` from your HTTPS `server` or loopback. Use a dedicated
+  account with limited access. Its long-lived `token` grants the account’s permissions.
+  Optionally specify the target `state`. Checks run every 30 `seconds` by default.
 
 ## web-value
 
@@ -80,12 +93,36 @@ Details: `url`, `event` (the SSE event's name, when it has one), `id` (the SSE i
 
 ## Signing in
 
-Every signal here takes an optional **`account`**: the name of an account you signed in to in the
+`web-page`, `web-value`, `feed` and `stream` take an optional **`account`**: the name of an account you signed in to in the
 browser, with any OAuth 2 provider, your own included
 ([Accounts](https://github.com/sedge-hq/sedge/blob/main/docs/accounts.md#any-other-oauth-service)).
 Each request carries its current token as `Authorization: Bearer <token>` (or where `{token}`
 appears, for `web-value` and `stream`), and sedge renews it when it's due. Give a `token` or an
 `account`, not both. A 401 tells sedge the token was refused, so `accounts` can say to sign in
 again.
+
+## Forecasts and incidents
+
+`weather` checks an hourly forecast using a town’s latitude and longitude. Choose rain or snow,
+heat or cold and a limit for the next 1–24 hours. Data adapted from
+[MET Norway](https://api.met.no/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+MET Norway receives your IP address and coordinates rounded to two decimals. sedge caches the
+hourly values and applies your settings locally.
+
+`statuspage` checks a public Statuspage link such as `www.githubstatus.com` for new incidents,
+updates and recoveries, every five minutes by default. Neither signal needs an account.
+For a live `stream`, three failed connections report an interruption and the next message
+reports recovery. Server-sent events resume after the last message sedge received.
+
+## Chat and group conversations
+
+Use a dedicated bot and its HTTPS server. Pair a private `matrix`, `mattermost`, `rocketchat` or `zulip`
+channel by sending the one-time code shown in sedge. Approvals use a short code and a number.
+Matrix requires an invite-only, unencrypted room with just you and the bot. Its server can
+read these messages. Mattermost, Rocket.Chat and Zulip use direct messages. For Rocket.Chat use a dedicated bot on version 8.9 or later with an unencrypted one-to-one chat.
+
+To follow a group, choose `matrix-room`, `mattermost-channel`, `rocketchat-channel` or `zulip-topic`. These watch new
+posts without pairing their authors. Only connect groups you have permission to share with your
+model. See the [setup instructions](https://sedge.sh/docs/channels-and-signals#private-chats-and-group-updates).
 
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md) · MIT
