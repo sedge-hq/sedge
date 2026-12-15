@@ -134,11 +134,13 @@ it.skipIf(process.platform === 'win32')(
                 (_, y) => buffer.getLine(y + buffer.viewportY)?.translateToString(true) ?? '',
             ).join('\n');
         };
-        const see = async (text: string) =>
-            expect.poll(screen, { timeout: 15000, interval: 50 }).toContain(text);
+        const see = async (text: string, timeout = 15000) =>
+            expect.poll(screen, { timeout, interval: 50 }).toContain(text);
         let daemon: ReturnType<typeof Bun.spawn> | undefined;
         try {
-            await see('Enter get started');
+            // The source process compiles pi on a cold machine. Keep the daemon
+            // absent until the menu opens, regardless of how long compilation takes.
+            await see('Enter get started', 45000);
             expect(screen()).not.toContain('0.0%/0');
             type(enter);
             await see('1 of 3');
@@ -153,7 +155,7 @@ it.skipIf(process.platform === 'win32')(
             type(enter);
             await see('2 of 3');
             type(right);
-            await see('New chats        [Ask first]');
+            await expect.poll(screen).toMatch(/New chats +\[Ask first\]/);
             type(enter);
             await see('› Background work');
             type(enter);
@@ -178,5 +180,5 @@ it.skipIf(process.platform === 'win32')(
             await rm(home, { recursive: true, force: true });
         }
     },
-    30000,
+    60000,
 );
