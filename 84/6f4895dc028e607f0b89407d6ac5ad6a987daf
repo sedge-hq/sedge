@@ -1,0 +1,41 @@
+docs/workflows.md
+  s_67cd6580727af5::t_294d35a248b11c 33-36
+apps/desktop/canvas-test-app.tsx
+  s_67cd6580727af5::t_a667bd72cd5235 20
+  s_67cd6580727af5::t_294d35a248b11c 6,21
+apps/desktop/src/side-panel.tsx
+  s_67cd6580727af5::t_d4882a8b9cd534 45
+  s_67cd6580727af5::t_a667bd72cd5235 12-19
+  s_67cd6580727af5::t_6148250f5b1ead 42
+apps/desktop/src/open-ask.ts
+  s_67cd6580727af5::t_d4882a8b9cd534 9,18
+apps/desktop/App.tsx
+  s_67cd6580727af5::t_bf6d6cdfac1e6d 133,1120
+.changeset/metal-buttons-arrive.md
+  s_67cd6580727af5::t_294d35a248b11c 5
+apps/desktop/test/ui/canvas.test.tsx
+  s_67cd6580727af5::t_a667bd72cd5235 18-22,33,35
+  s_67cd6580727af5::t_294d35a248b11c 17,23-25,27-28,30-32,34,36-41
+  s_67cd6580727af5::t_4092611c2efa5b 26,29
+apps/desktop/src/screens/workflows.tsx
+  s_67cd6580727af5::t_a667bd72cd5235 852-853,2294-2306,2323-2333,2345-2353,2423,2425-2431,2433-2447,2453,2455-2456,2470-2474,2486-2497,2502-2512,2523,2526-2552
+  s_67cd6580727af5::t_6148250f5b1ead 2432
+  s_67cd6580727af5::t_d4882a8b9cd534 127-132,142,149,165-177,218-219,348,592-593,598-599,637,842,849-851,854-856,861,923-924,961,970
+  s_67cd6580727af5::t_dca8f43f36c2f3 436,2307-2322,2334-2344,2354-2422,2424,2448-2452,2483-2484,2498-2499
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "846f4895dc028e607f0b89407d6ac5ad6a987daf",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
