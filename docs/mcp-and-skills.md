@@ -24,7 +24,11 @@ Runs that happen without you (Telegram, signals, timers) get them too.
 
 ### MCP servers
 
-The daemon reads the same global `mcp.json` as pi (`~/.pi/agent/mcp.json`), with the same format:
+By default, Connectors and the daemon use Pi’s `~/.pi/agent/mcp.json`. If you set
+`PI_CODING_AGENT_DIR`, they use the file in that folder. `SEDGE_CODING_AGENT_DIR` takes
+priority, and `SEDGE_AGENT_DIR` overrides both for the daemon and its Connectors settings.
+
+The file uses Pi’s format.
 
 ```json
 {

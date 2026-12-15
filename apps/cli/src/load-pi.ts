@@ -45,6 +45,11 @@ const brandSourceRun = async () => {
  * through here: the TUI, `sedge pi …`, and the daemon's first background run.
  */
 export const loadPi = async () => {
+    // Pi derives its environment variable from the branded app name. Keep its folder in
+    // sync with Connectors and skills when someone sets only Pi's own override.
+    if (process.env.PI_CODING_AGENT_DIR) {
+        process.env.SEDGE_CODING_AGENT_DIR ??= process.env.PI_CODING_AGENT_DIR;
+    }
     await brandSourceRun();
     await import('./pi-setup');
     if (isCompiled()) {
