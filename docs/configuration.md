@@ -107,7 +107,9 @@ of at least 0.5 after scaling. Coils and discrete inputs are on or off.
 
 For [Slack](./channels-and-signals.md#watch-a-slack-channel), `slack-channel` and
 `slack-activity` accept a Slack channel ID or channel link in `channel`. In `slack-channel`
-you can set `channel` to a Slack message link to follow the replies to just that message.
+set `includeReplies: true` to follow replies to the 15 most recent posts as well as
+new channel posts. It defaults to off. A Slack message link in `channel` follows only
+that thread, regardless of `includeReplies`.
 
 For a [Discord channel](./channels-and-signals.md#discord), `kind: "discord-channel"`
 accepts a server channel link, message link or numeric channel ID in `channel`.
