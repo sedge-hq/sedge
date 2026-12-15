@@ -111,8 +111,10 @@ network. Files go to the workspace, with a default limit of 10 MB and a maximum 
 
 `onvif` uses a device’s event subscription, with optional topic filtering. `modbus` reads a
 value at a zero-based address with a format and scale chosen from the device manual.
-Add up to eight more readings with the same settings in `addresses`, for example
-`["Kitchen=5","Patio=8"]`. Each address reports changes independently. Both connectors
+Add up to 31 more readings in `addresses`, for example `["Kitchen=5","Patio=8"]`.
+They inherit the main reading’s settings. To change them per reading, use
+`["Patio=8 input int16 scale=0.1 change=0.5","Front door=3 coil"]`.
+Each reading reports changes independently. Both connectors
 use a specified private IPv4 address or .local device. `serial` reads a named serial port
 (8N1, default 9600 baud). Set a prefix to ignore other lines. See the
 [device setup guide](https://sedge.sh/docs/channels-and-signals#scanners-sensors-and-cameras).

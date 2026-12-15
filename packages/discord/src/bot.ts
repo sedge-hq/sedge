@@ -322,10 +322,11 @@ export const makeBot = (token: string, api = DEFAULT_API, signal?: AbortSignal) 
             return me;
         },
         /** A signal only reads guild channels. DMs belong to the paired channel. */
-        textChannel: async (id: string) => {
+        textChannel: async (id: string, guild?: string) => {
             const value = record(await request('GET', '/channels/' + id));
             if (
                 !value?.guild_id ||
+                (guild && value.guild_id !== guild) ||
                 value.id !== id ||
                 ![0, 5, 10, 11, 12].includes(Number(value.type))
             )

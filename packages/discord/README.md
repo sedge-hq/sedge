@@ -30,8 +30,9 @@ yours.
 
 `discord-channel` watches a text channel or thread separately from your private chat. Choose
 **View Channel** and **Read Message History** for your bot. Turn on **Message Content Intent**
-for the text of server messages. In Discord's settings enable Developer Mode, then use
-**Copy Channel ID** on the channel. Enter it as text and put the bot token in the secret field.
+for the text of server messages. Paste a channel or message link into `channel` to watch
+the server channel or thread it points to. A numeric channel ID also works. Put the bot token
+in the secret field.
 Other bots are skipped unless you select **Bots**. Channel members cannot pair by posting there.
 
 Set `events` to `Bot mentions` for direct mentions of your bot. To match one of several

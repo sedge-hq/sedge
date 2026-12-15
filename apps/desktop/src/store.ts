@@ -39,6 +39,7 @@ export type AgentInfo = AgentSettings & {
 };
 export type InboxEntry = {
     id: string;
+    preview?: string;
     thread: string;
     source: string;
     prompt: string;
@@ -171,7 +172,7 @@ export type Approval = {
 export const agents = signal<AgentInfo[]>([]);
 export const inbox = signal<InboxEntry[]>([]);
 export const outbox = signal<OutboxEntry[]>([]);
-export const recentActivity = computed(() => inboxActivity(inbox(), outbox(), 100));
+export const recentActivity = computed((): InboxEntry[] => inboxActivity(inbox(), outbox(), 100));
 export const unseenAlerts = computed(() =>
     recentActivity().some(
         (entry) => entry.status === 'alert' && entry.createdAt > (prefs().alertsSeenAt ?? 0),

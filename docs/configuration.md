@@ -99,10 +99,19 @@ minimum 5 for Bonjour) and `away` in minutes before reporting a departure (defau
 For [meter readings](./channels-and-signals.md#reading-a-device), `kind: "modbus"`
 supports an `addresses` list alongside `address`. For example,
 `{"host":"meter.local","address":0,"addresses":["Kitchen=5","Patio=8"]}` watches
-three readings with the same format and scale.
+three readings with the same format and scale. Add up to 31 entries. Each can override
+the kind (`holding`, `input`, `coil`, `discrete`), number format (`uint16`, `int16`,
+`uint32`, `int32`, `float32`), word order (`swap` or `noswap` for 32 bits), scale and
+minimum change. For example, `"Patio=8 input int16 scale=0.1 change=0.5"` reports changes
+of at least 0.5 after scaling. Coils and discrete inputs are on or off.
+
+For [Slack](./channels-and-signals.md#watch-a-slack-channel), `slack-channel` and
+`slack-activity` accept a Slack channel ID or channel link in `channel`. In `slack-channel`
+you can set `channel` to a Slack message link to follow the replies to just that message.
 
 For a [Discord channel](./channels-and-signals.md#discord), `kind: "discord-channel"`
-accepts `live: true` in its settings to use Gateway events. The default is to check every
+accepts a server channel link, message link or numeric channel ID in `channel`.
+Set `live: true` to use Gateway events. The default is to check every
 15 seconds. Choose `events` from `All posts`, `Bot mentions`, `Keywords` and
 `Mentions or keywords`. For either keyword option, supply a `keywords` list like
 `["opening hours","new event"]`.

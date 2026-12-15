@@ -309,11 +309,12 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         package: 'slack',
         type: 'signal',
         name: 'slack-channel',
-        summary: 'new top-level messages in one Slack channel',
+        summary: 'new top-level posts in a Slack channel or replies to one message',
         title: 'Slack channel',
         category: 'Team chat',
-        line: 'Follow new top-level posts in a channel your bot can read.',
-        keywords: 'public private chat room messages announcements workspace',
+        line: 'Follow a channel or a single thread from its Slack link.',
+        keywords:
+            'public private chat room messages announcements workspace link thread replies catch up',
         example: 'Tell me when a post asks for my input.',
     },
     {
@@ -345,7 +346,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         title: 'Discord channel',
         category: 'Team chat',
         line: 'Follow new messages in a server’s text channel.',
-        keywords: 'guild room announcements chat team live updates realtime gateway',
+        keywords: 'guild room announcements chat team live updates realtime gateway link thread',
         events: {
             'Bot mentions': ['mentions', 'mention', 'bot mention'],
             Keywords: ['keyword', 'words', 'phrases'],
@@ -475,7 +476,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
             Drives: ['drive connects', 'drive connected', 'usb drive', 'drive unplugged'],
             'Network changes': ['network', 'wifi disconnects', 'wi-fi disconnects'],
         },
-        example: 'Tell me when I need to charge or free up space.',
+        example: 'Tell me what changed and whether I need to do anything.',
     },
     {
         package: 'local',
@@ -493,7 +494,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
             'AirPlay device': ['AirPlay', 'AirPlay speaker', 'AirPlay TV'],
             'Google Cast device': ['Google Cast', 'Chromecast'],
         },
-        example: 'Tell me when this device comes home.',
+        example: 'Tell me when this device goes offline or comes back.',
     },
     {
         package: 'web',
@@ -922,6 +923,7 @@ export function settingLabel(name: string, kind?: string) {
         if (name === 'mac') return 'MAC address';
         if (name === 'name') return 'Nickname';
     }
+    if (kind === 'slack-channel' && name === 'channel') return 'Channel or thread';
     if (kind === 'modbus' && name === 'addresses') return 'More readings';
     if (kind === 'discord-channel' && name === 'live') return 'Live updates';
     const labels: Record<string, string> = {

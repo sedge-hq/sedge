@@ -20,8 +20,10 @@ again on your computer. One that couldn't be delivered (the channel is down) doe
 
 ## Read an alert again
 
-Open **Inbox** in the sidebar or run `sedge dash inbox`. Find the signal or workflow
-by name and select **View alert** to read the full message. In a terminal, press Enter.
+Open **Inbox** in the sidebar or run `sedge dash inbox`. A fixed alert shows what
+changed first, so you can tell an outage from a recovery even if the alert message
+is the same. Find the signal or workflow by name and select **View alert** to read the
+full message. In a terminal, press Enter.
 A green dot on **Inbox** means a new alert arrived. A number takes its place when approvals
 are waiting. Select **Inbox** on the Activity page to switch back to alerts.
 

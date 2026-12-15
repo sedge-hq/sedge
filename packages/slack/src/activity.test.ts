@@ -105,8 +105,14 @@ it('uses one Slack socket, acknowledges once and keeps paired DMs separate from 
         );
     try {
         await dm.until(() => !!socket);
+        expect(
+            activitySignal(api).check({
+                appToken,
+                channel: 'https://example.slack.com/archives/C1/p1722874567123456',
+            }),
+        ).toContain('one thread');
         const live = activitySignal(api).start(
-            { appToken, channel: 'C1', events: 'Reactions' },
+            { appToken, channel: 'https://example.slack.com/archives/C1', events: 'Reactions' },
             watcher.host,
         );
         try {
