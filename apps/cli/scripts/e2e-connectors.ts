@@ -292,6 +292,29 @@ try {
     assert.match(await run('connectors', 'rain'), /weather/i);
     assert.match(await run('connectors', 'when my website goes down'), /uptime/);
     assert.match(await run('connectors', 'Slack mentions'), /slack-activity/);
+    // Only Pi's custom directory is set. The daemon must load the same mcp.json that
+    // Connectors edits. Use the release's own runtime so no external tools are needed.
+    const server = 'garden';
+    const connected = await rpc(({ client }) =>
+        client.AddMcpServer({
+            name: server,
+            server: {
+                command: exe,
+                args: [join(root, 'packages', 'agent', 'src', 'testing', 'fake-mcp.ts')],
+                env: { BUN_BE_BUN: '1', FAKE_MCP_LOG: join(home, 'calls') },
+            },
+            secrets: {},
+        }),
+    );
+    assert.match(connected, /^ready/);
+    const tools = await rpc(({ client }) => client.McpTools({ server }));
+    assert(
+        tools.some((t) => t.name === 'get_weather'),
+        'saved server is missing its tool',
+    );
+    await rpc(({ client }) => client.RemoveMcpServer({ name: server }));
+    console.log('MCP server added and loaded from the custom Pi folder.');
+
     await upgrade();
     const packages = new Set(OFFICIAL_KINDS.map((k) => k.package));
     for (const name of packages) {
