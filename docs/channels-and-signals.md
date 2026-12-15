@@ -990,6 +990,8 @@ review it: `install` says so and links the package before you confirm. Read it f
 
 When nothing fits, ask sedge to write one: "make a signal for new issues in my repo". It writes a
 module with [`@sedge-hq/kit`](./kit.md), you review it, and `create_signal` registers it. Its code
-runs inside the daemon with your rights, so read it before you say yes.
+runs inside the daemon with your rights, so read it before you say yes. Sedge removes
+temporary build files even if the build fails or you decline. It leaves your source files
+alone. The daemon keeps a copy of each module you approve.
 
 In the desktop app, New channel… and New signal… end with **Something else**, which starts that chat for you.

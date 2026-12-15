@@ -1,7 +1,7 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testFolder } from './test-folder';
 import { packageSpec } from '@sedge-hq/protocol';
 import { Effect } from 'effect';
 import {
@@ -59,7 +59,7 @@ describe('create_signal', () => {
     });
 
     it('bundles a module with the files it imports, leaving nothing to resolve later', async () => {
-        const dir = await mkdtemp(join(tmpdir(), 'sedge-kind-test-'));
+        const dir = await testFolder('kind-test');
         await writeFile(
             join(dir, 'helper.ts'),
             "export const greeting = 'hello from the helper';\n",
@@ -69,10 +69,19 @@ describe('create_signal', () => {
             "import { greeting } from './helper';\nexport default { sedge: 1, kind: 'signal', name: 'hello', summary: greeting };\n",
         );
         expect(await kitPackage(dir)).toBeUndefined();
-        const bundled = await bundleModule(join(dir, 'signal.ts'));
+        const bundled = await bundleModule(join(dir, 'signal.ts'), dir);
         if ('error' in bundled) throw new Error(bundled.error);
         expect(bundled.code).toContain('hello from the helper');
         expect(bundled.code).not.toContain("from './helper'");
+        expect((await readdir(dir)).sort()).toEqual(['helper.ts', 'signal.ts']);
+    }, 30_000);
+
+    it('keeps the original file but removes temporary output after a build failure', async () => {
+        const dir = await testFolder('kind-test');
+        const file = join(dir, 'signal.ts');
+        await writeFile(file, 'export default {');
+        expect(await bundleModule(file, dir)).toHaveProperty('error');
+        expect(await readdir(dir)).toEqual(['signal.ts']);
     }, 30_000);
 });
 

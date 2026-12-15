@@ -1,7 +1,7 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { testFolder } from './test-folder';
 import { runReadPdf } from './read-pdf';
 
 /** A one-page PDF saying `text`, with a correct xref. */
@@ -53,7 +53,7 @@ afterEach(() => {
 
 describe('sedge read-pdf', () => {
     it("prints a PDF's text by page, for the desktop app to attach", async () => {
-        const dir = await mkdtemp(join(tmpdir(), 'sedge-read-pdf-'));
+        const dir = await testFolder('read-pdf');
         const file = join(dir, 'pump.pdf');
         await writeFile(file, pdf('The pump runs at dawn.'));
         const { out, code } = await run(file);
@@ -68,7 +68,7 @@ describe('sedge read-pdf', () => {
     });
 
     it("fails, saying so, on a file that isn't a PDF", async () => {
-        const dir = await mkdtemp(join(tmpdir(), 'sedge-read-pdf-'));
+        const dir = await testFolder('read-pdf');
         const file = join(dir, 'notes.pdf');
         await writeFile(file, 'just some notes');
         const { out, err, code } = await run(file);

@@ -1,8 +1,8 @@
 import { readShellInputStatus, readShellInputTitle, type ShellWaiting } from '@sedge-hq/core';
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { testFolder } from './test-folder';
 import { hasTerminals } from './terminal-run';
 
 type Line = {
@@ -16,9 +16,9 @@ type Line = {
 };
 
 const MAIN = join(import.meta.dirname, 'main.ts');
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-    for (const clean of cleanups.splice(0)) clean();
+const cleanups: Array<() => void | Promise<void>> = [];
+afterEach(async () => {
+    for (const clean of cleanups.splice(0)) await clean();
 });
 
 /** sedge in a throwaway home with a stand-in model, as the desktop app runs it (or as others do). */
@@ -38,7 +38,7 @@ const sedge = async (inApp: boolean, answer: (waiting: ShellWaiting) => string |
         },
     });
     cleanups.push(() => void model.stop(true));
-    const dir = await mkdtemp(join(tmpdir(), 'sedge-shell-'));
+    const dir = await testFolder('shell');
     const agent = join(dir, 'agent');
     const sessions = join(dir, 'sessions');
     for (const d of [agent, join(dir, 'work')]) await mkdir(d, { recursive: true });
@@ -77,7 +77,10 @@ const sedge = async (inApp: boolean, answer: (waiting: ShellWaiting) => string |
         stdout: 'pipe',
         stderr: 'ignore',
     });
-    cleanups.push(() => proc.kill());
+    cleanups.push(async () => {
+        proc.kill();
+        await proc.exited;
+    });
     const send = (line: object) => {
         void proc.stdin.write(`${JSON.stringify(line)}\n`);
         void proc.stdin.flush();

@@ -1,10 +1,8 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { saveConfig, sedgePaths } from '@sedge-hq/core';
 import { Effect } from 'effect';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testFolder } from './test-folder';
 import { registerAgentTools } from './agent-tools';
 import { registerAppTools } from './app-tools';
 import { registerWorkflowTools } from './workflow-tools';
@@ -24,7 +22,7 @@ type Execute = (
 
 /** A chat with its permissions set as `chat` says (permissions.chat), and the app tools. */
 const chat = async (chat: 'allow' | 'ask', consent = true) => {
-    const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge-free-')));
+    const paths = sedgePaths(await testFolder('free'));
     await saveConfig(paths, { permissions: { chat } });
     const tools = new Map<string, Execute>();
     const pi = {
