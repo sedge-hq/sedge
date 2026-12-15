@@ -1,0 +1,87 @@
+apps/desktop/journey-test-app.tsx
+  s_67cd6580727af5::t_61b5ec6f34adc8 6,62-126,160-161,456
+  s_67cd6580727af5::t_38c82baebf133c 457-458
+docs/commands.md
+  s_67cd6580727af5::t_f3c197de1167e6 37-39
+packages/core/package.json
+  s_67cd6580727af5::t_25dc282e567a4b 16
+apps/desktop/test/ui/journey.test.tsx
+  s_67cd6580727af5::t_69526b85f71e95 261-272
+apps/desktop/src/official-kinds.ts
+  s_67cd6580727af5::t_69526b85f71e95 6
+docs/desktop.md
+  s_67cd6580727af5::t_4e01df181aa4b0 206
+  s_67cd6580727af5::t_f3c197de1167e6 189-191
+apps/desktop/src/screens/manual.tsx
+  s_67cd6580727af5::t_a893653241cbfc 12-13,26-27,73,75-77,79,84-87,313-314,316-326,328-331,333-341,366,368
+  s_67cd6580727af5::t_69526b85f71e95 11,304-312,315,332,365,367
+  s_67cd6580727af5::t_f3c197de1167e6 43,51,55,74,92-96,98-99,102,104-109,111-112,115,119-128,213-216,444-445,463
+  s_67cd6580727af5::t_c46f802543ef59 327
+apps/desktop/test/manual-words.test.ts
+  s_67cd6580727af5::t_a893653241cbfc 2,5-11
+packages/core/src/manual-reader.test.ts
+  s_67cd6580727af5::t_a893653241cbfc 57
+  s_67cd6580727af5::t_4e01df181aa4b0 23
+  s_67cd6580727af5::t_7851868d6e9c43 44-56,58-60
+packages/protocol/src/connector-catalog.test.ts
+  s_67cd6580727af5::t_a7ad090b3d0a78 5,13-22,24-32
+  s_67cd6580727af5::t_25e8f61f7f8acd 23
+packages/protocol/package.json
+  s_67cd6580727af5::t_25dc282e567a4b 7-8
+packages/core/src/manual-reader.ts
+  s_67cd6580727af5::t_5c050ee505d592 50-52
+  s_67cd6580727af5::t_a893653241cbfc 62
+docs/models.md
+  s_67cd6580727af5::t_69526b85f71e95 34-35
+  s_67cd6580727af5::t_95671b07d01a75 36-37
+packages/core/src/manual.test.ts
+  s_67cd6580727af5::t_50ac956bccb792 93
+  s_67cd6580727af5::t_22ea8b84afe8bd 87
+  s_67cd6580727af5::t_b57eeede1dda40 84-86,88
+  s_67cd6580727af5::t_95671b07d01a75 81-83,89-90
+  s_67cd6580727af5::t_a7ad090b3d0a78 3,98-103
+  s_67cd6580727af5::t_b74323241e59b4 91-92,94-97
+  s_67cd6580727af5::t_7851868d6e9c43 104,106-117
+  s_67cd6580727af5::t_7cb600ac1d3ba2 105
+.changeset/connector-help.md
+  s_67cd6580727af5::t_b75903122a8f82 1-5
+apps/desktop/scripts/screenshots.ts
+  s_67cd6580727af5::t_4e01df181aa4b0 598-601,603,605
+  s_67cd6580727af5::t_f61c7660a8016b 602,604
+apps/desktop/src/manual-words.ts
+  s_67cd6580727af5::t_a893653241cbfc 6-13
+packages/core/src/manual.ts
+  s_67cd6580727af5::t_5c050ee505d592 27-28,174-175,179,181-186,189-190
+  s_67cd6580727af5::t_50ac956bccb792 192-193,504
+  s_67cd6580727af5::t_26d284f02eabf4 1,502-503,509
+  s_67cd6580727af5::t_b57eeede1dda40 466,470,485,494,497-498
+  s_67cd6580727af5::t_95671b07d01a75 495-496
+  s_67cd6580727af5::t_b74323241e59b4 467,469,505-508,510-512,514-516
+  s_67cd6580727af5::t_22ea8b84afe8bd 468
+  s_67cd6580727af5::t_a58964817129ac 499,513
+packages/protocol/src/connector-catalog.ts
+  s_67cd6580727af5::t_a7ad090b3d0a78 723-741,752,756
+  s_67cd6580727af5::t_25dc282e567a4b 742-751,753-755,757-758
+  s_67cd6580727af5::t_69526b85f71e95 673-677,686
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_f3c197de1167e6 326-329,501
+  s_67cd6580727af5::t_3591a090907b6d 335,350,357,360,365,378
+bun.lock
+  s_67cd6580727af5::t_133b08e67dcdd6 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b9b25ca9a8f22000ba06a3e59d19a0213461b2ec",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
