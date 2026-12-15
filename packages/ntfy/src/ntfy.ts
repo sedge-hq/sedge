@@ -10,6 +10,9 @@ const MAX_BUTTONS = 3;
 /** How many questions' choices are kept, for picks that come back later (after a restart, too). */
 const KEPT = 50;
 
+/** ntfy can replay other messages from the cursor's second when reconnecting. */
+const RECENT = 500;
+
 /** The tag a button's message carries: which question, which choice. */
 const PICK = /^sedge-pick-([a-z0-9]+)-(\d+)$/;
 
@@ -73,6 +76,10 @@ export default defineChannel({
 
         // Paired to this topic on this server: change either, and it pairs again.
         let paired = (await kit.memo.get('paired')) === where;
+        type Pairing = { id: string; time: number };
+        let pairing = paired
+            ? (JSON.parse((await kit.memo.get('pairing')) ?? 'null') as Pairing | null)
+            : null;
         const choices = new Map<string, ReadonlyArray<string>>(
             Object.entries(
                 JSON.parse((await kit.memo.get('choices')) ?? '{}') as Record<
@@ -84,11 +91,37 @@ export default defineChannel({
         let numbered = await kit.memo.get('numbered');
         // Where to resume: the last message seen, or (the first time) now, so nothing that arrives
         // while it connects is lost.
-        let since = await kit.memo.get('since');
-        if (!since) {
-            since = String(Math.floor(Date.now() / 1000));
-            await kit.memo.set('since', since);
-        }
+        const stored = await kit.memo.get('since');
+        let since = stored || String(Math.floor(Date.now() / 1000));
+        if (!stored) await kit.memo.set('since', since);
+
+        // Remember IDs even for ignored messages. A pre-pairing message replayed once paired
+        // must not turn into a new request. Older installations have only the cursor.
+        const recent = new Set<string>(
+            JSON.parse((await kit.memo.get('recent')) ?? '[]') as string[],
+        );
+        if (stored) recent.add(stored);
+
+        // A live pairing code can overtake the initial backlog. ntfy timestamps have second
+        // precision, so consult the cache order once if a message shares the pairing second.
+        let earlier: Set<string> | undefined;
+        const predatesPairing = async (event: Event) => {
+            if (!pairing || event.time === undefined) return false;
+            if (event.time !== pairing.time) return event.time < pairing.time;
+            if (!earlier) {
+                const ids = new Set<string>();
+                for await (const cached of ntfy.subscribe(String(pairing.time), true)) {
+                    if (cached.id === pairing.id) {
+                        earlier = ids;
+                        break;
+                    }
+                    if (cached.time !== pairing.time) break;
+                    ids.add(cached.id);
+                }
+                earlier ??= new Set<string>();
+            }
+            return earlier.has(event.id);
+        };
 
         const showStatus = () =>
             kit.status(
@@ -129,8 +162,6 @@ export default defineChannel({
         });
 
         const handle = async (event: Event) => {
-            // What sedge published comes back on the topic too: not a message for it.
-            if (event.title === TITLE) return;
             const text = event.message ?? '';
 
             const pick = event.tags.map((tag) => PICK.exec(tag)).find((match) => match !== null);
@@ -151,6 +182,10 @@ export default defineChannel({
             if (pair) {
                 // A pairing code is never for the agent, whether it pairs or not.
                 if (!paired && (await kit.claim(pair[1]!, where))) {
+                    if (event.time !== undefined) {
+                        pairing = { id: event.id, time: event.time };
+                        await kit.memo.set('pairing', JSON.stringify(pairing));
+                    }
                     paired = true;
                     await kit.memo.set('paired', where);
                     await say("Paired. I'm sedge; publish to this topic to write to me any time.");
@@ -210,8 +245,15 @@ export default defineChannel({
             // through: a crash hands it over again rather than losing it, and sedge drops repeats.
             listen: async () => {
                 for await (const event of ntfy.subscribe(since)) {
-                    if (event.event !== 'message') continue;
-                    await handle(event);
+                    if (event.event !== 'message' || recent.has(event.id)) continue;
+                    // Count our own messages towards the cursor, without answering them.
+                    if (event.title !== TITLE) {
+                        if (await predatesPairing(event)) continue;
+                        await handle(event);
+                    }
+                    recent.add(event.id);
+                    while (recent.size > RECENT) recent.delete(recent.values().next().value!);
+                    await kit.memo.set('recent', JSON.stringify([...recent]));
                     since = event.id;
                     await kit.memo.set('since', event.id);
                 }

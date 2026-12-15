@@ -38,9 +38,9 @@ interface Stored {
 
 /**
  * A stand-in for an ntfy server: it keeps what's published, streams it as JSON lines to whoever
- * subscribes (after `since`, as ntfy does), takes files, and refuses requests without the token.
+ * subscribes (including other messages in the cursor’s second), takes files, and refuses requests without the token.
  */
-const fakeNtfy = (options: { token?: string; attachments?: boolean } = {}) => {
+const fakeNtfy = (options: { token?: string; attachments?: boolean; time?: number } = {}) => {
     const messages: Array<Stored> = [];
     const streams = new Set<{ topic: string; push: (line: string) => void; end: () => void }>();
     const files = new Map<string, { data: Uint8Array; type: string }>();
@@ -51,7 +51,7 @@ const fakeNtfy = (options: { token?: string; attachments?: boolean } = {}) => {
     const add = (message: Omit<Stored, 'id' | 'time' | 'event'>) => {
         const stored = {
             id: `m${String(++next).padStart(4, '0')}`,
-            time: Math.floor(Date.now() / 1000),
+            time: options.time ?? Math.floor(Date.now() / 1000),
             event: 'message' as const,
             ...message,
         };
@@ -79,7 +79,6 @@ const fakeNtfy = (options: { token?: string; attachments?: boolean } = {}) => {
                     { status: 403 },
                 );
             if (request.method === 'GET' && parts[1] === 'json') {
-                subscribed.push(url.search);
                 const topic = parts[0]!;
                 const since = url.searchParams.get('since');
                 const here = messages.filter((m) => m.topic === topic);
@@ -89,8 +88,11 @@ const fakeNtfy = (options: { token?: string; attachments?: boolean } = {}) => {
                     : /^\d+$/.test(since)
                       ? here.filter((m) => m.time >= Number(since))
                       : at >= 0
-                        ? here.slice(at + 1)
+                        ? here.filter((m, i) => i > at || (i < at && m.time >= here[at]!.time))
                         : here;
+                if (url.searchParams.has('poll'))
+                    return new Response(replay.map((m) => JSON.stringify(m) + '\n').join(''));
+                subscribed.push(url.search);
                 let entry: { topic: string; push: (line: string) => void; end: () => void };
                 return new Response(
                     new ReadableStream({
@@ -179,6 +181,10 @@ const fakeNtfy = (options: { token?: string; attachments?: boolean } = {}) => {
                 body: action.body,
             });
             if (!response.ok) throw new Error(`the button's request failed: ${response.status}`);
+        },
+        /** A live message can reach the stream before the cached messages that came first. */
+        replay: (message: Stored) => {
+            for (const stream of streams) stream.push(JSON.stringify(message));
         },
         /** The connection drops, as networks do. */
         drop: () => {
@@ -383,6 +389,65 @@ describe('resuming', () => {
         await settled(fake, second.received);
         expect(second.received.map((event) => event.text)).toEqual(['two', 'three']);
         expect(first.received.map((event) => event.text)).toEqual(['one']);
+    });
+
+    it('ignores history delivered after the pairing code but accepts a new message in the same second', async () => {
+        const now = Math.floor(Date.now() / 1000) + 1;
+        const fake = fakeNtfy({ time: now });
+        servers.push(fake.server);
+        const { host, statuses, received } = hostFor(new Map());
+        start({ server: fake.server.url.origin }, host);
+        await until(() => fake.streaming() === 1);
+
+        const earlier = {
+            id: 'earlier',
+            time: now - 1,
+            topic: TOPIC,
+            event: 'message' as const,
+            message: 'earlier',
+        };
+        const sameSecond = { ...earlier, id: 'before', time: now, message: 'just before pairing' };
+        fake.messages.push(earlier, sameSecond);
+        await fake.phone('pair right-code');
+        await until(() => statuses.some((s) => s.endsWith('· paired')));
+        fake.replay(earlier);
+        fake.replay(sameSecond);
+        await fake.phone('after pairing');
+        await settled(fake, received);
+        expect(received.map((m) => m.text)).toEqual(['after pairing']);
+    });
+
+    it('never turns a same-second replay into a new message or a second button press', async () => {
+        const fake = fakeNtfy({ time: Math.floor(Date.now() / 1000) + 1 });
+        servers.push(fake.server);
+        const memo = new Map<string, string>();
+        const first = hostFor(memo);
+        const settings = { server: fake.server.url.origin };
+        const one = start(settings, first.host);
+        await until(() => fake.streaming() === 1);
+        await fake.phone('before pairing');
+        await fake.phone('pair right-code');
+        await until(() => first.statuses.some((line) => line.endsWith('· paired')));
+        await fake.phone('once');
+        const ids = await one.deliver!({
+            text: 'Save this change?',
+            choices: [{ label: 'Yes', value: 'save' }],
+        });
+        await fake.press(
+            fake.messages.find((m) => m.id === ids?.[0])!,
+            'Yes',
+        );
+        const last = await fake.phone('caught up');
+        await until(() => memo.get('since') === last);
+        expect(first.received.map((m) => m.text ?? m.value)).toEqual(['once', 'save', 'caught up']);
+        await one.stop();
+
+        await fake.phone('while offline');
+        const second = hostFor(memo);
+        start(settings, second.host);
+        await until(() => fake.streaming() === 1);
+        await settled(fake, second.received);
+        expect(second.received.map((m) => m.text ?? m.value)).toEqual(['while offline']);
     });
 
     it('connects again when the stream drops, and gets what came meanwhile', async () => {
