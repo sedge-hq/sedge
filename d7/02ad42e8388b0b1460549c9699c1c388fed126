@@ -1,0 +1,27 @@
+.changeset/matrix-fresh-watch.md
+  s_67cd6580727af5::t_06525f263e646b 1-6
+packages/web/README.md
+  s_67cd6580727af5::t_06525f263e646b 134-136
+packages/web/src/matrix.ts
+  s_67cd6580727af5::t_06525f263e646b 99-101,103-105
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_06525f263e646b 774-776
+packages/web/src/chat.test.ts
+  s_67cd6580727af5::t_2d77b3c8c33e08 155,186,219-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d702ad42e8388b0b1460549c9699c1c388fed126",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
