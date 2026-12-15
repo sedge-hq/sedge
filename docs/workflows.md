@@ -102,7 +102,7 @@ outline. A workflow added this way says which package it came from, and is yours
 | Tool     | Calls a tool of one of your [MCP servers](./mcp-and-skills.md#mcp-servers).                                                                                             | next, failed              |
 | Action   | A channel or signal does one of its actions: Slack posts in a channel, a mailbox sends an email, MQTT publishes.                                                        | next, failed              |
 | Ask me   | Asks you yes or no on your channels (and in the app's runs), or a model does.                                                                                           | yes, no                   |
-| Tell me  | Sends you a message: where sedge reaches you, or on the channel it names.                                                                                               | next                      |
+| Tell me  | Saves a message in [Inbox](./notifications.md#read-an-alert-again). If you use channels, it also sends the message to your chosen or usual channel.                     | next                      |
 | Wait     | Goes on after `30s`, `5m`, `2h`.                                                                                                                                        | next                      |
 | Throttle | One run gets through per `10m`; the others stop here.                                                                                                                   | next                      |
 | Repeat   | Goes back round: `again` wires back to the steps to repeat, up to `times` (1 to 100), with a pause `every` round if you like, stopping early `until` a condition holds. | again, done               |

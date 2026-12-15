@@ -1,0 +1,36 @@
+type Update = {
+    readonly id: string;
+    readonly kind: string;
+    readonly thread: string;
+    readonly text: string;
+    readonly createdAt: number;
+    readonly alert?: string | undefined;
+};
+
+/** The user's Inbox combines incoming work with alerts for them. Never put an alert
+ * in the agent's work queue, even when displaying it after restarting the app. */
+export function inboxActivity<T extends { readonly createdAt: number }>(
+    events: readonly T[],
+    messages: readonly Update[],
+    limit: number,
+) {
+    const alerts = messages.flatMap((m) =>
+        m.kind === 'message' && m.alert
+            ? [
+                  {
+                      id: 'alert:' + m.id,
+                      thread: m.thread,
+                      source: m.alert,
+                      prompt: m.text,
+                      status: 'alert',
+                      createdAt: m.createdAt,
+                      finishedAt: null,
+                      result: null,
+                      error: null,
+                      label: null,
+                  },
+              ]
+            : [],
+    );
+    return [...alerts, ...events].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+}

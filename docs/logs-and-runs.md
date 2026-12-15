@@ -6,6 +6,16 @@ description: See what sedge did, how long it took, and what went wrong, on your 
 sedge keeps these records locally. It has no telemetry exporter. The requests that produce
 these records can involve your model provider or the services you connect. See [Privacy](./privacy.md).
 
+## Inbox and Outbox
+
+Open **Inbox** in the desktop sidebar, or use `sedge dash inbox`. Alerts from signals and
+workflows appear beside the tasks sent to your agents. An alert by itself uses no model.
+
+Open **Outbox** or run `sedge dash outbox` to check delivery. **Saved in Inbox** (`local` in
+the terminal) means there was no messaging channel to contact. Connecting one later won’t
+forward those alerts. If a configured channel fails, sedge retries delivery. You can read
+the alert in **Inbox** while it tries.
+
 ## Runs
 
 Every run is recorded when it ends (events [triage](./channels-and-signals.md#filtering-throttling-and-triage)

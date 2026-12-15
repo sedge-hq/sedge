@@ -408,10 +408,17 @@ export class Workflows extends Context.Service<
                         }
                         case 'notify': {
                             const text = fill(node.text, ctx);
+                            const local =
+                                !node.channel &&
+                                (Option.isNone(connections) ||
+                                    (yield* connections.value.inboxOnly));
                             yield* outbox.enqueue({
                                 thread: MAIN,
                                 text,
-                                ...(node.channel ? { extra: { channel: node.channel } } : {}),
+                                extra: {
+                                    alert: { source: name, local },
+                                    ...(node.channel ? { channel: node.channel } : {}),
+                                },
                             });
                             return { go: 'next', outcome: 'told you', output: text };
                         }

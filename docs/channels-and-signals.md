@@ -26,9 +26,10 @@ existing connections alone.
 
 You can also say “tell me on Telegram if the price of this book drops below $20” in chat.
 Under **When it happens**, choose **Ask sedge** to write an instruction, or **Send a fixed
-alert** for a message you write once, like “Take an umbrella.” A fixed alert uses your usual
-notification route, sends only your words and skips the model. If you later attach a workflow
-to the signal, that workflow takes over. To see what an event looks like,
+alert** for a message you write once, like “Take an umbrella.” A fixed alert uses only your words and skips the model.
+Read it in **Inbox** or with `sedge dash inbox`. If you connect a messaging channel, sedge
+also sends new alerts there. Alerts saved before you connected stay on this computer.
+If you later attach a workflow to the signal, that workflow takes over. To see what an event looks like,
 open **Signals** and try **Preview**. To get started without a sign-in or token, try a
 [public release](#github), a [forecast](#weather-and-service-outages) or a folder on your computer.
 

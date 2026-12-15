@@ -6,6 +6,7 @@ export { ExtensionBrief, ExtensionPlan };
 export * from './local-words';
 export * from './setup-words';
 export * from './connector-catalog';
+export * from './activity';
 
 /**
  * The contract between `sedge` (the client) and `sedge start` (the daemon). Both ends are built
@@ -431,6 +432,8 @@ export class OutboxEntry extends Schema.Class<OutboxEntry>('sedge/protocol/Outbo
     createdAt: Schema.Number,
     sentAt: Schema.NullOr(Schema.Number),
     error: Schema.NullOr(Schema.String),
+    /** The signal or workflow that sent this alert. Local delivery has status "local". */
+    alert: Schema.optional(Schema.String),
 }) {}
 
 /** A follow-up or schedule an agent set. */

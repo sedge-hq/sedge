@@ -1,6 +1,7 @@
 // What every screen reads: the daemon client, the pi session, the held tool calls, and the
 // daemon's state as signals, refreshed on each finished run (Watch) and every few seconds.
-import { signal } from 'nsh';
+import { computed, signal } from 'nsh';
+import { inboxActivity } from '../../../packages/protocol/src/activity';
 import type { Provider } from './oauth-words';
 import type { AgentSettings } from './agent-words';
 import { AnswerGate } from './answer-gate';
@@ -46,8 +47,11 @@ export type InboxEntry = {
     finishedAt: number | null;
     error: string | null;
     result?: string | null;
+    label?: string | null;
 };
 export type OutboxEntry = {
+    alert?: string;
+    attempts?: number;
     id: string;
     thread: string;
     kind: string;
@@ -166,6 +170,12 @@ export type Approval = {
 export const agents = signal<AgentInfo[]>([]);
 export const inbox = signal<InboxEntry[]>([]);
 export const outbox = signal<OutboxEntry[]>([]);
+export const recentActivity = computed(() => inboxActivity(inbox(), outbox(), 100));
+export const unseenAlerts = computed(() =>
+    recentActivity().some(
+        (entry) => entry.status === 'alert' && entry.createdAt > (prefs().alertsSeenAt ?? 0),
+    ),
+);
 export const connections = signal<ConnectionInfo[]>([]);
 export const accountProviders = signal<Provider[]>([]);
 export const kinds = signal<KindInfo[]>([]);
@@ -208,7 +218,10 @@ export const failure = (error: unknown) => {
 };
 
 /** The window took the keyboard focus: answers wait a moment (answer-gate.ts). */
-export function windowFocused() {
+export const windowActive = signal(false);
+export function windowFocusChanged(focused: boolean) {
+    windowActive.set(focused);
+    if (!focused) return;
     gate.focused(Date.now());
     syncGate();
 }

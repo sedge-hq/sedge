@@ -318,6 +318,21 @@ for (const [thread, kind, text, status, ago] of messages) {
         now - (ago - 0.1) * min,
     );
 }
+// A fixed alert from before the user paired their first channel.
+const alertAt = now - 14 * min;
+db.query(
+    'insert into outbox (id, thread, kind, text, status, attempts, next_attempt_at, created_at, sent_at, extra) values (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)',
+).run(
+    crypto.randomUUID(),
+    'main',
+    'message',
+    'Take an umbrella on the way out.',
+    'sent',
+    alertAt,
+    alertAt,
+    alertAt,
+    JSON.stringify({ alert: { source: 'rain', local: true } }),
+);
 const timer = db.prepare(
     'insert into timers (id, kind, thread, name, cron, prompt, cwd, status, next_run_at, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 );

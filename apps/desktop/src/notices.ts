@@ -27,6 +27,7 @@ export type Notice = {
 
 /** Where a pressed notification takes the user; App.tsx opens it. */
 export type Target =
+    | { to: 'inbox' }
     | { to: 'approval'; id: string }
     | { to: 'conversation'; thread: string }
     | { to: 'connection'; name: string | null; account: string | null };
@@ -91,6 +92,7 @@ export function targetOf(id: string): Target {
     const n = shown.get(id);
     const [kind, ...rest] = id.split(':');
     const key = rest.join(':');
+    if (kind === 'message' && key.startsWith('alert:')) return { to: 'inbox' };
     if (kind === 'approval') return { to: 'approval', id: n?.approvalId ?? key };
     if (kind === 'problem')
         return n?.connection || n?.account

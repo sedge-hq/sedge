@@ -209,6 +209,10 @@ describe('a signal', () => {
         expect(await t.inbox()).toEqual([]);
         expect(await t.named('door')).toBe('open');
         expect(await t.outbox()).toEqual(['The door opened.']);
+        const [message] = await t.runtime.runPromise(
+            Effect.flatMap(Outbox, (o) => o.list({ limit: 1 })),
+        );
+        expect(message?.extra?.alert).toEqual({ source: 'door', local: true });
         if (run) {
             // The event reaches the command only as data in its environment.
             expect(await readFile(join(t.paths.workspace, 'reacted.txt'), 'utf8')).toBe(
@@ -509,6 +513,28 @@ describe('a workflow telling you on a channel', () => {
             expect(await store.get('office.key')).toBeUndefined();
             expect((await add(false)).invite).toContain('https://chat.invalid/');
             expect(await store.get('office.key')).toBe('test-key');
+        } finally {
+            await t.runtime.dispose();
+        }
+    });
+
+    it('keeps delivery enabled for a configured channel even before it starts', async () => {
+        const t = await setup();
+        try {
+            await t.use((c) => c.addKind('chat', CHAT));
+            await t.connect('garden', { reaction: { send: 'Bring the plants in' } });
+            await updateConfig(t.paths, (config) => ({
+                ...config,
+                connections: {
+                    ...config.connections,
+                    phone: { kind: 'chat', settings: { id: 'phone' } },
+                },
+            }));
+            await t.fire('garden', 'frost');
+            const [message] = await t.runtime.runPromise(
+                Effect.flatMap(Outbox, (o) => o.list({ limit: 1 })),
+            );
+            expect(message?.extra?.alert).toEqual({ source: 'garden', local: false });
         } finally {
             await t.runtime.dispose();
         }

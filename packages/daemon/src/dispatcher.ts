@@ -62,6 +62,9 @@ export const DispatcherLive = Layer.effect(
         const deliver = (message: OutboxMessage) => {
             const app = appOf(message.thread);
             if (app !== undefined) return intoApp(app, message);
+            // The outbox row itself is the durable local copy. Never send it to a channel
+            // paired after the event, including when the dispatcher resumes after a restart.
+            if (message.extra?.alert?.local) return Effect.succeed([]);
             return connections.send(
                 message.thread,
                 {
@@ -97,15 +100,20 @@ export const DispatcherLive = Layer.effect(
             )
                 return Effect.void;
             const agent = agentOf(message.thread);
+            const alert = message.extra?.alert;
             return notices
                 .emit({
                     kind: 'message',
                     agent,
                     thread: message.thread,
-                    title: `${delivered ? 'Message' : 'Undelivered message'} from ${who(agent)}`,
+                    title: alert?.local
+                        ? `Alert from ${alert.source}`
+                        : `${delivered ? 'Message' : 'Undelivered message'} from ${who(agent)}`,
                     body: shorten(message.text) || `${message.extra?.files?.length ?? 0} file(s)`,
                     text: message.text,
-                    delivered,
+                    ...(alert ? { itemId: 'alert:' + message.id } : {}),
+                    // Omit delivery for local notices. They should pop up, without a failure marker.
+                    ...(alert?.local ? {} : { delivered }),
                 })
                 .pipe(Effect.asVoid);
         };

@@ -176,6 +176,12 @@ export class Notices extends Context.Service<
             const connectionStatus = (name: string, agent: string, status: string) =>
                 Effect.gen(function* () {
                     const about = { agent, thread: threadOf(agent), connection: name };
+                    // A planned stop is already visible as Off in Connectors. Alerting on it
+                    // makes a successful one-time watch look like a second, failed event.
+                    if (status === 'ended: once' || status.startsWith('ended: until ')) {
+                        failures.delete(name);
+                        return;
+                    }
                     if (status.startsWith('ended: ')) {
                         failures.delete(name);
                         yield* problem(`connection:${name}:ended`, {

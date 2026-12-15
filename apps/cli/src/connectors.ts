@@ -243,7 +243,7 @@ export async function configure(
             if (!action) continue;
             if (action === 'alert') {
                 const text = await ctx.ui.input(
-                    'Send this exact message through your usual notifications',
+                    'Send this exact message to Inbox and your usual channel, if connected',
                     alert || 'Time to check for updates',
                 );
                 if (text === undefined) continue;

@@ -6,8 +6,14 @@ import {
     wrapTextWithAnsi,
 } from '@earendil-works/pi-tui';
 import { LOGO } from '@sedge-hq/core';
-import type { AgentInfo, DaemonStatus, LogEntry, StatsInfo } from '@sedge-hq/protocol';
-import type { Effect } from 'effect';
+import {
+    inboxActivity,
+    type AgentInfo,
+    type DaemonStatus,
+    type LogEntry,
+    type StatsInfo,
+} from '@sedge-hq/protocol';
+import { Effect } from 'effect';
 import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -113,11 +119,17 @@ const loadRows = async (
         }));
     }
     if (tab === 'inbox') {
-        const items = await withDaemon(({ client }) => client.Inbox({ agent: filter, limit: 200 }));
+        const request = { agent: filter, limit: 200 };
+        const [events, messages] = await withDaemon(({ client }) =>
+            Effect.all([client.Inbox(request), client.Outbox(request)], { concurrency: 2 }),
+        );
+        const items = inboxActivity(events, messages, request.limit);
         return items.map((item) => ({
             line: `${paint.dim(when(item.createdAt))}  ${paint.bold(owner(item.thread).padEnd(10))} ${status(itemStatus(item).padEnd(7))} ${paint.muted(item.source.padEnd(10))} ${item.label ? `${paint.accent(`[${item.label}]`)} ` : ''}${oneLine(item.prompt)}`,
             detail: [
-                `${paint.dim('from')} ${item.source} ${paint.dim('to')} ${owner(item.thread)} ${paint.dim('·')} ${status(itemStatus(item))}${item.label ? ` ${paint.dim('· labelled')} ${item.label}` : ''}${item.finishedAt ? paint.dim(` · done ${when(item.finishedAt)}`) : ''}`,
+                item.status === 'alert'
+                    ? `${paint.dim('Alert from')} ${item.source} · ${when(item.createdAt)}`
+                    : `${paint.dim('from')} ${item.source} ${paint.dim('to')} ${owner(item.thread)} ${paint.dim('·')} ${status(itemStatus(item))}${item.label ? ` ${paint.dim('· labelled')} ${item.label}` : ''}${item.finishedAt ? paint.dim(` · done ${when(item.finishedAt)}`) : ''}`,
                 '',
                 item.prompt,
                 ...(item.error ? ['', paint.error(item.error)] : []),
@@ -187,7 +199,9 @@ const loadRows = async (
         return messages.map((message) => ({
             line: `${paint.dim(when(message.createdAt))}  ${paint.bold(owner(message.thread).padEnd(10))} ${status(message.status.padEnd(7))} ${message.kind === 'approval' ? paint.warning('approval ') : ''}${oneLine(message.text)}`,
             detail: [
-                `${paint.dim('from')} ${owner(message.thread)} ${paint.dim('·')} ${status(message.status)}${message.attempts > 1 ? paint.dim(` · ${message.attempts} attempts`) : ''}${message.sentAt ? paint.dim(` · sent ${when(message.sentAt)}`) : ''}`,
+                message.status === 'local'
+                    ? `Saved in Inbox · ${when(message.createdAt)}`
+                    : `${paint.dim('from')} ${owner(message.thread)} ${paint.dim('·')} ${status(message.status)}${message.attempts > 1 ? paint.dim(` · ${message.attempts} attempts`) : ''}${message.sentAt ? paint.dim(` · sent ${when(message.sentAt)}`) : ''}`,
                 '',
                 message.text,
                 ...(message.error ? ['', paint.error(message.error)] : []),
