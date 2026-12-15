@@ -2,45 +2,48 @@
 
 ## 0.28.0
 
-### Minor Changes
+sedge now has **11 chat channels and 37 signals**. A signal watches for a change. You can send a fixed alert without a model, ask an agent to respond or start a workflow.
 
-- [#118](https://github.com/sedge-hq/sedge/pull/118) [`f09e809`](https://github.com/sedge-hq/sedge/commit/f09e8097f9c3af425d08ae5e0eb1728b5eadffa4) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Find channels and signals by what you want to do in Connectors, with `/connectors` in a terminal chat or with `sedge connectors` at the command line. Pair a private chat on Matrix, Mattermost, Rocket.Chat or Zulip. Follow Telegram posts and Slack activity. Watch a group conversation without giving the group control of your agent. Get alerts about the weather, Bluesky posts, Home Assistant, service incidents, calendar edits, releases, connected devices and more. Set a signal to stop after one match. Choose a fixed alert in the app or terminal to get a message without a model call. Installing a new connector from an older package checks for an update. Setup uses choices and explanations from each connector, with clearer invitations and faster startup when one package offers several kinds. Long manual pages open on the instructions, with a searchable outline always in reach.
+### Try a rain alert
 
-### Patch Changes
+1. Open **Connectors** and search for `rain`, or type `/connectors rain` in a terminal chat.
+2. Choose **Weather forecast**, install it if prompted and paste a map link with coordinates.
+3. Under **When it happens**, choose **Send a fixed alert**. Write “Take an umbrella” and select **Connect**.
 
-- [#134](https://github.com/sedge-hq/sedge/pull/134) [`201be93`](https://github.com/sedge-hq/sedge/commit/201be93ce9781f378051163933cad5e728c6147e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Remove temporary build files after preparing a custom channel or signal, even if the build fails or you decide against registering it.
+No account is needed. [MET Norway](https://api.met.no/) receives your IP address and the coordinates rounded to two decimal places. Read the alert in **Inbox** or with `sedge dash inbox`.
 
-- [#126](https://github.com/sedge-hq/sedge/pull/126) [`acc8b7e`](https://github.com/sedge-hq/sedge/commit/acc8b7efcef81c5a3e41f0e95f82244374e0b62b) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Find connectors in the manual by task or name, even before you install them. Open the matching setup from desktop help and jump to the right section when you select a table entry.
+### Chats and group messages
 
-- [#125](https://github.com/sedge-hq/sedge/pull/125) [`6c9b748`](https://github.com/sedge-hq/sedge/commit/6c9b74863ddc04f92aa1ee66f9923191d813ad91) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Find the right connector first on desktop and in the terminal. For example, “watch Slack” brings up channel and thread alerts first, while “chat on Slack” brings up a private conversation.
+- Pair a private chat on Matrix, Mattermost, Rocket.Chat or Zulip using a bot in your workspace. Watch a group or topic separately. Group messages can trigger your rules without giving the sender access to your agent. Matrix and Rocket.Chat need unencrypted rooms.
+- Paste a Slack channel link and turn on **Include replies** to follow the 15 most recent posts and their replies. Paste a message link to follow just one thread. Both catch up after a restart.
+- Paste a Discord channel link, filter by mentions or keywords and turn on **Live updates**.
+- Use one Telegram bot for your private chat and several channel watches. Use a separate bot if another app also reads Telegram.
+- Reconnecting to ntfy skips recent messages and button presses the server sends again.
 
-- [#123](https://github.com/sedge-hq/sedge/pull/123) [`834bafa`](https://github.com/sedge-hq/sedge/commit/834bafa68ce9499d3ba828d302984313b4ef4cf3) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Paste a Slack or Discord link to follow a conversation. Catch up on replies in one Slack thread after a restart. Compare up to 32 readings with different formats and thresholds on one meter. Inbox shows what changed first, even in a narrow window.
+### Alerts and workflows
 
-- [#130](https://github.com/sedge-hq/sedge/pull/130) [`fe53cf6`](https://github.com/sedge-hq/sedge/commit/fe53cf63e8d960472c8fc3fd3a0134cde3cf9460) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The desktop app remembers your theme and accent. Pick a color for buttons, focus rings and your messages in **Settings › Appearance**. The default green is darker in light mode, matching the website and manual.
+- Search for `site down` to get an alert after two failed checks and another when the site recovers. Watch calendar changes, service incidents, GitHub releases, npm versions, public Bluesky posts and Home Assistant devices. Paste a blog address to find its feed.
+- A repeated delivery ID no longer triggers a second fixed alert or workflow. If a page goes offline twice with a recovery in between, both outages can alert you even when the wording is identical.
+- Pick a single computer event, such as a low battery or a drive connecting. Follow a named Bonjour device or up to 32 readings on one Modbus meter. The [device guide](https://sedge.sh/docs/channels-and-signals#scanners-sensors-and-cameras) covers cameras, scanners and sensors.
+- Stop a signal after its first match. Fixed alerts and **Tell me** steps stay in Inbox even without a messaging app. Inbox shows what changed. Only your own alert text goes to a channel.
+- Browse offline with `sedge connectors`. Search for `watch Slack` to follow a channel or `chat on Slack` to pair privately. In the manual, choose **Show in Connectors** to keep your event selected.
 
-- [#133](https://github.com/sedge-hq/sedge/pull/133) [`a31173a`](https://github.com/sedge-hq/sedge/commit/a31173a90d9f76f034b283f2a59246ee21beebdb) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - If Linux blocks the WebKit sandbox, Sedge keeps chat open and shows setup help in apps and the terminal. On Ubuntu an administrator can install Sedge for everyone with `sudo ./install.sh --system` to let WebKit start without changing system-wide restrictions.
+### Accounts and appearance
 
-- [#122](https://github.com/sedge-hq/sedge/pull/122) [`3838673`](https://github.com/sedge-hq/sedge/commit/383867309ffdbad429fd9d756918a72e9c96896c) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Choose live updates for a Discord channel, watch a named Bonjour device or track several readings on one meter. Inbox shows which event triggered a fixed alert while messages and notifications keep the words you chose.
+- In [Accounts](https://sedge.sh/docs/accounts#shared-google-sign-in), choose **Continue with Google**. Select **Mail** to add Gmail, subject to Google’s review. [auth.sedge.sh](https://auth.sedge.sh/google) handles sign-in and renewal without storing tokens. Personal registrations are under **Advanced**. Microsoft and GitHub use Sedge’s public clients. Slack needs a workspace app.
+- Find open apps under **Open** in the sidebar. Pin one to keep it under **Pinned**. An open tab stays visible when you fold **Pinned** or unpin the app.
+- The site, sign-in pages and manual match the desktop app’s charcoal palette. Light mode uses a darker green for legible links and buttons. The app remembers your choices in **Settings › Appearance**.
+- If Ubuntu blocks the WebKit sandbox, your chats stay open. [Linux setup](https://sedge.sh/docs/desktop#linux) shows how an administrator can install Sedge for everyone.
+- Building a custom connector clears its temporary files, including after an error.
+- If you use `PI_CODING_AGENT_DIR`, servers you save in Connectors are now available to chats and background runs.
 
-- [#121](https://github.com/sedge-hq/sedge/pull/121) [`b43e827`](https://github.com/sedge-hq/sedge/commit/b43e82706ab1ee4cbbffd0543ddaa1bd45739426) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Read fixed alerts and workflow updates in Inbox or with `sedge dash inbox`. With no messaging channel configured, sedge keeps alerts on this computer and no longer reports a delivery failure. A watch that stops after its first match or at the time you chose no longer triggers a warning.
+### Updating
 
-- [#124](https://github.com/sedge-hq/sedge/pull/124) [`23f14ef`](https://github.com/sedge-hq/sedge/commit/23f14efdd3d8d5b791d0df6c2709375ae000055d) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Start a new Matrix room watch without replaying earlier messages, even if you just removed and added the same room. Restarting an existing watch still catches up on missed posts.
+Run `sedge install weather`, `sedge install system`, `sedge install discord`, `sedge install ntfy` or `sedge install slack` to update the corresponding package. Existing watches keep their settings.
 
-- [#135](https://github.com/sedge-hq/sedge/pull/135) [`cbb8654`](https://github.com/sedge-hq/sedge/commit/cbb8654986b8bc8b4b1cf54ea6d37f29a4d8c858) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Skip recent messages and button presses when ntfy sends them again after reconnecting. Messages ignored before pairing stay ignored.
+The Windows installer is unsigned and may trigger a warning. See [Windows signing](https://sedge.sh/docs/development#signing-windows-releases).
 
-- [#136](https://github.com/sedge-hq/sedge/pull/136) [`f5a0c20`](https://github.com/sedge-hq/sedge/commit/f5a0c207fd455b6991443060973006ee7e972cd9) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Use Pi’s custom folder when `PI_CODING_AGENT_DIR` is set so chats and background runs can find the MCP servers saved in Connectors. Sedge’s own folder settings still take priority.
-
-- [#127](https://github.com/sedge-hq/sedge/pull/127) [`ee4ec11`](https://github.com/sedge-hq/sedge/commit/ee4ec115fcd27a4e2f9dd984868f6c7651380943) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Keep a dashboard app visible in the sidebar when you open or pin it. Fold Pinned or unpin the app to find its tab in Open. Reloading the window no longer doubles up open chats.
-
-- [#128](https://github.com/sedge-hq/sedge/pull/128) [`d123fc7`](https://github.com/sedge-hq/sedge/commit/d123fc7514065748fece87bdcbce6fb991747aa0) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Choose **Continue with Google** on desktop or in the terminal. Select **Mail** in the app or ask to connect Gmail in chat. Basic sign-in only asks for your email address. The sign-in service handles codes and tokens during sign-in and renewal without storing them. You can still use your own Google registration.
-
-- [#137](https://github.com/sedge-hq/sedge/pull/137) [`b4dfdd7`](https://github.com/sedge-hq/sedge/commit/b4dfdd7f0901de949bd34d459c5c70d37e96bcb2) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Skip redelivered events before sending a fixed alert, starting a workflow or replacing a pending wake. Page, folder, command and MCP watches can report a change again when the same condition returns.
-
-- [#120](https://github.com/sedge-hq/sedge/pull/120) [`caf5100`](https://github.com/sedge-hq/sedge/commit/caf5100dc543aba5f865e287b48654314935240e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Search for “site down” to get an alert when a website goes offline or recovers. Searching for “low battery” or “Slack mentions” preselects that event when you set up a new watch. Choose a different event under **Events** or keep the suggestion.
-
-- [#132](https://github.com/sedge-hq/sedge/pull/132) [`898a098`](https://github.com/sedge-hq/sedge/commit/898a098d6be32c687fd60599cdcb68f82d9c2204) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - Turn on **Include replies** for a Slack channel to follow replies to the 15 most recent posts. Sedge catches up on those threads after a restart. To keep following a single conversation, paste its message link instead.
-
-- [#129](https://github.com/sedge-hq/sedge/pull/129) [`168b22e`](https://github.com/sedge-hq/sedge/commit/168b22e32298f1c96eff4c8e9b2de2cd26b8466e) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - The website, sign-in pages and manual now match the desktop app’s charcoal dark theme. Light mode uses the same neutral surfaces with darker green links for readability.
+[Channels and signals](https://sedge.sh/docs/channels-and-signals) · [Workflows](https://sedge.sh/docs/workflows) · [Desktop guide](https://sedge.sh/docs/desktop)
 
 ## 0.27.0
 
