@@ -140,7 +140,7 @@ In a narrow window, tiles stack so each app can use the full width. Your saved l
 same. Widen the window to see the grid again, or use **More › Arrange tiles** when there is room
 to edit the grid. Choose **Stack tiles** to return to the reading view.
 
-![A dashboard: the release board and a tile of the ci signal's latest failures, side by side](./screenshots/desktop-dashboard.png)
+![A kitchen garden dashboard with greenhouse temperature, soil moisture, the monthly harvest and a checklist](./screenshots/desktop-dashboard.png)
 
 Each tile is the app itself, live, drawn smaller: a board shows its columns, a tile of a number
 shows the number. **Open in a tab** shows the whole app.

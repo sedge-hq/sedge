@@ -23,6 +23,7 @@ export function useTabs(count: number) {
     };
     return {
         selected,
+        select,
         onKeyDown,
         tab: (i: number) => ({
             ref: (element: HTMLButtonElement | null) => {

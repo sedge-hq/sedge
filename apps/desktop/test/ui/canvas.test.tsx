@@ -58,7 +58,8 @@ describe('the workflow canvas', () => {
         expect(app.texts()).toContain('The step before');
         await app.press("text:ask's output");
         // The question now reads the agent's answer; the step shows it.
-        expect(app.texts()).toContain('Worth a reply?{{ask}} (yes / no / unsure)');
+        expect(app.texts()).toContain('Worth a reply?{{ask}}');
+        expect(app.layout('id:port:how:unsure')).toBeTruthy();
     });
 
     test('asks which step to add when a wire is dropped on empty space, and wires it', async () => {

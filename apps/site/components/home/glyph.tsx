@@ -100,6 +100,23 @@ const GLYPHS = {
             <path d="M7 9h10M7 13h6" />
         </>
     ),
+    apps: (
+        <>
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </>
+    ),
+    chip: (
+        <>
+            <rect x="5" y="5" width="14" height="14" rx="2" />
+            <rect x="9" y="9" width="6" height="6" rx="1" />
+            <path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" />
+        </>
+    ),
+    plug: <path d="M8 3v5M16 3v5M5 8h14v3a7 7 0 0 1-14 0ZM12 18v4" />,
+    arrowRight: <path d="M4 12h16m-6-6 6 6-6 6" />,
     workflow: (
         <>
             <rect x="3" y="3" width="7" height="6" rx="1.5" />

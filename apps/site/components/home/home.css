@@ -53,6 +53,37 @@
     --hd-accent-ink: #56c865;
 }
 
+/* Keep the preview in place while switching pictures. Delay the indicator so cached
+   images never flash a spinner. Reduced motion keeps the delay and a still sprout. */
+.screenshot-loading {
+    opacity: 0;
+    animation: reveal-preview 120ms ease-out 180ms forwards;
+}
+@keyframes reveal-preview {
+    to {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .screenshot-loading svg {
+        animation: sprout-preview 1s steps(5) infinite;
+    }
+    @keyframes sprout-preview {
+        from {
+            clip-path: inset(68% 0 0);
+        }
+        72%,
+        to {
+            clip-path: inset(0);
+        }
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .screenshot-loading {
+        animation-duration: 0s;
+    }
+}
+
 /* Opens its height, so what's below moves along */
 .hd-reveal {
     display: grid;

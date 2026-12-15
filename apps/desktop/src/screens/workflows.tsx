@@ -12,7 +12,6 @@ import { chooseFile } from '../projects';
 import { Menu, type MenuItem } from 'nsh/desktop';
 import {
     describeNode,
-    summaryOf,
     valuesFor,
     NODE_WORDS,
     outputsOf,
@@ -56,6 +55,13 @@ import { C, R, S, SEDGE, T, z, DANGER, DANGER_DIM } from '../theme';
 import { Button, Header, IconButton, Muted } from '../ui';
 import {
     freshNode,
+    cardSummary,
+    fittedView,
+    boxOf,
+    revealStep,
+    MIN_ZOOM,
+    SUMMARY_H,
+    NODE_PAD,
     HEAD_H,
     inPort,
     newId,
@@ -118,7 +124,7 @@ const pan = signal<Point>({ x: 0, y: 0 });
 const scale = signal(1);
 /** The canvas's size on screen, for zooming to fit. */
 const view = signal({ width: 800, height: 600 });
-const ZOOM = { min: 0.3, max: 1.8 };
+const ZOOM = { min: MIN_ZOOM, max: 1.8 };
 const clampZoom = (k: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, k));
 
 /** Zooms to `k`, keeping the canvas point under `at` (screen points in the canvas) where it is. */
@@ -133,18 +139,10 @@ const zoomTo = (k: number, at: Point = { x: view().width / 2, y: view().height /
 /** Zooms and pans so every step shows, at most as is. */
 const fit = () => {
     const w = draft();
-    if (!w || Object.keys(w.nodes).length === 0) return (scale.set(1), pan.set({ x: 0, y: 0 }));
-    const places = placesOf(w);
-    const ids = Object.keys(w.nodes);
-    const left = Math.min(...ids.map((id) => places[id]!.x));
-    const top = Math.min(...ids.map((id) => places[id]!.y));
-    const right = Math.max(...ids.map((id) => places[id]!.x + NODE_W));
-    const bottom = Math.max(...ids.map((id) => places[id]!.y + 160));
-    const k = clampZoom(
-        Math.min(1, (view().width - 60) / (right - left), (view().height - 60) / (bottom - top)),
-    );
-    scale.set(k);
-    pan.set({ x: 30 / k - left, y: 30 / k - top });
+    if (!w) return;
+    const fitted = fittedView(w, view(), z);
+    scale.set(fitted.scale);
+    pan.set(fitted.pan);
 };
 
 /** The step the pointer is over: a wire dropped there connects to it. */
@@ -239,7 +237,7 @@ const changeNode = (id: string, node: WorkflowNode) => change(withNode(draft()!,
 
 /** Every node with its place written in, so the canvas looks the same next time. */
 const placed = (workflow: Workflow): Workflow => {
-    const places = placesOf(workflow);
+    const places = placesOf(workflow, z);
     return {
         ...workflow,
         nodes: Object.fromEntries(
@@ -562,7 +560,7 @@ const stepColor = (outcome: string) =>
 /** A node: its header (drag it to move), what it does, and its outputs (drag one to wire it). */
 function NodeCard(props: { id: string }) {
     const node = () => draft()!.nodes[props.id]!;
-    const at = () => placesOf(draft()!)[props.id]!;
+    const at = () => placesOf(draft()!, z)[props.id]!;
     let from: Point = { x: 0, y: 0 };
     const move = holding({
         grant: () => {
@@ -579,7 +577,7 @@ function NodeCard(props: { id: string }) {
     const lit = () => litSteps().get(props.id);
     const isSelected = () => selected() === props.id;
     // From its input, a wire back to the step that comes before it (a Repeat's again, say).
-    const input = () => inPort(at());
+    const input = () => inPort(at(), z);
     const back = holding({
         grant: () => drawingIn.set({ to: props.id, from: input() }),
         move: (dx, dy) =>
@@ -590,7 +588,7 @@ function NodeCard(props: { id: string }) {
         release: (dx, dy) => {
             drawingIn.set(null);
             const point = { x: input().x + dx / scale(), y: input().y + dy / scale() };
-            const source = sourceAt(draft()!, placesOf(draft()!), point, props.id);
+            const source = sourceAt(draft()!, placesOf(draft()!, z), point, props.id, z);
             if (source) change(withWire(draft()!, source.id, source.out, props.id));
         },
     });
@@ -665,7 +663,7 @@ function NodeCard(props: { id: string }) {
                 </Text>
                 <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.id}</Text>
             </View>
-            <View style={{ paddingHorizontal: S.sm, paddingTop: z(6), height: z(34) }}>
+            <View style={{ paddingHorizontal: S.sm, paddingTop: z(6), height: z(SUMMARY_H) }}>
                 <Text
                     style={{
                         fontSize: T.meta,
@@ -675,13 +673,17 @@ function NodeCard(props: { id: string }) {
                     }}
                     tooltip={lit() ? `This run: ${lit()}` : describeNode(node())}
                 >
-                    {lit() ?? summaryOf(node())}
+                    {lit() ??
+                        cardSummary(
+                            node(),
+                            (name) => apps().find((app) => app.name === name)?.entry.title,
+                        )}
                 </Text>
             </View>
             <Each of={outputsOf(node())} key={(o: string) => o}>
                 {(out) => <Port id={props.id} out={out()} />}
             </Each>
-            <View style={{ height: z(8) }} />
+            <View style={{ height: z(NODE_PAD) }} />
         </View>
     );
 }
@@ -689,7 +691,7 @@ function NodeCard(props: { id: string }) {
 /** An output: its name, and the dot a wire starts from. */
 function Port(props: { id: string; out: string }) {
     const node = () => draft()!.nodes[props.id]!;
-    const start = () => outPort(node(), placesOf(draft()!)[props.id]!, props.out);
+    const start = () => outPort(node(), placesOf(draft()!, z)[props.id]!, props.out, z);
     const end = (dx: number, dy: number) => ({
         x: start().x + dx / scale(),
         y: start().y + dy / scale(),
@@ -699,13 +701,13 @@ function Port(props: { id: string; out: string }) {
         move: (dx, dy) => {
             const to = end(dx, dy);
             drawing.set({ from: props.id, out: props.out, to });
-            over.set(nodeAt(draft()!, placesOf(draft()!), to) ?? null);
+            over.set(nodeAt(draft()!, placesOf(draft()!, z), to, z) ?? null);
         },
         release: (dx, dy) => {
             drawing.set(null);
             over.set(null);
             const point = end(dx, dy);
-            const to = nodeAt(draft()!, placesOf(draft()!), point);
+            const to = nodeAt(draft()!, placesOf(draft()!, z), point, z);
             if (to) return change(withWire(draft()!, props.id, props.out, to));
             // A click on the dot, or a drop on nothing far away: which step goes there, wired.
             if (Math.hypot(dx, dy) < 6) return;
@@ -761,7 +763,7 @@ function Wires() {
                 for (let x = ((p.x % step) + step) % step; x < size.width; x += step)
                     for (let y = ((p.y % step) + step) % step; y < size.height; y += step)
                         cx.fillRect(x, y, 1.5, 1.5);
-                const places = placesOf(w);
+                const places = placesOf(w, z);
                 const lit = litSteps();
                 const curve = (a: Point, b: Point, color: string, width: number) => {
                     const { c1, c2 } = wireCurve(a, b);
@@ -784,18 +786,19 @@ function Wires() {
                     if (!from || !places[e.from] || !places[e.to]) continue;
                     const went = lit.has(e.from) && lit.has(e.to);
                     curve(
-                        outPort(from, places[e.from]!, e.out ?? 'next'),
-                        inPort(places[e.to]!),
+                        outPort(from, places[e.from]!, e.out ?? 'next', z),
+                        inPort(places[e.to]!, z),
                         went ? SEDGE : C().fg3,
                         went ? 2.5 : 1.5,
                     );
                 }
                 const back = drawingIn();
-                if (back && places[back.to]) curve(back.from, inPort(places[back.to]!), SEDGE, 2);
+                if (back && places[back.to])
+                    curve(back.from, inPort(places[back.to]!, z), SEDGE, 2);
                 const live = drawing();
                 if (live && w.nodes[live.from])
                     curve(
-                        outPort(w.nodes[live.from]!, places[live.from]!, live.out),
+                        outPort(w.nodes[live.from]!, places[live.from]!, live.out, z),
                         live.to,
                         SEDGE,
                         2,
@@ -884,7 +887,9 @@ export function Board() {
 const addStep = (type: NodeType, at: Point) => {
     const w = draft()!;
     const id = newId(w, type);
-    change({ ...w, nodes: { ...w.nodes, [id]: freshNode(type, at) } });
+    const node = freshNode(type, at);
+    change({ ...w, nodes: { ...w.nodes, [id]: node } });
+    pan.set(revealStep(boxOf(node, at, z), view(), pan(), scale(), z));
     selected.set(id);
     return id;
 };
@@ -920,7 +925,7 @@ const boardMenu = (at: Point): MenuItem[] => [
 const nodeMenu = (id: string): MenuItem[] => {
     const w = draft()!;
     const node = w.nodes[id]!;
-    const at = placesOf(w)[id]!;
+    const at = placesOf(w, z)[id]!;
     return [
         { label: 'Edit', onSelect: () => selected.set(id) },
         {
