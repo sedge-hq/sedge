@@ -147,6 +147,7 @@ it('shares live updates, reads only the chosen channels and catches up from hist
     const latest = new Map<string, string>();
     const intents: number[] = [];
     let push: (channel: string, guild?: string) => void = () => {};
+    let ready = () => {};
     let drop = () => {};
     let resumed = 0;
     let sessions = 0;
@@ -201,10 +202,11 @@ it('shares live updates, reads only the chosen channels and catches up from hist
                     socket.send(JSON.stringify({ op: 0, s: 1, t, d }));
                 if (op === 2) {
                     intents.push(d.intents);
-                    emit('READY', {
-                        session_id: 'first',
-                        resume_gateway_url: 'ws://127.0.0.1:' + server.port + '/events',
-                    });
+                    ready = () =>
+                        emit('READY', {
+                            session_id: 'first',
+                            resume_gateway_url: 'ws://127.0.0.1:' + server.port + '/events',
+                        });
                 }
                 if (op === 6) {
                     resumed++;
@@ -227,6 +229,12 @@ it('shares live updates, reads only the chosen channels and catches up from hist
     const a = watch('497', shop);
     const b = watch('812', garden);
     try {
+        // READY wakes both watches for a history check. Finish both initial reads
+        // first, so "live" means that catch-up is done before we test routing.
+        await shop.until(() => intents.length > 0);
+        for (const h of [shop, garden])
+            await h.until(() => !!h.statuses.at(-1)?.includes('checking every 15 seconds'));
+        ready();
         for (const h of [shop, garden])
             await h.until(() => !!h.statuses.at(-1)?.includes('· live'));
         expect(intents).toEqual([512]);
