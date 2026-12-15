@@ -1,0 +1,27 @@
+apps/site/app/sitemap.ts
+  s_67cd6580727af5::t_31821b197e81ed 1-19
+apps/site/app/robots.ts
+  s_67cd6580727af5::t_2dfc09830929de 1-11
+apps/site/app/(home)/page.tsx
+  s_67cd6580727af5::t_6f782d47164c33 19
+apps/site/app/docs/[[...slug]]/page.tsx
+  s_67cd6580727af5::t_0e7dc68931b14d 59
+docs/development.md
+  s_67cd6580727af5::t_f59f991a8f629c 155-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f5cefccd4d0b07bc88f647ab4519768a2670ddbc",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
