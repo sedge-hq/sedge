@@ -34,6 +34,7 @@ import {
 } from './terminal-look';
 import { C, R, S, SEDGE, T, z, zoom } from './theme';
 import { tip } from './ui';
+import { webKit, WebKitHelp } from './webkit-help';
 
 type Term = {
     key: number;
@@ -131,6 +132,7 @@ export function newTerminal(folder: string | null = here()) {
     active.set(term.key);
     terminalOpen.set(true);
     if (native) openGhost(term);
+    else void webKit.check();
 }
 
 function openGhost(term: Term) {
@@ -602,31 +604,36 @@ export function TerminalPanel() {
                     />
                 </View>
                 <View style={{ flex: 1 }}>
-                    <Each of={terms()} key={(t: Term) => t.key}>
-                        {(item) => {
-                            const term = item();
-                            if (native) return <GhostSlot term={term} />;
-                            return (
-                                <WebView
-                                    ref={(r) => (term.view = r)}
-                                    html={term.html}
-                                    incognito
-                                    allowNavigation={[]}
-                                    zoomable={false}
-                                    scrollable={false}
-                                    accessibilityLabel="Terminal"
-                                    style={{
-                                        flex: 1,
-                                        backgroundColor: 'transparent',
-                                        // The terminal shows its own cursor: no ring around it.
-                                        outlineStyle: 'none',
-                                        display: active() === term.key ? 'flex' : 'none',
-                                    }}
-                                    onMessage={(e) => onMessage(term, e.data)}
-                                />
-                            );
-                        }}
-                    </Each>
+                    <If when={!native && webKit.blocked()}>
+                        <WebKitHelp />
+                    </If>
+                    <If when={native || webKit.ready()}>
+                        <Each of={terms()} key={(t: Term) => t.key}>
+                            {(item) => {
+                                const term = item();
+                                if (native) return <GhostSlot term={term} />;
+                                return (
+                                    <WebView
+                                        ref={(r) => (term.view = r)}
+                                        html={term.html}
+                                        incognito
+                                        allowNavigation={[]}
+                                        zoomable={false}
+                                        scrollable={false}
+                                        accessibilityLabel="Terminal"
+                                        style={{
+                                            flex: 1,
+                                            backgroundColor: 'transparent',
+                                            // The terminal shows its own cursor: no ring around it.
+                                            outlineStyle: 'none',
+                                            display: active() === term.key ? 'flex' : 'none',
+                                        }}
+                                        onMessage={(e) => onMessage(term, e.data)}
+                                    />
+                                );
+                            }}
+                        </Each>
+                    </If>
                 </View>
                 {/* The edge to drag: wider than the line it shows, so it's easy to catch. */}
                 <View

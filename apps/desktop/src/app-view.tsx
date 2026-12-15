@@ -16,6 +16,8 @@ import { C, R, S, T, DANGER_EDGE } from './theme';
 import { UI_SDK_CSS, UI_SDK_JS } from './ui-sdk.gen';
 import { Button } from './ui';
 import { Working } from './sprout';
+import { webKitProblem } from './webkit';
+import { webKit, WebKitHelp } from './webkit-help';
 
 /** Open views by app: where sedge's requests for a page go (the one shown last, when several are). */
 const open = new Map<string, Array<(op: string, input: unknown) => Promise<unknown>>>();
@@ -125,12 +127,13 @@ export function AppView(props: {
     /** A part was picked (`more`: shift-click, beside the others), or null: pointing ended. */
     onPoint?: (part: PointedPart | null, more: boolean) => void;
 }) {
+    void webKit.check();
     const doc = signal<string | null>(null);
     const problem = signal('');
     const loaded = signal(false);
     const loading = signal(false);
     effect(() => {
-        if (loaded() || problem()) {
+        if (loaded() || problem() || webKit.blocked()) {
             loading.set(false);
             return;
         }
@@ -164,6 +167,9 @@ export function AppView(props: {
     };
 
     const requests = pageRequests(props.name, post);
+    effect(() => {
+        if (webKit.blocked()) requests.close(webKitProblem);
+    });
     const sendState = () => {
         if (!loaded() || !last) return;
         post({ kind: 'state', state: shaped(last) });
@@ -303,8 +309,11 @@ export function AppView(props: {
     });
 
     // Sedge's requests to this page, through ui-sdk's agent bridge.
-    const ask = (op: string, input: unknown) =>
-        !loaded() && problem() ? Promise.reject(new Error(problem())) : requests.ask(op, input);
+    const ask = (op: string, input: unknown) => {
+        if (webKit.blocked()) return Promise.reject(new Error(webKitProblem));
+        if (!loaded() && problem()) return Promise.reject(new Error(problem()));
+        return requests.ask(op, input);
+    };
     effect(() => {
         if (!active()) return;
         const mine = open.get(props.name) ?? [];
@@ -405,7 +414,10 @@ export function AppView(props: {
                 post({ kind: 'view', view: props.view, size });
             }}
         >
-            <If when={doc()}>
+            <If when={webKit.blocked()}>
+                <WebKitHelp />
+            </If>
+            <If when={webKit.ready() && doc()}>
                 <WebView
                     ref={(r) => {
                         ref = r;

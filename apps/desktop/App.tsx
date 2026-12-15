@@ -97,7 +97,7 @@ import { fromText } from './src/attachments';
 import { problemScreen } from './src/connect-words';
 import { startNotices } from './src/notices';
 import { logFile, step } from './src/log';
-import { checkForUpdates, installUpdateForTest, startUpdates } from './src/updates';
+import { checkForUpdates, installUpdateForTest, startUpdates, updateLabel } from './src/updates';
 import { prefs, setPref } from './src/prefs';
 import { setPin } from './src/pins';
 import { Channels } from './src/screens/channels';
@@ -307,7 +307,7 @@ effect(() => {
                     shortcut: 'mod+o',
                     onSelect: () => (console.log('window: tray menu Open Sedge'), showWindow()),
                 },
-                { label: 'Check for Updates', onSelect: () => void checkForUpdates(false) },
+                { label: updateLabel, onSelect: () => void checkForUpdates(false) },
                 { label: 'New Chat', onSelect: () => newChat() },
                 { type: 'separator' },
                 { role: 'quit' },
