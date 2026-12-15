@@ -25,8 +25,21 @@ information with the services you choose.
   content from the web. If you request a model-generated guide, sedge sends the extension name,
   operating system, selected package notes and available actions to the displayed model. You can
   use the local guide or skip setup.
-- **Discovery and updates.** Searching for packages or models, checking for updates and downloading
-  files contact the relevant registries or hosts. They can see your network address and the
+- **Room and device alerts.** A watched conversation can bring other people’s messages
+  into your inbox or a model request. Only connect sources you have permission to share.
+  The optional app and drive alerts may include an app name or mount path. FTP uploads
+  and incoming device email use unencrypted connections on your local network.
+  Home Assistant checks one entity and ignores extra attributes. Its access token
+  has the permissions of its account, which may cover other devices.
+- **Public updates.** Bluesky receives the public profile you choose. The npm registry
+  sees the public package name and tag you follow. A website you follow can see
+  requests for its page and feed. Only the direct feed link is used with an account.
+- **Weather.** When you set up a forecast, [MET Norway](https://api.met.no/doc/TermsOfService)
+  receives the coordinates you entered rounded to two decimals and your IP address.
+  Use a nearby town centre if you prefer. sedge checks your alert limits locally.
+- **Discovery and updates.** Searching the official connector list happens on your
+  computer. Community searches, model searches, update checks and downloads
+  contact the relevant registries or hosts. They can see your network address and the
   request, including any search terms.
 
 ## Google and Gmail

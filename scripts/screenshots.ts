@@ -25,7 +25,12 @@ await mkdir(project, { recursive: true });
 // fetched once, not into every screenshot.
 const agentDir = join(root, 'node_modules/.cache/sedge-screenshots/pi');
 const env = {
-    ...process.env,
+    // A provider token in the parent shell would connect our "new" user automatically.
+    PATH: process.env.PATH,
+    SHELL: '/bin/sh',
+    LANG: 'en_US.UTF-8',
+    USER: 'demo',
+    TMPDIR: tmpdir(),
     HOME: person,
     SEDGE_HOME: home,
     // Never the keychain: this HOME has none, and macOS would offer to create one.
@@ -595,6 +600,7 @@ try {
     await tui.shot('tui', 'sedge');
     tui.close();
     await command('/sedge starters', 'Ideas to try', 'tui-starters');
+    await command('/connectors team chat', 'Choose a connector', 'tui-connectors');
     await command('/sedge inbox', 'github-ci', 'tui-sedge-inbox');
 } finally {
     daemon.kill();

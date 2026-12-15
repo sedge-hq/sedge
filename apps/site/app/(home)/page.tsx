@@ -105,9 +105,14 @@ export default function HomePage() {
                             Take the conversation with you
                         </h2>
                         <p className="mt-2 text-fd-muted-foreground text-pretty">
-                            Ask sedge to connect Telegram or Slack. It walks you through setup and
-                            stores your token in the system keychain. Pair your account to get
-                            updates and reply on the go.
+                            Get a heads-up when rain is coming or a meeting moves. Reply in
+                            Telegram, Slack, Matrix or another chat you already use.{' '}
+                            <Link
+                                href="/docs/channels-and-signals#kinds"
+                                className="text-fd-foreground underline underline-offset-4"
+                            >
+                                Explore channels and signals
+                            </Link>
                         </p>
                         <p className="mt-4 text-fd-muted-foreground text-pretty">
                             Prefer a terminal? The desktop app and command line share one assistant,

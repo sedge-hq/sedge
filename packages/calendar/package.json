@@ -1,7 +1,7 @@
 {
     "name": "@sedge-hq/calendar",
     "version": "0.1.5",
-    "description": "Calendars for sedge: a word before each meeting, and the day ahead each morning.",
+    "description": "Calendars for sedge: meeting changes, reminders and a daily agenda.",
     "keywords": [
         "calendar",
         "ical",
@@ -43,7 +43,8 @@
     },
     "sedge": {
         "plugins": [
-            "./src/calendar.ts"
+            "./src/calendar.ts",
+            "./src/changes.ts"
         ]
     }
 }

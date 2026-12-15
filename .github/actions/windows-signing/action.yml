@@ -1,0 +1,26 @@
+name: Configure Windows signing
+description: Use a public Microsoft Artifact Signing profile through GitHub OIDC on a Windows release runner.
+inputs:
+    client-id:
+        required: true
+        description: Public ID of the Sedge signing identity
+    tenant-id:
+        required: true
+        description: Sedge signing directory
+    subscription-id:
+        required: true
+        description: Subscription containing the Sedge signing profile
+runs:
+    using: composite
+    steps:
+        - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+          with:
+              dotnet-version: '10.0.x'
+        - name: Install the signing client and select the certificate profile
+          shell: pwsh
+          run: '& (Join-Path $env:GITHUB_ACTION_PATH "configure.ps1")'
+        - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+          with:
+              client-id: ${{ inputs.client-id }}
+              tenant-id: ${{ inputs.tenant-id }}
+              subscription-id: ${{ inputs.subscription-id }}

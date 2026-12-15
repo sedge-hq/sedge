@@ -153,6 +153,17 @@ it.skipIf(process.platform === 'win32')(
             await see('Enter get started', 45000);
             expect(startup).not.toContain('0.0%/0');
             expect(screen()).toContain('Choose a model to start');
+            // Search works before setup. Enter must keep the whole query even when
+            // the first result is a connector we could offer to install directly.
+            type('/connectors team chat');
+            await see('/connectors team chat');
+            await Bun.sleep(250);
+            type(enter);
+            await see('Choose a connector');
+            expect(screen()).toContain('Slack channel');
+            expect(screen()).toContain('Telegram posts');
+            type('\x1b');
+            await expect.poll(screen).not.toContain('Choose a connector');
             type(enter);
             await see('1 of 3');
             daemon = Bun.spawn([...command, 'start', '--foreground'], {

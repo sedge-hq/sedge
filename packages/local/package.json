@@ -36,7 +36,8 @@
         "test": "bun --bun vitest run --passWithNoTests"
     },
     "dependencies": {
-        "@sedge-hq/kit": "workspace:*"
+        "@sedge-hq/kit": "workspace:*",
+        "saxes": "6.0.0"
     },
     "devDependencies": {
         "@sedge-hq/config": "workspace:*",
@@ -52,7 +53,11 @@
             "./src/mcp.ts",
             "./src/syslog.ts",
             "./src/presence.ts",
-            "./src/system.ts"
+            "./src/system.ts",
+            "./src/ftp.ts",
+            "./src/modbus.ts",
+            "./src/onvif.ts",
+            "./src/serial.ts"
         ]
     }
 }

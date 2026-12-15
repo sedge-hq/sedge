@@ -13,8 +13,9 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 | `sedge start`                | Start the daemon, through its login service if it has one. `--service` sets that up.         |
 | `sedge stop`                 | Stop the daemon now, and remove the login service; a run cut short resumes at next start.    |
 | `sedge update`               | Update now. `--check` only says whether there's a new version. The desktop app's updates it. |
-| `sedge install <package>`    | Install channels and signals: an official name (`telegram`, …), an npm name, or a folder.    |
-| `sedge uninstall <package>`  | Remove a package you installed. Disconnect what uses it first.                               |
+| `sedge connectors [words]`   | Browse channels and signals offline. Try `sedge connectors price drop`.                      |
+| `sedge install <package>`    | Install a connector by short name (`weather`), a package by name, or a local folder.         |
+| `sedge uninstall <package>`  | Remove a whole package. Disconnect every kind it provides first.                             |
 | `sedge doctor`               | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.     |
 | `sedge emit <signal> <text>` | Hand a signal an event from a script, as if it had reported it; `--details '<json>'`.        |
 | `sedge events <signal>`      | A signal's latest events and what became of each. `-f` keeps printing new ones.              |
@@ -81,6 +82,7 @@ sedge completions fish > ~/.config/fish/completions/sedge.fish
 | `/permissions judge <provider/model>` | The model that judges in auto mode: a chat or a decision model.                                                                                                                                     |
 | `/goal stop`                          | Stop working toward the goal.                                                                                                                                                                       |
 | `/workflows [name]`                   | Your [workflows](./workflows.md) as outlines with their last run; with a name, its latest runs step by step.                                                                                        |
+| `/connectors [words]`                 | Find and set up a channel or signal. Try `/connectors rain` or `/connectors matrix`. [Connect a service](./channels-and-signals.md#connect-one)                                                     |
 | `/extensions [words]`                 | Browse and install chat extensions. `/extensions setup [name]` opens setup, with optional model guidance, local instructions and actions to review. [Extensions](./mcp-and-skills.md#pi-extensions) |
 | `/skills`                             | Your [skills](./mcp-and-skills.md#add-skills), and where each came from.                                                                                                                            |
 | `/apps`                               | Your [apps](./apps.md) and dashboards. The desktop app shows them; here, ask sedge to change them.                                                                                                  |
@@ -108,7 +110,7 @@ another prompt. You still enter credentials privately.
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | `channels`           | What sedge talks to you on, and the channel kinds installed.                                   |
 | `signals`            | What wakes sedge, what it does for each, and the signal kinds installed.                       |
-| `find_packages`      | Search npm for channels and signals, official and community (`sedge-kit`).                     |
+| `find_packages`      | Find official connectors locally. `npm:words` sends a community search to npm.                 |
 | `install`            | Install a package of channels and signals.                                                     |
 | `uninstall`          | Remove a package after disconnecting what it provides.                                         |
 | `connect`            | Connect a channel or signal, for an agent if you name one; asks for secrets in a hidden field. |

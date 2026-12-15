@@ -31,6 +31,7 @@ ${bold('Usage')}
   sedge doctor                  check the setup: config, daemon, channels, signals, models
   sedge emit <signal> <text>    hand a signal an event, from a script (--details '<json>')
   sedge events <signal> [-f]    a signal's latest events and what became of each; -f follows
+  sedge connectors [words]      find channels and signals by task or service, offline
   sedge install <package>       add channels and signals, e.g. sedge install telegram
   sedge uninstall <package>     remove a package you installed
   sedge uninstall               remove sedge from this machine (--keep-data keeps ~/.sedge)
@@ -112,6 +113,7 @@ if (first === '--version' || first === '-v') {
         'update',
         'install',
         'uninstall',
+        'connectors',
         'doctor',
         'dash',
         'emit',

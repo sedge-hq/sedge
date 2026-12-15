@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { sedgePaths } from '@sedge-hq/core';
+import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadPlugin } from './plugins';
+import { discoverKinds, loadPlugin } from './plugins';
 
 describe('loading a kind', () => {
     it('keeps a dependency that reads its own files beside its code working once bundled', async () => {
@@ -33,3 +34,46 @@ export default {
         expect(plugin.summary).toBe('found it');
     });
 });
+
+it('shares a connector package’s code, reloads updated modules, and keeps good kinds when a sibling breaks', async () => {
+    const paths = sedgePaths(await mkdtemp(join(tmpdir(), 'sedge test-')));
+    const pkg = join(paths.packages, 'node_modules', '@sedge-hq', 'example');
+    await mkdir(pkg, { recursive: true });
+    await writeFile(
+        join(paths.packages, 'package.json'),
+        JSON.stringify({ dependencies: { '@sedge-hq/example': '1.0.0' } }),
+    );
+    const manifest = (version: string) =>
+        writeFile(
+            join(pkg, 'package.json'),
+            JSON.stringify({ version, sedge: { plugins: ['./a.ts', './b.ts'] } }),
+        );
+    const plugin = (name: string) =>
+        "import {title} from './shared'; export default {sedge:1,kind:'signal',name:" +
+        JSON.stringify(name) +
+        ',summary:title,fields:[],check:()=>undefined,start:()=>({stop:async()=>undefined})}';
+    await manifest('1.0.0');
+    await writeFile(join(pkg, 'shared.ts'), "export const title='first'");
+    await writeFile(join(pkg, 'a.ts'), plugin('alpha'));
+    await writeFile(join(pkg, 'b.ts'), plugin('beta'));
+    const errors: string[] = [];
+    const load = () => discoverKinds(paths, (message) => errors.push(message));
+    const found = await load();
+    expect([...found.keys()]).toEqual(['alpha', 'beta']);
+    expect(found.get('beta')).toMatchObject({
+        path: join(pkg, 'b.ts'),
+        origin: '@sedge-hq/example',
+        plugin: { summary: 'first' },
+    });
+    expect(await readdir(join(paths.packages, '.bundles'))).toHaveLength(1);
+    await writeFile(join(pkg, 'b.ts'), plugin('replacement'));
+    expect([...(await load()).keys()]).toEqual(['alpha', 'replacement']);
+    await writeFile(join(pkg, 'shared.ts'), "export const title='updated'");
+    await manifest('2.0.0');
+    expect((await load()).get('alpha')?.plugin.summary).toBe('updated');
+    expect(errors).toEqual([]);
+    await writeFile(join(pkg, 'b.ts'), "export default 'wrong'");
+    expect([...(await load()).keys()]).toEqual(['alpha']);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('b.ts');
+}, 20_000);

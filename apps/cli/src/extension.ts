@@ -34,6 +34,7 @@ import { runSetup, starterMenu, type SetupActions } from './first-run';
 import { growth } from './growth';
 import { registerExtensions } from './extensions';
 import { registerLocalModels } from './local-models';
+import { registerConnectors } from './connectors';
 import { registerConnectionTools } from './connection-tools';
 import { registerWorkflowTools } from './workflow-tools';
 import { registerSkillTools } from './skill-tools';
@@ -78,9 +79,11 @@ const headerLines = (theme: Theme, setup?: Welcome, local?: string) => {
                           ? 'Your model is ready. Finish setup or write a message.'
                           : 'Choose a model, set approvals and try your first chat.',
                   )
-                : [hint('/sedge starters', 'ideas to try'), hint('/extensions', 'add tools')].join(
-                      theme.fg('dim', '  ·  '),
-                  ),
+                : [
+                      hint('/sedge starters', 'ideas'),
+                      hint('/connectors', 'chat & alerts'),
+                      hint('/extensions', 'tools'),
+                  ].join(theme.fg('dim', ' · ')),
         ].map((text, row) => ` ${leaf((LOGO[row] ?? '').padEnd(6))}  ${text}`),
         ...(local ? [`         ${hint('/local-models', local)}`] : []),
         '',
@@ -175,7 +178,8 @@ export const sedgeExtension = (
         registerSkillTools(pi, withDaemon);
         registerAppTools(pi, withDaemon);
         registerAgentTools(pi, withDaemon);
-        registerAccountTools(pi, withDaemon);
+        const signIn = registerAccountTools(pi, withDaemon);
+        registerConnectors(pi, withDaemon, signIn);
         registerManualTool(pi, withDaemon);
         registerGoal(pi, withDaemon);
         registerExtensions(pi, withDaemon);

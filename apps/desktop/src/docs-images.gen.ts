@@ -43,10 +43,11 @@ import shot40 from '../assets/docs/desktop-signals.png';
 import shot41 from '../assets/docs/desktop-skills.png';
 import shot42 from '../assets/docs/desktop-workflows.png';
 import shot43 from '../assets/docs/desktop-working.png';
-import shot44 from '../assets/docs/tui-sedge-inbox.svg';
-import shot45 from '../assets/docs/tui-setup.svg';
-import shot46 from '../assets/docs/tui-starters.svg';
-import shot47 from '../assets/docs/tui.svg';
+import shot44 from '../assets/docs/tui-connectors.svg';
+import shot45 from '../assets/docs/tui-sedge-inbox.svg';
+import shot46 from '../assets/docs/tui-setup.svg';
+import shot47 from '../assets/docs/tui-starters.svg';
+import shot48 from '../assets/docs/tui.svg';
 
 /** By file name, as the docs' Markdown names them (`./screenshots/<name>`). */
 export const DOCS_IMAGES: Record<string, typeof shot0> = {
@@ -94,8 +95,9 @@ export const DOCS_IMAGES: Record<string, typeof shot0> = {
     "desktop-skills.png": shot41,
     "desktop-workflows.png": shot42,
     "desktop-working.png": shot43,
-    "tui-sedge-inbox.svg": shot44,
-    "tui-setup.svg": shot45,
-    "tui-starters.svg": shot46,
-    "tui.svg": shot47,
+    "tui-connectors.svg": shot44,
+    "tui-sedge-inbox.svg": shot45,
+    "tui-setup.svg": shot46,
+    "tui-starters.svg": shot47,
+    "tui.svg": shot48,
 };

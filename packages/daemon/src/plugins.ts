@@ -1,7 +1,7 @@
 import type { SedgePaths } from '@sedge-hq/core';
 import { isPlugin, isWorkflowTemplate, type Plugin, type WorkflowTemplate } from '@sedge-hq/kit';
-import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** A kind of channel or signal sedge can connect, and where it came from. */
@@ -55,36 +55,53 @@ if (!result.success) {
  * plugin is bundled with its dependencies into one file first, by the binary itself running as
  * Bun. Bundles are cached by the module's path and modification time.
  */
-export const bundle = async (path: string, cacheDir: string): Promise<string> => {
-    const { mtimeMs } = await stat(path);
-    // `3`: bundles made before dependencies kept finding their own files (on Windows too) are
-    // made again.
-    const key = createHash('sha256').update(`3\n${path}\n${mtimeMs}`).digest('hex').slice(0, 16);
-    const out = join(cacheDir, `${key}.js`);
-    if (
-        await stat(out).then(
-            () => true,
-            () => false,
-        )
-    )
-        return out;
+async function bundled(entries: readonly string[], cacheDir: string, version = '') {
+    const stamps = await Promise.all(
+        entries.map(async (path) => {
+            const { mtimeMs, size } = await stat(path);
+            return [path, mtimeMs, size];
+        }),
+    );
+    const key = createHash('sha256')
+        .update(JSON.stringify([4, version, stamps]))
+        .digest('hex')
+        .slice(0, 20);
+    const out = join(cacheDir, key + '.js');
+    if (await Bun.file(out).exists()) return out;
     await mkdir(cacheDir, { recursive: true });
-    const proc = Bun.spawn([process.execPath, '-e', BUILD, path, out], {
-        env: { ...process.env, BUN_BE_BUN: '1' },
-        stdout: 'ignore',
-        stderr: 'pipe',
-    });
-    const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
-    if (code !== 0) throw new Error(`could not bundle ${path}: ${stderr.trim()}`);
-    return out;
-};
+    // Sibling connectors share the same libraries. Build them once while keeping their original paths.
+    const entry = entries.length === 1 ? entries[0]! : join(cacheDir, randomUUID() + '.ts');
+    if (entries.length > 1) {
+        const imports = entries.map(
+            (path, i) => 'export * as kind' + i + ' from ' + JSON.stringify(path) + ';',
+        );
+        await writeFile(entry, imports.join('\n'));
+    }
+    try {
+        const proc = Bun.spawn([process.execPath, '-e', BUILD, entry, out], {
+            env: { ...process.env, BUN_BE_BUN: '1' },
+            stdout: 'ignore',
+            stderr: 'pipe',
+        });
+        const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+        if (code !== 0) throw new Error('could not bundle ' + entry + ': ' + stderr.trim());
+        return out;
+    } finally {
+        if (entries.length > 1) await unlink(entry).catch(() => {});
+    }
+}
+
+export const bundle = (path: string, cacheDir: string) => bundled([path], cacheDir);
+
+function asPlugin(value: unknown, path: string) {
+    if (!isPlugin(value))
+        throw new Error(path + ' does not export a defineChannel or defineSignal as default');
+    return value;
+}
 
 export const loadPlugin = async (path: string, cacheDir: string): Promise<Plugin> => {
     const module = (await import(await bundle(path, cacheDir))) as { default?: unknown };
-    if (!isPlugin(module.default)) {
-        throw new Error(`${path} does not export a defineChannel or defineSignal as default`);
-    }
-    return module.default;
+    return asPlugin(module.default, path);
 };
 
 /**
@@ -110,9 +127,31 @@ export const discoverKinds = async (paths: SedgePaths, onError: (message: string
     for (const dependency of Object.keys(manifest.dependencies ?? {})) {
         const dir = join(paths.packages, 'node_modules', dependency);
         const pkg = await readFile(join(dir, 'package.json'), 'utf8')
-            .then((text) => JSON.parse(text) as { sedge?: { plugins?: Array<string> } })
+            .then(
+                (text) =>
+                    JSON.parse(text) as { version?: string; sedge?: { plugins?: Array<string> } },
+            )
             .catch(() => undefined);
-        for (const file of pkg?.sedge?.plugins ?? []) await add(join(dir, file), dependency);
+        const entries = (pkg?.sedge?.plugins ?? []).map((file) => join(dir, file));
+        // Only our own packages opt into sharing module state. Community modules stay isolated.
+        if (entries.length > 1 && dependency.startsWith('@sedge-hq/')) {
+            try {
+                const group = (await import(await bundled(entries, cache, pkg?.version))) as Record<
+                    string,
+                    { default?: unknown }
+                >;
+                const loaded = entries.map((path, i) => ({
+                    plugin: asPlugin(group['kind' + i]?.default, path),
+                    origin: dependency,
+                    path,
+                }));
+                for (const item of loaded) kinds.set(item.plugin.name, item);
+                continue;
+            } catch {
+                // A single broken connector must not hide its siblings. Retry individually for precise errors.
+            }
+        }
+        for (const path of entries) await add(path, dependency);
     }
 
     const yours = await readdir(paths.kinds).catch(() => [] as Array<string>);

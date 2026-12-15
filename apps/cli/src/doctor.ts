@@ -6,7 +6,7 @@ import {
     splitModel,
     VERSION,
 } from '@sedge-hq/core';
-import { PROTOCOL, type ConnectionInfo } from '@sedge-hq/protocol';
+import { PROTOCOL, connectorStatus, type ConnectionInfo } from '@sedge-hq/protocol';
 import { Console, Effect } from 'effect';
 import { access, constants, lstat, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -77,7 +77,7 @@ export const diagnose = (seen: Observed): ReadonlyArray<Finding> => {
             findings.push(ok(`${label} is off: ${connection.status}.`));
         } else if (connection.type === 'unknown' || !connection.running) {
             findings.push(fail(`${label}: ${connection.status}.`));
-        } else if (/fail|error|retrying|could not/i.test(connection.status)) {
+        } else if (['Needs attention', 'Finish pairing'].includes(connectorStatus(connection))) {
             findings.push(warn(`${label}: ${connection.status}.`));
         } else {
             findings.push(ok(`${label}: ${connection.status}.`));

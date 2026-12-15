@@ -1,6 +1,7 @@
 import type { Happening } from '@sedge-hq/kit';
 import { describe, expect, it } from 'vitest';
 import ci from './ci';
+import release from './release';
 import github from './github';
 
 const fakeHost = (memo: Record<string, string>) => {
@@ -170,4 +171,58 @@ describe('signing in with a GitHub account instead of a token', () => {
             account: [{ name: 'github', scopes: ['repo'] }],
         });
     });
+});
+
+it('watches a public project without signing in and ignores old releases, drafts and previews', async () => {
+    const asked: Array<[string, string | null]> = [];
+    const make = (id: number) => ({
+        id,
+        tag_name: 'v' + id,
+        name: null,
+        html_url: 'https://example.org/' + id,
+        prerelease: false,
+        draft: false,
+        published_at: '2026-12-01T00:00:00Z',
+    });
+    let rows = [make(1)];
+    const server = Bun.serve({
+        port: 0,
+        fetch(req) {
+            asked.push([new URL(req.url).pathname, req.headers.get('authorization')]);
+            return Response.json(rows);
+        },
+    });
+    const memo: Record<string, string> = {};
+    const { host, happened } = fakeHost(memo);
+    const check = async () => {
+        let ready = false;
+        const running = release.start(
+            { repo: 'https://github.com/one/app/releases/', api: server.url.origin },
+            {
+                ...host,
+                status: (line) => {
+                    if (line.includes('Watching releases')) ready = true;
+                },
+            },
+        );
+        try {
+            await until(() => ready);
+            expect(ready).toBe(true);
+        } finally {
+            await running.stop();
+        }
+    };
+    try {
+        await check();
+        expect(happened).toEqual([]);
+        rows = [{ ...make(4), draft: true }, { ...make(3), prerelease: true }, make(2), make(1)];
+        await check();
+        await check();
+        expect(asked[0]).toEqual(['/repos/one/app/releases', null]);
+        expect(happened.map((h) => h.details)).toMatchObject([
+            { repo: 'one/app', tag: 'v2', url: 'https://example.org/2' },
+        ]);
+    } finally {
+        void server.stop(true);
+    }
 });

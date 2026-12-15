@@ -57,10 +57,15 @@ jobs:
             - run: bun run test
             # Compiles this runner's binary and checks that it starts.
             - run: bun scripts/build.ts
-            - run: ./dist/npm/sedge-*/bin/sedge* --version
-            - name: Check the file search tools on a clean install
+            - name: Check the compiled CLI and bundled search tools
               run: |
+                  bin=(./dist/npm/sedge-*/bin)
+                  test "${#bin[@]}" -eq 1
                   exe=""
                   if [[ "$RUNNER_OS" == Windows ]]; then exe=".exe"; fi
-                  ./dist/npm/sedge-*/bin/search-tools/fd"$exe" --version
-                  ./dist/npm/sedge-*/bin/search-tools/rg"$exe" --version
+                  "${bin[0]}/sedge$exe" --version
+                  "${bin[0]}/search-tools/fd$exe" --version
+                  "${bin[0]}/search-tools/rg$exe" --version
+            - name: Install and exercise the connectors without Node or Bun on PATH
+              timeout-minutes: 5
+              run: bun run e2e:connectors

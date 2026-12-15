@@ -26,18 +26,20 @@ export interface Auth {
  * the status; a 401 for an account tells sedge its token was refused.
  */
 export const github =
-    (kit: Kit, auth: Auth, api = DEFAULT_API) =>
+    (kit: Kit, auth: Auth, api = DEFAULT_API, publicRead = false) =>
     async <A>(path: string): Promise<A> => {
         const token = auth.account ? await auth.account.token() : auth.token;
-        if (!token) throw new Error('Give a token, or a GitHub account to sign in with.');
+        if (!token && !publicRead)
+            throw new Error('Give a token, or a GitHub account to sign in with.');
         const response = await fetch(`${api.replace(/\/$/, '')}${path}`, {
             headers: {
                 accept: 'application/vnd.github+json',
-                authorization: `Bearer ${token}`,
+                ...(token ? { authorization: `Bearer ${token}` } : {}),
                 'x-github-api-version': '2022-11-28',
                 'user-agent': 'sedge',
             },
-            signal: kit.signal,
+            redirect: 'error',
+            signal: AbortSignal.any([kit.signal, AbortSignal.timeout(30_000)]),
         });
         if (!response.ok) {
             if (response.status === 401) auth.account?.refused();

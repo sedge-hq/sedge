@@ -9,6 +9,7 @@ import {
 } from '@sedge-hq/kit';
 import { SCOPES, slack as slackProvider } from '@sedge-hq/oauth';
 import { DEFAULT_API, makeSlack, REFUSED, SlackError } from './api';
+import { listen } from './socket';
 import { toMrkdwn } from './mrkdwn';
 
 /** Slack's limit for one block of text. */
@@ -37,18 +38,39 @@ const blocks = (reply: Reply) => {
     return { text, blocks: sections };
 };
 
-interface Envelope {
+export interface Envelope {
     readonly envelope_id?: string;
     readonly type: string;
     readonly payload?: {
+        readonly event_id?: string;
+        readonly command?: string;
+        readonly channel_id?: string;
+        readonly user_id?: string;
+        readonly text?: string;
         readonly event?: {
             readonly type?: string;
             readonly channel_type?: string;
-            readonly channel?: string;
+            readonly channel?: string | { readonly id?: string; readonly name?: string };
             readonly user?: string;
             readonly text?: string;
             readonly ts?: string;
             readonly thread_ts?: string;
+            readonly channel_id?: string;
+            readonly event_ts?: string;
+            readonly reaction?: string;
+            readonly item?: {
+                readonly channel?: string;
+                readonly ts?: string;
+                readonly message?: { readonly ts?: string };
+            };
+            readonly message?: {
+                readonly ts?: string;
+                readonly user?: string;
+                readonly text?: string;
+                readonly bot_id?: string;
+                readonly edited?: { readonly user?: string };
+            };
+            readonly deleted_ts?: string;
             readonly bot_id?: string;
             readonly subtype?: string;
             readonly files?: ReadonlyArray<{
@@ -246,6 +268,7 @@ export default defineChannel({
                     event.bot_id ||
                     (event.subtype && event.subtype !== 'file_share') ||
                     !event.user ||
+                    typeof event.channel !== 'string' ||
                     !event.channel
                 )
                     return;
@@ -354,37 +377,7 @@ export default defineChannel({
         };
 
         return {
-            // Socket Mode: a WebSocket Slack hands events to. Each is acknowledged at once; when Slack
-            // says it's moving the connection, this returns an error and the kit connects again.
-            listen: async () => {
-                const { url } = await raw.call<{ url: string }>('apps.connections.open', appToken);
-                await new Promise<void>((resolve, reject) => {
-                    const socket = new WebSocket(url);
-                    const stop = () => {
-                        socket.close();
-                        resolve();
-                    };
-                    kit.signal.addEventListener('abort', stop, { once: true });
-                    socket.addEventListener('message', (message) => {
-                        const envelope = JSON.parse(String(message.data)) as Envelope;
-                        if (envelope.envelope_id)
-                            socket.send(JSON.stringify({ envelope_id: envelope.envelope_id }));
-                        if (envelope.type === 'disconnect') return socket.close();
-                        void handle(envelope).catch((error: unknown) =>
-                            kit.status(
-                                `couldn't handle a Slack event: ${error instanceof Error ? error.message : String(error)}`,
-                            ),
-                        );
-                    });
-                    socket.addEventListener('close', () => {
-                        kit.signal.removeEventListener('abort', stop);
-                        if (!kit.signal.aborted) reject(new Error('Slack closed the connection'));
-                    });
-                    socket.addEventListener('error', () =>
-                        reject(new Error('Slack connection failed')),
-                    );
-                });
-            },
+            listen: () => listen(api ?? DEFAULT_API, appToken, kit, handle),
             invite: (code) =>
                 asYou
                     ? `In Slack, open your DM with yourself (your own name under Direct messages) and send this message: pair ${code}. sedge reads and answers there as you.`

@@ -1,7 +1,7 @@
 # @sedge-hq/local
 
 What happens on your machine and your network, for [sedge](https://sedge.sh), the always-on
-agent. Six signals:
+agent. Pick a signal to get started.
 
 - **`webhook`**: each HTTP POST to a local address (default `http://127.0.0.1:4747`) is an event.
   Senders give the token you chose, as `Authorization: Bearer <token>`, `?token=<token>`, or a
@@ -14,7 +14,11 @@ agent. Six signals:
 - **`syslog`**: syslog messages from a NAS, a router, a firewall or a server, over UDP and TCP.
 - **`presence`**: a device (a phone, a laptop) joining or leaving the local network.
 - **`system`**: this machine: unplugged or plugged in, the battery low, a disk nearly full,
-  waking from sleep, and optionally the screen locking.
+  waking from sleep, and optionally screen lock, apps, network changes and drives.
+- **`ftp`** receives files from a scanner or another device.
+- **`onvif`** reads a camera’s motion, doorbell or other event notifications.
+- **`modbus`** watches a meter or sensor using a read-only Modbus TCP connection.
+- **`serial`** follows lines or JSON readings from a serial device.
 
 In `sedge`, say "tell me when a CSV lands in ~/Downloads/reports", "wake me when the deploy
 webhook fires and the site is down", "tell me when the NAS logs an error", "when Ada's phone
@@ -81,6 +85,23 @@ It reads `pmset` on macOS, `/sys/class/power_supply` on Linux and `Win32_Battery
 PowerShell on Windows. Details: `event` (`on-battery`, `on-power`, `battery-low`, `disk-full`,
 `woke`, `locked`, `unlocked`), with `battery` and `onPower`; `path`, `used` (percent) and `free`
 (GB) for a disk; `slept` (minutes) and `since` for waking.
+
+Choose `apps` to watch just the process names you enter. `volumes` reports a drive appearing or
+disappearing with its name and path. `network` reports the active interface count changing or
+a different set becoming active. It does not test internet access. Changes between polls can be missed.
+
+## Local devices
+
+`ftp` accepts passive uploads on 127.0.0.1 port 2121 by default. Use the username `sedge` and
+choose a password only for the receiver. For another device, set a private IPv4 address on this
+computer and list its allowed senders. FTP sends files and passwords unencrypted. Use a trusted
+network. Files go to the workspace, with a default limit of 10 MB and a maximum of 50 MB.
+
+`onvif` uses a device’s event subscription, with optional topic filtering. `modbus` reads one
+value at a zero-based address with a format and scale chosen from the device manual. Both
+connect to a specified private IPv4 address or .local device. `serial` reads a named serial port
+(8N1, default 9600 baud). Set a prefix to ignore other lines. See the
+[device setup guide](https://sedge.sh/docs/channels-and-signals#scanners-sensors-and-cameras).
 
 ## Safety
 

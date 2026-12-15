@@ -6,7 +6,7 @@
 <text x="486.5" y="21" fill="#8b949e" text-anchor="middle" style="font-size:12px">sedge · /sedge starters</text>
 <text x="24.4" y="81" fill="#3fb950" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs">▗ ▖ ▗ </text>
 <text x="91.60000000000001" y="81" fill="#e6edf3" font-weight="700" textLength="42" lengthAdjust="spacingAndGlyphs">sedge</text>
-<text x="142" y="81" fill="#6e7681" textLength="58.800000000000004" lengthAdjust="spacingAndGlyphs">v0.26.2</text>
+<text x="142" y="81" fill="#6e7681" textLength="58.800000000000004" lengthAdjust="spacingAndGlyphs">v0.27.0</text>
 <text x="24.4" y="99" fill="#3fb950" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs">▐▖▐▗▞ </text>
 <text x="91.60000000000001" y="99" fill="#8b949e" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs">/model</text>
 <text x="150.4" y="99" fill="#6e7681" textLength="142.8" lengthAdjust="spacingAndGlyphs">change model  ·  </text>
@@ -16,9 +16,11 @@
 <text x="528.4" y="99" fill="#6e7681" textLength="67.2" lengthAdjust="spacingAndGlyphs">commands</text>
 <text x="24.4" y="117" fill="#3fb950" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs"> ▜█▛  </text>
 <text x="91.60000000000001" y="117" fill="#8b949e" textLength="126" lengthAdjust="spacingAndGlyphs">/sedge starters</text>
-<text x="226" y="117" fill="#6e7681" textLength="142.8" lengthAdjust="spacingAndGlyphs">ideas to try  ·  </text>
-<text x="368.8" y="117" fill="#8b949e" textLength="92.4" lengthAdjust="spacingAndGlyphs">/extensions</text>
-<text x="469.6" y="117" fill="#6e7681" textLength="75.60000000000001" lengthAdjust="spacingAndGlyphs">add tools</text>
+<text x="226" y="117" fill="#6e7681" textLength="67.2" lengthAdjust="spacingAndGlyphs">ideas · </text>
+<text x="293.2" y="117" fill="#8b949e" textLength="92.4" lengthAdjust="spacingAndGlyphs">/connectors</text>
+<text x="394" y="117" fill="#6e7681" textLength="134.4" lengthAdjust="spacingAndGlyphs">chat &amp; alerts · </text>
+<text x="528.4" y="117" fill="#8b949e" textLength="92.4" lengthAdjust="spacingAndGlyphs">/extensions</text>
+<text x="629.2" y="117" fill="#6e7681" textLength="42" lengthAdjust="spacingAndGlyphs">tools</text>
 <text x="24.4" y="387" fill="#e6edf3" font-weight="700" textLength="100.80000000000001" lengthAdjust="spacingAndGlyphs">Ideas to try</text>
 <text x="125.2" y="387" fill="#8b949e" textLength="92.4" lengthAdjust="spacingAndGlyphs">  1–7 of 37</text>
 <text x="24.4" y="405" fill="#6e7681" textLength="168" lengthAdjust="spacingAndGlyphs">Type to filter ideas</text>

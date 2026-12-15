@@ -82,13 +82,58 @@ jobs:
                   echo "to publish: $publish"
                   echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
-    release:
+    # Optional. Compile and sign both CLI architectures before the macOS publisher builds the packages.
+    windows-cli:
         needs: version
+        if: needs.version.outputs.publish == 'true' && vars.SEDGE_WINDOWS_PUBLISHER != ''
+        runs-on: windows-latest
+        timeout-minutes: 25
+        permissions:
+            contents: read
+            id-token: write
+        outputs:
+            x64: ${{ steps.sign.outputs.x64 }}
+            arm64: ${{ steps.sign.outputs.arm64 }}
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - run: bun install --frozen-lockfile
+            - name: Configure Microsoft Artifact Signing
+              uses: ./.github/actions/windows-signing
+              with:
+                  client-id: ${{ vars.SEDGE_SIGNING_CLIENT_ID }}
+                  tenant-id: ${{ vars.SEDGE_SIGNING_TENANT_ID }}
+                  subscription-id: ${{ vars.SEDGE_SIGNING_SUBSCRIPTION_ID }}
+              env:
+                  SEDGE_WINDOWS_PUBLISHER: ${{ vars.SEDGE_WINDOWS_PUBLISHER }}
+                  SEDGE_SIGNING_ENDPOINT: ${{ vars.SEDGE_SIGNING_ENDPOINT }}
+                  SEDGE_SIGNING_ACCOUNT: ${{ vars.SEDGE_SIGNING_ACCOUNT }}
+                  SEDGE_SIGNING_PROFILE: ${{ vars.SEDGE_SIGNING_PROFILE }}
+            - name: Sign and verify both Windows CLI binaries
+              id: sign
+              run: bun scripts/windows-sign.ts
+              env:
+                  SEDGE_GITHUB_CLIENT_ID: ${{ vars.SEDGE_GITHUB_CLIENT_ID }}
+                  SEDGE_MICROSOFT_CLIENT_ID: ${{ vars.SEDGE_MICROSOFT_CLIENT_ID }}
+            - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+              with:
+                  name: signed-windows-cli
+                  path: dist/windows-signed/
+                  if-no-files-found: error
+                  overwrite: true
+                  retention-days: 2
+
+    release:
+        needs: [version, windows-cli]
         # macOS, to sign and notarize the macOS binaries; Bun builds the other platforms from here.
         runs-on: macos-latest
         # Room for Apple's notary service, which can take a while.
         timeout-minutes: 90
-        if: needs.version.outputs.publish == 'true'
+        if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.publish == 'true' && (vars.SEDGE_WINDOWS_PUBLISHER == '' || needs.windows-cli.result == 'success') }}
         outputs:
             # The version this run released, if it released one (scripts/release.ts says so).
             version: ${{ steps.released.outputs.version }}
@@ -110,6 +155,11 @@ jobs:
                   registry-url: https://registry.npmjs.org
             - run: npm install -g npm@latest
             - run: bun install --frozen-lockfile
+            - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+              if: vars.SEDGE_WINDOWS_PUBLISHER != ''
+              with:
+                  name: signed-windows-cli
+                  path: dist/windows-signed/
             - name: Load the Developer ID
               if: env.SIGNED == 'true'
               uses: ./.github/actions/developer-id
@@ -123,6 +173,9 @@ jobs:
               with:
                   publish: bun run release
               env:
+                  SEDGE_WINDOWS_PUBLISHER: ${{ vars.SEDGE_WINDOWS_PUBLISHER }}
+                  SEDGE_WINDOWS_X64_SHA256: ${{ needs.windows-cli.outputs.x64 }}
+                  SEDGE_WINDOWS_ARM64_SHA256: ${{ needs.windows-cli.outputs.arm64 }}
                   SEDGE_GITHUB_CLIENT_ID: ${{ vars.SEDGE_GITHUB_CLIENT_ID }}
                   SEDGE_MICROSOFT_CLIENT_ID: ${{ vars.SEDGE_MICROSOFT_CLIENT_ID }}
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -132,8 +185,7 @@ jobs:
                   # Once signing is set up, a release that can't be signed and notarized fails
                   # rather than shipping unsigned.
                   SEDGE_REQUIRE_SIGNING: ${{ env.SIGNED == 'true' && '1' || '0' }}
-            # Also when a package after sedge failed to publish, or the job ran out of time: the
-            # release is out by then, and needs its desktop app and its "latest" mark.
+            # The desktop jobs run only once the CLI and all its connectors have been published.
             - name: Did this run release a version?
               id: released
               if: always()
@@ -144,7 +196,7 @@ jobs:
     desktop:
         needs: release
         if: ${{ !cancelled() && (needs.release.outputs.version != '' || github.event_name == 'workflow_dispatch') }}
-        continue-on-error: true
+        continue-on-error: ${{ vars.SEDGE_WINDOWS_PUBLISHER == '' || matrix.os != 'windows-latest' }}
         timeout-minutes: 60
         strategy:
             fail-fast: false
@@ -208,6 +260,18 @@ jobs:
                   certificate: ${{ secrets.APPLE_CERTIFICATE }}
                   certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
                   api-key: ${{ secrets.APPLE_API_KEY }}
+            - name: Configure Microsoft Artifact Signing
+              if: runner.os == 'Windows' && vars.SEDGE_WINDOWS_PUBLISHER != ''
+              uses: ./.github/actions/windows-signing
+              with:
+                  client-id: ${{ vars.SEDGE_SIGNING_CLIENT_ID }}
+                  tenant-id: ${{ vars.SEDGE_SIGNING_TENANT_ID }}
+                  subscription-id: ${{ vars.SEDGE_SIGNING_SUBSCRIPTION_ID }}
+              env:
+                  SEDGE_WINDOWS_PUBLISHER: ${{ vars.SEDGE_WINDOWS_PUBLISHER }}
+                  SEDGE_SIGNING_ENDPOINT: ${{ vars.SEDGE_SIGNING_ENDPOINT }}
+                  SEDGE_SIGNING_ACCOUNT: ${{ vars.SEDGE_SIGNING_ACCOUNT }}
+                  SEDGE_SIGNING_PROFILE: ${{ vars.SEDGE_SIGNING_PROFILE }}
             - name: Build the desktop app
               working-directory: apps/desktop
               env:
@@ -282,7 +346,7 @@ jobs:
     # hand for the version.
     latest:
         needs: [release, desktop, desktop-updates]
-        if: ${{ always() && (needs.release.outputs.version != '' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ always() && (needs.release.outputs.version != '' || github.event_name == 'workflow_dispatch') && (vars.SEDGE_WINDOWS_PUBLISHER == '' || (needs.desktop.result == 'success' && needs.desktop-updates.result == 'success')) }}
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:

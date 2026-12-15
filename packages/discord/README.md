@@ -25,6 +25,15 @@ It shows "typing…" while sedge works, keeps its Markdown (Discord renders most
 answers, turns choices into buttons and sends files as attachments. Photos, documents and voice
 messages you send are saved for the agent. Reply to a message and the agent gets that message with
 yours. See
+
+## Follow a server channel
+
+`discord-channel` watches a text channel or thread separately from your private chat. Choose
+**View Channel** and **Read Message History** for your bot. Turn on **Message Content Intent**
+for the text of server messages. In Discord's settings enable Developer Mode, then use
+**Copy Channel ID** on the channel. Enter it as text and put the bot token in the secret field.
+Other bots are skipped unless you select **Bots**. Channel members cannot pair by posting there.
+
 [Channels and signals](https://github.com/sedge-hq/sedge/blob/main/docs/channels-and-signals.md).
 
 MIT

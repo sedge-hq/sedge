@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+    OFFICIAL_KINDS,
+    connectorList,
+    connectorValue,
+    searchConnectors,
+} from './connector-catalog';
+import { findPackages, packageSpec } from './setup-words';
+
+describe('connector discovery', () => {
+    it('gives each recipe exactly one unambiguous install target', () => {
+        expect(new Set(OFFICIAL_KINDS.map((k) => k.name)).size).toEqual(OFFICIAL_KINDS.length);
+        for (const k of OFFICIAL_KINDS) {
+            expect(packageSpec(k.name)).toBe('@sedge-hq/' + k.package);
+            expect(searchConnectors(k.name)[0]).toEqual(k);
+            if (k.type === 'signal') expect(k.example?.length).toBeGreaterThan(10);
+        }
+        expect(packageSpec('local')).toBe('@sedge-hq/local');
+        expect(packageSpec('@company/team-chat')).toBe('@company/team-chat');
+        expect(packageSpec('./telegram')).toBe('./telegram');
+    });
+    it('finds the right task even when someone does not know the package', () => {
+        expect(connectorList('notify me when the price drops')).toContain('web-value');
+        expect(connectorList('rain')).toContain('weather');
+        expect(connectorList('onvif')).toContain('onvif');
+        expect(searchConnectors('discord', 'signal').map((s) => s.name)).toEqual([
+            'discord-channel',
+        ]);
+        expect(searchConnectors('discord', 'channel').map((s) => s.name)).toEqual(['discord']);
+        expect(connectorList('nothingshouldmatchthis')).toBe('');
+    });
+    it('keeps searches local unless a community query is requested', async () => {
+        const query = vi
+            .spyOn(globalThis, 'fetch')
+            .mockImplementation(async () => Response.json({ objects: [] }));
+        try {
+            expect(await findPackages('matrix')).toContain('matrix-room (signal, @sedge-hq/web)');
+            expect(await findPackages('my own private topic')).toContain('npm:');
+            expect(query).not.toHaveBeenCalled();
+            await findPackages('npm:public');
+            expect(query).toHaveBeenCalledOnce();
+            expect((query.mock.calls[0]![0] as URL).searchParams.get('text')).toContain('public');
+        } finally {
+            query.mockRestore();
+        }
+    });
+    it('extracts the place rather than the map viewport, without storing the full map URL', () => {
+        const field = { name: 'location', secret: false, optional: false };
+        const read = (value: string) => connectorValue(field, value, 'weather');
+        expect(
+            read(
+                'https://www.google.com/maps/place/Example/@50.11,0.23,18z/data=!3d51.5067!4d-0.1234?tracking=yes',
+            ),
+        ).toBe('51.51, -0.12');
+        expect(read('https://maps.apple.com/?ll=11.2222%2C-33.4444')).toBe('11.22, -33.44');
+        expect(read('https://www.openstreetmap.org/#map=14/40.7128/-74.0060')).toBe(
+            '40.71, -74.01',
+        );
+        expect(() => read('https://maps.app.goo.gl/example')).toThrow('full map link');
+        expect(() => read('https://maps.apple.com/?ll=95,197')).toThrow();
+        expect(connectorValue(field, 'https://example.com/?ll=1,2', 'other')).toBe(
+            'https://example.com/?ll=1,2',
+        );
+    });
+    it('preserves identifiers and parses only the types declared in setup', () => {
+        const field = { name: 'channel', secret: false, optional: false };
+        expect(connectorValue(field, '001234567890123456789')).toBe('001234567890123456789');
+        expect(connectorValue({ ...field, input: 'flag' }, 'false')).toBe(false);
+        expect(connectorValue({ ...field, input: 'list' }, 'A, B,01')).toEqual(['A', 'B', '01']);
+        expect(() => connectorValue({ ...field, input: 'number' }, 'Infinity')).toThrow();
+        expect(() => connectorValue({ ...field, choices: ['high', 'low'] }, 'ok')).toThrow();
+    });
+});

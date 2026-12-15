@@ -4,6 +4,7 @@
 // Secrets are typed into hidden fields and go to the daemon only (it puts them in the keychain);
 // the app neither logs nor keeps them.
 import { effect, Image, Scroll, signal, Text, View, windowSize } from 'nsh';
+import { isMac } from '../prefs';
 import { AlertDialog, Input } from 'nsh/base';
 import { addAccount } from '../accounts';
 import { accountAccess } from '../builtin-providers';
@@ -16,6 +17,8 @@ import {
     isLongHelp,
     isPathField,
     mainSetting,
+    setSetting,
+    simpleResponse,
     missing,
     updateRequest,
     type FormValues,
@@ -25,7 +28,14 @@ import { fuzzyFilter } from '../fuzzy';
 import { Icon } from '../glyphs';
 import { bindKeys } from '../keys';
 import { listScroller } from '../list-scroll';
-import { type KindChoice, kindChoices, OFFICIAL_KINDS } from '../official-kinds';
+import {
+    type KindChoice,
+    kindChoices,
+    officialKind,
+    settingLabel,
+    searchConnectors,
+    OFFICIAL_KINDS,
+} from '../official-kinds';
 import { chooseFolder } from '../projects';
 import {
     accounts,
@@ -47,7 +57,7 @@ import { startChat } from './chat';
 import { run } from './connectors';
 import { askNewAgent } from './new-agent';
 import { PickerButton } from '../picker-button';
-import { Switch } from './settings';
+import { Segmented, Switch } from './settings';
 
 /** The open form: a new connection of `kind`, or `edit` of an existing signal. */
 export const connectForm = signal<{ kind: KindInfo; edit?: ConnectionInfo } | null>(null);
@@ -108,9 +118,16 @@ export async function remove(c: ConnectionInfo) {
     await refresh();
 }
 
+function closeForm() {
+    connectForm.set(null);
+    values.set(null);
+    invite.set(null);
+    error.set(null);
+}
+
 const set = (change: Partial<FormValues>) => values.set({ ...values()!, ...change });
 const setting = (name: string, value: string) =>
-    set({ settings: { ...values()!.settings, [name]: value } });
+    set({ settings: setSetting(connectForm()!.kind, values()!.settings, name, value) });
 
 /** Fills in settings of the open form (the dev build's screenshots). */
 export const presetSettings = (settings: Record<string, string>) => {
@@ -131,15 +148,17 @@ async function submit() {
     try {
         if (form.edit) {
             await daemon.call('UpdateSignal', updateRequest(form.edit, v));
-            connectForm.set(null);
+            closeForm();
         } else {
             const result = await daemon.call<{ invite: string | null }>(
                 'Connect',
                 connectRequest(form.kind, v),
             );
             // A channel pairs your account through its invite: shown here before closing.
-            if (result.invite) invite.set(result.invite);
-            else connectForm.set(null);
+            if (result.invite) {
+                invite.set(result.invite);
+                set({ settings: {} });
+            } else closeForm();
         }
         await refreshSettings();
         await refresh();
@@ -260,13 +279,66 @@ function McpChoices(props: { field: 'server' | 'tool'; value: string }) {
     );
 }
 
+function SettingInput(props: { field: FieldInfo; kind: string; placeholder: string }) {
+    const f = props.field;
+    const value = () => values()?.settings[f.name] ?? '';
+    const pick = (v: string) => setting(f.name, v);
+    if (f.input === 'flag') {
+        const flags: Array<[string, string]> = [
+            ['true', 'Yes'],
+            ['false', 'No'],
+        ];
+        if (f.optional) flags.unshift(['', 'Default']);
+        return (
+            <View style={{ alignSelf: 'flex-start' }}>
+                <Segmented options={flags} value={value} onChange={pick} />
+            </View>
+        );
+    }
+    if (f.choices?.length) {
+        return (
+            <PickerButton
+                title={'Choose ' + f.name}
+                options={() => [
+                    ...(f.optional ? [{ value: '', label: 'Use default' }] : []),
+                    ...(f.choices ?? []).map((x) => ({ value: x, label: x })),
+                ]}
+                placeholder={f.optional ? 'Use default' : 'Choose…'}
+                value={value() || undefined}
+                onPick={pick}
+            />
+        );
+    }
+    return (
+        <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
+            <Input
+                accessibilityLabel={settingLabel(f.name)}
+                value={value()}
+                masked={f.secret}
+                placeholder={f.input === 'list' ? 'Separate items with commas' : props.placeholder}
+                onChange={({ value: v }) => pick(v)}
+                style={{ ...inputStyle(), flex: 1 }}
+            />
+            <If when={isPathField(props.kind, f)}>
+                <Button
+                    label="Choose"
+                    onPress={() =>
+                        void chooseFolder('Choose ' + f.name).then((path) => path && pick(path))
+                    }
+                />
+            </If>
+        </View>
+    );
+}
+
 /** One of the kind's settings: a hidden field for a secret, an account picker, a folder, or text. */
 function Field(props: { field: FieldInfo }) {
     const f = props.field;
     const value = () => values()?.settings[f.name] ?? '';
     const kind = connectForm()?.kind.name ?? '';
     const mailbox = kind === 'mailbox' && f.name === 'folder';
-    const long = isLongHelp(f);
+    const mailSignIn = (kind === 'email' || kind === 'mailbox') && f.name === 'account';
+    const long = isLongHelp(f) || !!f.choices || f.input === 'flag' || f.input === 'list';
     const usable = () => accounts().filter((a) => accountAccess(a, f) === 'ready');
     const needsAccess = () => accounts().filter((a) => accountAccess(a, f) === 'missing');
     const signIn = (again?: { name: string; provider: string }) => {
@@ -283,13 +355,16 @@ function Field(props: { field: FieldInfo }) {
     return (
         <View style={{ gap: z(4) }}>
             <Label
-                text={f.name.replace(/^./, (c) => c.toUpperCase())}
-                optional={f.optional || !!f.instead}
+                text={settingLabel(f.name)}
+                optional={!mailSignIn && (f.optional || !!f.instead)}
             />
+            <If when={mailSignIn}>
+                <Help text="Sign in with Google or Microsoft. For an app password, open More settings." />
+            </If>
             <If when={mailbox}>
                 <Help text="Enter a mail folder or Gmail label. Leave this blank to watch your inbox. This choice only limits what this signal watches." />
             </If>
-            <If when={!mailbox && (long || f.instead)}>
+            <If when={!mailbox && !mailSignIn && (long || f.instead)}>
                 <Help
                     text={`${f.description}${f.instead ? ` Or give ${f.instead} instead.` : ''}`}
                 />
@@ -297,25 +372,11 @@ function Field(props: { field: FieldInfo }) {
             <If
                 when={f.account || f.anyProvider}
                 else={
-                    <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
-                        <Input
-                            value={value()}
-                            masked={f.secret}
-                            placeholder={mailbox ? 'INBOX' : long ? '' : f.description}
-                            onChange={({ value: v }) => setting(f.name, v)}
-                            style={{ ...inputStyle(), flex: 1 }}
-                        />
-                        <If when={isPathField(kind, f)}>
-                            <Button
-                                label="Choose"
-                                onPress={() =>
-                                    void chooseFolder(`Choose ${f.name}`).then(
-                                        (path) => path && setting(f.name, path),
-                                    )
-                                }
-                            />
-                        </If>
-                    </View>
+                    <SettingInput
+                        kind={kind}
+                        field={f}
+                        placeholder={mailbox ? 'INBOX' : long ? '' : f.description}
+                    />
                 }
             >
                 {/* A sign-in setting: one of your accounts, or sign in to one. */}
@@ -375,6 +436,7 @@ function TextOption(props: {
             <Help text={props.help} />
             <Input
                 value={props.get()}
+                accessibilityLabel={props.label}
                 placeholder={props.placeholder}
                 onChange={({ value }) => props.set(value)}
                 style={inputStyle()}
@@ -388,8 +450,14 @@ function AgentPicker() {
     const v = () => values()!;
     return (
         <View style={{ gap: z(4) }}>
-            <Label text="Handled by" />
-            <Help text="The agent its events and messages go to." />
+            <Label text={v().response === 'alert' ? 'Send as' : 'Handled by'} />
+            <Help
+                text={
+                    v().response === 'alert'
+                        ? 'Use this agent’s usual notification route.'
+                        : 'The agent its events and messages go to.'
+                }
+            />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
                 <View style={{ flex: 1 }}>
                     <PickerButton
@@ -419,6 +487,13 @@ function SignalOptions() {
     const v = () => values()!;
     return (
         <View style={{ gap: S.md }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+                <View style={{ flex: 1, gap: z(2) }}>
+                    <Label text="Stop after the first match" />
+                    <Help text="Keep the signal so you can turn it on again later." />
+                </View>
+                <Switch on={() => v().once} onChange={(on) => set({ once: on })} />
+            </View>
             <TextOption
                 label="Only events matching"
                 help="A word or pattern its events must contain."
@@ -441,15 +516,17 @@ function SignalOptions() {
                 set={(x) => set({ when: x })}
             />
             <View style={{ flexDirection: 'row', gap: S.md }}>
-                <View style={{ flex: 1 }}>
-                    <TextOption
-                        label="Debounce"
-                        help="Wait for a quiet spell, then wake once."
-                        placeholder="2m"
-                        get={() => v().debounce}
-                        set={(x) => set({ debounce: x })}
-                    />
-                </View>
+                <If when={v().response !== 'alert'}>
+                    <View style={{ flex: 1 }}>
+                        <TextOption
+                            label="Debounce"
+                            help="Wait for a quiet spell, then wake once."
+                            placeholder="2m"
+                            get={() => v().debounce}
+                            set={(x) => set({ debounce: x })}
+                        />
+                    </View>
+                </If>
                 <View style={{ flex: 1 }}>
                     <TextOption
                         label="Throttle"
@@ -459,31 +536,35 @@ function SignalOptions() {
                         set={(x) => set({ throttle: x })}
                     />
                 </View>
-                <View style={{ flex: 1 }}>
+                <If when={v().response !== 'alert'}>
+                    <View style={{ flex: 1 }}>
+                        <TextOption
+                            label="Batch"
+                            help="Gather events this long, then one run."
+                            placeholder="5m"
+                            get={() => v().batch}
+                            set={(x) => set({ batch: x })}
+                        />
+                    </View>
+                </If>
+            </View>
+            <If when={v().response !== 'alert'}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+                    <View style={{ flex: 1, gap: z(2) }}>
+                        <Label text="Triage" optional />
+                        <Help text="A cheap model reads each event first and only wakes sedge when it should." />
+                    </View>
+                    <Switch on={() => v().triage} onChange={(on) => set({ triage: on })} />
+                </View>
+                <If when={v().triage}>
                     <TextOption
-                        label="Batch"
-                        help="Gather events this long, then one run."
-                        placeholder="5m"
-                        get={() => v().batch}
-                        set={(x) => set({ batch: x })}
+                        label="Labels"
+                        help="Triage gives each event one of these, comma-separated."
+                        placeholder="deploy, report, noise"
+                        get={() => v().labels}
+                        set={(x) => set({ labels: x })}
                     />
-                </View>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-                <View style={{ flex: 1, gap: z(2) }}>
-                    <Label text="Triage" optional />
-                    <Help text="A cheap model reads each event first and only wakes sedge when it should." />
-                </View>
-                <Switch on={() => v().triage} onChange={(on) => set({ triage: on })} />
-            </View>
-            <If when={v().triage}>
-                <TextOption
-                    label="Labels"
-                    help="Triage gives each event one of these, comma-separated."
-                    placeholder="deploy, report, noise"
-                    get={() => v().labels}
-                    set={(x) => set({ labels: x })}
-                />
+                </If>
             </If>
         </View>
     );
@@ -501,11 +582,21 @@ export function ConnectForm() {
         editing()
             ? `Edit ${form().edit!.name}`
             : `New ${kind().type}: ${OFFICIAL_KINDS.find((k) => k.name === kind().name && k.type === kind().type)?.title ?? kind().name}`;
-    const gaps = () => (editing() || !values() ? [] : missing(kind(), values()!));
+    const alert = () => values()?.response === 'alert';
+    const gaps = () =>
+        !values()
+            ? []
+            : editing()
+              ? alert() && !values()?.alert.trim()
+                  ? ['Enter a message to send.']
+                  : []
+              : missing(kind(), values()!);
     return (
         <Popup
             label={title()}
-            onClose={() => connectForm.set(null)}
+            onClose={() => {
+                if (!saving()) closeForm();
+            }}
             width={600}
             top={48}
             bottom={32}
@@ -522,7 +613,7 @@ export function ConnectForm() {
             <If when={invite()}>
                 <View style={{ paddingHorizontal: S.xl, gap: S.sm }}>
                     <Text style={{ fontSize: T.ui, color: C().fg }}>
-                        Connected. Open this link to pair your account:
+                        Finish pairing in your messaging app. Keep this invitation private.
                     </Text>
                     <Text
                         style={{
@@ -553,15 +644,60 @@ export function ConnectForm() {
                             </Each>
                         </If>
                         <If when={signalKind()}>
-                            <TextOption
-                                label="Instruction"
-                                help="What sedge should do when it fires, in your words."
-                                placeholder="Tell me what changed and whether it needs me"
-                                get={() => values()?.instruction ?? ''}
-                                set={(x) => set({ instruction: x })}
-                            />
+                            <If when={simpleResponse(form().edit)}>
+                                <View style={{ gap: S.xs, alignSelf: 'flex-start' }}>
+                                    <Label text="When it happens" />
+                                    <Segmented
+                                        options={[
+                                            ['ask', 'Ask sedge'],
+                                            ['alert', 'Send a fixed alert'],
+                                        ]}
+                                        value={() => values()?.response ?? 'ask'}
+                                        onChange={(response) => set({ response })}
+                                    />
+                                </View>
+                            </If>
+                            <If when={alert()}>
+                                <TextOption
+                                    label="Alert message"
+                                    required
+                                    help="Send this exact text through your usual notifications. No model call or event content."
+                                    placeholder={
+                                        kind().name === 'weather'
+                                            ? 'Check the forecast before you leave'
+                                            : 'I have an update for you'
+                                    }
+                                    get={() => values()?.alert ?? ''}
+                                    set={(x) => set({ alert: x })}
+                                />
+                            </If>
+                            <If
+                                when={
+                                    !alert() &&
+                                    !form().edit?.remember &&
+                                    (!form().edit?.reaction ||
+                                        !!form().edit?.reaction?.wake ||
+                                        simpleResponse(form().edit))
+                                }
+                            >
+                                <TextOption
+                                    label="Instruction"
+                                    help="What sedge should do when it fires, in your words."
+                                    placeholder={
+                                        officialKind(kind().name)?.example ??
+                                        'Tell me what changed and whether it needs me'
+                                    }
+                                    get={() => values()?.instruction ?? ''}
+                                    set={(x) => set({ instruction: x })}
+                                />
+                            </If>
                         </If>
-                        <If when={!editing() || signalKind()}>
+                        <If
+                            when={
+                                (!editing() || signalKind()) &&
+                                (!alert() || values()?.agent !== 'main')
+                            }
+                        >
                             <AgentPicker />
                         </If>
                         <If when={signalKind() || rare().length > 0}>
@@ -607,9 +743,10 @@ export function ConnectForm() {
                 </If>
                 <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: S.sm }}>
                     <Button
+                        disabled={saving()}
                         label={invite() ? 'Done' : 'Cancel'}
                         tone={invite() ? 'primary' : 'plain'}
-                        onPress={() => connectForm.set(null)}
+                        onPress={() => closeForm()}
                     />
                     <If when={!invite()}>
                         <Button
@@ -650,13 +787,21 @@ type Choice = KindChoice<KindInfo>;
 /** Opens a kind's form. One that isn't here yet is installed first: you only said what you want. */
 export async function chooseKind(choice: Choice, type: 'channel' | 'signal') {
     if (adding()) return;
+    if (choice.name === 'imessage' && !isMac && !choice.kind)
+        return showToast('iMessage requires a Mac.');
     if (choice.kind) return openAdd(choice.kind);
     kindChooser.set(type);
     adding.set(choice.name);
     addError.set('');
-    const problem = await run(`Installing ${choice.title}`, ['install', choice.package!]);
+    const problem = await run(`Installing ${choice.title}`, [
+        'install',
+        '@sedge-hq/' + choice.package!,
+    ]);
     adding.set(null);
-    const kind = kinds().find((k) => k.type === type && k.name === choice.name);
+    const kind = kinds().find(
+        (k) =>
+            k.type === type && k.name === choice.name && k.origin === '@sedge-hq/' + choice.package,
+    );
     if (problem || !kind)
         return addError.set(`${choice.title} couldn't be installed: ${problem ?? 'try again.'}`);
     // Closed meanwhile: it's installed, and you went on to something else.
@@ -729,8 +874,20 @@ export function KindChooser() {
     at.set(0);
     addError.set('');
     const all = () => kindChoices(type(), kinds());
-    const found = () =>
-        query().trim() ? fuzzyFilter(all(), query(), (k) => [k.title, k.name, k.summary]) : all();
+    const found = () => {
+        const choices = all();
+        const text = query().trim();
+        if (!text) return choices;
+        const exact = searchConnectors(text, type())
+            .map((k) => choices.find((c) => c.name === k.name))
+            .filter((x): x is Choice => !!x);
+        return [
+            ...new Set([
+                ...exact,
+                ...fuzzyFilter(choices, text, (k) => [k.title, k.name, k.summary]),
+            ]),
+        ];
+    };
     const custom = () => {
         const text = customRequest(type(), query());
         kindChooser.set(null);
@@ -784,7 +941,11 @@ export function KindChooser() {
                 onChange={({ value }) => (query.set(value), at.set(0), list.top())}
                 submitBehavior="submit"
                 accessibilityLabel={`Search the ${type()} kinds`}
-                placeholder="Search"
+                placeholder={
+                    type() === 'channel'
+                        ? 'Search messaging apps'
+                        : 'Try “rain”, “price drop” or “calendar”'
+                }
                 style={{ ...inputStyle(), marginHorizontal: S.md, marginBottom: S.xs }}
             />
             <If when={found().length === 0}>
@@ -797,7 +958,10 @@ export function KindChooser() {
                 onScroll={list.onScroll}
                 style={{ maxHeight: listHeight(), flexShrink: 1 }}
             >
-                <Each of={found()} key={(k: Choice) => k.name}>
+                <Each
+                    of={found()}
+                    key={(k: Choice) => k.name + '@' + (k.kind?.origin ?? k.package)}
+                >
                     {(k, i) => (
                         <KindRow
                             name={k().name}

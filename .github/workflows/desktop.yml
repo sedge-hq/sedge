@@ -11,6 +11,8 @@ on:
             - packages/protocol/**
             - packages/daemon/helper/**
             - scripts/build.ts
+            - scripts/compile-cli.ts
+            - scripts/windows-sign.ts
             - scripts/search-tools.ts
             - scripts/helper.ts
             - scripts/macos-sign.ts

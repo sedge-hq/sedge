@@ -4,6 +4,7 @@
 import { Scroll, signal, View } from 'nsh';
 import { connections, daemon, refreshSettings, type ConnectionInfo } from '../store';
 import { Button, Card, Dot, Header, Muted, Row } from '../ui';
+import { connectorStatus } from '../official-kinds';
 import { kindChooser, remove } from './connect-form';
 
 function ChannelCard(props: { c: () => ConnectionInfo }) {
@@ -13,10 +14,13 @@ function ChannelCard(props: { c: () => ConnectionInfo }) {
         <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1 }}>
-                    <Dot on={c().running} label={`${c().name} · ${c().kind}`} />
+                    <Dot
+                        on={connectorStatus(c()) === 'Connected'}
+                        label={`${c().name} · ${c().kind}`}
+                    />
                 </View>
                 <Button
-                    label="New invite link"
+                    label="New invitation"
                     onPress={() =>
                         void daemon.call<string>('Invite', { name: c().name }).then(
                             (url) => invite.set(url),

@@ -1,6 +1,14 @@
 // The add and edit forms of Channels and Signals, as data: which fields a kind asks for, what's
 // missing, and the Connect or UpdateSignal request the form makes. No NSH imports, so the tests
 // can run it.
+import {
+    connectorValue,
+    CONNECTOR_NAME,
+    NAME_HINT,
+    settingRequired,
+    alternateSetting,
+} from '../../../packages/protocol/src/connector-catalog';
+export { mainSetting } from '../../../packages/protocol/src/connector-catalog';
 import type { Account, ConnectionInfo, FieldInfo, KindInfo } from './store';
 
 /** The screen that shows a connection: one whose kind is missing is on both. */
@@ -31,12 +39,15 @@ export type FormValues = {
     agent: string;
     settings: Record<string, string>;
     instruction: string;
+    response: 'ask' | 'alert';
+    alert: string;
     match: string;
     ignore: string;
     when: string;
     throttle: string;
     debounce: string;
     batch: string;
+    once: boolean;
     triage: boolean;
     labels: string;
 };
@@ -49,29 +60,25 @@ export const emptyForm = (kind: KindInfo, taken: string[] = []): FormValues => {
         agent: 'main',
         settings: {},
         instruction: '',
+        response: 'ask',
+        alert: '',
         match: '',
         ignore: '',
         when: '',
         throttle: '',
         debounce: '',
         batch: '',
+        once: false,
         triage: false,
         labels: '',
     };
 };
 
-/** Keep the mailbox destination visible when connecting, including for Gmail labels. */
-export const mainSetting = (kind: string, field: FieldInfo) =>
-    !field.optional ||
-    !!field.account ||
-    !!field.instead ||
-    (kind === 'mcp' && (field.name === 'tool' || field.name === 'arguments')) ||
-    (kind === 'mailbox' && field.name === 'folder');
-
 /** A setting that names a folder or file on this computer: it gets a Choose… button. */
 export const isPathField = (kind: string, field: FieldInfo) =>
     !field.secret &&
     !(kind === 'mailbox' && field.name === 'folder') &&
+    !(kind === 'onvif' && field.name === 'path') &&
     (/^(path|folder|dir|directory|root|cwd)$/i.test(field.name) ||
         /^(the|a) (folder|directory)\b/i.test(field.description));
 
@@ -85,9 +92,35 @@ export function testExample(kind: string): string {
         webhook: '{"status":"failed","branch":"main"}',
         command: "the command's output changed",
         mcp: 'New from github/list_issues: Crash on save',
-        syslog: 'sshd: Failed password for root from 10.0.0.5',
+        syslog: 'Storage is 90% full on the office printer',
+        weather: 'Rain forecast for 6 pm today',
+        bluesky: 'A new post about the spring book fair',
+        statuspage: 'Video calls recovered after a short interruption',
+        feed: 'New article about growing herbs indoors',
+        'home-assistant': 'binary_sensor.front_door changed from off to on',
+        'npm-version': 'example-package changed from 1.0.0 to 1.1.0',
+        'github-release': 'A new version is available for the garden app',
+        'github-ci': 'Tests failed on the main branch',
+        'web-page': 'The careers page has a new opening',
+        'web-value': 'Price dropped from $65 to $49',
+        stream: 'The greenhouse monitor has come back online',
+        'calendar-changes': 'The weekly meeting moved to 3 pm',
+        mailbox: 'New mail from the school about a field trip',
+        'telegram-posts': 'A new class was announced in the group',
+        'slack-channel': 'The team posted the launch date',
+        'slack-activity': 'Someone pinned the new schedule',
+        'discord-channel': 'A community event is starting soon',
+        'matrix-room': 'The group picked a meeting time',
+        'zulip-topic': 'The design review has a new comment',
+        'rocketchat-channel': 'The community posted the meetup time',
+        'mattermost-channel': 'The team shared this week’s goals',
+        ftp: 'A scan arrived from the office printer',
+        smtp: 'The printer is low on paper',
+        onvif: 'Motion at the front door',
+        modbus: 'Tank level changed from 45% to 50%',
+        serial: 'Temperature sensor reading is 23°C',
         presence: 'the laptop left the network',
-        system: 'disk usage is at 91%',
+        system: 'The backup drive was connected',
         github: 'CI failed on main',
         web: 'the page changed: new release 2.4.0',
         mqtt: 'home/door/front: open',
@@ -111,28 +144,54 @@ export const customRequest = (type: 'channel' | 'signal', query: string) =>
 /** What the form still needs before it can connect, in words; empty when nothing is missing. */
 export function missing(kind: KindInfo, values: FormValues): string[] {
     const out: string[] = [];
-    if (!/^[a-z0-9][a-z0-9-]*$/i.test(values.name)) out.push('A name: letters, digits and dashes.');
+    if (!CONNECTOR_NAME.test(values.name)) out.push(NAME_HINT);
+    if (kind.type === 'signal' && values.response === 'alert' && !values.alert.trim())
+        out.push('Enter a message to send.');
     const has = (f: string) => !!values.settings[f]?.trim();
     for (const field of kind.fields) {
-        if (field.optional || has(field.name)) continue;
-        // A sign-in given instead of a token, or the token instead of the sign-in, will do.
-        if (field.instead && has(field.instead)) continue;
-        if (kind.fields.some((g) => g.instead === field.name && has(g.name))) continue;
+        if (has(field.name)) {
+            try {
+                connectorValue(field, values.settings[field.name]!, kind.name);
+            } catch (error) {
+                out.push((error as Error).message);
+            }
+            continue;
+        }
+        if (!settingRequired(kind.name, kind.fields, field, has)) continue;
+        if (field.instead) {
+            out.push('Sign in or enter ' + field.instead + '.');
+            continue;
+        }
+        if (kind.fields.some((g) => g.instead === field.name)) continue;
         out.push(`${field.name}: ${field.description}`);
     }
     return out;
 }
 
+export function setSetting(
+    kind: KindInfo,
+    previous: Record<string, string>,
+    name: string,
+    value: string,
+) {
+    const next = { ...previous, [name]: value };
+    const other = alternateSetting(kind.name, kind.fields, name);
+    if (value.trim() && other) delete next[other];
+    return next;
+}
+
 /** The Connect request: settings and secrets apart (secrets go to the keychain), and the options set. */
 export function connectRequest(kind: KindInfo, values: FormValues) {
-    const settings: Record<string, string> = {};
+    const settings: Record<string, unknown> = {};
     const secrets: Record<string, string> = {};
     for (const field of kind.fields) {
         const value = values.settings[field.name]?.trim();
         if (!value) continue;
-        (field.secret ? secrets : settings)[field.name] = value;
+        if (field.secret) secrets[field.name] = value;
+        else settings[field.name] = connectorValue(field, value, kind.name);
     }
     const signal = kind.type === 'signal';
+    const alert = signal && values.response === 'alert';
     const opt = (v: string) => (signal && v.trim() ? v.trim() : undefined);
     return {
         name: values.name.trim(),
@@ -141,16 +200,26 @@ export function connectRequest(kind: KindInfo, values: FormValues) {
         ...(values.agent && values.agent !== 'main' ? { agent: values.agent } : {}),
         settings,
         secrets,
-        instruction: values.instruction.trim() || null,
+        instruction: alert ? null : values.instruction.trim() || null,
+        ...(alert ? { reaction: { send: values.alert.trim() } } : {}),
         match: opt(values.match),
         ignore: opt(values.ignore),
         when: opt(values.when),
         throttle: opt(values.throttle),
-        debounce: opt(values.debounce),
-        batch: opt(values.batch),
-        triage: signal && values.triage ? true : undefined,
-        labels: signal && list(values.labels).length ? list(values.labels) : undefined,
+        debounce: alert ? undefined : opt(values.debounce),
+        batch: alert ? undefined : opt(values.batch),
+        ...(signal && values.once ? { once: true } : {}),
+        triage: signal && !alert && values.triage ? true : undefined,
+        labels: signal && !alert && list(values.labels).length ? list(values.labels) : undefined,
     };
+}
+
+// A simple alert must never overwrite a workflow's command, stored value or model options.
+export function simpleResponse(c?: ConnectionInfo) {
+    if (!c) return true;
+    if (c.remember || c.debounce || c.batch || c.triage || c.labels?.length) return false;
+    const reaction = c.reaction;
+    return !reaction || !!(reaction.send && !reaction.run && !reaction.set && !reaction.wake);
 }
 
 /** The form for an existing signal, filled from what it does now. */
@@ -159,12 +228,15 @@ export const formFrom = (c: ConnectionInfo): FormValues => ({
     agent: c.agent ?? 'main',
     settings: {},
     instruction: c.instruction ?? '',
+    response: simpleResponse(c) && c.reaction?.send ? 'alert' : 'ask',
+    alert: c.reaction?.send ?? '',
     match: c.match ?? '',
     ignore: c.ignore ?? '',
     when: c.when ?? '',
     throttle: c.throttle ?? '',
     debounce: c.debounce ?? '',
     batch: c.batch ?? '',
+    once: !!c.once,
     triage: !!c.triage,
     labels: (c.labels ?? []).join(', '),
 });
@@ -172,25 +244,23 @@ export const formFrom = (c: ConnectionInfo): FormValues => ({
 /** The UpdateSignal request: only what changed, `null` for what was cleared. */
 export function updateRequest(before: ConnectionInfo, values: FormValues) {
     const change: Record<string, unknown> = { name: before.name };
+    if (values.once !== !!before.once) change.once = values.once;
+    const simple = simpleResponse(before);
+    if (simple && values.response === 'alert') {
+        const send = values.alert.trim();
+        if (send !== before.reaction?.send) change.reaction = { send };
+    } else if (simple && before.reaction?.send) change.reaction = null;
     const text = (key: keyof FormValues & keyof ConnectionInfo) => {
         const now = String(values[key] ?? '').trim();
         const was = String(before[key] ?? '').trim();
         if (now !== was) change[key] = now || null;
     };
-    for (const key of [
-        'instruction',
-        'match',
-        'ignore',
-        'when',
-        'throttle',
-        'debounce',
-        'batch',
-    ] as const)
-        text(key);
-    if (values.triage !== !!before.triage) change.triage = values.triage;
-    // null gives it back to sedge itself.
+    for (const key of ['match', 'ignore', 'when', 'throttle'] as const) text(key);
     if (values.agent !== (before.agent ?? 'main'))
         change.agent = values.agent === 'main' ? null : values.agent;
+    if (simple && values.response === 'alert') return change;
+    for (const key of ['instruction', 'debounce', 'batch'] as const) text(key);
+    if (values.triage !== !!before.triage) change.triage = values.triage;
     const labels = list(values.labels);
     if (labels.join(',') !== (before.labels ?? []).join(','))
         change.labels = labels.length ? labels : null;

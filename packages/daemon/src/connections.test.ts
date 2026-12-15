@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openSecretStore } from './secrets';
 import { Connections } from './connections';
 import { WorkerWake } from './runtime';
 import { ApprovalWatch } from './approval-answers';
@@ -475,6 +476,44 @@ export default {
 `;
 
 describe('a workflow telling you on a channel', () => {
+    it('lets a failed first pairing retry with the same name and removes the unfinished setup', async () => {
+        const t = await setup();
+        const flaky = CHAT.replace(
+            "invite: async (code) => 'https://chat.invalid/' + code,",
+            `
+            invite: async code=>{
+                if(settings.fail)throw new Error('Not a private room.');
+                return 'https://chat.invalid/'+code;
+            },
+        `,
+        ).replace(
+            'fields: [],',
+            "fields:[{name:'key',description:'Bot key',secret:true,optional:false}],",
+        );
+        try {
+            await t.use((c) => c.addKind('chat', flaky));
+            const add = (fail: boolean) =>
+                t.use((c) =>
+                    c.connect({
+                        name: 'office',
+                        kind: 'chat',
+                        settings: { id: 'office', fail },
+                        secrets: { key: 'test-key' },
+                        instruction: null,
+                    }),
+                );
+            await expect(add(true)).rejects.toThrow('Not a private room.');
+            expect(await t.use((c) => c.list)).toEqual([]);
+            expect((await loadConfig(t.paths)).connections?.office).toBeUndefined();
+            const store = await openSecretStore(t.paths);
+            expect(await store.get('office.key')).toBeUndefined();
+            expect((await add(false)).invite).toContain('https://chat.invalid/');
+            expect(await store.get('office.key')).toBe('test-key');
+        } finally {
+            await t.runtime.dispose();
+        }
+    });
+
     it('requires fresh pairing when the same name is used for a new channel', async () => {
         const t = await setup();
         await t.use((c) => c.addKind('chat', CHAT));

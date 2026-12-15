@@ -1,51 +1,63 @@
 ---
 title: Channels and signals
-description: Talk to sedge from Telegram, Slack or Discord, and wake it when something happens elsewhere.
+description: Find a way to message sedge or have it respond to changes in your calendar, apps, services and devices.
 ---
 
-- A **channel** is a conversation between you and sedge: Telegram, Slack, Discord, or whatever else you can imagine.
-
-description: Talk to sedge from Telegram, Slack or ntfy, and wake it when something happens elsewhere.
----
-
-- A **channel** is a conversation between you and sedge: Telegram, Slack, ntfy, or whatever else you can imagine.
-  Your messages wake it; its answers and questions come back there.
-- A **signal** is something happening elsewhere: CI failed, a feed changed, a price moved. It
-  wakes sedge with your instruction for what to do then.
-
-Both are connected the same way, and both come in **kinds** that packages provide.
+A **channel** lets you talk to sedge. A **signal** watches for something you care about.
+You can use them together. For example, a calendar change can trigger a message on Telegram
+when someone moves a meeting.
 
 ## Connect one
 
-Ask in the TUI, in your own words:
+- **Desktop.** Open **Connectors**. Search for a task like `rain` or `price drop`. Choose
+  **Channels** for conversations or **Signals** for alerts. Narrow the list by category or
+  setup status. Choose a card, install its package if prompted, then enter your settings.
+- **Terminal chat.** Type `/connectors` or `/connectors rain`. Choose a result, fill in the
+  settings and select **Start watching** or **Connect and pair**. **More settings** shows
+  extra options. You can do this without sending anything to a model.
+- **Command line.** Run `sedge connectors` or `sedge connectors price drop` to browse
+  the official list offline. Use `sedge install web-value` to get the package, then set up a
+  watch from either interface.
 
-> set up telegram
->
-> tell me when the CI on main fails
+You can also say “tell me on Telegram if the price of this book drops below $20” in chat.
+Under **When it happens**, choose **Ask sedge** to write an instruction, or **Send a fixed
+alert** for a message you write once, like “Take an umbrella.” A fixed alert uses your usual
+notification route, sends only your words and skips the model. If you later attach a workflow
+to the signal, that workflow takes over. To see what an event looks like,
+open **Signals** and try **Preview**. To get started without a sign-in or token, try a
+[public release](#github), a [forecast](#weather-and-service-outages) or a folder on your computer.
 
-sedge finds or installs the kind, shows you what it will connect, and asks for any secret
-(a token, a password) in a hidden field. Secrets go to your OS keychain (macOS Keychain,
-libsecret on Linux, Windows Credential Manager); the config file only names them. Where there's
-no keychain, an owner-only file in `~/.sedge` stands in.
+Enter passwords and tokens in the hidden fields, and keep them out of messages.
+Secrets go to the system keychain (macOS Keychain, libsecret on Linux or Windows Credential
+Manager). The configuration only names them. Where there is no keychain, an owner-only
+file in `~/.sedge` holds them.
 
 The tools it uses, if you want to ask for them by name: `channels`, `signals`,
 `find_packages`, `install`, `uninstall`, `connect` and `update_signal` (with filters, windows,
 triage and labels), `disconnect`, `invite`,
 `create_signal`. See [Commands](./commands.md).
 
+**Starting** means the connector is still getting ready. **Finish pairing** means it
+needs the private pairing step below. For **Needs attention**, open **Manage** to see the
+reason and whether sedge is retrying. In the terminal, run `sedge doctor`.
+
 ## Pairing a channel
 
-A channel answers only accounts you paired. Connecting one gives you an **invite** with a one-time
-code: on Telegram a link (`https://t.me/<your bot>?start=<code>`) to open on your phone; on Slack
-and Discord a message to send the bot in a DM (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
-bot, with or without a code, gets no answer at all.
-a message to send the bot (`pair <code>`); on ntfy a message to publish to the topic (`pair <code>`). That account is paired, and the code is spent. Codes expire after 30 minutes. Anyone else who writes to your
-bot, with or without a code, gets no answer at all. ntfy has no accounts, only a topic: what's
-paired is the topic, so anyone who can publish to it is you ([ntfy](#ntfy)).
+A channel gives you an **invite**. Open the one-time link on Telegram, or send the pairing
+message exactly as shown in a private conversation with your bot. Slack, Discord, Matrix,
+Mattermost, Rocket.Chat and Zulip use `pair <code>`. Never share the invite in a group.
+Each code works once and expires after 30 minutes. A bot ignores unpaired senders.
+On ntfy the topic itself is paired, so anyone who can publish to it can act as you
+([ntfy](#ntfy)). WhatsApp and iMessage can also hear from [people you choose](#people-on-your-own-account).
 
-To pair another account, or after a link expired, ask for a new invite (`invite` tool).
+Choose **New invitation** or ask sedge for a fresh invite if the previous one expired.
+A chat is separate from a signal that watches a group. Someone posting in a watched room can
+trigger the task you set up. That does not pair them or let them answer your approval requests.
 
 ## What a channel can do
+
+Features vary by service. For example, Telegram supports files and buttons. Matrix, Zulip,
+Rocket.Chat and Mattermost use text and numbered replies. See [private chats and group updates](#private-chats-and-group-updates).
 
 - **Typing**: while sedge works on your message, the channel shows it (Telegram's "typing…").
 - **Formatting**: messages are Markdown, rendered as far as the channel can.
@@ -234,6 +246,10 @@ and no delay: set a named value, send you a fixed message, or run a command you 
 
 ### Signals that end themselves
 
+For a one-time alert, open **More settings** and turn on **Stop after the first match**.
+In `/connectors`, choose **Watch** and then **Stop after the first match**. Events that
+don’t pass your filters don’t count. To use the same alert later, go to Signals and turn it on.
+
 Some watches are for one thing, or for a while:
 
 - **`once: true`**: the signal turns itself off after the first event that gets through ("tell me
@@ -291,58 +307,114 @@ MCP tools or writing files outside its own folder, under the default [permission
 
 ## Kinds
 
-| Kind        | Type    | Package                                                                                                                                  |
-| ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `telegram`  | channel | [`@sedge-hq/telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram)                                                    |
-| `slack`     | channel | [`@sedge-hq/slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)                                                          |
-| `whatsapp`  | channel | [`@sedge-hq/whatsapp`](https://github.com/sedge-hq/sedge/blob/main/packages/whatsapp): your own WhatsApp, and who else may talk to sedge |
-| `imessage`  | channel | [`@sedge-hq/imessage`](https://github.com/sedge-hq/sedge/blob/main/packages/imessage): your own iMessage, on a Mac                       |
-| `discord`   | channel | [`@sedge-hq/discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord): DM your bot                                         |
-| `ntfy`      | channel | [`@sedge-hq/ntfy`](https://github.com/sedge-hq/sedge/blob/main/packages/ntfy): push notifications on your phone, replies and approvals   |
-| `email`     | channel | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): write to sedge, and it answers by email                   |
-| `mailbox`   | signal  | [`@sedge-hq/mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail): new mail in a mailbox                                     |
-| `calendar`  | signal  | [`@sedge-hq/calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar): before each event, and the day's agenda           |
-| `github-ci` | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): Actions runs that fail                                |
-| `github`    | signal  | [`@sedge-hq/github`](https://github.com/sedge-hq/sedge/blob/main/packages/github): reviews asked of you, assignments, mentions           |
-| `web-page`  | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a page whose text changes                                   |
-| `web-value` | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): a value on a page or from an API, and the site going down   |
-| `feed`      | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): new posts on an RSS or Atom feed                            |
-| `stream`    | signal  | [`@sedge-hq/web`](https://github.com/sedge-hq/sedge/blob/main/packages/web): messages over server-sent events or a WebSocket             |
-| `webhook`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): HTTP POSTs to a local address                           |
-| `files`     | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): files created, changed or removed in a folder           |
-| `command`   | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): what a shell command prints                             |
-| `mcp`       | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): one of your MCP servers, asked on a schedule            |
-| `syslog`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): syslog from a NAS, router or server                     |
-| `presence`  | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): a device joining or leaving the local network           |
-| `system`    | signal  | [`@sedge-hq/local`](https://github.com/sedge-hq/sedge/blob/main/packages/local): battery, power, disks, sleep and screen lock            |
-| `mqtt`      | signal  | [`@sedge-hq/mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt): messages on MQTT topics                                   |
+The desktop app, terminal and agent use the same kinds. The short package name `web`
+means `@sedge-hq/web`. A package can provide several kinds. Adding one connection only
+turns on the one you set up.
 
-What each signal reports as details, for `when` conditions:
+### Channels
 
-| Kind        | Details                                                                                                                                             |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github-ci` | `url`, `by` (who pushed)                                                                                                                            |
-| `github`    | `url`; `pullRequest` (true or false) for assignments                                                                                                |
-| `web-page`  | `url`, `removed` (lines that went away)                                                                                                             |
-| `web-value` | `event` (`changed`, `down`, `up`), `url`, `value`, `previous`; `changed` for fields; `error` when down                                              |
-| `feed`      | `url`                                                                                                                                               |
-| `stream`    | `url`, `event` and `id` (SSE), `data` (JSON as values)                                                                                              |
-| `webhook`   | `path`, `event` (GitHub's event header, when sent), `body`                                                                                          |
-| `mqtt`      | `topic`, `payload`                                                                                                                                  |
-| `mailbox`   | `from`, `name`, `to`, `cc`, `subject`, `date`, `messageId`, `text`, `attachments`                                                                   |
-| `calendar`  | `title`, `start`, `end`, `allDay`, `location`, `organizer`, `description`; the agenda's `events`                                                    |
-| `syslog`    | `severity`, `level` (0 to 7), `facility`, `host`, `app`, `pid`, `time`, `message`, `from`                                                           |
-| `presence`  | `event` (`joined`, `left`), `present`, `device`, `name`, `ip`, `mac`, `lastSeen`                                                                    |
-| `system`    | `event` (`on-battery`, `on-power`, `battery-low`, `disk-full`, `woke`, `locked`, `unlocked`), `battery`, `onPower`, `path`, `used`, `free`, `slept` |
-| `mcp`       | each new item as it came (`id`, `title`…), or the whole answer as JSON when it is JSON                                                              |
-| `files`     | none: use `text`, which lists what was created, changed and removed                                                                                 |
-| `command`   | none: use `text`, the lines it printed                                                                                                              |
+| From Connectors | Kind         | What you can do                                              | Package                                                                     |
+| --------------- | ------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Telegram        | `telegram`   | Chat with your bot and approve requests from your phone.     | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
+| Slack           | `slack`      | Talk to sedge privately in your workspace.                   | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| WhatsApp        | `whatsapp`   | Send yourself a message or choose who can reach sedge.       | [`whatsapp`](https://github.com/sedge-hq/sedge/blob/main/packages/whatsapp) |
+| iMessage        | `imessage`   | Use Messages on your Mac to talk to sedge.                   | [`imessage`](https://github.com/sedge-hq/sedge/blob/main/packages/imessage) |
+| Discord         | `discord`    | Message your bot privately and respond to approvals.         | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
+| ntfy            | `ntfy`       | Get push notifications and reply from your phone.            | [`ntfy`](https://github.com/sedge-hq/sedge/blob/main/packages/ntfy)         |
+| Email           | `email`      | Start a conversation by email and get replies in your inbox. | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
+| Matrix          | `matrix`     | Pair in a private, unencrypted room for two.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Zulip           | `zulip`      | Chat privately with your bot and answer requests.            | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Mattermost      | `mattermost` | Get updates and send approvals in a direct message.          | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Rocket.Chat     | `rocketchat` | Pair a private bot conversation and respond to approvals.    | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 
-Install a package with `sedge install <name>`: an official short name (`telegram`, `slack`,
-`discord`, `github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
-`ntfy`, `github`, `web`, `local`, `mqtt`, `mail`, `calendar`) means `@sedge-hq/<name>`; anything else is an npm name as written,
-or the path of a package folder. A folder is packed the way it would be published, along
-with the workspace packages it depends on, so you can try a package before it's on npm.
+### Signals by task
+
+| From Connectors     | Kind                 | What you can do                                             | Package                                                                     |
+| ------------------- | -------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Price or value      | `web-value`          | Follow a price, stock level or number on a website.         | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Calendar changes    | `calendar-changes`   | Know when plans move, appear or get cancelled.              | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
+| Incoming email      | `mailbox`            | Watch an inbox, folder or Gmail label for new mail.         | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
+| Weather forecast    | `weather`            | Get a heads-up about rain, snow, heat or cold.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Files in a folder   | `files`              | Notice when files appear, change or disappear.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| GitHub releases     | `github-release`     | Follow new versions of an app or library.                   | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
+| Calendar reminders  | `calendar`           | Get a daily agenda or a reminder before a meeting.          | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
+| News feed           | `feed`               | Keep up with new posts from a site or blog.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Bluesky             | `bluesky`            | Follow a public profile or posts about a topic.             | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Web page            | `web-page`           | Watch a page for new text, listings or announcements.       | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Service outages     | `statuspage`         | Follow incidents and recoveries on a public Statuspage.     | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Live stream         | `stream`             | Follow live events from a feed or home server.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Webhook             | `webhook`            | Receive notifications sent to a local web address.          | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Telegram posts      | `telegram-posts`     | Watch a Telegram group or channel for new posts.            | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
+| Slack channel       | `slack-channel`      | Follow new top-level posts in a channel your bot can read.  | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Slack activity      | `slack-activity`     | Watch replies, reactions, pins and edits as they happen.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Discord channel     | `discord-channel`    | Follow new messages in a server’s text channel.             | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
+| Matrix room         | `matrix-room`        | Watch new messages in an unencrypted room.                  | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Zulip topic         | `zulip-topic`        | Follow a whole channel or just one topic.                   | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Mattermost channel  | `mattermost-channel` | Watch posts in a channel your bot has joined.               | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Rocket.Chat channel | `rocketchat-channel` | Follow posts in a public workspace channel.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| GitHub activity     | `github`             | Track your reviews, assignments and mentions.               | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
+| npm releases        | `npm-version`        | Follow updates to a public npm package.                     | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| GitHub Actions      | `github-ci`          | Know when a workflow or build fails.                        | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
+| MCP server          | `mcp`                | Follow changes in a tool’s results or a resource.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Shell command       | `command`            | Watch a command’s output or follow a log.                   | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| This computer       | `system`             | Watch battery, disk space, running apps or network changes. | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Who is home         | `presence`           | Notice a device joining or leaving the network.             | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Home Assistant      | `home-assistant`     | Watch a light, door or sensor at home.                      | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| MQTT                | `mqtt`               | Follow readings and messages from your smart home.          | [`mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt)         |
+| Scanner uploads     | `ftp`                | Receive files from a device using passive FTP.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Device email        | `smtp`               | Receive mail from a printer or device without an inbox.     | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
+| Camera events       | `onvif`              | Watch local motion or doorbell events without video.        | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Meter readings      | `modbus`             | Track an energy meter or sensor over Modbus TCP.            | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Serial device       | `serial`             | Follow sensor readings over USB or a serial port.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Syslog              | `syslog`             | Receive logs from a router, server or storage device.       | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+
+### Details for filters
+
+The `when` condition can use `text` on any signal. Here are the extra values each one reports.
+For example, `event = removed` on Calendar changes matches cancellations and other
+events that have left the calendar. Preview a sample before leaving the signal on.
+
+| Kind                                                                     | Details                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github-ci`                                                              | `url`, `by` (who pushed)                                                                                                                                                                                    |
+| `github`                                                                 | `url`; `pullRequest` (true or false) for assignments                                                                                                                                                        |
+| `web-page`                                                               | `url`, `removed` (lines that went away)                                                                                                                                                                     |
+| `web-value`                                                              | `event` (`changed`, `down`, `up`), `url`, `value`, `previous`; `changed` for fields; `error` when down                                                                                                      |
+| `feed`                                                                   | `url`                                                                                                                                                                                                       |
+| `stream`                                                                 | `url`, `event` and `id` (SSE), `data` for JSON, or `event` (`down`, `up`), `host` and `failures` on interruption                                                                                            |
+| `webhook`                                                                | `path`, `event` (GitHub's event header, when sent), `body`                                                                                                                                                  |
+| `mqtt`                                                                   | `topic`, `payload`                                                                                                                                                                                          |
+| `mailbox`                                                                | `from`, `name`, `to`, `cc`, `subject`, `date`, `messageId`, `text`, `attachments`                                                                                                                           |
+| `calendar`                                                               | `title`, `start`, `end`, `allDay`, `location`, `organizer`, `description`; the agenda's `events`                                                                                                            |
+| `syslog`                                                                 | `severity`, `level` (0 to 7), `facility`, `host`, `app`, `pid`, `time`, `message`, `from`                                                                                                                   |
+| `presence`                                                               | `event` (`joined`, `left`), `present`, `device`, `name`, `ip`, `mac`, `lastSeen`                                                                                                                            |
+| `system`                                                                 | `event` (`on-battery`, `on-power`, `battery-low`, `disk-full`, `woke`, `locked`, `unlocked`), `battery`, `onPower`, `path`, `used`, `free`, `slept`. See [optional events](#your-network-and-this-machine). |
+| `mcp`                                                                    | each new item as it came (`id`, `title`…), or the whole answer as JSON when it is JSON                                                                                                                      |
+| `files`                                                                  | none: use `text`, which lists what was created, changed and removed                                                                                                                                         |
+| `command`                                                                | none: use `text`, the lines it printed                                                                                                                                                                      |
+| `calendar-changes`                                                       | `event` (`added`, `changed`, `removed`), the calendar fields above and, for edits, `previous`                                                                                                               |
+| `github-release`                                                         | `repo`, `tag`, `title`, `preview`, `published`, `url`                                                                                                                                                       |
+| `weather`                                                                | `condition`, `threshold`, `at`, `celsius`, `precipitationMm`, `source`                                                                                                                                      |
+| `bluesky`                                                                | `handle`, `text`, `url`, `at`                                                                                                                                                                               |
+| `npm-version`                                                            | `package`, `tag`, `previous`, `version`, `url`                                                                                                                                                              |
+| `home-assistant`                                                         | `entity`, `state`, `previous`, `at`                                                                                                                                                                         |
+| `telegram-posts`                                                         | `event` (`posted` or `edited`), `chat`, `id`, `text` and, when present, `sender`, `topic`                                                                                                                   |
+| `statuspage`                                                             | `id`, `title`, `status`, `impact`, `update`, `url`                                                                                                                                                          |
+| `slack-channel`, `discord-channel`                                       | `channel`, `id`, `sender`, `text`                                                                                                                                                                           |
+| `slack-activity`                                                         | `event`, `channel` and, when available, `ts`, `user`, `reaction`, `thread`, `command`, `text`                                                                                                               |
+| `matrix-room`, `mattermost-channel`, `rocketchat-channel`, `zulip-topic` | `room`, `sender`, `id`, `text`, and `topic` for Zulip                                                                                                                                                       |
+| `ftp`                                                                    | `name`, `size` in bytes                                                                                                                                                                                     |
+| `smtp`                                                                   | Same mail fields as `mailbox`                                                                                                                                                                               |
+| `onvif`                                                                  | `topic`, `time`, `operation`, `source`, `data`                                                                                                                                                              |
+| `modbus`                                                                 | `kind`, `address`, `value`, `previous`                                                                                                                                                                      |
+| `serial`                                                                 | `line` and, for JSON readings, `data`                                                                                                                                                                       |
+
+Run `sedge install <name>` with a kind, a package or a local folder. For instance,
+`sedge install weather` installs the web package or updates it if an older copy is installed.
+To install a specific version, include it in the full package name, like `@sedge-hq/web@0.4.0`.
+Installing a package runs code with your
+access. Check the publisher before installing one from the community. A local folder is packed
+along with the workspace packages it depends on, so you can try a package before publishing it.
 
 To remove one, disconnect what uses it, then `sedge uninstall <name>`.
 
@@ -406,10 +478,65 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
 - **`system`** reports this machine being unplugged or plugged in, the battery at 20% (`battery`),
   a disk 90% full (`disk`, for the disks holding `paths`), waking from sleep, and with
   `lock: true` the screen locking. It reports changes only.
+  To include other changes, open **More settings**. These checks run once a minute by
+  default, so a brief change between checks can go unnoticed.
+    - **Apps** takes the names of apps you want to follow, such as Spotify. On Linux use the
+      process name. Events include `app-opened` or `app-closed`, `app` and `open`.
+    - **Volumes** (`volumes`) reports `mounted` or `unmounted`, with `name` and `path`.
+      On macOS it follows /Volumes, on Linux common mounts under /media, /run/media and /mnt,
+      and on Windows drive letters.
+    - **Network** reports `network-up`, `network-down` or `network-changed`, with `active` and
+      `count`. It checks which network interfaces have an address. It cannot tell you if a
+      website is reachable.
+
+## Scanners, sensors and cameras
+
+Connect devices you control on a trusted local network. No public server is required.
+For example, tell sedge “when the scanner sends a PDF, save a summary in my inbox.”
+A file and the words inside it come from outside your conversation. Review what you allow a
+signal to do with them.
+
+### Receiving files and email
+
+**FTP** and **SMTP** start a receiver only when you turn on that signal. Both listen on this
+computer alone (`127.0.0.1`) by default. For a separate device:
+
+1. Set **Host** to this computer’s private IPv4 address. Put the device’s private IPv4
+   address in **Allowed senders**. Use a different port for each receiver on the same address.
+2. For **FTP**, set the scanner to passive FTP, the computer's address, port `2121`, user
+   `sedge` and a password you use only for this inbox. It accepts uploads up to 10 MB each
+   by default, configurable up to 50 MB. Files go to the workspace’s `received` folder.
+3. For **SMTP**, send to `sedge@local.test` through the computer on port `2525`. You can
+   choose a different recipient address. The receiver accepts messages up to 2 MB. Turn
+   on **Attachments** to save them. It cannot forward messages or pair an account.
+
+Both protocols send data in plain text, including the FTP password. Keep these ports off
+the internet. On shared networks, other people may be able to read the traffic. Only
+use them with equipment and data suitable for that network. Pause the signal to stop listening.
+
+### Reading a device
+
+- **ONVIF** reads events such as motion or a doorbell press from a compatible camera that
+  supports event subscriptions. Enter its private IPv4 address or `.local` name and an
+  ONVIF account allowed to read events. Use HTTPS when your device has a trusted certificate.
+  Optionally choose topic words like `Motion`. Events include the camera’s reported values.
+  The signal does not collect video or control the camera.
+- **Modbus** reads one register value, coil or input from a local TCP device. Use the
+  address and format from the manual. The first holding register (often 40001) is address
+  `0`. Choose a scale such as `0.1` and the smallest change you want to hear about. The
+  first reading sets the starting value. No commands are sent to write to the device.
+- **Serial** reads lines from a connected sensor. Select its port, such as `COM3`,
+  `/dev/cu.usbmodem1` or `/dev/ttyUSB0`, and speed (default 9600, 8N1). You can keep only
+  lines with a certain prefix and skip repeats. A line of JSON also makes its properties
+  available to filters, for example `data.temperature > 30`.
 
 ## GitHub
 
-`@sedge-hq/github` has two signals: `github-ci` (Actions runs that fail on `repo`, optionally one
+Choose **GitHub releases** to hear about a new version of a project. Paste its GitHub
+address or `owner/name`. Public projects need no sign-in. Turn on **Previews** for beta
+versions. The first check records the current releases. sedge checks every ten minutes.
+
+The other two signals are `github-ci` (Actions runs that fail on `repo`, optionally one
 `branch`) and `github` (reviews asked of you, issues and pull requests assigned to you, and
 mentions; narrow it with `watch` and `repos`). Each signs in one of two ways; give exactly one:
 
@@ -419,11 +546,58 @@ mentions; narrow it with `watch` and `repos`). Each signs in one of two ways; gi
   ([Accounts](./accounts.md#github)). It asks for the `repo` scope, which reads private
   repositories too.
 
-`api` points both at GitHub Enterprise. Connections made with a token keep working as they are.
+`api` points these signals at GitHub Enterprise. Connections made with a token keep working as they are.
+
+## A device at home
+
+Choose **Home Assistant** to follow one light, sensor or switch. Copy its entity ID from
+**Settings → Devices & services → Entities**. For a front door, try `binary_sensor.front_door`
+with the state `on` to hear only when the door opens. Leave the state empty to hear both changes.
+
+Use your server’s HTTPS address or `http://localhost:8123` on this computer. In a dedicated
+Home Assistant profile, create a [long-lived access token](https://developers.home-assistant.io/docs/auth_api/#long-lived-access-token)
+and paste it in the hidden field. It grants the account’s access, so use an account with
+limited permissions. This signal only reads the chosen entity. It ignores the initial state
+and extra attributes, checks every 30 seconds by default and can miss shorter changes.
+
+## Weather and service outages
+
+For a first signal, try `/connectors rain`. In **Weather forecast**, enter your town’s
+latitude and longitude, for example `51.51, -0.13` for London. A town centre is sufficient.
+You can also paste a full Google Maps, Apple Maps or OpenStreetMap link with coordinates into
+the desktop or terminal form. The form extracts and rounds the coordinates locally. For a
+short link, open the map yourself and copy the full address.
+The default is a heads-up when at least 0.2 mm of rain or snow is forecast in an hour in
+the next three hours. You can choose a temperature above or below your limit in °C and look
+ahead 1 to 24 hours. A continuous spell triggers once. Forecasts are estimates.
+
+The forecast is adapted from [MET Norway](https://api.met.no/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). sedge uses the hourly temperature
+and precipitation amounts, applying your threshold locally. MET Norway receives your IP
+address and the coordinates rounded to two decimal places. sedge caches forecasts locally.
+
+**Service outages** takes a public Statuspage address such as `www.githubstatus.com`.
+It checks for new incidents, updates and recoveries every five minutes by default. Use
+`web-value` to watch whether a specific site responds to requests from this computer.
+
+## Public posts and package updates
+
+- **Bluesky** follows a public profile by handle or link, for example `@bsky.app`. Every five
+  minutes it checks up to 100 recent entries for new posts. It skips replies and reposts.
+  An optional phrase filters the text locally, ignoring case.
+- **npm releases** tracks a public package such as `@sedge-hq/kit`. Paste the package page link
+  or enter its name. sedge checks the `latest` tag every 30 minutes unless you choose another
+  tag such as `beta`. A rollback also counts as a change. This only reads version information.
+
+Both learn the starting point quietly. No account or command-line tools are needed.
 
 ## Values and streams on the web
 
-`@sedge-hq/web` reads more than a page's text:
+Choose **News feed** (`feed`) and paste a public blog or website link. sedge looks for the
+first RSS, Atom or JSON Feed link the site advertises on the same origin. For a private
+feed, a different host or a site without an advertised feed, paste the direct feed link.
+Choose **Web page** (`web-page`) when a site has no feed and you want to follow its text.
+Two other kinds handle numbers and live events.
 
 - **`web-value`** reads one value (`select`: a CSS selector, `.price` or
   `meta[itemprop="price"]@content`, or a JSON path, `data.price`) or several named `fields`, from
@@ -434,11 +608,12 @@ mentions; narrow it with `watch` and `repos`). Each signs in one of two ways; gi
   their scripts.
 - **`stream`** keeps a connection to a server-sent events address or a WebSocket and reports each
   message, with JSON laid out in `data`. It reconnects with backoff and resumes SSE with
-  `Last-Event-ID`; for a WebSocket, `send` lists messages to send on connecting (Home Assistant's
+  `Last-Event-ID` after delivery. Three failed connections in a row report `down`. The next
+  message reports `up` too. For a WebSocket, `send` lists messages to send on connecting (Home Assistant's
   auth and subscribe). ntfy, Gotify and Home Assistant work this way; see the
   [`@sedge-hq/web` README](https://github.com/sedge-hq/sedge/blob/main/packages/web).
 
-All four web signals (`web-page`, `web-value`, `feed`, `stream`) take an optional **`account`**:
+These four signals (`web-page`, `web-value`, `feed`, `stream`) take an optional **`account`**:
 an account you signed in to with any OAuth provider, [your own](./accounts.md#any-other-oauth-service)
 included. Its current token goes with each request as `Authorization: Bearer <token>` (or where
 `{token}` appears, for `web-value` and `stream`), and sedge renews it when it's due. Give a
@@ -497,7 +672,12 @@ works too.
 
 ## Calendars
 
-Choose **Connectors › Signals › Calendar** or ask sedge for a daily agenda. Calendar uses an
+Choose **Calendar changes** to hear about new, edited or removed events. It checks the
+next 30 days every five minutes by default. The first check creates a starting list. An event
+coming into view as a day passes, or ending, does not by itself send an alert. A meeting
+moved outside the selected window can appear as a removal.
+
+Choose **Connectors › Signals › Calendar reminders** or ask sedge for a daily agenda. Calendar uses an
 iCal link (`.ics` or `webcal://`), separate from your mail account. In Google Calendar, open the
 calendar’s settings, find **Integrate calendar** and copy **Secret address in iCal format**.
 Paste it into the secret field. Anyone with the link can read the calendar. Keep it out of
@@ -513,6 +693,44 @@ sedge stores the link in your keychain and fetches the calendar every `refresh` 
 - Its `events` action lists a day's events, or several days', when you ask "what's on tomorrow?".
 
 Recurring events, moved and cancelled ones, and all-day events are read as the calendar has them.
+
+## Telegram posts
+
+To hear from a group or channel, add your bot there and choose **Telegram posts**. Enter the
+public `@name`, paste a public post link or use a negative chat ID. Try **Words to look for**
+to follow only announcements on a subject. This works on new text and captions. Turn on
+**Edits** to hear when they change. It does not fetch files, import chat history or reply.
+
+[Telegram’s group privacy settings](https://core.telegram.org/bots/faq#what-messages-will-my-bot-get)
+decide which posts reach the bot. A group bot may see only commands and replies to it.
+Use a bot in conversations where people know what you’re sharing.
+
+You can use one bot for several signals and your private chat **on the same Sedge computer**.
+Only active connections receive updates. Give another app, including Pine, its own bot.
+Telegram delivers one stream per bot, so two apps using the same token can interrupt one another.
+
+## Private chats and group updates
+
+Use a bot dedicated to sedge, on a server you trust. Enter its HTTPS address and use the
+hidden field for the bot credential. Choose **Channels** to pair and reply privately or
+**Signals** to follow posts for a task. For example, “collect customer questions from this
+topic into a morning digest.” Watching a group never gives its members permission to chat as you.
+
+In terminal chat, type `/connectors team chat` to see which kinds of posts you can watch.
+
+![Team chat signals in the terminal connector picker](./screenshots/tui-connectors.svg)
+
+| Service     | To talk to sedge                                                                                                                                                          | To follow a group                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Matrix      | In an invite-only, unencrypted room with just you and your bot, enter the internal room ID from Room settings → Advanced. It starts with `!`. Use the bot’s access token. | Invite the bot to an unencrypted room and choose **Matrix room** with its internal ID.                     |
+| Mattermost  | Create a bot account and access token. Enter your own username. Pair in your direct conversation with the bot.                                                            | Add the bot to one channel and copy the ID from Channel Info into **Mattermost channel**.                  |
+| Rocket.Chat | Use Rocket.Chat 8.9 or later with a dedicated bot. Enter its user ID and access token, then your own username. Pair in an unencrypted direct message.                     | Add your bot to a public channel and enter the channel’s name, such as `#news`.                            |
+| Zulip       | Make a generic bot under Personal settings → Bots. Enter its email and API key and pair by direct message.                                                                | Subscribe the bot to the channel. Enter the channel name and optionally a single topic in **Zulip topic**. |
+
+To answer a choice, send the short code and number shown next to it in the same private chat.
+Open attachments on your computer. On Matrix and Rocket.Chat, the server can read these messages.
+Keep encrypted conversations separate. If the room gains another member or encryption is
+turned on, private pairing and replies require a suitable room again.
 
 ## Slack
 
@@ -530,6 +748,24 @@ through making one in a few minutes. Then say "set up slack". It takes:
 
 Files you send need the `files:read` scope, and its `post` [action](#actions) posts in channels the
 bot (or you) are in.
+
+### Watch a Slack channel
+
+Copy the channel ID from **About** in Slack. Invite the bot to that channel.
+
+- **Slack channel** uses a bot token and the channel history permission
+  (`channels:history` or `groups:history`). It checks top-level posts one page per minute.
+- **Slack activity** uses Socket Mode and the app-level token. Select which events to
+  receive, and enable their bot event subscriptions and permissions in Slack.
+  For example, enable `message.channels` for public messages and replies or
+  `reaction_added` and `reaction_removed` for reactions. You can also follow edits,
+  deletions, pins, membership changes and a channel being renamed, archived, restored or
+  deleted. For a slash command, register it in Slack, choose **Slash command** and enter its
+  exact name, for example `/triage`. Only submissions in the chosen channel for that command
+  become events. The arguments can reach your model, so keep credentials out of them.
+  Leave the command field empty to ignore all commands. This is a live feed. Events during a
+  disconnection may be missed. Use the same app token as your Slack chat so sedge can
+  share the connection. Avoid opening a second client with that token.
 
 ## Discord
 
@@ -552,6 +788,11 @@ is in, and from anyone not paired, get no answer.
 
 Long answers are split at Discord's 2000 characters, choices are buttons, and files go as
 attachments; files you send are saved like Telegram's.
+
+For a separate **Discord channel** signal, give the bot **View Channel** and **Read
+Message History** for the channel you choose. Enable **Message Content Intent** to
+read server message text. In Discord's settings enable Developer Mode, then right-click
+the channel or thread and choose **Copy Channel ID**. You can opt into other bots’ posts.
 
 ## ntfy
 
@@ -653,9 +894,10 @@ Packages declare actions with [`@sedge-hq/kit`](./kit.md#actions).
 
 ## Community packages
 
-Anyone can publish channels and signals. Ask sedge to look ("is there a Slack channel?") and it
-searches npm for packages tagged `sedge-kit` (`find_packages`), showing who published each. Install
-one by its npm name, or straight from a repository:
+The official catalog works offline. To look beyond it, choose community search in
+Connectors or ask sedge to use `find_packages` with a query such as `npm:home automation`.
+This sends the search to npm and looks for packages tagged `sedge-kit`. Install a package
+by name or from a repository.
 
 ```sh
 sedge install sedge-slack

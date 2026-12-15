@@ -167,8 +167,20 @@ describe('actions', () => {
                 name: 'switch',
                 description: 'Switch the lamp.',
                 fields: [
-                    { name: 'state', description: 'on or off', secret: false, optional: false },
-                    { name: 'level', description: '0 to 100', secret: false, optional: true },
+                    {
+                        name: 'state',
+                        description: 'on or off',
+                        secret: false,
+                        optional: false,
+                        choices: ['on', 'off'],
+                    },
+                    {
+                        name: 'level',
+                        description: '0 to 100',
+                        secret: false,
+                        optional: true,
+                        input: 'number',
+                    },
                 ],
             },
         ]);
@@ -314,4 +326,29 @@ describe('defineWorkflow', () => {
         expect(happened[0]).toMatchObject({ text: 'Mum in Family: dinner at 7' });
         await running.stop();
     });
+});
+
+it('rejects incompatible inputs before asking for credentials, and checks again on restart', () => {
+    const signal = defineSignal({
+        name: 'temperature',
+        summary: 'temperature alerts',
+        settings: {
+            minimum: field.number('Low'),
+            maximum: field.number('High'),
+            token: secret('Access token'),
+        },
+        validate({ minimum, maximum, token }) {
+            if (minimum > maximum) throw new Error('Raise the upper limit.');
+            if (JSON.stringify(token).includes('private'))
+                throw new Error('Expected token to be redacted.');
+        },
+        every: '5 minutes',
+        check: () => [],
+    });
+    const invalid = { minimum: 20, maximum: 15 };
+    expect(signal.check(invalid)).toBe('Raise the upper limit.');
+    expect(signal.check({ minimum: 10, maximum: 15, token: 'private' })).toBeUndefined();
+    expect(() => signal.start({ ...invalid, token: 'private' }, fakeHost().host)).toThrow(
+        'Raise the upper limit.',
+    );
 });

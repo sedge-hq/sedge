@@ -47,7 +47,20 @@
             "./src/page.ts",
             "./src/value.ts",
             "./src/feed.ts",
-            "./src/stream.ts"
+            "./src/stream.ts",
+            "./src/zulip.ts",
+            "./src/matrix.ts",
+            "./src/mattermost.ts",
+            "./src/zulip-topic.ts",
+            "./src/matrix-room.ts",
+            "./src/mattermost-channel.ts",
+            "./src/weather.ts",
+            "./src/statuspage.ts",
+            "./src/bluesky.ts",
+            "./src/npm-version.ts",
+            "./src/home-assistant.ts",
+            "./src/rocketchat.ts",
+            "./src/rocketchat-channel.ts"
         ]
     }
 }

@@ -4,6 +4,8 @@ import ICAL from 'ical.js';
 /** One occurrence of an event: a recurring event has one per time it happens. */
 export interface Occurrence {
     readonly uid: string;
+    /** Stable slot in a repeating series, even if this occurrence moves. */
+    readonly slot?: string;
     readonly title: string;
     readonly start: Date;
     readonly end: Date;
@@ -104,7 +106,7 @@ export const occurrences = (ics: string, from: Date, to: Date): Array<Occurrence
         exceptions.set(uid, [...(exceptions.get(uid) ?? []), vevent]);
     }
     const found: Array<Occurrence> = [];
-    const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
+    const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time, slot?: string) => {
         if (
             String(item.component.getFirstPropertyValue('status') ?? '').toUpperCase() ===
             'CANCELLED'
@@ -122,6 +124,7 @@ export const occurrences = (ics: string, from: Date, to: Date): Array<Occurrence
         const organizer = item.component.getFirstProperty('organizer');
         found.push({
             uid: item.uid,
+            ...(slot ? { slot } : {}),
             title: text(item.summary) ?? '(untitled)',
             start: at,
             end: until,
@@ -152,7 +155,7 @@ export const occurrences = (ics: string, from: Date, to: Date): Array<Occurrence
         for (let i = 0, next = iterator.next(); next && i < 50_000; i++, next = iterator.next()) {
             const details = event.getOccurrenceDetails(next);
             if (instant(details.startDate, zoneOf(vevent, 'dtstart')) >= to) break;
-            add(details.item, details.startDate, details.endDate);
+            add(details.item, details.startDate, details.endDate, next.toString());
         }
     }
     return found.sort((a, b) => a.start.getTime() - b.start.getTime());
@@ -179,7 +182,7 @@ const day = (date: Date) =>
 export const lineOf = (event: Occurrence, withDay = true) =>
     `${withDay ? `${day(event.start)} ` : ''}${event.allDay ? 'all day' : `${clock(event.start)}–${clock(event.end)}`} ${event.title}${event.location ? ` (${event.location})` : ''}`;
 
-const details = (event: Occurrence) => ({
+export const details = (event: Occurrence) => ({
     title: event.title,
     start: event.start.toISOString(),
     end: event.end.toISOString(),
@@ -257,7 +260,7 @@ export const agenda = (ics: string, time: string, now: Date): Happening | undefi
 const cache = new Map<string, { readonly at: number; readonly ics: string }>();
 
 /** The feed, fetched again when it's older than `refresh` minutes. */
-const load = async (url: string, refresh: number, kit: Kit) => {
+export const load = async (url: string, refresh: number, kit: Kit) => {
     const cached = cache.get(url);
     if (cached && Date.now() - cached.at < refresh * 60_000) return cached.ics;
     const response = await fetch(url.replace(/^webcal:/i, 'https:'), {
@@ -267,7 +270,7 @@ const load = async (url: string, refresh: number, kit: Kit) => {
     if (!response.ok)
         throw new Error(`The calendar answered ${response.status} ${response.statusText}.`);
     const ics = await response.text();
-    if (!/BEGIN:VCALENDAR/i.test(ics))
+    if (!/BEGIN:VCALENDAR[\s\S]*END:VCALENDAR/i.test(ics))
         throw new Error("That address doesn't give an iCal calendar.");
     cache.set(url, { at: Date.now(), ics });
     return ics;

@@ -45,14 +45,16 @@ The standalone installer includes the tools for file and text search.
 To reach sedge from your phone, ask it to set up Telegram. It asks for the bot token in a
 hidden field, keeps it in your keychain, and gives you a link that pairs your account.
 
-**Channels** are how you and sedge talk (Telegram, Slack, WhatsApp, Discord, ntfy push notifications, email). **Signals** wake it when something happens
-elsewhere (CI, GitHub, new mail, your calendar, a page or feed, a webhook, a folder, a command's output, an MQTT topic), and
-you say what it should do then: "tell me when my CI fails". Conditions, throttles and an optional
-cheap triage model keep a noisy signal from waking it for nothing; a fixed reaction can handle
-an event with no model at all, and a signal can end itself ("tell me once", "for the next hour").
-Packages can act too (publish to MQTT, post to Slack, reply to mail), and you can send it photos and files. Both come as packages
-(`sedge install telegram`), and sedge can write a signal for anything else
-([`@sedge-hq/kit`](packages/kit)).
+**Channels** let you chat with sedge from Telegram, Slack, WhatsApp, iMessage, Discord, ntfy,
+email, Matrix, Mattermost, Rocket.Chat or Zulip. **Signals** watch for things you care about, like rain before
+a bike ride, a moved meeting or a build failure. Try `sedge connectors rain`, or search
+[Connectors](docs/channels-and-signals.md) in the app. You can follow a group conversation
+without giving its members control of your agent.
+
+Conditions, throttles and an optional triage model keep noisy signals quiet. A fixed reaction
+can handle an event without a model. Ask for a one-time alert or a time window. Packages can
+also act on your behalf, such as filing mail or posting to Slack. When nothing fits, sedge
+can make a signal for you with [`@sedge-hq/kit`](packages/kit).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">

@@ -307,6 +307,8 @@ interface Common<F extends Fields> {
     /** One line: what it is for. The agent chooses kinds by it. */
     readonly summary: string;
     readonly settings: F;
+    /** Check public settings before saving and again at startup. Secrets may be placeholders. */
+    readonly validate?: Validate<F>;
 }
 
 /** A kind's actions by name; each one's input is typed from its fields. */
@@ -339,6 +341,9 @@ export interface ChannelSpec<
 // A plugin brings its own copy of Effect, so the daemon talks to it through plain functions only.
 
 export interface Field {
+    /** Omitted for text. Lets a form preserve IDs, flags, numbers and lists without guessing. */
+    readonly input?: 'number' | 'flag' | 'list';
+    readonly choices?: ReadonlyArray<string>;
     readonly name: string;
     readonly description: string;
     readonly secret: boolean;
@@ -525,12 +530,36 @@ export interface Plugin {
     readonly start: (settings: Record<string, unknown>, host: Host) => Running;
 }
 
+function inputFor(ast: SchemaAST.AST): Pick<Field, 'input' | 'choices'> {
+    if (SchemaAST.isBoolean(ast)) return { input: 'flag' };
+    if (SchemaAST.isNumber(ast)) return { input: 'number' };
+    if (
+        SchemaAST.isArrays(ast) &&
+        !ast.elements.length &&
+        ast.rest.length === 1 &&
+        SchemaAST.isString(ast.rest[0]!)
+    )
+        return { input: 'list' };
+    if (SchemaAST.isLiteral(ast) && typeof ast.literal === 'string')
+        return { choices: [ast.literal] };
+    if (SchemaAST.isUnion(ast)) {
+        const types = ast.types.filter((t) => !SchemaAST.isUndefined(t));
+        if (types.length === 1) return inputFor(types[0]!);
+        const choices = types.flatMap((t) =>
+            SchemaAST.isLiteral(t) && typeof t.literal === 'string' ? [t.literal] : [],
+        );
+        if (choices.length && choices.length === types.length) return { choices };
+    }
+    return {};
+}
+
 export const fieldsOf = (settings: Fields): Array<Field> =>
     Object.entries(settings).map(([name, schema]) => ({
         name,
         description: SchemaAST.resolveDescription(schema.ast) ?? '',
         secret: SECRET in schema,
         optional: SchemaAST.isOptional(schema.ast),
+        ...(SECRET in schema || ACCOUNT in schema ? {} : inputFor(schema.ast)),
         ...(ACCOUNT in schema
             ? { account: (schema as unknown as { [ACCOUNT]: ReadonlyArray<Provider> })[ACCOUNT] }
             : {}),
@@ -550,7 +579,13 @@ const optionsOf = (options: AccountOptions) => ({
 export const struct = (settings: Fields) =>
     Schema.Struct(settings) as unknown as Schema.Codec<Record<string, unknown>, unknown>;
 
-export const checker = (settings: Fields, fields: ReadonlyArray<Field>) => {
+export type Validate<F extends Fields> = (settings: Schema.Struct<F>['Type']) => void;
+
+export const checker = <F extends Fields>(
+    settings: F,
+    fields: ReadonlyArray<Field>,
+    validate?: Validate<F>,
+) => {
     const decode = Schema.decodeUnknownExit(struct(settings));
     return (raw: Record<string, unknown>) => {
         // Secrets are typed by the user later; a stand-in lets the rest be checked now.
@@ -560,7 +595,16 @@ export const checker = (settings: Fields, fields: ReadonlyArray<Field>) => {
         const exit = decode(filled);
         if (Exit.isFailure(exit)) return Cause.pretty(exit.cause).split('\n')[0];
         // Secrets left out may be typed later; a sign-in setting given with its other half is not.
-        return insteadProblem(fields, raw, { secretsLater: true });
+        const problem = insteadProblem(fields, raw, { secretsLater: true });
+        if (problem) return problem;
+        try {
+            validate?.(exit.value as Schema.Struct<F>['Type']);
+        } catch (error) {
+            return error instanceof Error && error.message
+                ? error.message
+                : 'Check these settings.';
+        }
+        return undefined;
     };
 };
 
@@ -679,10 +723,12 @@ export const defineSignal = <F extends Fields, I extends Record<string, Fields> 
         summary: spec.summary,
         fields,
         ...(actions ? { actions: actionInfos(actions) } : {}),
-        check: checker(spec.settings, fields),
+        check: checker(spec.settings, fields, spec.validate),
         start: (raw, host) => {
             const { named, apply } = withAccounts(started(raw, fields), fields, host);
-            const settings = apply(decode(named) as Settings<F>);
+            const decoded = decode(named) as Settings<F>;
+            spec.validate?.(decoded);
+            const settings = apply(decoded);
             const fiber = Effect.runFork(
                 resilient(
                     host,
@@ -714,10 +760,12 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
         summary: spec.summary,
         fields,
         ...(actions ? { actions: actionInfos(actions) } : {}),
-        check: checker(spec.settings, fields),
+        check: checker(spec.settings, fields, spec.validate),
         start: (raw, host) => {
             const { named, apply } = withAccounts(started(raw, fields), fields, host);
-            const settings = apply(decode(named) as Settings<F>);
+            const decoded = decode(named) as Settings<F>;
+            spec.validate?.(decoded);
+            const settings = apply(decoded);
             const kit: ChannelKit = {
                 ...kitFor(host),
                 claim: (code, account) => Effect.promise(() => host.claim(code, account)),

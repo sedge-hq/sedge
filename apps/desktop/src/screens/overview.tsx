@@ -6,6 +6,7 @@ import { activityTab } from './activity';
 import { openAgent } from './agent';
 import { selected } from './conversations';
 import { clock, relative } from '../chats';
+import { connectorStatus } from '../official-kinds';
 import { screenOf } from '../connect-words';
 import { screen } from '../shell';
 import {
@@ -173,10 +174,7 @@ const tokens = (n: number) =>
 
 export function Overview() {
     const today = () => stats()?.today;
-    const troubled = () =>
-        connections().filter(
-            (c) => (!c.running && c.enabled !== false) || /fail|error|ended/i.test(c.status),
-        );
+    const troubled = () => connections().filter((c) => connectorStatus(c) === 'Needs attention');
     return (
         <View style={{ flex: 1 }}>
             <Header
@@ -285,7 +283,7 @@ export function Overview() {
                                     dot={
                                         troubled().includes(c())
                                             ? DANGER
-                                            : c().running
+                                            : connectorStatus(c()) === 'Connected'
                                               ? SEDGE
                                               : C().fg3
                                     }

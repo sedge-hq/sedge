@@ -44,7 +44,8 @@
     },
     "sedge": {
         "plugins": [
-            "./src/discord.ts"
+            "./src/discord.ts",
+            "./src/channel.ts"
         ]
     }
 }

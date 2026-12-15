@@ -48,6 +48,13 @@ install, connect, pairing, a reply, an approval and disconnect, with real model 
 your logins. `SEDGE_BIN=dist/npm/sedge-<os>-<cpu>/bin/sedge` runs it against a compiled binary
 (`bun scripts/build.ts` builds one for this machine).
 
+After `bun scripts/build.ts`, run `bun run e2e:connectors` to exercise the compiled binary
+with an empty PATH and a temporary home. Set `SEDGE_BIN` to check another build. It tests an
+upgrade against a temporary local registry, installs the official packages from this checkout,
+starts a signal against a local test service, checks that one incident triggers one fixed
+reaction across pauses, then disconnects it and removes the package. The test uses no model
+or account. Fetching package dependencies needs internet access or a prepared Bun cache.
+
 `bun install` sets up a pre-push hook (`.githooks/pre-push`) that runs the same checks and refuses a
 push that fails them.
 
@@ -107,13 +114,13 @@ embedding API isn't a stable one: after changing the pin, read `ghostty.h` again
 | `packages/imessage` | `@sedge-hq/imessage`: iMessage as you, on a Mac, published.                                                                                                                                                          |
 | `packages/discord`  | `@sedge-hq/discord`, published.                                                                                                                                                                                      |
 | `packages/ntfy`     | `@sedge-hq/ntfy`: push notifications, replies and approvals, published.                                                                                                                                              |
-| `packages/github`   | `@sedge-hq/github`: CI failures, reviews and mentions, published.                                                                                                                                                    |
-| `packages/web`      | `@sedge-hq/web`: page changes, values, feeds and streams, published.                                                                                                                                                 |
-| `packages/local`    | `@sedge-hq/local`: webhook, files, command, syslog, presence, system.                                                                                                                                                |
+| `packages/github`   | `@sedge-hq/github`: CI failures, reviews, mentions and releases, published.                                                                                                                                          |
+| `packages/web`      | `@sedge-hq/web`: web pages, feeds, streams, forecasts, incidents and team chat, published.                                                                                                                           |
+| `packages/local`    | `@sedge-hq/local`: files, applications, devices and local receivers.                                                                                                                                                 |
 | `packages/mqtt`     | `@sedge-hq/mqtt`, published.                                                                                                                                                                                         |
 | `packages/oauth`    | `@sedge-hq/oauth`: providers, browser sign-in and token refresh, published.                                                                                                                                          |
-| `packages/mail`     | `@sedge-hq/mail`: the email channel and the mailbox signal, published.                                                                                                                                               |
-| `packages/calendar` | `@sedge-hq/calendar`: reminders and the day's agenda, published.                                                                                                                                                     |
+| `packages/mail`     | `@sedge-hq/mail`: the email channel, mailbox and device email signals, published.                                                                                                                                    |
+| `packages/calendar` | `@sedge-hq/calendar`: reminders, changes and the day's agenda, published.                                                                                                                                            |
 | `app-sdk`           | What apps are built with (React, shadcn/ui on ui-sdk, Tailwind, TanStack, Recharts, sedge's parts): its own lockfile, outside the workspace; shipped beside the binary and installed into sedge's home on first use. |
 | `docs`              | These pages.                                                                                                                                                                                                         |
 | `scripts`           | Build, release, and the generated pictures (`logo.ts`, `architecture.ts`).                                                                                                                                           |
@@ -178,7 +185,9 @@ Publishing uses npm's trusted publishing, with no token: each `@sedge-hq` packag
 can publish it, and npm only sets it up for a package that exists: publish its first version by
 hand, then run
 `npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
-A release that stops partway can be run again: what's already on npm is skipped.
+Connectors publish before the CLI that lists them. If a package fails, the job skips its dependants,
+tries the other connectors and stops before shipping a new CLI. Rerun the job once the problem
+is fixed. It skips versions that are already on npm.
 
 ### Shared sign-in for desktop and terminal
 
@@ -254,6 +263,38 @@ do: it shows the daemon's notifications with sedge's icon, and has launchd start
 daemon so that it isn't part of the app (macOS keeps a quit app's Dock icon for as long as anything
 of it runs). To use it from source, build it once: `bun scripts/helper.ts`. macOS doesn't take
 notifications from apps in `/tmp`.
+
+### Signing Windows releases
+
+Windows releases currently ship without an Authenticode signature. The signed updater
+manifest serves a different purpose. It tells an installed app which archive to trust.
+[SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+can still warn about a new download even when Windows recognises the publisher.
+
+The optional signing job uses [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart).
+Confirm eligibility and pricing, validate the publisher's identity, then create a **Public Trust**
+certificate profile. Use a dedicated Sedge directory and subscription. The signing identity is
+separate from the public Microsoft sign-in client in the app.
+
+1. Create a dedicated signing identity. Give it the **Artifact Signing Certificate Profile Signer**
+   role on that profile only. Set up [GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-azure)
+   with subject `repo:sedge-hq/sedge:ref:refs/heads/main`. Protect the branch and review
+   changes to release code. No certificate, client secret or access token goes in the repository.
+2. In GitHub Actions **Variables**, set `SEDGE_SIGNING_TENANT_ID`, `SEDGE_SIGNING_SUBSCRIPTION_ID`
+   and `SEDGE_SIGNING_CLIENT_ID` for that identity. Set `SEDGE_SIGNING_ENDPOINT` to the regional HTTPS
+   URL from Azure, `SEDGE_SIGNING_ACCOUNT` to the account name and `SEDGE_SIGNING_PROFILE` to
+   the certificate profile name.
+3. Set `SEDGE_WINDOWS_PUBLISHER` **last**, to the exact certificate subject's simple name.
+   Its presence requires signing. Leaving it unset keeps the unsigned release path.
+
+A Windows runner builds both CLI architectures. [SignTool](https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations)
+uses SHA-256 and an RFC 3161 timestamp. The job checks Windows trust, the expected publisher
+and the timestamp. The macOS publisher checks the signed files against those hashes before
+building the npm packages. On Windows the desktop job verifies the bundled CLI, signs
+`Sedge.exe` before making the portable ZIP, and asks [Inno Setup](https://jrsoftware.org/ishelp/topic_setup_signtool.htm)
+to sign the installer and uninstaller. It verifies the installed copies before upload.
+Third-party tools keep their own signatures. A failure in required signing blocks promotion.
+A fresh signature requires a new release because published npm versions are immutable.
 
 ### Signing the macOS binaries
 

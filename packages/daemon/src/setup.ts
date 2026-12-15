@@ -675,7 +675,7 @@ export const makeSetup = Effect.gen(function* () {
         return `Connected:\n${mine.map(describeConnection).join('\n') || '(none)'}\n\nKinds that can be connected:\n${kinds.map(describeKind).join('\n') || '(none installed; find_packages looks for some)'}`;
     });
 
-    /** Packages on npm. The words searched for leave this machine, so outside content picks none. */
+    /** An explicit npm search leaves this machine, so only trusted runs can request it. */
     const packages = (current: RunContext, query: string | undefined) =>
         current.untrusted
             ? Effect.succeed('Not in a run woken by outside content.')

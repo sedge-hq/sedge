@@ -1,5 +1,6 @@
 import { Effect, Fiber, Redacted, Schedule, Schema, Stream } from 'effect';
 import {
+    type Validate,
     type ActionSpec,
     actionInfos,
     actor,
@@ -193,11 +194,14 @@ const fetchJson = async <A>(url: string | URL, init?: RequestInit): Promise<A> =
 const sleep = (signal: AbortSignal) => (duration: Duration) =>
     new Promise<void>((resolve) => {
         if (signal.aborted) return resolve();
-        const timer = setTimeout(resolve, millis(duration));
-        signal.addEventListener('abort', () => {
+        // Long-running connections sleep thousands of times on the same signal.
+        const finish = () => {
             clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
             resolve();
-        });
+        };
+        const timer = setTimeout(finish, millis(duration));
+        signal.addEventListener('abort', finish, { once: true });
     });
 
 const kitFor = (host: Host, signal: AbortSignal): Kit => ({
@@ -220,15 +224,18 @@ export type Settings<F extends Fields> = {
     readonly [K in keyof Schema.Struct<F>['Type']]: Plain<Schema.Struct<F>['Type'][K]>;
 };
 
-const decoder = <F extends Fields>(settings: F) => {
+const decoder = <F extends Fields>(settings: F, validate?: Validate<F>) => {
     const decode = Schema.decodeUnknownSync(struct(settings));
-    return (raw: Record<string, unknown>) =>
-        Object.fromEntries(
-            Object.entries(decode(raw)).map(([key, value]) => [
+    return (raw: Record<string, unknown>) => {
+        const decoded = decode(raw);
+        validate?.(decoded as Schema.Struct<F>['Type']);
+        return Object.fromEntries(
+            Object.entries(decoded).map(([key, value]) => [
                 key,
                 Redacted.isRedacted(value) ? Redacted.value(value) : value,
             ]),
         ) as Settings<F>;
+    };
 };
 
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
@@ -294,6 +301,9 @@ interface Common<F extends Fields, I extends Record<string, Fields>> {
     /** One line: what it's for. The agent chooses kinds by it. */
     readonly summary: string;
     readonly settings: F;
+    /** Check public settings before saving and on start. Throw a helpful Error. Secrets are
+     * redacted and may be placeholders, so do not test them here or include them in errors. */
+    readonly validate?: Validate<F>;
     /** What it can do when the agent asks (see `Action`). */
     readonly actions?: Actions<F, I>;
 }
@@ -319,7 +329,7 @@ export const defineSignal = <F extends Fields, I extends Record<string, Fields> 
     spec: SignalSpec<F, I>,
 ): Plugin => {
     const fields: ReadonlyArray<Field> = fieldsOf(spec.settings);
-    const decode = decoder(spec.settings);
+    const decode = decoder(spec.settings, spec.validate);
     const actions = spec.actions as Readonly<Record<string, Action<Fields, F>>> | undefined;
     return {
         sedge: 1,
@@ -328,7 +338,7 @@ export const defineSignal = <F extends Fields, I extends Record<string, Fields> 
         summary: spec.summary,
         fields,
         ...(actions ? { actions: actionInfos(actions) } : {}),
-        check: checker(spec.settings, fields),
+        check: checker(spec.settings, fields, spec.validate),
         start: (raw, host) => {
             const { named, apply } = withAccounts(started(raw, fields), fields, host);
             const settings = apply(decode(named));
@@ -404,7 +414,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
     spec: ChannelSpec<F, I>,
 ): Plugin => {
     const fields: ReadonlyArray<Field> = fieldsOf(spec.settings);
-    const decode = decoder(spec.settings);
+    const decode = decoder(spec.settings, spec.validate);
     const actions = spec.actions as Readonly<Record<string, Action<Fields, F>>> | undefined;
     return {
         sedge: 1,
@@ -413,7 +423,7 @@ export const defineChannel = <F extends Fields, I extends Record<string, Fields>
         summary: spec.summary,
         fields,
         ...(actions ? { actions: actionInfos(actions) } : {}),
-        check: checker(spec.settings, fields),
+        check: checker(spec.settings, fields, spec.validate),
         start: (raw, host) => {
             const { named, apply } = withAccounts(started(raw, fields), fields, host);
             const settings = apply(decode(named));

@@ -289,8 +289,23 @@ config.json.
 | `kit.mcp.read(server, uri)`, `.tools(server)`       | Read a server's resource as text; list a server's tools.                   |
 | `kit.mcp.servers()`                                 | The user's MCP servers, and how each is doing.                             |
 
-Setting descriptions are what the agent and the user see when connecting, so write them for a
-person.
+Setting descriptions are what the agent and the user see when connecting. Explain where
+to find the value and what happens if it is left blank. Use `field.oneOf` to offer choices,
+`field.flag` for a yes or no, `field.number` for quantities and `field.list` for a list of
+strings. Keep codes and channel IDs as text so they retain all their digits.
+
+For settings that depend on one another, add a synchronous `validate(settings)` to
+`defineSignal` or `defineChannel`. Throw an `Error` with a short correction, for example
+“Choose a minimum below the maximum.” The kit checks before saving and on startup.
+The agent can also check before asking for secrets. Credentials are redacted and can
+be placeholders. Leave credential checks and network requests to `watch` or `connect`.
+
+For local device receivers, `@sedge-hq/kit/listener` exports `receiverFields(port)`
+and `receiver(settings, port)`. Use the returned host and port, then call `accepts` on
+each sender’s address. These default to loopback and require a list of allowed devices on
+a private network. `deliveries(kit.signal)` lets a callback pass work to a signal iterator.
+Await `offer(item)` before telling a sender its delivery succeeded. A full or stopped
+queue returns false so the sender can retry. See the [SMTP example](https://github.com/sedge-hq/sedge/blob/main/packages/mail/src/smtp.ts).
 
 ## Writing it with Effect
 
@@ -329,7 +344,7 @@ keyword, so `find_packages` finds it:
 }
 ```
 
-- Ship the TypeScript source; sedge bundles each kind with its dependencies when it loads it.
+- Ship the TypeScript source. sedge bundles connectors with their dependencies on first use.
 - Depend on `@sedge-hq/kit` alone.
 - Try it before publishing: `sedge install ./path/to/sedge-rss` installs the folder as it would be
   published.

@@ -9,6 +9,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { runtimeFiles } from './windows-runtime';
+import { windowsSigning } from '../../../scripts/windows-sign';
 
 const here = resolve(import.meta.dirname, '..');
 const argv = process.argv.slice(2);
@@ -75,6 +76,12 @@ if (app.exitCode !== null || !processes.toLowerCase().includes(exe.toLowerCase()
 
 const uninstaller = readdirSync(installDir).find((f) => /^unins\d+\.exe$/i.test(f));
 if (!uninstaller) throw new Error(`no uninstaller in ${installDir}`);
+const signer = windowsSigning();
+if (signer) {
+    await signer.verify(exe);
+    await signer.verify(join(installDir, 'sedge', 'sedge.exe'));
+    await signer.verify(join(installDir, uninstaller));
+}
 console.log(`uninstalling with ${uninstaller} silently`);
 const started = Date.now();
 await Bun.spawn([join(installDir, uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], {

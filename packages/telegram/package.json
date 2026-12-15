@@ -45,7 +45,8 @@
     },
     "sedge": {
         "plugins": [
-            "./src/telegram.ts"
+            "./src/telegram.ts",
+            "./src/posts.ts"
         ]
     }
 }

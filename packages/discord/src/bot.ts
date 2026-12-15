@@ -246,7 +246,7 @@ export const makeBot = (token: string, api = DEFAULT_API, signal?: AbortSignal) 
         body?: Record<string, unknown> | FormData,
         timeoutMs = 30_000,
     ): Promise<unknown> => {
-        const route = `${method} ${path.replace(/\/interactions\/.*/, '/interactions')}`;
+        const route = `${method} ${path.split('?')[0]!.replace(/\/interactions\/.*/, '/interactions')}`;
         for (let attempt = 1; ; attempt++) {
             const wait = Math.max(blocked.get(route) ?? 0, blocked.get('*') ?? 0) - Date.now();
             if (wait > 0) await pause(wait, signal);
@@ -320,6 +320,32 @@ export const makeBot = (token: string, api = DEFAULT_API, signal?: AbortSignal) 
             const me = user(await request('GET', '/users/@me'));
             if (!me) throw new DiscordError('GET /users/@me', 'unexpected answer');
             return me;
+        },
+        /** A signal only reads guild channels. DMs belong to the paired channel. */
+        textChannel: async (id: string) => {
+            const value = record(await request('GET', '/channels/' + id));
+            if (
+                !value?.guild_id ||
+                value.id !== id ||
+                ![0, 5, 10, 11, 12].includes(Number(value.type))
+            )
+                throw new Error('Pick a text channel, announcement channel or thread in a server.');
+            return str(value.name) ?? id;
+        },
+        history: async (id: string, after?: string) => {
+            const page = await request(
+                'GET',
+                '/channels/' + id + '/messages?' + (after ? 'limit=100&after=' + after : 'limit=1'),
+            );
+            if (!Array.isArray(page)) throw new DiscordError('GET messages', 'unexpected answer');
+            return page
+                .flatMap((v) => {
+                    const item = message(v);
+                    return item && item.channel_id === id && /^\d+$/.test(item.id) ? [item] : [];
+                })
+                .sort((a, b) =>
+                    BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0,
+                );
         },
         /** Where the Gateway is. */
         gateway: async () => {

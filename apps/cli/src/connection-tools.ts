@@ -265,7 +265,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         execute: async () => {
             const { mine, available } = await overview('signal');
             return text(
-                `Connected:\n${mine.map(describeConnection).join('\n') || '(none)'}\n\nKinds that can be connected:\n${available.map(describeKind).join('\n') || '(none installed)'}\n\nNothing fits? Write one and register it with create_signal.`,
+                `Connected:\n${mine.map(describeConnection).join('\n') || '(none)'}\n\nKinds that can be connected:\n${available.map(describeKind).join('\n') || '(none installed)'}\n\nTry find_packages by task before writing a custom signal.`,
             );
         },
     });
@@ -571,7 +571,7 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'install',
         label: 'Install',
         description:
-            'Install a package of channels and signals: an official short name (telegram, slack, whatsapp, imessage, discord, ntfy, github, web, local, mqtt, mail, calendar: @sedge-hq/<name>), any npm package name, or the path of a package folder (one whose package.json lists "sedge": { "plugins": … }). Its code runs inside the sedge daemon with the user\'s rights.',
+            'Install a package of channels and signals: any official connector name from find_packages (like matrix, weather or github-release), any npm package name, or the path of a package folder (one whose package.json lists "sedge": { "plugins": … }). Its code runs inside the sedge daemon with the user\'s rights.',
         parameters: Type.Object({
             name: Type.String({ description: 'e.g. "telegram", an npm name, or a folder path.' }),
         }),
@@ -683,8 +683,8 @@ export const registerConnectionTools = (pi: ExtensionAPI, withDaemon: WithDaemon
         name: 'find_packages',
         label: 'Find packages',
         description:
-            'Search npm for packages of channels and signals (official ones and the community’s, all tagged "sedge-kit"), optionally for words like "slack" or "github". Shows each with its publisher, so the user can choose; install one with install.',
-        promptSnippet: 'Find channels and signals others made, on npm',
+            'Find official channels and signals locally by task or service. Prefix a query with npm: only for a public community search. Use install to add a package.',
+        promptSnippet: 'Find channels and signals by task or service',
         parameters: Type.Object({
             query: Type.Optional(Type.String({ description: 'Words to look for, e.g. "slack".' })),
         }),

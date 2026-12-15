@@ -104,3 +104,94 @@ describe('feed', () => {
         ]);
     });
 });
+
+it('reads a JSON Feed by stable ID even when an entry has only HTML or no URL', () => {
+    expect(
+        parseFeed(
+            JSON.stringify({
+                version: 'https://jsonfeed.org/version/1.1',
+                items: [
+                    {
+                        id: 'a',
+                        content_html: '<p>Look &amp; see</p>',
+                        url: 'https://blog.example/new',
+                    },
+                    { id: 'b', summary: 'Second entry' },
+                    null,
+                    { title: 'no ID' },
+                ],
+            }),
+        ),
+    ).toEqual([
+        { id: 'a', title: 'Look & see', link: 'https://blog.example/new' },
+        { id: 'b', title: 'Second entry', link: undefined },
+    ]);
+    expect(() => parseFeed('{"items":[]}')).toThrow('JSON Feed');
+});
+
+it('does not wake twice for one JSON article repeated in a feed', async () => {
+    const json = (ids: string[]) =>
+        JSON.stringify({
+            version: 'https://jsonfeed.org/version/1',
+            items: ids.map((id) => ({ id, title: id })),
+        });
+    const server = serve([json(['old']), json(['fresh', 'fresh', 'old'])]);
+    const { host, happened } = fakeHost();
+    const running = feed.start({ url: server.url.href, minutes: 0.0002 }, host);
+    try {
+        await until(() => happened.length > 0);
+        expect(happened.map((h) => h.key)).toEqual(['fresh']);
+    } finally {
+        await running.stop();
+        void server.stop(true);
+    }
+});
+
+it('discovers the feed on a public website once, skips other hosts and ignores already published posts', async () => {
+    const host = fakeHost();
+    const requests: string[] = [];
+    let otherRead = false;
+    const other = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch() {
+            otherRead = true;
+            return new Response('nothing');
+        },
+    });
+    const blog = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch(request) {
+            const path = request.url.slice(request.url.indexOf('/', 8));
+            requests.push(path);
+            if (path === '/articles')
+                return new Response(
+                    '<html><head><link type="application/rss+xml" rel="alternate" href="' +
+                        other.url +
+                        '">' +
+                        '<link type="application/atom+xml; charset=utf-8" rel="ALTERNATE" href="/posts?a=1&amp;b=2"></head></html>',
+                );
+            if (path !== '/posts?a=1&b=2') return new Response('missing', { status: 404 });
+            const latest =
+                requests.length > 2 ? '<entry><id>new</id><title>Today</title></entry>' : '';
+            return new Response(
+                '<?xml version="1.0"?>\n<!-- daily --><feed><entry><id>old</id></entry>' +
+                    latest +
+                    '</feed>',
+            );
+        },
+    });
+    const run = feed.start({ url: blog.url + 'articles', minutes: 0.0002 }, host.host);
+    try {
+        await until(() => host.happened.length > 0);
+        expect(host.happened.map((h) => h.key)).toEqual(['new']);
+        expect(requests.slice(0, 3)).toEqual(['/articles', '/posts?a=1&b=2', '/posts?a=1&b=2']);
+        expect(otherRead).toBe(false);
+        expect(() => parseFeed('<html><head></head></html>')).toThrow('No feed found');
+    } finally {
+        await run.stop();
+        await blog.stop(true);
+        await other.stop(true);
+    }
+});

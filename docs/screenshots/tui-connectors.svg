@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 973 678" width="973" height="678" role="img" aria-label="sedge · /connectors team chat">
+<title>sedge · /connectors team chat</title>
+<style>text { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; white-space: pre; }</style>
+<rect width="973" height="678" rx="12" fill="#0d1117" stroke="#30363d"/>
+<circle cx="20" cy="17" r="5.5" fill="#30363d"/><circle cx="38" cy="17" r="5.5" fill="#30363d"/><circle cx="56" cy="17" r="5.5" fill="#30363d"/>
+<text x="486.5" y="21" fill="#8b949e" text-anchor="middle" style="font-size:12px">sedge · /connectors team chat</text>
+<text x="24.4" y="81" fill="#3fb950" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs">▗ ▖ ▗ </text>
+<text x="91.60000000000001" y="81" fill="#e6edf3" font-weight="700" textLength="42" lengthAdjust="spacingAndGlyphs">sedge</text>
+<text x="142" y="81" fill="#6e7681" textLength="58.800000000000004" lengthAdjust="spacingAndGlyphs">v0.27.0</text>
+<text x="24.4" y="99" fill="#3fb950" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs">▐▖▐▗▞ </text>
+<text x="91.60000000000001" y="99" fill="#8b949e" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs">/model</text>
+<text x="150.4" y="99" fill="#6e7681" textLength="142.8" lengthAdjust="spacingAndGlyphs">change model  ·  </text>
+<text x="293.2" y="99" fill="#8b949e" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs">/sedge</text>
+<text x="352" y="99" fill="#6e7681" textLength="159.6" lengthAdjust="spacingAndGlyphs">agents &amp; tasks  ·  </text>
+<text x="511.6" y="99" fill="#8b949e" textLength="8.4" lengthAdjust="spacingAndGlyphs">/</text>
+<text x="528.4" y="99" fill="#6e7681" textLength="67.2" lengthAdjust="spacingAndGlyphs">commands</text>
+<text x="24.4" y="117" fill="#3fb950" textLength="50.400000000000006" lengthAdjust="spacingAndGlyphs"> ▜█▛  </text>
+<text x="91.60000000000001" y="117" fill="#8b949e" textLength="126" lengthAdjust="spacingAndGlyphs">/sedge starters</text>
+<text x="226" y="117" fill="#6e7681" textLength="67.2" lengthAdjust="spacingAndGlyphs">ideas · </text>
+<text x="293.2" y="117" fill="#8b949e" textLength="92.4" lengthAdjust="spacingAndGlyphs">/connectors</text>
+<text x="394" y="117" fill="#6e7681" textLength="134.4" lengthAdjust="spacingAndGlyphs">chat &amp; alerts · </text>
+<text x="528.4" y="117" fill="#8b949e" textLength="92.4" lengthAdjust="spacingAndGlyphs">/extensions</text>
+<text x="629.2" y="117" fill="#6e7681" textLength="42" lengthAdjust="spacingAndGlyphs">tools</text>
+<text x="16" y="351" fill="#2ea043" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="24.4" y="387" fill="#3fb950" font-weight="700" textLength="151.20000000000002" lengthAdjust="spacingAndGlyphs">Choose a connector</text>
+<text x="24.4" y="423" fill="#3fb950" textLength="579.6" lengthAdjust="spacingAndGlyphs">→ Telegram posts  ·  Watch a Telegram group or channel for new posts.</text>
+<text x="16" y="441" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Slack channel  ·  Follow new top-level posts in a channel your bot can read.                                 </text>
+<text x="16" y="459" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Slack activity  ·  Watch replies, reactions, pins and edits as they happen.                                  </text>
+<text x="16" y="477" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Discord channel  ·  Follow new messages in a server’s text channel.                                          </text>
+<text x="16" y="495" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Matrix room  ·  Watch new messages in an unencrypted room.                                                   </text>
+<text x="16" y="513" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Zulip topic  ·  Follow a whole channel or just one topic.                                                    </text>
+<text x="16" y="531" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Mattermost channel  ·  Watch posts in a channel your bot has joined.                                         </text>
+<text x="16" y="549" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Rocket.Chat channel  ·  Follow posts in a public workspace channel.                                          </text>
+<text x="24.4" y="585" fill="#6e7681" textLength="16.8" lengthAdjust="spacingAndGlyphs">↑↓</text>
+<text x="41.2" y="585" fill="#8b949e" textLength="75.60000000000001" lengthAdjust="spacingAndGlyphs"> navigate</text>
+<text x="133.60000000000002" y="585" fill="#6e7681" textLength="42" lengthAdjust="spacingAndGlyphs">enter</text>
+<text x="175.6" y="585" fill="#8b949e" textLength="58.800000000000004" lengthAdjust="spacingAndGlyphs"> select</text>
+<text x="251.20000000000002" y="585" fill="#6e7681" textLength="109.2" lengthAdjust="spacingAndGlyphs">escape/ctrl+c</text>
+<text x="360.40000000000003" y="585" fill="#8b949e" textLength="58.800000000000004" lengthAdjust="spacingAndGlyphs"> cancel</text>
+<text x="16" y="621" fill="#2ea043" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="16" y="639" fill="#6e7681" textLength="67.2" lengthAdjust="spacingAndGlyphs">~/my-app</text>
+<text x="16" y="657" fill="#6e7681" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">0.0%/1.0M (auto)                                                                      claude-sonnet-5-5 • medium</text>
+</svg>

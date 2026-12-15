@@ -3,6 +3,8 @@
 import { mount, signal, Text, View } from 'nsh';
 import { Window } from 'nsh/desktop';
 import { accountSheet, AccountSheet, addServiceAccount } from './src/accounts';
+import { Connectors, connectorsTab } from './src/screens/connectors';
+import { connectForm, ConnectForm } from './src/screens/connect-form';
 import { accountProviders, kinds } from './src/store';
 import { ApprovalChoice } from './src/approval-choice';
 import { Onboarding, onboardingStep } from './src/onboarding';
@@ -37,6 +39,7 @@ const server = signal('');
 const removed = signal(false);
 const page = signal<
     | 'tabs'
+    | 'directory'
     | 'server'
     | 'welcome'
     | 'chat'
@@ -86,7 +89,40 @@ function Journey() {
                 <Button label="Talk to Robin" onPress={() => agent('Robin')} />
                 <Button label="Add a helper" onPress={() => askNewAgent()} />
                 <NewAgentSheet />
-                <Button label="Set up server" onPress={() => page.set('server')} />
+                <View style={{ flexDirection: 'row' }}>
+                    <Button
+                        label="Find a signal"
+                        onPress={() => {
+                            kinds.set([
+                                {
+                                    name: 'weather',
+                                    origin: '@sedge-hq/web',
+                                    summary: 'Weather forecast',
+                                    type: 'signal',
+                                    fields: [
+                                        {
+                                            name: 'location',
+                                            description: 'A town’s latitude and longitude',
+                                            secret: false,
+                                            optional: false,
+                                        },
+                                        {
+                                            name: 'hours',
+                                            description: 'Hours ahead',
+                                            secret: false,
+                                            optional: true,
+                                            input: 'number',
+                                        },
+                                    ],
+                                },
+                            ]);
+                            connectorsTab.set('Signals');
+                            screen.set('connectors');
+                            page.set('directory');
+                        }}
+                    />
+                    <Button label="Set up server" onPress={() => page.set('server')} />
+                </View>
                 <Button
                     label="Blank chat"
                     onPress={() => {
@@ -377,6 +413,12 @@ function Journey() {
                     }}
                     close={() => page.set('tabs')}
                 />
+            </If>
+            <If when={page() === 'directory'}>
+                <Connectors />
+                <If when={!!connectForm()}>
+                    <ConnectForm />
+                </If>
             </If>
             <If when={page() === 'extensions'}>
                 <Extensions />

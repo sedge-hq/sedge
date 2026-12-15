@@ -1,5 +1,6 @@
 import { defineChannel, field, type ReceivedFile, secret } from '@sedge-hq/kit';
 import { makeBot, splitMessage, TelegramError, type Update } from './bot';
+import { prepare } from './updates';
 import { toTelegramHtml } from './format';
 
 /** A message's id, unique across chats: Telegram counts them per chat. */
@@ -24,10 +25,16 @@ export default defineChannel({
     },
     connect: async ({ token, api }, kit) => {
         const bot = makeBot(token, api, kit.signal);
-        const me = await bot.getMe();
-        const paired = new Set<number>(
-            JSON.parse((await kit.memo.get('paired')) ?? '[]') as Array<number>,
-        );
+        const {
+            data: { me, paired },
+            poll,
+        } = await prepare({ token, api }, kit, 'private', async () => {
+            const me = await bot.getMe();
+            const paired = new Set<number>(
+                JSON.parse((await kit.memo.get('paired')) ?? '[]') as Array<number>,
+            );
+            return { me, paired };
+        });
         // In a private chat the chat id is the user's id: their usual conversation.
         let home = paired.values().next().value as number | undefined;
         const showStatus = () =>
@@ -82,10 +89,11 @@ export default defineChannel({
                 }
                 if (!text && files.length === 0) {
                     if (missed.length > 0) return;
-                    return bot.sendMessage(
+                    await bot.sendMessage(
                         message.chat.id,
                         'I can read text, photos, files and voice notes; not this kind of message yet.',
                     );
+                    return;
                 }
                 const { replyTo } = message;
                 const repliedText =
@@ -117,7 +125,13 @@ export default defineChannel({
                 });
             }
             const query = update.callback_query;
-            if (query && paired.has(query.from.id)) {
+            if (
+                query &&
+                paired.has(query.from.id) &&
+                (!query.message ||
+                    (query.message.chat.type === 'private' &&
+                        query.message.chat.id === query.from.id))
+            ) {
                 await bot.answerCallbackQuery(query.id);
                 if (query.message?.text) {
                     await bot
@@ -146,18 +160,7 @@ export default defineChannel({
         };
 
         return {
-            // Long polling. The offset is saved once each update went through: a crash redelivers
-            // rather than drops, and sedge drops repeats.
-            listen: async () => {
-                while (!kit.signal.aborted) {
-                    const offset = Number((await kit.memo.get('offset')) ?? '0');
-                    const updates = await bot.getUpdates(offset ? offset + 1 : undefined, 50);
-                    for (const update of updates) {
-                        await handle(update);
-                        await kit.memo.set('offset', String(update.update_id));
-                    }
-                }
-            },
+            listen: () => poll(handle),
             invite: (code) => `https://t.me/${me.username}?start=${code}`,
             working: async (to) => {
                 await bot.sendChatAction(chatFor(to), 'typing');

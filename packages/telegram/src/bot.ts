@@ -20,6 +20,9 @@ export interface Attachment {
 }
 export interface Message {
     readonly message_id: number;
+    readonly date?: number;
+    readonly edited?: number;
+    readonly thread?: number;
     readonly chat: Chat;
     readonly from?: User;
     readonly text?: string;
@@ -39,6 +42,8 @@ export interface Update {
     readonly update_id: number;
     readonly message?: Message;
     readonly callback_query?: CallbackQuery;
+    /** A channel post or an edited group message. Never becomes a private command. */
+    readonly post?: Message;
 }
 
 export interface InlineButton {
@@ -122,6 +127,9 @@ const message = (value: unknown, nested = false): Message | undefined => {
     const quote = nested ? undefined : str(record(v?.quote)?.text);
     return {
         message_id: id,
+        ...(num(v?.date) !== undefined ? { date: num(v?.date)! } : {}),
+        ...(num(v?.edit_date) !== undefined ? { edited: num(v?.edit_date)! } : {}),
+        ...(num(v?.message_thread_id) !== undefined ? { thread: num(v?.message_thread_id)! } : {}),
         chat: c,
         ...(from ? { from } : {}),
         ...(text !== undefined ? { text } : {}),
@@ -163,7 +171,13 @@ export const update = (value: unknown): Update | undefined => {
     if (id === undefined) return undefined;
     const m = message(v?.message);
     const q = callbackQuery(v?.callback_query);
-    return { update_id: id, ...(m ? { message: m } : {}), ...(q ? { callback_query: q } : {}) };
+    const post = message(v?.channel_post ?? v?.edited_channel_post ?? v?.edited_message);
+    return {
+        update_id: id,
+        ...(m ? { message: m } : {}),
+        ...(q ? { callback_query: q } : {}),
+        ...(post ? { post } : {}),
+    };
 };
 
 /** Telegram rejects messages over 4096 characters; split on line breaks where possible. */
@@ -216,11 +230,45 @@ export const makeBot = (token: string, api = 'https://api.telegram.org', signal?
             if (!me) throw new TelegramError('getMe', 'unexpected answer');
             return me;
         },
+        group: async (target: string | number, id: number) => {
+            const selected = chat(await call('getChat', { chat_id: target }));
+            if (
+                !selected ||
+                !['group', 'supergroup', 'channel'].includes(selected.type) ||
+                selected.id >= 0
+            )
+                throw new Error(
+                    'Select a Telegram group or channel. Private chats cannot be watched.',
+                );
+            const membership = record(
+                await call('getChatMember', { chat_id: selected.id, user_id: id }),
+            );
+            const status = str(membership?.status);
+            if (
+                !status ||
+                (!['administrator', 'creator', 'member'].includes(status) &&
+                    !(status === 'restricted' && membership?.is_member === true))
+            )
+                throw new Error('Add your bot to the selected Telegram group or channel first.');
+            return selected;
+        },
         /** Long poll: Telegram holds the request up to `timeout` seconds until updates arrive. */
-        getUpdates: async (offset: number | undefined, timeout = 50): Promise<Array<Update>> => {
+        getUpdates: async (
+            offset: number | undefined,
+            timeout = 50,
+            watch = false,
+        ): Promise<Array<Update>> => {
             const result = await call(
                 'getUpdates',
-                { offset, timeout, allowed_updates: ['message', 'callback_query'] },
+                {
+                    offset,
+                    timeout,
+                    allowed_updates: [
+                        'message',
+                        'callback_query',
+                        ...(watch ? ['channel_post', 'edited_channel_post', 'edited_message'] : []),
+                    ],
+                },
                 (timeout + 10) * 1000,
             );
             return (Array.isArray(result) ? result : []).flatMap((raw) => {

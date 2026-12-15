@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHOTON_WASM } from '../packages/agent/src/images';
 import { buildHelper, HELPER, signAdHoc } from './helper';
+import { compileCli } from './compile-cli';
+import { copyWindowsCli } from './windows-sign';
 import { IDENTIFIER, notarize, sign, signing, staple } from './macos-sign';
 import { CLI_PACKAGE, platformPackage, REPOSITORY } from '../packages/core/src/packages';
 
@@ -85,29 +87,10 @@ for (const { os, cpu } of targets) {
     await mkdir(bin, { recursive: true });
     console.log(`\n→ ${name}@${version}`);
 
-    await sh(
-        [
-            'bun',
-            'build',
-            '--compile',
-            '--minify',
-            `--target=bun-${os}-${cpu}`,
-            '--no-compile-autoload-bunfig',
-            '--no-compile-autoload-dotenv',
-            // Only public native app IDs can be distributed. Never embed a secret or token.
-            ...['SEDGE_GITHUB_CLIENT_ID', 'SEDGE_MICROSOFT_CLIENT_ID'].flatMap((key) => {
-                const id = process.env[key]?.trim();
-                return id ? [`--define=process.env.${key}=${JSON.stringify(id)}`] : [];
-            }),
-            `--define=SEDGE_VERSION=${JSON.stringify(version)}`,
-            '--root=.',
-            'src/main.ts',
-            'src/utils/image-resize-worker.ts',
-            'src/extensions/codemode/worker.ts',
-            `--outfile=${join(bin, os === 'windows' ? 'sedge.exe' : 'sedge')}`,
-        ],
-        cli,
-    );
+    const executable = join(bin, os === 'windows' ? 'sedge.exe' : 'sedge');
+    if (os === 'windows' && process.env.SEDGE_WINDOWS_PUBLISHER) {
+        await copyWindowsCli(cpu, executable);
+    } else await compileCli(os, cpu, version, executable);
     if (os === 'darwin') {
         if (signer) {
             await sign(join(bin, 'sedge'), signer.identity);

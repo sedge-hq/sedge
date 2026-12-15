@@ -1,5 +1,6 @@
 import type { Happening } from '@sedge-hq/kit';
 import { afterEach, describe, expect, it } from 'vitest';
+import { changes } from './changes';
 import calendar, { agenda, occurrences, parseLead, reminders } from './calendar';
 
 const ics = (...events: ReadonlyArray<string>) =>
@@ -203,5 +204,47 @@ describe('the calendar signal', () => {
         expect(statuses.at(-1)).toMatch(/^next: .*Call with Bob$/);
         expect(await running.act!('events', { from: 'today', days: 2 })).toMatch(/Call with Bob/);
         await expect(running.act!('events', { from: 'someday' })).rejects.toThrow(/isn't a day/);
+    });
+});
+
+describe('calendar changes', () => {
+    const now = new Date('2026-12-01T00:00:00Z');
+    it('silently learns the calendar and reports moves, additions and cancellations once', () => {
+        const base = changes(FEED, now, 10);
+        expect(base.events).toEqual([]);
+        const newer = FEED.replaceAll('20261202T100000Z', '20261202T113000Z')
+            .replace('LOCATION:Room 3', 'LOCATION:Room 5')
+            .replace('SUMMARY:Offsite', 'SUMMARY:Offsite\r\nSTATUS:CANCELLED')
+            .replace(
+                'END:VCALENDAR',
+                vevent('UID:new', 'SUMMARY:Walk', 'DTSTART:20261203T123000Z') + '\r\nEND:VCALENDAR',
+            );
+        const next = changes(newer, now, 10, base.snapshot);
+        expect(next.events.map((e) => e.details)).toMatchObject([
+            {
+                event: 'changed',
+                title: 'Design review',
+                location: 'Room 5',
+                start: '2026-12-02T11:30:00.000Z',
+                previous: { start: '2026-12-02T10:00:00.000Z', location: 'Room 3' },
+            },
+            { event: 'added', title: 'Walk' },
+            { event: 'removed', title: 'Offsite' },
+        ]);
+        expect(changes(newer, now, 10, next.snapshot).events).toEqual([]);
+    });
+    it("keeps the original date as a moved weekly meeting's identity and ignores the rolling horizon", () => {
+        const base = changes(FEED, now, 10);
+        const rescheduled = FEED.replace('20261201T100000', '20261201T110000').replace(
+            '20261201T101500',
+            '20261201T111500',
+        );
+        const shifted = changes(rescheduled, now, 10, base.snapshot);
+        expect(shifted.events.map((e) => e.details)).toMatchObject([
+            { event: 'changed', title: 'Standup (moved)' },
+        ]);
+        expect(
+            changes(rescheduled, new Date('2026-12-06T00:00:00Z'), 10, shifted.snapshot).events,
+        ).toEqual([]);
     });
 });
