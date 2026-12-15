@@ -32,7 +32,12 @@ describe('connector discovery', () => {
     it('finds tasks in everyday language and keeps partial words at word boundaries', () => {
         const names = (query: string) => searchConnectors(query).map((k) => k.name);
         expect(names('notify me when my battery is low')).toEqual(['system']);
+        expect(names('screen locks')).toEqual(['system']);
+        expect(names('when my laptop wakes up')).toEqual(['system']);
+        expect(names('my Wi-Fi disconnects')).toEqual(['system']);
         expect(names('when my website goes down')).toEqual(['uptime']);
+        expect(names('site down')).toEqual(['uptime']);
+        expect(names('website going down')).toEqual(['uptime']);
         expect(names('is my site offline')).toEqual(['uptime']);
         expect(names('server down')[0]).toBe('uptime');
         expect(names('Slack app mentions')).toEqual(['slack-activity']);

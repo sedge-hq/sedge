@@ -136,7 +136,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         type: 'signal',
         name: 'web-value',
         summary:
-            'a value on a web page or from a JSON API (a price, a stock count, a status) that changes, and the site going down',
+            'changes to a price, stock level, status or other value on a web page or in a JSON response',
         title: 'Price or value',
         category: 'Everyday',
         line: 'Follow a price, stock level or number on a website.',
@@ -265,7 +265,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         category: 'Web',
         line: 'Get an alert when a site goes down or comes back online.',
         keywords:
-            'website site offline down goes server error unreachable unavailable uptime outage downtime online check fails working stops http https health recovery restored',
+            'website site offline down goes going server error unreachable unavailable uptime outage downtime online check fails working stops http https health recovery restored',
         example: 'Tell me when the site goes down or comes back online.',
     },
     {
@@ -449,7 +449,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         category: 'Computer',
         line: 'Watch battery, disk space, running apps or network changes.',
         keywords:
-            'pc macbook laptop sleep wake lock storage power low charge charging empty full free space open close start launch application network wifi drives volume mount usb disk connected unplugged',
+            'pc macbook laptop sleep wake up woke screen lock unlock storage power low charge charging empty full free space open close start launch application network wifi wi-fi disconnected drives volume mount usb disk connected unplugged',
         example: 'Tell me when I need to charge or free up space.',
     },
     {
