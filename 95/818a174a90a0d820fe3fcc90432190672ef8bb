@@ -1,0 +1,47 @@
+docs/commands.md
+  s_67cd6580727af5::t_2e2d478cf7a80c 34-36
+apps/desktop/src/webkit-help.tsx
+  s_67cd6580727af5::t_fc4b9603303b81 1-28
+  s_67cd6580727af5::t_b0b2a862e19ed2 29-39
+apps/desktop/test/webkit.test.ts
+  s_67cd6580727af5::t_ad6b7be1e39042 1-54
+  s_67cd6580727af5::t_cc8d114e1431ee 55-64
+.changeset/linux-webkit-startup.md
+  s_67cd6580727af5::t_36eb181f0c779f 1-5
+apps/desktop/test/linux-installer.test.ts
+  s_67cd6580727af5::t_5ce412b0a98a5b 1-43
+  s_67cd6580727af5::t_2867ccecf8df27 44-64
+apps/desktop/installer/install-linux.sh
+  s_67cd6580727af5::t_a11e4ac5fbff9a 2-6,8-35,37-48,51-59,61-65,73-90,92-107,116,123-126
+  s_67cd6580727af5::t_b9e63250fb47b5 66-72,108
+docs/desktop.md
+  s_67cd6580727af5::t_2e2d478cf7a80c 40-41,49-66,459-460,494-497
+apps/desktop/src/webkit.ts
+  s_67cd6580727af5::t_c8209e415a3bea 1-33
+apps/desktop/App.tsx
+  s_67cd6580727af5::t_6da0d2898e3267 100,310
+apps/desktop/src/app-view.tsx
+  s_67cd6580727af5::t_629d29d60e8254 19-20,130,136,170-172,312-316,417-420
+apps/desktop/src/screens/settings.tsx
+  s_67cd6580727af5::t_8a9a6661fb5ccd 67-74,981,983-984,998-999,1004-1020
+apps/desktop/src/terminal-panel.tsx
+  s_67cd6580727af5::t_c96ac041ce3c16 37,135,607-636
+apps/desktop/src/updates.ts
+  s_67cd6580727af5::t_37dc2338b7d543 16,18-19,42-46,50-53,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "95818a174a90a0d820fe3fcc90432190672ef8bb",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
