@@ -1,5 +1,12 @@
 # @sedge-hq/slack
 
+## 0.4.2
+
+### Patch Changes
+
+- Updated dependencies [[`2191b9b`](https://github.com/sedge-hq/sedge/commit/2191b9bf583cb035b6a7d8edf0f4090ccedcfb7c)]:
+  - @sedge-hq/oauth@0.3.0
+
 ## 0.4.1
 
 ### Patch Changes

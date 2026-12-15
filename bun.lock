@@ -31,7 +31,7 @@
     },
     "apps/cli": {
       "name": "@sedge-hq/sedge",
-      "version": "0.26.2",
+      "version": "0.27.0",
       "bin": {
         "sedge": "./bin/sedge.js",
       },
@@ -113,7 +113,7 @@
     },
     "packages/calendar": {
       "name": "@sedge-hq/calendar",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "ical.js": "2.2.1",
@@ -202,7 +202,7 @@
     },
     "packages/github": {
       "name": "@sedge-hq/github",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "@sedge-hq/oauth": "workspace:*",
@@ -255,7 +255,7 @@
     },
     "packages/mail": {
       "name": "@sedge-hq/mail",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "@sedge-hq/oauth": "workspace:*",
@@ -305,7 +305,7 @@
     },
     "packages/oauth": {
       "name": "@sedge-hq/oauth",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
       },
@@ -331,7 +331,7 @@
     },
     "packages/slack": {
       "name": "@sedge-hq/slack",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@sedge-hq/kit": "workspace:*",
         "@sedge-hq/oauth": "workspace:*",
