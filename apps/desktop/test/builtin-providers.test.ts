@@ -58,6 +58,55 @@ describe('the providers the Add account sheet offers', () => {
         ).toEqual(['notifications', 'repo']);
     });
 
+    it('offers Mail on a fresh install but requests it only when chosen', () => {
+        const google = {
+            name: 'google',
+            title: 'Google',
+            authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+            token: 'https://oauth2.googleapis.com/token',
+            scopes: ['openid', 'email'],
+            googleExchange: 'shared' as const,
+        };
+        const [offer] = mergeProviders([google], []);
+        expect(offer?.features?.map((f) => f.title)).toEqual(['Mail']);
+        expect(accountRequest(offer!, [])).toMatchObject({
+            useGoogleExchange: 'shared',
+            provider: { scopes: google.scopes },
+        });
+        const selected = [offer!.features![0]!.key];
+        const mail = accountRequest(offer!, selected);
+        expect(mail).toMatchObject({
+            useGoogleExchange: 'shared',
+            provider: { scopes: [...google.scopes, 'https://mail.google.com/'] },
+        });
+        expect(
+            accountRequest(offer!, [], { scopes: mail.provider.scopes, googleExchange: 'shared' }),
+        ).toMatchObject({
+            useGoogleExchange: 'shared',
+            provider: { scopes: mail.provider.scopes },
+        });
+        expect(
+            accountRequest(offer!, selected, { scopes: google.scopes }).useGoogleExchange,
+        ).toBeUndefined();
+        expect(
+            accountRequest(offer!, selected, { scopes: ['calendar'], googleExchange: 'shared' })
+                .useGoogleExchange,
+        ).toBeUndefined();
+        const [installed] = mergeProviders(
+            [google],
+            ['email', 'mailbox'].map((name) => ({
+                name,
+                summary: 'Mail',
+                fields: [{ account: [mail.provider] }],
+            })),
+        );
+        expect(installed?.features).toHaveLength(1);
+        expect(accountRequest(installed!, selected)).toMatchObject({
+            useGoogleExchange: 'shared',
+            provider: { scopes: mail.provider.scopes },
+        });
+    });
+
     it('keeps Gmail, existing personal accounts and third-party sign-in out of the identity exchange', () => {
         const google = {
             name: 'google',

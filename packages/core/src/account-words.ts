@@ -39,14 +39,19 @@ export function permissionPoints(scopes: readonly string[], provider?: string): 
     ].join(' · ');
 }
 
-/** This is also shown when a chat is allowed to run tools without an approval. */
-export const GOOGLE_EXCHANGE_TITLE = 'Google sign-in uses auth.sedge.sh';
+export const GMAIL_SCOPE = 'https://mail.google.com/';
+
+/** Offer the same choices in desktop and terminal. The daemon verifies the actual grant. */
+export function canShareGoogle(mode: string | undefined, scopes: readonly string[]) {
+    const mail = scopes.includes(GMAIL_SCOPE);
+    return (
+        (mode === 'shared' || (mode === 'testing' && !mail) || (mode === 'review' && mail)) &&
+        scopes.every((s) => s === 'openid' || s === 'email' || s === GMAIL_SCOPE)
+    );
+}
+
+/** Shown before using the service, even if a chat can run tools without approval. */
 export const GOOGLE_EXCHANGE_NOTICE =
-    'Sedge’s server can see your sign-in code and tokens during sign-in and automatic renewal. These tokens give access to your identity and email address. The server does not save them.';
-export const GOOGLE_EXCHANGE_ACCESS = 'By invitation only. Gmail is excluded.';
-export const GOOGLE_REVIEW_NOTICE =
-    'During sign-in and automatic renewal, Sedge’s server can see your code and tokens. These tokens can read, send and permanently delete your Gmail. The server does not store them. Your computer connects to Gmail directly.';
-export const GOOGLE_REVIEW_ACCESS =
-    'For invited reviewers only. Mail can share messages and attachments with your selected model, workflows and recipients.';
+    'auth.sedge.sh handles sign-in and automatic renewal without storing codes or tokens.';
 export const GMAIL_NOTICE =
-    'Mail can send messages and attachments to your selected model, workflows and recipients. Gmail requires a Google Desktop app of your own.';
+    'Mail can share messages and attachments with your chosen model, workflows and recipients.';

@@ -4,12 +4,9 @@
 // providers come from the daemon: the ones installed kinds sign in with (Kinds: every setting with
 // `account`), each with what uses it. A client ID and secret the user types go only into the RPC.
 import {
-    GOOGLE_EXCHANGE_TITLE,
+    GMAIL_SCOPE,
     GOOGLE_EXCHANGE_NOTICE,
-    GOOGLE_EXCHANGE_ACCESS,
     GMAIL_NOTICE,
-    GOOGLE_REVIEW_ACCESS,
-    GOOGLE_REVIEW_NOTICE,
 } from '../../../packages/core/src/account-words';
 import { Clipboard, Image, Scroll, signal, Text, View } from 'nsh';
 import { kindMark, markSource } from './brand';
@@ -27,7 +24,7 @@ import {
     type Account,
     type FieldInfo,
 } from './store';
-import { connectorsTab } from './screens/connectors';
+import { connectorsTab, findConnector } from './screens/connectors';
 import { screen } from './shell';
 import { Popup } from './popup';
 import {
@@ -417,6 +414,10 @@ function OwnApp(props: { provider: () => Provider; intro: string }) {
     );
 }
 
+function AccessNote(props: { children: string }) {
+    return <Text style={{ fontSize: T.meta, color: C().fg2 }}>{props.children}</Text>;
+}
+
 function AccessChoice(props: { feature: Feature }) {
     const feature = props.feature;
     const on = () => selected().includes(feature.key);
@@ -468,40 +469,9 @@ function AccessChoice(props: { feature: Feature }) {
                 <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
                     {feature.title}
                 </Text>
-                <Muted>{detail}</Muted>
+                <AccessNote>{detail}</AccessNote>
             </View>
         </Press>
-    );
-}
-
-function GoogleNotice(props: { mail: boolean }) {
-    return (
-        <View
-            style={{
-                gap: S.xs,
-                padding: S.md,
-                backgroundColor: C().sunken,
-                borderWidth: 1,
-                borderColor: C().border,
-                borderRadius: R.md,
-            }}
-        >
-            <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
-                {GOOGLE_EXCHANGE_TITLE}
-            </Text>
-            <Muted>{props.mail ? GOOGLE_REVIEW_NOTICE : GOOGLE_EXCHANGE_NOTICE}</Muted>
-            <Muted>
-                {props.mail ? GOOGLE_REVIEW_ACCESS : GOOGLE_EXCHANGE_ACCESS} Use your own
-                registration below to connect directly to Google.
-            </Muted>
-            <View style={{ alignSelf: 'flex-start' }}>
-                <Button
-                    label="How Google sign-in works"
-                    icon="globe"
-                    onPress={() => void openExternal('https://auth.sedge.sh/google')}
-                />
-            </View>
-        </View>
     );
 }
 
@@ -766,19 +736,21 @@ export function AccountSheet() {
                                                 : `Sign in to ${f.provider.title}`}
                                         </Title>
                                         <View style={{ gap: S.xs }}>
-                                            <Label>
-                                                {s.again
-                                                    ? 'Current access'
-                                                    : f.basic
-                                                      ? 'Basic sign-in'
-                                                      : 'Access'}
-                                            </Label>
-                                            <Muted>
+                                            <If when={s.again || !canChoose}>
+                                                <Label>
+                                                    {s.again
+                                                        ? 'Current access'
+                                                        : f.basic
+                                                          ? 'Basic sign-in'
+                                                          : 'Access'}
+                                                </Label>
+                                            </If>
+                                            <AccessNote>
                                                 {permissionPoints(
                                                     existing?.scopes ?? base.scopes,
                                                     base.name,
                                                 )}
-                                            </Muted>
+                                            </AccessNote>
                                         </View>
                                         <If when={adding.length > 0}>
                                             <View style={{ gap: S.sm }}>
@@ -786,28 +758,21 @@ export function AccountSheet() {
                                                 {adding.map((feature) => (
                                                     <AccessChoice feature={feature} />
                                                 ))}
-                                                <Muted>
-                                                    You can add access later with Sign in again.
-                                                </Muted>
+                                                <If when={!canChoose}>
+                                                    <Muted>
+                                                        You can add access later with Sign in again.
+                                                    </Muted>
+                                                </If>
                                             </View>
                                         </If>
-                                        <If when={!s.again && !f.usedBy.length}>
+                                        <If when={!s.again && !f.usedBy.length && !canChoose}>
                                             <Muted>{notUsedYet(f.provider.name)}</Muted>
                                         </If>
-                                        <If
-                                            when={
-                                                !hosted &&
-                                                request.provider.scopes.includes(
-                                                    'https://mail.google.com/',
-                                                )
-                                            }
-                                        >
-                                            <Muted>{GMAIL_NOTICE}</Muted>
-                                        </If>
                                         <If when={hosted}>
-                                            <GoogleNotice
-                                                mail={request.useGoogleExchange === 'review'}
-                                            />
+                                            <AccessNote>{GOOGLE_EXCHANGE_NOTICE}</AccessNote>
+                                        </If>
+                                        <If when={request.provider.scopes.includes(GMAIL_SCOPE)}>
+                                            <AccessNote>{GMAIL_NOTICE}</AccessNote>
                                         </If>
                                         <If when={f.provider.name === 'slack'}>
                                             <Muted>
@@ -871,9 +836,7 @@ export function AccountSheet() {
                                                                 color: C().fg2,
                                                             }}
                                                         >
-                                                            {canChoose
-                                                                ? 'Use my own Google registration'
-                                                                : 'Advanced'}
+                                                            Advanced
                                                         </Text>
                                                     </View>
                                                     <If when={advanced()}>
@@ -1323,6 +1286,21 @@ export function AccountSheet() {
                                                 : `Choose “${s.account.name}” when setting up a channel or signal.`}
                                         </Muted>
                                         <Actions>
+                                            <If
+                                                when={
+                                                    !target &&
+                                                    s.account.provider === 'google' &&
+                                                    s.account.scopes.includes(GMAIL_SCOPE)
+                                                }
+                                            >
+                                                <Button
+                                                    label="Set up Mail"
+                                                    onPress={() => {
+                                                        close();
+                                                        findConnector('gmail');
+                                                    }}
+                                                />
+                                            </If>
                                             <Button label="Done" tone="primary" onPress={close} />
                                         </Actions>
                                     </>

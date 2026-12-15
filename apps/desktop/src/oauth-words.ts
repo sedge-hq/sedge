@@ -3,7 +3,7 @@
 
 /** A provider as the daemon describes it (ProviderInfo). */
 export type Provider = {
-    googleExchange?: 'testing' | 'review';
+    googleExchange?: 'shared' | 'testing' | 'review';
     name: string;
     title: string;
     authorize: string;

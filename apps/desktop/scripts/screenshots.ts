@@ -597,6 +597,8 @@ await shot('endpoints', { screen: 'models', addEndpoint: 'Microsoft Foundry' }, 
 await command({ addEndpoint: false }, 1);
 await shot('notifications', { settings: 'Notifications' });
 await shot('connectors', { ctab: 'All' });
+await shot('google-sign-in', { ctab: 'Accounts', account: { provider: 'google' } }, 3);
+await command({ account: { close: true } }, 1);
 await shot('extensions', { extSearch: 'memory' }, 8);
 await shot('extension-setup', { extSearch: 'setup ' + journal });
 await shot(

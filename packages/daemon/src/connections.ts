@@ -378,7 +378,7 @@ export class Connections extends Context.Service<
         readonly startSignIn: (input: {
             readonly name: string;
             readonly provider: ProviderInfo;
-            readonly useGoogleExchange?: 'testing' | 'review' | undefined;
+            readonly useGoogleExchange?: ProviderInfo['googleExchange'];
             readonly clientId?: string | undefined;
             readonly clientSecret?: string | undefined;
             readonly for?: ReadonlyArray<string> | undefined;

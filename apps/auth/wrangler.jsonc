@@ -6,6 +6,8 @@
     // The token exchange rejects redirects before they can forward a code or refresh token.
     "compatibility_flags": ["fetch_redirect_error"],
     "workers_dev": false,
+    // Google controls the test audience for Mail until its data access review is complete.
+    "vars": { "GOOGLE_MAIL_PROJECT": "testing" },
     "preview_urls": false,
     "routes": [{ "pattern": "auth.sedge.sh", "custom_domain": true }],
     "observability": {

@@ -123,10 +123,12 @@ export class UpdateInfo extends Schema.Class<UpdateInfo>('sedge/protocol/UpdateI
     problem: Schema.optional(Schema.String),
 }) {}
 
+const GoogleExchange = Schema.Literals(['shared', 'testing', 'review']);
+
 /** Where people sign in with OAuth, and how its tokens behave (the kit's `Provider`). */
 export const ProviderInfo = Schema.Struct({
     /** Offered by the daemon. Only an explicit choice in StartSignIn may use the exchange. */
-    googleExchange: Schema.optional(Schema.Literals(['testing', 'review'])),
+    googleExchange: Schema.optional(GoogleExchange),
     name: Schema.String,
     title: Schema.String,
     authorize: Schema.String,
@@ -179,7 +181,7 @@ export class FieldInfo extends Schema.Class<FieldInfo>('sedge/protocol/FieldInfo
 
 /** An account signed in to with OAuth, shared by the connections that name it. */
 export class AccountInfo extends Schema.Class<AccountInfo>('sedge/protocol/AccountInfo')({
-    googleExchange: Schema.optional(Schema.Literals(['testing', 'review'])),
+    googleExchange: Schema.optional(GoogleExchange),
     name: Schema.String,
     provider: Schema.String,
     title: Schema.String,
@@ -1591,7 +1593,7 @@ export class SedgeRpcs extends RpcGroup.make(
         payload: {
             name: Schema.String,
             provider: ProviderInfo,
-            useGoogleExchange: Schema.optional(Schema.Literals(['testing', 'review'])),
+            useGoogleExchange: Schema.optional(GoogleExchange),
             clientId: Schema.optional(Schema.String),
             clientSecret: Schema.optional(Schema.String),
             /** The kinds it's for, kept with the account to say what it's for. */
@@ -1619,7 +1621,9 @@ export class SedgeRpcs extends RpcGroup.make(
 ) {}
 
 /**
- * Changes whenever an RPC is added or removed. Dev builds all report version `0.0.0-dev`, so the
+ * The method list detects added and removed RPCs. Bump the revision for incompatible schema
+ * changes, including new enum values older decoders reject (v2 adds shared Google sign-in).
+ * Dev builds all report version `0.0.0-dev`, so the
  * client also compares this to catch a daemon left running from older source.
  */
-export const PROTOCOL = [...SedgeRpcs.requests.keys()].sort().join(',');
+export const PROTOCOL = '2:' + [...SedgeRpcs.requests.keys()].sort().join(',');

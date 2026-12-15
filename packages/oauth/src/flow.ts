@@ -26,25 +26,26 @@ export interface Client {
     readonly clientId: string;
     readonly clientSecret?: string | undefined;
     /** Only for the shared Google registration the user explicitly chose at sign-in. */
-    readonly googleExchange?: 'testing' | 'review' | undefined;
+    readonly googleExchange?: 'shared' | 'testing' | 'review' | undefined;
 }
 
 const exchange = 'https://auth.sedge.sh/v1/google';
-const sharedHeaders = (mode: NonNullable<Client['googleExchange']>) => ({
+const sharedHeaders = (mode: NonNullable<Client['googleExchange']>, withMail: boolean) => ({
     'x-sedge-exchange': '1',
+    ...(mode === 'shared' ? { 'x-sedge-google-access': withMail ? 'mail' : 'identity' } : {}),
     ...(mode === 'review' ? { 'x-sedge-google-review': 'mail' } : {}),
 });
 const identity = google();
 const mail = 'https://mail.google.com/';
 
-/** The isolated review route requires the mail permission and accepts no other extras. */
+/** Shared sign-in adds Mail only when selected. Legacy routes retain their original limits. */
 export const supportsGoogleExchange = (
     scopes: readonly string[],
     mode: Client['googleExchange'] = 'testing',
 ) =>
-    (mode === 'testing' || (mode === 'review' && scopes.includes(mail))) &&
+    (mode === 'shared' || mode === 'testing' || (mode === 'review' && scopes.includes(mail))) &&
     scopes.every(
-        (scope) => identity.scopes.includes(scope) || (mode === 'review' && scope === mail),
+        (scope) => identity.scopes.includes(scope) || (mode !== 'testing' && scope === mail),
     );
 
 /** Resolve only a public ID, after the user chooses this route. Keep the browser URL,
@@ -56,7 +57,7 @@ export async function googleExchangeClient(
     if (!supportsGoogleExchange(scopes, mode))
         throw new Error('Use your own Google registration for these permissions.');
     const result = await fetch(exchange + '/client', {
-        headers: sharedHeaders(mode),
+        headers: sharedHeaders(mode, scopes.includes(mail)),
         redirect: 'error',
         signal: AbortSignal.timeout(15_000),
     })
@@ -69,7 +70,8 @@ export async function googleExchangeClient(
         typeof result?.client_id !== 'string' ||
         !/^[a-zA-Z0-9_-]{1,256}\.apps\.googleusercontent\.com$/.test(result.client_id) ||
         !Array.isArray(result.scopes) ||
-        !scopes.every((scope) => (result.scopes as unknown[]).includes(scope))
+        !scopes.every((scope) => (result.scopes as unknown[]).includes(scope)) ||
+        !result.scopes.every((scope) => typeof scope === 'string' && scopes.includes(scope))
     )
         throw new Error(
             'Shared Google sign-in is unavailable. Try again later or use your own Google registration.',
@@ -186,10 +188,11 @@ const tokenRequest = async (
     form: Record<string, string>,
     signal?: AbortSignal,
     via?: Client['googleExchange'],
+    withMail = false,
 ): Promise<Tokens> => {
     if (
         via &&
-        ((via !== 'testing' && via !== 'review') ||
+        ((via !== 'shared' && via !== 'testing' && via !== 'review') ||
             provider.token !== identity.token ||
             'client_secret' in form)
     )
@@ -199,7 +202,7 @@ const tokenRequest = async (
         headers: {
             'content-type': 'application/x-www-form-urlencoded',
             accept: 'application/json',
-            ...(via ? sharedHeaders(via) : {}),
+            ...(via ? sharedHeaders(via, withMail) : {}),
         },
         body: new URLSearchParams(form),
         redirect: 'error',
@@ -239,7 +242,9 @@ const tokenRequest = async (
                 throw new SignInNeeded('Google needs you to sign in again.');
             if (top.error === 'access_denied')
                 throw new SignInNeeded(
-                    'Shared Google sign-in is limited to the test account. Sign in with your own registration.',
+                    via === 'shared'
+                        ? 'Google could not confirm this account. Choose another account or use your own registration.'
+                        : 'Choose the account registered for this Google test.',
                 );
             if (top.error === 'invalid_scope')
                 throw new Error(
@@ -426,7 +431,7 @@ export const startSignIn = (
             !supportsGoogleExchange(provider.scopes, client.googleExchange)
         )
             throw new Error('Use a Google registration that supports these permissions.');
-        provider = client.googleExchange === 'review' ? google([mail]) : identity;
+        provider = provider.scopes.includes(mail) ? google([mail]) : identity;
     }
     const state = base64url(randomBytes(24));
     const verifier = base64url(randomBytes(48));
@@ -483,6 +488,7 @@ export const startSignIn = (
                 },
                 controller.signal,
                 client.googleExchange,
+                provider.scopes.includes(mail),
             );
             // A token that lasts can be kept as it is; one that expires needs a refresh token.
             if (!tokens.refreshToken && tokens.expiresAt !== undefined)
@@ -581,4 +587,5 @@ export const refresh = (
         },
         signal,
         client.googleExchange,
+        scopes.includes(mail),
     );

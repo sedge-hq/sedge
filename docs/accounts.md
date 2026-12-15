@@ -55,30 +55,33 @@ Register the address below exactly as written.
 
 ### Shared Google sign-in
 
-[auth.sedge.sh](https://auth.sedge.sh/) lists the services whose sign-in goes through sedge.
-The [Google page](https://auth.sedge.sh/google) explains the connection. Start in **Connectors ›
-Accounts › Google** or ask to sign in from an interactive chat. The [invitation-only test](./configuration.md#environment-variables)
-confirms your identity and email address. It cannot read Gmail.
+In **Connectors › Accounts › Google**, choose **Continue with Google**. The default
+asks for your email address so sedge can identify the account. Select **Mail** on the
+same screen if you want to connect Gmail. In a terminal chat, ask “Sign me in to Google”
+or “Connect my Gmail for incoming mail.”
 
-A separate review setup lets a designated account demonstrate Mail. If you see a full Gmail
-access warning, the service will handle tokens that can read, send and permanently delete
-messages across your mailbox. This route is closed to general use.
+![Google sign-in with the optional Mail checkbox](./screenshots/desktop-google-sign-in.png)
 
-**Before you continue**, know that sedge’s server can see the sign-in code, email address and tokens
-when you sign in and the tokens when they renew automatically. It passes the result to your computer
-without saving it. Choose your own Google registration to connect directly. See [Privacy](./privacy.md#google-and-gmail).
+[auth.sedge.sh](https://auth.sedge.sh/google) sees your code and tokens during sign-in
+and automatic renewal. It returns the tokens to your computer without storing them.
+You can use **Advanced** to connect directly with your own registration.
+See [Privacy](./privacy.md#google-and-gmail).
 
 ### Sign in to Gmail
 
-Gmail needs a Google **Desktop app** registration of your own. Mail connects directly to Google.
+1. Select **Mail** and choose **Continue with Google**. For an existing account, choose
+   **Sign in again** first.
+2. Check the account and permissions in your browser. The
+   [Gmail permission](https://developers.google.com/workspace/gmail/api/auth/scopes) allows
+   reading, sending and permanently deleting messages across the account. Your model and
+   workflows can receive message contents.
+3. Return to sedge and choose **Set up Mail**. Choose a mailbox signal for new messages
+   or an email channel for conversations. Select your saved account in the connection.
 
-1. Add **Mail** in Connectors so sedge can show the permissions it needs.
-2. In **Connectors › Accounts › Google**, choose mail access and enter the details for your registration.
-   In a terminal chat, ask “Help me log in to Gmail for mail.”
-3. Choose **Sign in**, select the right account and read Google’s permission screen. The
-   [Gmail mail scope](https://developers.google.com/workspace/gmail/api/auth/scopes) allows reading,
-   sending and permanently deleting messages. Your model and workflows can receive message contents.
-4. Return to sedge and choose the saved account for your email channel or mailbox signal.
+Google controls availability during the Mail review. If Google declines Mail access,
+you can still use basic sign-in or connect with your own registration.
+
+### Use your own Google registration
 
 In the [Google Cloud console](https://console.cloud.google.com), create a project, enable the APIs
 you need and configure the OAuth consent screen. Add yourself as a test user. Under **Credentials ›
