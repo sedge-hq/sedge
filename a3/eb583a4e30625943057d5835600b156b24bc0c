@@ -1,0 +1,36 @@
+.changeset/ntfy-replays.md
+  s_67cd6580727af5::t_b6a734b691f27f 1-6
+packages/ntfy/README.md
+  s_67cd6580727af5::t_aae0c466c7f021 42-43
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_aae0c466c7f021 892-894
+packages/ntfy/src/ntfy.ts
+  s_67cd6580727af5::t_670048e64a29c3 79,104-124,185-188
+  s_67cd6580727af5::t_69e65730657de3 255
+  s_67cd6580727af5::t_0143c7d7a77e87 80-82,94-96,103,249-253
+  s_67cd6580727af5::t_aae0c466c7f021 13-15,97-99,254,256
+  s_67cd6580727af5::t_07a2583cd88bf2 100-102,248
+packages/ntfy/src/api.ts
+  s_67cd6580727af5::t_670048e64a29c3 23,87,191,195-196,208,236
+packages/ntfy/src/ntfy.test.ts
+  s_67cd6580727af5::t_caa3f8c263b972 41,43,54,91,418-435,440-451
+  s_67cd6580727af5::t_07a2583cd88bf2 436-439
+  s_67cd6580727af5::t_1e7f28edd1e10a 93-95,185-188,394-406,408-417
+  s_67cd6580727af5::t_97680d2b591859 407,452
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a3eb583a4e30625943057d5835600b156b24bc0c",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
