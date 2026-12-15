@@ -1,0 +1,44 @@
+apps/cli/src/user-shell.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 2,5,19-21,41,80-83
+apps/cli/src/terminal-run.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 1,4,97,121
+apps/cli/src/read-pdf.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 1,4,56,71
+apps/cli/src/sedge-home.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 1,4,9,15,22,28
+apps/cli/src/man.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 4,7,30,77
+apps/cli/src/connection-tools.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 4,62
+  s_67cd6580727af5::t_4a46d2a000915f 1,72,76-84
+apps/cli/src/chat-permissions.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 2,5,20-22,57,108-111,230-233
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_4a46d2a000915f 993-995
+.changeset/clear-connector-bundles.md
+  s_67cd6580727af5::t_e2c8b1526b30af 1-5
+apps/cli/src/test-folder.ts
+  s_67cd6580727af5::t_7886896697bf99 1-12
+apps/cli/src/help.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 3,7
+apps/cli/src/app-tools-free.test.ts
+  s_67cd6580727af5::t_1b91db13b26004 5,25
+apps/cli/src/connection-tools.ts
+  s_67cd6580727af5::t_4a46d2a000915f 16,211-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1ffe7fffe3621ded61299a94e4836b375afe351e",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
