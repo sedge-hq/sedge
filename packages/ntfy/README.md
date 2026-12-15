@@ -39,8 +39,8 @@ token, so anyone who can read the topic sees it: give one for this topic only.
 - **Files**: sedge's files go as attachments, where the server takes them (ntfy.sh: up to 15 MB,
   kept 3 hours); when it doesn't, sedge says which it couldn't send. Files you attach are saved
   for the agent.
-- **Missed nothing**: it resumes from the last message it saw, so what you publish while sedge is
-  off or offline arrives once it's back (ntfy.sh keeps messages for 12 hours).
+- **Reconnecting**: sedge catches up on messages the server still has. It remembers the last 500
+  message IDs so a replay of a recent message or button press doesn't count twice.
 
 ntfy.sh limits how much one address may publish in a day; if a busy sedge runs into it, use ntfy
 Pro or a server of your own.

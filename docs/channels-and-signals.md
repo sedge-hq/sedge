@@ -889,9 +889,9 @@ Subscribe to the topic in the app and publish the invite's `pair <code>` to it (
 message bar under a topic, and so does the web app). After that, what you publish reaches sedge,
 up to three choices are buttons (more are a numbered list you answer by number), its files come
 as attachments where the server takes them, and files you attach are saved for the agent.
-Messages are Markdown, rendered in the web app and shown as written on phones. It resumes from the
-last message it saw, so nothing you publish while it's off is lost (ntfy.sh keeps messages for 12
-hours).
+Messages are Markdown, rendered in the web app and shown as written on phones. When sedge reconnects,
+it catches up on messages the server still has. It remembers the last 500 message IDs so a replay
+of a recent message or button press doesn't count twice.
 
 **The topic is the lock.** ntfy has no senders: anyone who knows a topic's name on ntfy.sh can read
 what's published to it and publish to it. Before pairing, sedge ignores everything on the topic

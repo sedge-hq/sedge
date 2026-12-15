@@ -20,6 +20,7 @@ export interface Attachment {
 export interface Event {
     readonly id: string;
     readonly event: string;
+    readonly time?: number;
     readonly message?: string;
     readonly title?: string;
     readonly tags: ReadonlyArray<string>;
@@ -83,6 +84,7 @@ export const parseEvent = (line: string): Event | undefined => {
     return {
         id,
         event,
+        ...(typeof v?.time === 'number' && Number.isSafeInteger(v.time) ? { time: v.time } : {}),
         tags,
         ...(message !== undefined ? { message } : {}),
         ...(title !== undefined ? { title } : {}),
@@ -186,11 +188,12 @@ export const makeNtfy = (
     };
 
     /**
-     * The topic's messages as they come, after `since` (a message id) when given. Ends with an
+     * Read cached messages and, unless polling, keep listening for new messages. Ends with an
      * error when the stream drops or goes quiet for longer than ntfy's keepalives allow; returns
      * when `signal` aborts.
      */
-    async function* subscribe(since?: string, quietMs = 120_000): AsyncGenerator<Event> {
+    async function* subscribe(since: string, poll = false): AsyncGenerator<Event> {
+        const quietMs = poll ? 10_000 : 120_000;
         const quiet = new AbortController();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const awake = () => {
@@ -202,7 +205,7 @@ export const makeNtfy = (
         let cancel: (() => Promise<void>) | undefined;
         try {
             const response = await fetch(
-                `${base}/${topic}/json${since ? `?since=${encodeURIComponent(since)}` : ''}`,
+                `${base}/${topic}/json?since=${encodeURIComponent(since)}${poll ? '&poll=1' : ''}`,
                 { headers: auth, signal: stream },
             );
             if (!response.ok) await refused(response, 'subscribe');
@@ -230,7 +233,7 @@ export const makeNtfy = (
             clearTimeout(timer);
             void cancel?.().catch(() => undefined);
         }
-        if (!signal.aborted) throw new Error('ntfy closed the stream; connecting again');
+        if (!signal.aborted && !poll) throw new Error('ntfy closed the stream; connecting again');
     }
 
     return { base, publish, upload, download, subscribe };
