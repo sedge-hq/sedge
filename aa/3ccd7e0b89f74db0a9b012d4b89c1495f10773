@@ -1,0 +1,19 @@
+apps/cli/src/first-run.test.ts
+  s_67cd6580727af5::t_f92306bdf72c7a 137-138,141-143,158,183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aa3ccd7e0b89f74db0a9b012d4b89c1495f10773",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
