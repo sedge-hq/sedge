@@ -3,13 +3,15 @@ import { reject, reply } from './http';
 /**
  * Google issues a Desktop client secret even for PKCE. Only this Worker holds it.
  * There are no cookies, redirects, token storage, request logs or configurable upstreams.
- * The public test is identity-only. An independent, temporary reviewer allowlist gates
- * the production project's demonstration. Removing GOOGLE_REVIEWER closes that route.
+ * Requests from older builds keep their isolated tester and demonstration routes.
+ * Shared sign-in uses the production registration for basic access. During review
+ * Google manages the audience for the internal Mail test through its test project.
  */
 export interface GoogleRegistration {
     readonly GOOGLE_CLIENT_ID: string;
     readonly GOOGLE_CLIENT_SECRET: string;
     readonly GOOGLE_TESTER: string;
+    readonly GOOGLE_MAIL_PROJECT?: 'testing' | 'production';
     readonly GOOGLE_REVIEW_CLIENT_ID?: string;
     readonly GOOGLE_REVIEW_CLIENT_SECRET?: string;
     readonly GOOGLE_REVIEWER?: string;
@@ -49,9 +51,10 @@ const grant = (body: string, id: string): URLSearchParams | undefined => {
     return;
 };
 
-/** Until verification, return tokens only for our tester. Read identity exclusively from a
- * direct Google token response over TLS. Never trust an ID token supplied by the caller. */
-function isTester(token: string | undefined, env: GoogleRegistration) {
+/** Only Google's direct TLS response can establish the identity. Legacy routes
+ * also check the original tester. Never accept an ID token from the client. */
+type Grant = { id: string; secret: string; mail: boolean; tester?: string };
+function validIdentity(token: string | undefined, registration: Grant) {
     if (!token) return false;
     const part = token.split('.')[1];
     if (!part) return false;
@@ -63,17 +66,19 @@ function isTester(token: string | undefined, env: GoogleRegistration) {
         return (
             (claims.iss === 'accounts.google.com' ||
                 claims.iss === 'https://accounts.google.com') &&
-            claims.aud === env.GOOGLE_CLIENT_ID &&
+            claims.aud === registration.id &&
             claims.email_verified === true &&
             typeof claims.email === 'string' &&
-            claims.email.toLowerCase() === env.GOOGLE_TESTER.toLowerCase()
+            claims.email.trim().length > 0 &&
+            (!registration.tester ||
+                claims.email.toLowerCase() === registration.tester.toLowerCase())
         );
     } catch {
         return false;
     }
 }
 
-async function exchange(request: Request, env: GoogleRegistration, review: boolean) {
+async function exchange(request: Request, current: Grant, previousMail?: Grant) {
     if (
         request.headers.get('content-type')?.split(';', 1)[0]?.trim() !==
             'application/x-www-form-urlencoded' ||
@@ -84,10 +89,15 @@ async function exchange(request: Request, env: GoogleRegistration, review: boole
     if (!Number.isSafeInteger(size) || size < 1 || size > MAX_BODY) return reject(413);
     const body = await request.text();
     if (body.length > MAX_BODY) return reject(413);
-    const form = grant(body, env.GOOGLE_CLIENT_ID);
+    // After a project switch, renew an existing Mail grant only with its original client.
+    // New authorizations always use the client advertised by discovery.
+    const old = previousMail && grant(body, previousMail.id);
+    const renewal = old?.get('grant_type') === 'refresh_token';
+    const registration = renewal && previousMail ? previousMail : current;
+    const form = renewal ? old : grant(body, current.id);
     if (!form) return reject(400);
-    form.set('client_id', env.GOOGLE_CLIENT_ID);
-    form.set('client_secret', env.GOOGLE_CLIENT_SECRET);
+    form.set('client_id', registration.id);
+    form.set('client_secret', registration.secret);
     const upstream = await fetch(GOOGLE, {
         method: 'POST',
         headers: {
@@ -110,8 +120,8 @@ async function exchange(request: Request, env: GoogleRegistration, review: boole
     if (
         !scopes.includes('openid') ||
         !scopes.some((s) => s === EMAIL || s === 'email') ||
-        scopes.includes(MAIL) !== review ||
-        scopes.some((s) => s !== EMAIL && !SCOPES.includes(s) && !(review && s === MAIL))
+        scopes.includes(MAIL) !== registration.mail ||
+        scopes.some((s) => s !== EMAIL && !SCOPES.includes(s) && !(registration.mail && s === MAIL))
     )
         return reject(403, 'invalid_scope');
     const access_token = field(result.access_token);
@@ -127,7 +137,7 @@ async function exchange(request: Request, env: GoogleRegistration, review: boole
         (result.refresh_token !== undefined && !refresh_token)
     )
         return reject(502, 'exchange_failed');
-    if (!isTester(id_token, env)) return reject(403, 'access_denied');
+    if (!validIdentity(id_token, registration)) return reject(403, 'access_denied');
     return reply({ access_token, refresh_token, expires_in, id_token, scope: scopes.join(' ') });
 }
 
@@ -137,32 +147,35 @@ export async function googleRequest(
     env: GoogleRegistration,
 ) {
     const review = request.headers.get('x-sedge-google-review');
-    if (review !== null) {
-        if (
-            review !== 'mail' ||
-            !env.GOOGLE_REVIEW_CLIENT_ID ||
-            !env.GOOGLE_REVIEW_CLIENT_SECRET ||
-            !env.GOOGLE_REVIEWER ||
-            env.GOOGLE_REVIEW_CLIENT_ID === env.GOOGLE_CLIENT_ID
-        )
-            return reject(403, 'access_denied');
-        // No client-selected destinations, identities, permissions or secrets.
-        env = {
-            GOOGLE_CLIENT_ID: env.GOOGLE_REVIEW_CLIENT_ID,
-            GOOGLE_CLIENT_SECRET: env.GOOGLE_REVIEW_CLIENT_SECRET,
-            GOOGLE_TESTER: env.GOOGLE_REVIEWER,
-        };
-    }
-    if (
-        !env.GOOGLE_CLIENT_ID?.endsWith('.apps.googleusercontent.com') ||
-        !env.GOOGLE_CLIENT_SECRET ||
-        !env.GOOGLE_TESTER
-    )
+    const access = request.headers.get('x-sedge-google-access');
+    if (access !== null && access !== 'identity' && access !== 'mail') return reject(400);
+    if (review !== null && (access !== null || review !== 'mail' || !env.GOOGLE_REVIEWER))
+        return reject(403, 'access_denied');
+    if (access === 'mail' && !['testing', 'production'].includes(env.GOOGLE_MAIL_PROJECT ?? ''))
         return reject(503, 'unavailable');
+
+    const mail = review !== null || access === 'mail';
+    // The production bindings were originally provisioned for Google's review.
+    const production =
+        review !== null ||
+        access === 'identity' ||
+        (access === 'mail' && env.GOOGLE_MAIL_PROJECT === 'production');
+    const tester =
+        review !== null ? env.GOOGLE_REVIEWER : access === null ? env.GOOGLE_TESTER : undefined;
+    if (!access && !tester) return reject(503, 'unavailable');
+    if (production && env.GOOGLE_REVIEW_CLIENT_ID === env.GOOGLE_CLIENT_ID)
+        return reject(403, 'access_denied');
+    const id = production ? env.GOOGLE_REVIEW_CLIENT_ID : env.GOOGLE_CLIENT_ID;
+    const secret = production ? env.GOOGLE_REVIEW_CLIENT_SECRET : env.GOOGLE_CLIENT_SECRET;
+    if (!id?.endsWith('.apps.googleusercontent.com') || !secret) return reject(503, 'unavailable');
     if (endpoint === 'client')
-        return reply({
-            client_id: env.GOOGLE_CLIENT_ID,
-            scopes: review ? [...SCOPES, MAIL] : SCOPES,
-        });
-    return exchange(request, env, review !== null);
+        return reply({ client_id: id, scopes: mail ? [...SCOPES, MAIL] : SCOPES });
+    const previousMail =
+        access === 'mail' &&
+        production &&
+        env.GOOGLE_CLIENT_ID?.endsWith('.apps.googleusercontent.com') &&
+        env.GOOGLE_CLIENT_SECRET
+            ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET, mail: true }
+            : undefined;
+    return exchange(request, { id, secret, mail, ...(tester ? { tester } : {}) }, previousMail);
 }

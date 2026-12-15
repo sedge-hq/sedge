@@ -35,7 +35,7 @@ const google = {
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
     token: 'https://oauth2.googleapis.com/token',
     scopes: ['openid', 'email'],
-    googleExchange: 'testing' as const,
+    googleExchange: 'shared' as const,
 };
 const server = signal('');
 const removed = signal(false);

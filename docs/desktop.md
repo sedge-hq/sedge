@@ -422,8 +422,9 @@ Settings › Accounts has two parts:
 - **Services**: the accounts your features sign in to, with what uses each and what it may do.
   Add a service account… offers Google, Microsoft, GitHub, Slack and Custom… for any OAuth 2.0
   service. Start with basic sign-in or select the access your connector needs. You can grant more
-  later. For Google, check the sign-in route before connecting. The [shared option](./accounts.md#shared-google-sign-in)
-  passes codes and tokens through auth.sedge.sh. Gmail needs your own registration.
+  later. Choose [Continue with Google](./accounts.md#shared-google-sign-in) for basic
+  sign-in or select **Mail** to include Gmail. Sign-in and renewal pass through auth.sedge.sh.
+  **Advanced** lets you use your own Google registration.
 
 ![Models: sedge's default model, the chat's, and the providers, the signed-in ones first](./screenshots/desktop-models.png)
 

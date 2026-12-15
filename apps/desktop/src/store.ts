@@ -141,7 +141,7 @@ export type Stats = {
     today?: { tokens: number; cost: number; dailyTokens: number | null; dailyCost: number | null };
 };
 export type Account = {
-    googleExchange?: 'testing' | 'review';
+    googleExchange?: Provider['googleExchange'];
     name: string;
     provider: string;
     title: string;

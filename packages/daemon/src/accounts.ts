@@ -25,10 +25,14 @@ interface Stored {
     readonly refreshToken?: string;
     readonly accessToken?: string;
     readonly clientSecret?: string;
-    readonly googleExchange?: 'testing' | 'review';
+    readonly googleExchange?: Client['googleExchange'];
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+// Only a positive choice in StartSignIn uses a shared registration. An explicit
+// opt-out or unrecognized mode always leaves personal registrations available.
+const offeredExchange = () => process.env.SEDGE_GOOGLE_EXCHANGE ?? 'shared';
 
 const official = github();
 const isGitHub = (p: ProviderInfo) =>
@@ -59,8 +63,8 @@ export const signInProvider = (source: ProviderInfo): ProviderInfo => {
     if (!builtin || provider.authorize !== builtin.authorize || provider.token !== builtin.token)
         return provider;
     if (builtin.name === 'google') {
-        const mode = process.env.SEDGE_GOOGLE_EXCHANGE;
-        if (mode !== 'testing' && mode !== 'review') return provider;
+        const mode = offeredExchange();
+        if (mode !== 'shared' && mode !== 'testing' && mode !== 'review') return provider;
         // A basic Google entry advertises the review option so Mail can be selected.
         // Starting a review exchange still requires explicit mail access.
         return supportsGoogleExchange(builtin.scopes, mode) ||
@@ -147,7 +151,7 @@ export const makeAccounts = (
             if (
                 entry.googleExchange !== saved.googleExchange ||
                 (saved.googleExchange &&
-                    (process.env.SEDGE_GOOGLE_EXCHANGE !== saved.googleExchange ||
+                    (offeredExchange() !== saved.googleExchange ||
                         entry.provider !== 'google' ||
                         !supportsGoogleExchange(entry.scopes, saved.googleExchange)))
             )
@@ -172,7 +176,8 @@ export const makeAccounts = (
                         googleExchange: saved.googleExchange,
                     },
                     saved.refreshToken,
-                    scopes,
+                    // Google renews the account's grant, even if the caller only needs its address.
+                    saved.googleExchange ? entry.scopes : scopes,
                 );
                 if (tokens.refreshToken && tokens.refreshToken !== saved.refreshToken)
                     await secrets.set(
@@ -202,7 +207,7 @@ export const makeAccounts = (
     const start = (input: {
         readonly name: string;
         readonly provider: ProviderInfo;
-        readonly useGoogleExchange?: 'testing' | 'review' | undefined;
+        readonly useGoogleExchange?: Client['googleExchange'];
         readonly clientId?: string | undefined;
         readonly clientSecret?: string | undefined;
         readonly for?: ReadonlyArray<string> | undefined;

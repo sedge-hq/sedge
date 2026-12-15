@@ -89,33 +89,44 @@ describe('choosing access in a chat', () => {
             fields: [{ account: [remaining('https://www.googleapis.com/auth/calendar.readonly')] }],
         },
     ];
-    async function choose(option: number, forKinds?: string[], interactive = true, review = false) {
+    async function choose(
+        option: number,
+        forKinds?: string[],
+        interactive = true,
+        review: boolean | 'shared' | 'fresh' = false,
+    ) {
         const tools: Tool[] = [];
         const prompts: string[] = [];
         const started: unknown[] = [];
         const client = {
             Kinds: () =>
                 Effect.succeed(
-                    review
-                        ? [
-                              {
-                                  name: 'mailbox',
-                                  fields: [
-                                      {
-                                          account: [
-                                              {
-                                                  ...remaining('https://mail.google.com/'),
-                                                  googleExchange: 'review',
-                                              },
-                                          ],
-                                      },
-                                  ],
-                              },
-                          ]
-                        : installed,
+                    review === 'fresh'
+                        ? []
+                        : review
+                          ? [
+                                {
+                                    name: 'mailbox',
+                                    fields: [
+                                        {
+                                            account: [
+                                                {
+                                                    ...remaining('https://mail.google.com/'),
+                                                    googleExchange:
+                                                        review === 'shared' ? 'shared' : 'review',
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            ]
+                          : installed,
                 ),
             Accounts: () => Effect.succeed([]),
-            AccountProviders: () => Effect.succeed([google]),
+            AccountProviders: () =>
+                Effect.succeed([
+                    typeof review === 'string' ? { ...google, googleExchange: 'shared' } : google,
+                ]),
             StartSignIn: (input: unknown) => {
                 started.push(input);
                 return Effect.fail(new Error('stop before browser'));
@@ -175,6 +186,29 @@ describe('choosing access in a chat', () => {
         ]);
         expect(mail.started[0]).not.toHaveProperty('useGoogleExchange');
     });
+    it('offers shared Google sign-in and optional Mail before and after installing the connector', async () => {
+        for (const mode of ['fresh', 'shared'] as const) {
+            const basic = await choose(0, undefined, true, mode);
+            expect(basic.started).toMatchObject([
+                { provider: { scopes: ['openid', 'email'] }, useGoogleExchange: 'shared' },
+            ]);
+            expect(basic.prompts).not.toContain('permanently delete');
+            const mail = await choose(0, ['mailbox'], true, mode);
+            expect(mail.prompts).toContain('automatic renewal');
+            expect(mail.prompts).toContain('permanently delete');
+            expect(mail.prompts).toContain('model');
+            expect(mail.started).toMatchObject([
+                {
+                    provider: { scopes: ['openid', 'email', 'https://mail.google.com/'] },
+                    useGoogleExchange: 'shared',
+                    for: ['mailbox'],
+                },
+            ]);
+            expect((await choose(2, ['mailbox'], true, mode)).started).toEqual([]);
+            expect((await choose(0, ['mailbox'], false, mode)).started).toEqual([]);
+        }
+    });
+
     it('presents the full mail warning before a reviewer opts in and lets them cancel', async () => {
         const mail = await choose(0, ['mailbox'], true, true);
         expect(mail.prompts).toContain('automatic renewal');

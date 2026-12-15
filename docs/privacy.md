@@ -50,22 +50,19 @@ information with the services you choose.
 
 When you connect Google, sedge uses your email address to identify the account.
 
-- **Shared sign-in.** Only invited testers can use [auth.sedge.sh/google](https://auth.sedge.sh/google).
-  Your browser returns to sedge on your device. To complete sign-in, your device sends the code and
-  its proof key to sedge’s service on Cloudflare, which exchanges them with Google. At renewal it
-  sends the refresh token. The service can see your email address and tokens, checks that you’re
-  invited and returns the result to your device. It has no token storage or Worker request logs.
-  Cloudflare processes network details such as your IP address to deliver and rate-limit requests.
-  The invitation-only identity test cannot read mail.
-- **Gmail review.** A separate Google registration lets a designated reviewer demonstrate Mail.
-  The same service sees full Gmail tokens during sign-in and automatic renewal. These tokens can
-  read, send and permanently delete messages across the account. Choosing one folder in sedge
-  limits what the signal watches. Google still grants account-wide access. The service checks the
-  reviewer's identity and returns the tokens without storing them. The computer connects to Gmail
-  directly.
-- **Your own registration.** Sign-in and renewal go directly to Google. Use this option for Gmail.
-  sedge stores your registration details and tokens on this computer. Only the client secret and
-  tokens need the secret store. Keep these details private.
+- **Shared sign-in.** Choosing **Continue with Google** sends your sign-in code and its proof
+  key to [auth.sedge.sh](https://auth.sedge.sh/google), a service running on Cloudflare. It
+  exchanges them with Google, checks the email address and permissions, and returns the tokens
+  to your computer. During automatic renewal the service also sees your refresh token and new
+  tokens. It keeps no tokens, account records or Worker request logs. Cloudflare processes
+  network details such as your IP address to deliver and rate-limit requests.
+- **Optional Mail access.** Basic sign-in cannot read your mail. With **Mail** selected,
+  the service handles tokens that can read, send and permanently delete messages across your
+  Gmail account. Choosing a folder limits what the signal watches. Google still grants
+  account-wide access. Your computer connects directly to Gmail for mail operations.
+- **Your own registration.** Choose **Advanced** to send sign-in and renewal requests
+  directly to Google. sedge stores your registration details and tokens on this computer.
+  The client secret and tokens go in the local secret store.
 
 ### Mail access
 

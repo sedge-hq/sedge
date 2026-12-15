@@ -220,22 +220,27 @@ with fixed upstream URLs. Keep registration secrets in the Worker's encrypted bi
 - `GET /v1/google/client` supplies the public Desktop ID and allowed scopes. `POST /v1/google/token`
   handles the code with PKCE and subsequent refreshes. Both use the native client’s exchange header.
   The Worker checks the returned identity and permissions before returning tokens.
-- Set `SEDGE_GOOGLE_EXCHANGE=testing` on the daemon to offer an identity test by invitation.
-  Users must choose the service. Personal registrations always talk directly to Google.
-- The Gmail demonstration uses a separate Google project. Set `SEDGE_GOOGLE_EXCHANGE=review`
-  on an isolated daemon and supply the Worker's encrypted `GOOGLE_REVIEW_CLIENT_ID`,
-  `GOOGLE_REVIEW_CLIENT_SECRET` and `GOOGLE_REVIEWER` bindings. Only that verified account can
-  use this flow, which requires explicit mail access. Use synthetic data. Revoke the demo grant
-  and remove `GOOGLE_REVIEWER` after recording. Keep the restricted [mail permission](https://developers.google.com/workspace/gmail/api/auth/scopes)
-  closed to public use until Google completes
-  [verification](https://developers.google.com/identity/protocols/oauth2/policies).
+- The desktop and terminal ask before using the service. The `x-sedge-google-access` header
+  names `identity` or `mail` for both discovery and exchange. Only explicit Mail access
+  includes the [Gmail permission](https://developers.google.com/workspace/gmail/api/auth/scopes).
+  Personal registrations always connect directly.
+- Basic sign-in uses the production Google Desktop registration. Its runtime secrets retain their
+  original names, `GOOGLE_REVIEW_CLIENT_ID` and `GOOGLE_REVIEW_CLIENT_SECRET`. During
+  [verification](https://developers.google.com/identity/protocols/oauth2/policies),
+  `GOOGLE_MAIL_PROJECT` in `apps/auth/wrangler.jsonc` is `testing`. Google manages the test
+  audience for Mail on a separate project with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+  After approval, set the variable to `production` and deploy. Existing test grants renew
+  against their original registration until they expire.
+- Older clients with `SEDGE_GOOGLE_EXCHANGE=testing` still require the original
+  `GOOGLE_TESTER`. The legacy demonstration route (`review`) requires a separate
+  `GOOGLE_REVIEWER` secret. Leave it unset outside a review demonstration.
 
 Use Cloudflare Workers Builds with the `sedge-google-exchange` Worker, `main` branch and `apps/auth`
 root. Run `bun run typecheck && bun run test` before `bun run wrangler deploy`. Keep preview builds,
-preview URLs, Worker logs and traces off. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the
-[Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) registration and
-`GOOGLE_TESTER` to the invited address as **runtime secrets**. Keep all three out of build variables,
-logs, Git and application binaries. Tests use synthetic credentials and a local Worker runtime.
+preview URLs, Worker logs and traces off. Use
+[Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) registrations.
+Keep credentials in encrypted **runtime secrets** and out of build variables, logs, Git and
+application binaries. Tests use synthetic credentials and a local Worker runtime.
 See [Privacy](./privacy.md#google-and-gmail) for the user-facing disclosure.
 
 ### When a release becomes the latest

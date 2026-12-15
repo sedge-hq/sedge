@@ -60,6 +60,114 @@ const tokens = {
 
 afterEach(() => vi.unstubAllGlobals());
 describe('shared Google sign-in', () => {
+    it.each([
+        ['identity', 'testing', false],
+        ['mail', 'testing', true],
+        ['mail', 'production', false],
+    ] as const)(
+        'accepts a verified second account for %s with the %s Mail project',
+        async (access, project, useTest) => {
+            const config = {
+                ...env,
+                GOOGLE_REVIEW_CLIENT_ID: 'production.apps.googleusercontent.com',
+                GOOGLE_REVIEW_CLIENT_SECRET: 'production-secret',
+                GOOGLE_MAIL_PROJECT: project,
+            };
+            const id = useTest ? config.GOOGLE_CLIENT_ID : config.GOOGLE_REVIEW_CLIENT_ID;
+            const marker = { 'x-sedge-google-access': access };
+            const mail = 'https://mail.google.com/';
+            const expected = ['openid', 'email', ...(access === 'mail' ? [mail] : [])];
+            const discovery = await worker.fetch(
+                new Request(endpoint + 'client', {
+                    headers: { ...headers, ...marker },
+                }),
+                config,
+            );
+            expect(await discovery.json()).toEqual({ client_id: id, scopes: expected });
+            const upstream = vi.fn(async () =>
+                Response.json({
+                    ...tokens,
+                    scope: expected.join(' '),
+                    id_token: identity('second@example.test', true, id),
+                }),
+            );
+            vi.stubGlobal('fetch', upstream);
+            for (const form of [authorization, renewal]) {
+                const reply = await worker.fetch(
+                    request({ ...form, client_id: id }, marker),
+                    config,
+                );
+                expect(reply.status).toBe(200);
+                const body = await reply.text();
+                expect(body).toContain('expires');
+                expect(body).not.toContain('secret');
+                const other = {
+                    ...form,
+                    client_id: useTest ? config.GOOGLE_REVIEW_CLIENT_ID : env.GOOGLE_CLIENT_ID,
+                };
+                expect((await worker.fetch(request(other, marker), config)).ok).toBe(false);
+                for (const invalid of [
+                    { id_token: identity('second@example.test', false, id) },
+                    { id_token: identity('second@example.test', true, 'other') },
+                    { id_token: identity('', true, id) },
+                    { scope: access === 'mail' ? 'openid email' : 'openid email ' + mail },
+                    { scope: expected.join(' ') + ' profile' },
+                ]) {
+                    upstream.mockResolvedValueOnce(
+                        Response.json({
+                            ...tokens,
+                            scope: expected.join(' '),
+                            id_token: identity('second@example.test', true, id),
+                            ...invalid,
+                        }),
+                    );
+                    const blocked = await worker.fetch(
+                        request({ ...form, client_id: id }, marker),
+                        config,
+                    );
+                    expect(blocked.status).toBe(403);
+                    expect(await blocked.text()).not.toContain('expires');
+                }
+            }
+        },
+    );
+    it('renews existing Mail accounts with the grant’s original client after switching projects', async () => {
+        const config = {
+            ...env,
+            GOOGLE_REVIEW_CLIENT_ID: 'production.apps.googleusercontent.com',
+            GOOGLE_REVIEW_CLIENT_SECRET: 'production-secret',
+            GOOGLE_MAIL_PROJECT: 'production' as const,
+        };
+        const marker = { 'x-sedge-google-access': 'mail' };
+        const upstream = vi.fn(async (_url: string, init: RequestInit) => {
+            const data = init.body;
+            if (!(data instanceof URLSearchParams)) throw new Error('Missing Google renewal form');
+            expect(data.get('client_id')).toBe(env.GOOGLE_CLIENT_ID);
+            expect(data.get('client_secret')).toBe(env.GOOGLE_CLIENT_SECRET);
+            return Response.json({ ...tokens, scope: tokens.scope + ' https://mail.google.com/' });
+        });
+        vi.stubGlobal('fetch', upstream);
+        expect((await worker.fetch(request(authorization, marker), config)).status).toBe(400);
+        expect(
+            (await worker.fetch(request(renewal, { 'x-sedge-google-access': 'identity' }), config))
+                .status,
+        ).toBe(400);
+        expect((await worker.fetch(request(renewal, marker), config)).status).toBe(200);
+        expect(upstream).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails closed when the registration is missing or the route is ambiguous', async () => {
+        const upstream = vi.fn();
+        vi.stubGlobal('fetch', upstream);
+        for (const marker of [
+            { 'x-sedge-google-access': 'identity' },
+            { 'x-sedge-google-access': 'mail' },
+            { 'x-sedge-google-access': 'drive' },
+            { 'x-sedge-google-access': 'identity', 'x-sedge-google-review': 'mail' },
+        ])
+            expect((await worker.fetch(request(authorization, marker), env)).ok).toBe(false);
+        expect(upstream).not.toHaveBeenCalled();
+    });
     it('keeps the Gmail demo off by default and separate from identity sign-in, including renewal', async () => {
         const review = {
             ...env,
@@ -157,8 +265,9 @@ describe('shared Google sign-in', () => {
         expect(info.status).toBe(200);
         const details = await info.text();
         expect(details).toContain('href="/"');
-        expect(details).toContain('available by invitation');
-        expect(details).toContain('without giving Sedge access');
+        expect(details).toContain('Basic sign-in');
+        expect(details).toContain('permanently delete');
+        expect(html + details).not.toMatch(/by invitation/i);
         expect(html).toContain('without saving them here');
         expect(html).not.toMatch(/<script|<form|<iframe|<input|\ssrc=/i);
         for (const value of [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_TESTER])
@@ -237,7 +346,7 @@ describe('shared Google sign-in', () => {
         expect((await worker.fetch(request(), env)).status).toBe(502);
     });
 
-    it('holds the deployment to the registered tester for both grants, even if Google allows new users', async () => {
+    it('keeps the legacy test route on its original account for both grants, even if Google allows new users', async () => {
         for (const id_token of [
             undefined,
             identity('someone@else.test'),

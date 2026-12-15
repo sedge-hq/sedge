@@ -1,3 +1,4 @@
+import { GMAIL_SCOPE, canShareGoogle } from '../../../packages/core/src/account-words';
 import { featureOf, type Provider } from './oauth-words';
 
 export type Feature = { key: string; title: string; scopes: string[]; kinds: string[] };
@@ -7,7 +8,7 @@ export type Found = {
     basic?: Provider;
     features?: Feature[];
 };
-type Saved = { scopes: string[]; googleExchange?: 'testing' | 'review' };
+type Saved = { scopes: string[]; googleExchange?: Provider['googleExchange'] };
 
 type Kind = { name: string; summary: string; fields: { account?: Provider[] }[] };
 
@@ -61,6 +62,21 @@ export function mergeProviders(builtins: Provider[], kinds: Kind[]): Found[] {
                 }
                 by.set(p.name, found);
             }
+    // Mail can be connected after sign-in, even on a fresh install.
+    const google = by.get('google');
+    if (
+        google?.basic?.googleExchange === 'shared' &&
+        google.features &&
+        !google.features.some((f) => f.scopes.includes(GMAIL_SCOPE))
+    ) {
+        const scopes = [GMAIL_SCOPE];
+        google.features.push({
+            key: JSON.stringify(scopes),
+            title: 'Mail',
+            scopes,
+            kinds: ['email', 'mailbox'],
+        });
+    }
     return [...by.values()].sort(
         (a, b) => Number(b.usedBy.length > 0) - Number(a.usedBy.length > 0),
     );
@@ -81,12 +97,7 @@ export function accountRequest(found: Found, selected: readonly string[], existi
     const via =
         base.googleExchange &&
         (!existing || existing.googleExchange === base.googleExchange) &&
-        (base.googleExchange === 'review'
-            ? scopes.includes('https://mail.google.com/') &&
-              scopes.every(
-                  (scope) => base.scopes.includes(scope) || scope === 'https://mail.google.com/',
-              )
-            : scopes.every((scope) => base.scopes.includes(scope)))
+        canShareGoogle(base.googleExchange, scopes)
             ? base.googleExchange
             : undefined;
     const { googleExchange: _offer, ...provider } = base;

@@ -69,12 +69,17 @@ describe.each([{ service: microsoft, key: 'SEDGE_MICROSOFT_CLIENT_ID', host: 'lo
 );
 
 describe('the optional Google exchange', () => {
-    it.each(['testing', 'review'] as const)(
-        'pins the chosen %s route and renews from a reopened home',
-        async (mode) => {
-            vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', mode);
+    it.each([
+        ['shared', false],
+        ['shared', true],
+        ['testing', false],
+        ['review', true],
+    ] as const)(
+        'pins the chosen %s route (Mail %s) and renews from a reopened home',
+        async (mode, withMail) => {
+            vi.stubEnv('SEDGE_GOOGLE_EXCHANGE', mode === 'shared' ? undefined : mode);
             const mail = 'https://mail.google.com/';
-            const extras = mode === 'review' ? [mail] : [];
+            const extras = withMail ? [mail] : [];
             const real = fetch;
             const sent: string[] = [];
             const id = 'test.apps.googleusercontent.com';
@@ -87,6 +92,8 @@ describe('the optional Google exchange', () => {
                 if (
                     init.redirect !== 'error' ||
                     new Headers(init.headers).get('x-sedge-exchange') !== '1' ||
+                    new Headers(init.headers).get('x-sedge-google-access') !==
+                        (mode === 'shared' ? (withMail ? 'mail' : 'identity') : null) ||
                     new Headers(init.headers).get('x-sedge-google-review') !==
                         (mode === 'review' ? 'mail' : null)
                 )
@@ -132,6 +139,10 @@ describe('the optional Google exchange', () => {
             try {
                 const accounts = open();
                 const provider = signInProvider(google(extras));
+                expect(builtInAccounts().find((p) => p.name === 'google')).toMatchObject({
+                    googleExchange: mode,
+                    scopes: ['openid', 'email'],
+                });
                 const options = { name: 'home', provider, useGoogleExchange: mode } as const;
                 expect(provider.googleExchange).toBe(mode);
                 expect(
@@ -144,7 +155,11 @@ describe('the optional Google exchange', () => {
                 for (const change of [
                     { provider: { ...provider, token: 'https://other.example' } },
                     { provider: { ...provider, pkce: false } },
-                    { provider: google(mode === 'review' ? [] : [mail]) },
+                    {
+                        provider: google(
+                            mode === 'shared' ? ['profile'] : mode === 'review' ? [] : [mail],
+                        ),
+                    },
                     {
                         useGoogleExchange:
                             mode === 'testing' ? ('review' as const) : ('testing' as const),

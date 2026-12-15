@@ -1,10 +1,8 @@
 import {
-    GOOGLE_EXCHANGE_TITLE,
+    canShareGoogle,
+    GMAIL_SCOPE,
     GOOGLE_EXCHANGE_NOTICE,
-    GOOGLE_EXCHANGE_ACCESS,
     GMAIL_NOTICE,
-    GOOGLE_REVIEW_ACCESS,
-    GOOGLE_REVIEW_NOTICE,
     permissionPoints,
 } from '@sedge-hq/core';
 import { confirmChange } from './chat-permissions';
@@ -243,10 +241,22 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
             : basic
               ? undefined
               : providerFor(kinds, params.provider, params.for);
-        if (!found && !params.for?.length) {
+        // Let someone connect Google before installing Mail. An installed kind
+        // always supplies its own endpoints and requirements.
+        const beforeMail =
+            params.provider === 'google' &&
+            !!params.for?.length &&
+            params.for.every((k) => k === 'email' || k === 'mailbox') &&
+            !kinds.some((k) => params.for?.includes(k.name));
+        if (!found && (!params.for?.length || beforeMail)) {
             const defaults = await withDaemon(({ client }) => client.AccountProviders());
             const provider = defaults.find((p) => p.name === params.provider);
-            if (provider) found = { provider, kinds: [] };
+            if (provider && !beforeMail) found = { provider, kinds: [] };
+            else if (provider?.googleExchange === 'shared' && beforeMail)
+                found = {
+                    provider: { ...provider, scopes: [...provider.scopes, GMAIL_SCOPE] },
+                    kinds: params.for ?? [],
+                };
         }
         if (!found) {
             return text(
@@ -260,15 +270,12 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                   (a) => a.name === params.name,
               );
         const scopes = [...new Set([...(existing?.scopes ?? []), ...provider.scopes])];
-        const gmail = scopes.includes('https://mail.google.com/');
+        const gmail = scopes.includes(GMAIL_SCOPE);
         const canShare =
             !!provider.googleExchange &&
             !params.custom &&
             (!existing || existing.googleExchange === provider.googleExchange) &&
-            (provider.googleExchange === 'review' ? gmail : !gmail) &&
-            scopes.every(
-                (s) => s === 'openid' || s === 'email' || s === 'https://mail.google.com/',
-            );
+            canShareGoogle(provider.googleExchange, scopes);
         let useGoogleExchange = false;
         let bringClient = false;
         if (canShare) {
@@ -277,18 +284,12 @@ export const registerAccountTools = (pi: ExtensionAPI, withDaemon: WithDaemon) =
                     'Choose a Google sign-in method from an interactive chat or Connectors › Accounts.',
                     true,
                 );
-            const methods = [
-                'Use Sedge’s sign-in service',
-                'Use my own Google registration',
-                'Cancel',
-            ];
+            const methods = ['Continue with Google', 'Use my own Google registration', 'Cancel'];
             const choice = await ctx.ui.select(
                 [
-                    GOOGLE_EXCHANGE_TITLE,
-                    gmail ? GOOGLE_REVIEW_NOTICE : GOOGLE_EXCHANGE_NOTICE,
-                    gmail ? GOOGLE_REVIEW_ACCESS : GOOGLE_EXCHANGE_ACCESS,
-                    'Your own registration connects directly to Google.',
-                    'How this works · https://auth.sedge.sh/google',
+                    permissionPoints(scopes, provider.name),
+                    GOOGLE_EXCHANGE_NOTICE,
+                    ...(gmail ? [GMAIL_NOTICE] : []),
                 ].join('\n'),
                 methods,
             );
