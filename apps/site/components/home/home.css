@@ -1,43 +1,37 @@
 /* The home page's demos. Everything is the site's own colours, so both themes work; the desktop
-   window and the phone take the app's palettes (apps/desktop/src/theme.ts). */
+   window and the phone follow the page when you change themes. */
 
 .hd {
     position: relative;
-    --hd-bg: #ffffff;
+    --hd-bg: var(--color-fd-background);
     --hd-side: #eeeef0;
-    --hd-raised: #ffffff;
-    --hd-fg: #1d1d1f;
-    --hd-fg2: #5c5c64;
-    --hd-fg3: #8e8e96;
+    --hd-raised: var(--color-fd-popover);
+    --hd-fg: var(--color-fd-foreground);
+    --hd-fg2: var(--color-fd-muted-foreground);
+    --hd-fg3: #65656c;
     --hd-line: rgb(0 0 0 / 0.1);
     --hd-selected: rgb(0 0 0 / 0.07);
-    --hd-accent: #2f9a3f;
-    --hd-on-accent: #ffffff;
+    --hd-accent: var(--color-fd-primary);
+    --hd-on-accent: var(--color-fd-primary-foreground);
     --hd-held: #b98a1c;
     --hd-screen: #e6ebe4;
     --hd-in: #ffffff;
     --hd-out: #d6f5d9;
     --hd-key: rgb(80 100 84 / 0.16);
-    --hd-shadow: 0 30px 60px -24px rgb(31 35 40 / 0.35);
+    --hd-shadow: 0 30px 60px -24px rgb(29 29 31 / 0.35);
     --hd-sunken: rgb(0 0 0 / 0.05);
     --hd-line-strong: rgb(0 0 0 / 0.18);
     --hd-col: #f6f6f7;
     --hd-ground: #f3f4f3;
     --hd-dots: rgb(0 0 0 / 0.09);
     --hd-tint: rgb(47 154 63 / 0.13);
-    --hd-accent-ink: #237a31;
+    --hd-accent-ink: var(--color-fd-primary);
 }
 .dark .hd {
-    --hd-bg: #161618;
-    --hd-side: #26282a;
-    --hd-raised: #1f1f22;
-    --hd-fg: #ececee;
-    --hd-fg2: #a0a0a8;
-    --hd-fg3: #85858d;
+    --hd-side: #2b2b2d;
+    --hd-fg3: #9999a1;
     --hd-line: rgb(255 255 255 / 0.1);
     --hd-selected: rgb(255 255 255 / 0.09);
-    --hd-accent: #3fb950;
-    --hd-on-accent: #0b1f0f;
     --hd-held: #8a6d25;
     --hd-screen: #0b0f0c;
     --hd-in: #1f2421;
@@ -1356,7 +1350,7 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: #0d1117;
+    background: #161618;
     color: #3fb950;
 }
 .hd-chat-head b,

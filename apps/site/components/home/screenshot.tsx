@@ -78,8 +78,8 @@ export function Screenshot({
                     className="screenshot-loading pointer-events-none absolute inset-0 grid place-items-center"
                     role="status"
                 >
-                    <span className="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-[#121416]/90 px-4 py-2 text-sm text-white shadow-md">
-                        <Logo className="h-4 text-[#53c967]" />
+                    <span className="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-[#121214]/90 px-4 py-2 text-sm text-white shadow-md">
+                        <Logo className="h-4 text-[#3fb950]" />
                         Loading preview…
                     </span>
                 </span>

@@ -1,6 +1,8 @@
+import { systemTheme, webDark } from '../../web-theme';
+
 // This page never receives request data or bindings. Keep even the favicon local.
 const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 180">
-<path fill="#3fb950" d="M0 0h16v72h16v36h32V36H48V0h16v36h16v72h16V72h32V0h16v72h-16v36h-16v36H96v36H32v-36H16v-36H0z"/></svg>`;
+<path fill="${webDark.primary}" d="M0 0h16v72h16v36h32V36H48V0h16v36h16v72h16V72h32V0h16v72h-16v36h-16v36H96v36H32v-36H16v-36H0z"/></svg>`;
 
 export interface ServiceInfo {
     name: string;
@@ -73,54 +75,44 @@ const page = (services: ReadonlyArray<Listing>, selected?: Listing) => `<!doctyp
 <title>${selected ? escape(selected.name) + ' sign-in' : 'Account connections'} · Sedge</title>
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(mark)}">
 <style>
-:root {
-    color-scheme: light dark;
-    --bg: #fff; --ink: #1f2328; --body: #46515e; --line: #d1d9e0;
-    --green: #1a7f37; --wash: #ecf9ee; --dots: #d8e7db;
-}
-@media (prefers-color-scheme: dark) {
-    :root {
-        --bg: #0d1117; --ink: #e6edf3; --body: #abb5c1; --line: #30363d;
-        --green: #56d364; --wash: #142b1c; --dots: #243e2c;
-    }
-}
+${systemTheme}
 body {
     margin: 0; display: grid; place-items: center; min-height: 100vh; min-height: 100svh;
-    color: var(--ink); background: var(--bg); font: 1rem/1.6 system-ui, sans-serif;
+    color: var(--fg); background: var(--bg); font: 1rem/1.6 system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
 }
 body::before {
     content: ""; position: absolute; inset: 0 0 auto; height: min(20vh, 10rem); pointer-events: none;
-    background: radial-gradient(var(--dots) 1px, transparent 1.25px) center top / 16px 16px;
+    background: radial-gradient(color-mix(in srgb, var(--fg) 12%, transparent) 1px, transparent 1.25px) center top / 16px 16px;
     mask-image: linear-gradient(black, transparent);
 }
 main { position: relative; width: min(35rem, 100% - 3rem); padding: 3rem 0; }
 header, footer, .brand { display: flex; align-items: center; }
 header, footer { justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-a { color: var(--green); text-underline-offset: .22em; text-decoration-thickness: 1px; }
+a { color: var(--accent); text-underline-offset: .22em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-a:focus-visible { outline: 2px solid var(--green); outline-offset: .3rem; border-radius: 2px; }
-.brand { gap: .6rem; font-size: 1.4rem; font-weight: 720; letter-spacing: -.05em; color: var(--ink); text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: .3rem; border-radius: 2px; }
+.brand { gap: .6rem; font-size: 1.4rem; font-weight: 720; letter-spacing: -.05em; color: var(--fg); text-decoration: none; }
 .brand svg { width: 1.15rem; }
-.brand path { fill: var(--green); }
+.brand path { fill: var(--accent); }
 header a:not(.brand) { font-size: .9rem; }
 nav { margin-top: 1.8rem; }
-ul { margin: .65rem 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: .85rem; }
-li + li { border-top: 1px solid var(--line); }
-nav a { padding: .9rem 1rem; display: grid; grid-template-columns: 1.4rem 1fr 1rem; align-items: center; gap: 1rem; text-decoration: none; color: var(--body); font-size: .9rem; }
+ul { margin: .65rem 0 0; padding: 0; list-style: none; background: var(--card); border: 1px solid var(--border); border-radius: .85rem; }
+li + li { border-top: 1px solid var(--border); }
+nav a { padding: .9rem 1rem; display: grid; grid-template-columns: 1.4rem 1fr 1rem; align-items: center; gap: 1rem; text-decoration: none; color: var(--muted); font-size: .9rem; }
 li:first-child a { border-radius: .8rem .8rem 0 0; }
 li:last-child a { border-bottom-left-radius: .8rem; border-bottom-right-radius: .8rem; }
 nav a:hover, nav a:focus-visible { background: var(--wash); }
 nav strong { font-size: 1rem; }
 h1 { margin: 2.25rem 0 .8rem; font-size: clamp(1.9rem, 6vw, 2.6rem); letter-spacing: -.046em; line-height: 1.14; text-wrap: balance; }
-p { color: var(--body); margin: 0; text-wrap: pretty; }
-strong { color: var(--ink); font-weight: 600; }
+p { color: var(--muted); margin: 0; text-wrap: pretty; }
+strong { color: var(--fg); font-weight: 600; }
 section { display: grid; grid-template-columns: 1.4rem 1fr; gap: .25rem 1rem; margin-top: 1.75rem; }
-nav svg, section svg { stroke: var(--green); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; width: 100%; }
+nav svg, section svg { stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; width: 100%; }
 section svg { margin-top: .18rem; }
 h2 { font-size: 1rem; margin: 0; font-weight: 640; letter-spacing: -.015em; }
 section p { grid-column: 2; font-size: .95rem; }
-footer { border-top: 1px solid var(--line); margin-top: 2.25rem; padding-top: 1.15rem; font-size: .9rem; }
+footer { border-top: 1px solid var(--border); margin-top: 2.25rem; padding-top: 1.15rem; font-size: .9rem; }
 </style>
 </head>
 <body>

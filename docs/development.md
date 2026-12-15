@@ -158,6 +158,12 @@ bun run dev       # the site with hot reload
 bun run preview   # the built site through the Worker
 ```
 
+The website, manual, download page and sign-in service use the desktop palette in
+`apps/desktop/src/tokens.ts`. The web colors in `apps/web-theme.ts` keep links dark green on white.
+When you change the palette, update the Fumadocs variables in `apps/site/app/global.css`,
+run `bun scripts/architecture.ts` from the repository root and check both appearances.
+The site tests check the palette and text contrast.
+
 The home page uses the original captures from `docs/screenshots/`. To add a tour stop or an
 app example, list it in `apps/site/lib/previews.ts`. During `bun run dev` and `bun run build`,
 the assets step generates small inline previews and several WebP sizes. Open any picture to

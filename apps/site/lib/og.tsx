@@ -1,3 +1,4 @@
+import { webDark } from '../../web-theme';
 import { ImageResponse } from 'next/og';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,14 +9,7 @@ import { Logo, LOGO_RATIO } from '@/components/logo';
  * about, in the site's dark colours. Drawn at build time, so the site stays static files.
  */
 
-const COLORS = {
-    background: '#0d1117',
-    foreground: '#e6edf3',
-    muted: '#8b949e',
-    border: '#30363d',
-    primary: '#3fb950',
-    faint: '#16301e',
-};
+const COLORS = { ...webDark, faint: webDark.tint };
 
 const fonts = async () =>
     Promise.all(

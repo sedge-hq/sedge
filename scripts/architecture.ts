@@ -5,30 +5,23 @@
  * `bun scripts/architecture.ts`.
  */
 
+import { webDark, webLight } from '../apps/web-theme';
+
 const W = 1200;
 const H = 660;
-// sedge's colours, the same as sedge.sh and the logo (#3fb950 on dark, #1a7f37 on light).
+const theme = (web: typeof webDark, panel: string) => ({
+    ground: web.background,
+    card: web.card,
+    edge: web.border,
+    ink: web.foreground,
+    muted: web.muted,
+    accent: web.primary,
+    accentInk: web.onPrimary,
+    panel,
+});
 const THEMES = {
-    dark: {
-        ground: '#0d1117',
-        card: '#161b22',
-        edge: '#30363d',
-        ink: '#e6edf3',
-        muted: '#8b949e',
-        accent: '#3fb950',
-        accentInk: '#0d1117',
-        panel: '#ffffff',
-    },
-    light: {
-        ground: '#ffffff',
-        card: '#ffffff',
-        edge: '#d1d9e0',
-        ink: '#1f2328',
-        muted: '#59636e',
-        accent: '#1a7f37',
-        accentInk: '#ffffff',
-        panel: '#1f2328',
-    },
+    dark: theme(webDark, webLight.background),
+    light: theme(webLight, webLight.foreground),
 };
 let C = THEMES.dark;
 const parts: Array<string> = [];
