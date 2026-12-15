@@ -120,10 +120,20 @@ it.skipIf(process.platform === 'win32')(
         };
         const command = [process.execPath, join(import.meta.dirname, 'main.ts')];
         const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true });
+        // A frame can be repainted between polls. Keep the startup output too.
+        let startup = '';
+        const decoder = new TextDecoder();
         const tui = Bun.spawn(command, {
             cwd: home,
             env: { ...env, SEDGE_NO_AUTOSTART: '1' },
-            terminal: { cols: 80, rows: 24, data: (_tty, data) => term.write(data) },
+            terminal: {
+                cols: 80,
+                rows: 24,
+                data: (_tty, data) => {
+                    startup += decoder.decode(data, { stream: true });
+                    term.write(data);
+                },
+            },
         });
         const type = (keys: string) => tui.terminal!.write(keys);
         term.onData(type);
@@ -141,7 +151,8 @@ it.skipIf(process.platform === 'win32')(
             // The source process compiles pi on a cold machine. Keep the daemon
             // absent until the menu opens, regardless of how long compilation takes.
             await see('Enter get started', 45000);
-            expect(screen()).not.toContain('0.0%/0');
+            expect(startup).not.toContain('0.0%/0');
+            expect(screen()).toContain('Choose a model to start');
             type(enter);
             await see('1 of 3');
             daemon = Bun.spawn([...command, 'start', '--foreground'], {
