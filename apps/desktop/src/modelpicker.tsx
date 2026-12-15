@@ -15,7 +15,7 @@ import { modelRows, remember, modelFeatures, providerLabel, type ModelOption } f
 import { prefs, setPref, words } from './prefs';
 import { Popup } from './popup';
 import { endpoints, pi } from './store';
-import { C, R, S, SEDGE, T, z } from './theme';
+import { actionColor, C, R, S, T, z } from './theme';
 
 export type { ModelOption };
 /** Without a `detail` it's one line; `dim` sets it back. */
@@ -246,7 +246,7 @@ function Choices() {
                                 </Text>
                             </If>
                             <If when={choice()?.current === o().value}>
-                                <Text style={{ fontSize: T.ui, color: SEDGE }}>✓</Text>
+                                <Text style={{ fontSize: T.ui, color: actionColor() }}>✓</Text>
                             </If>
                         </View>
                     )}
@@ -534,7 +534,7 @@ function Models() {
                                 <Text style={{ fontSize: T.meta, color: C().fg }}>
                                     {item().current ? 'Current' : 'Show first'}
                                 </Text>
-                                <Icon name="check" size={15} color={SEDGE} />
+                                <Icon name="check" size={15} color={actionColor()} />
                             </If>
                         </View>
                     </View>

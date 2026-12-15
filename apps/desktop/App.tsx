@@ -152,6 +152,7 @@ import { Overview } from './src/screens/overview';
 import {
     addModelProvider,
     applyAppearance,
+    restoreAppearance,
     scheme,
     Settings,
     settingsQuery,
@@ -210,7 +211,7 @@ import { finding, openFinder } from './src/screens/local-models';
 import { Popup } from './src/popup';
 import { lookFor, LookSheet } from './src/look-sheet';
 import { isArchived } from './src/archive';
-import { C, R, S, SEDGE, T, z } from './src/theme';
+import { C, R, S, T, z } from './src/theme';
 
 // Every start-up step is logged (src/log.ts), and one that throws on a platform costs only itself:
 // the window still opens.
@@ -370,7 +371,10 @@ step('quit', () =>
             await daemon.call('Shutdown', { restart: false }).catch(() => undefined);
     }),
 );
-step('appearance', () => applyAppearance());
+step('appearance', () => {
+    applyAppearance();
+    void prefsLoaded.then(restoreAppearance);
+});
 // The scale, the window's size in points and (Windows) in pixels with its DPI: at start-up and
 // whenever they change, so a log says what the drawing and the clicks were working with.
 step('display log', () => logDisplay());
@@ -830,8 +834,12 @@ function Toast() {
             >
                 <Text style={{ fontSize: T.ui, color: C().bg }}>{toast()?.text ?? ''}</Text>
                 <If when={toast()?.undo}>
-                    <View role="button" onPress={() => (toast()?.undo?.(), toast.set(null))}>
-                        <Text style={{ fontSize: T.ui, fontWeight: '600', color: SEDGE }}>
+                    <View
+                        role="button"
+                        style={{ borderBottomWidth: 1, borderBottomColor: C().bg }}
+                        onPress={() => (toast()?.undo?.(), toast.set(null))}
+                    >
+                        <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().bg }}>
                             Undo
                         </Text>
                     </View>

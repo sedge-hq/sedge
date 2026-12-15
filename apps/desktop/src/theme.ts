@@ -1,8 +1,9 @@
 // One palette, one type scale, one spacing grid, all derived from one zoom factor (⌘+ / ⌘− / ⌘0).
-// Neutral greys in both appearances; sedge's green only for primary actions, focus and the user's
+// Neutral greys in both appearances, with the chosen accent for primary actions, focus and the user's
 // bubble. Every size in the app goes through `z()` (or S / R / T, which do), so zooming scales
 // text, spacing, icons and row heights together. The values themselves are in tokens.ts.
 import { colorScheme, signal } from 'nsh';
+import { ACCENTS, type Accent } from './appearance';
 import { DARK, LIGHT, RADIUS, SPACE, TYPE } from './tokens';
 
 export { DANGER, DANGER_DIM, DANGER_EDGE, SEDGE, SEDGE_DIM, SEDGE_EDGE, WARN } from './tokens';
@@ -67,6 +68,16 @@ export const T = {
         return z(TYPE.title);
     },
 };
+
+/** Selected controls follow the user's accent. Success indicators keep the theme's green. */
+export const accent = signal<Accent>('sedge');
+export const actionColor = (choice: Accent = accent()) =>
+    ACCENTS[choice][colorScheme() === 'dark' ? 'dark' : 'light'];
+
+export function actionTint(alpha: number) {
+    const rgb = parseInt(actionColor().slice(1), 16);
+    return `rgba(${rgb >> 16},${(rgb >> 8) & 255},${rgb & 255},${alpha})`;
+}
 
 /** The palette for the current appearance (reactive: reads colorScheme()). */
 export const C = () => (colorScheme() === 'dark' ? DARK : LIGHT);

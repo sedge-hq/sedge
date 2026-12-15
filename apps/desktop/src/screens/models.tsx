@@ -34,7 +34,7 @@ import { front } from '../sessions';
 import { chosenModel, splitSetting } from '../model-order';
 import { daemon, models, pi, refreshSettings } from '../store';
 import { Popup } from '../popup';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from '../theme';
+import { C, R, S, T, z, DANGER, DANGER_DIM, DANGER_EDGE } from '../theme';
 import { Button, Header, Muted, RowAction } from '../ui';
 
 export type Method = {
@@ -291,11 +291,11 @@ export function ProviderRow(props: { p: () => ModelProvider; first: () => boolea
                                 paddingHorizontal: S.xs + 2,
                                 height: z(18),
                                 borderRadius: R.round(z(18)),
-                                backgroundColor: SEDGE_DIM,
+                                backgroundColor: C().tint,
                             }}
                         >
-                            <Icon name="check" size={10} color={SEDGE} />
-                            <Text style={{ fontSize: z(10.5), color: SEDGE }}>
+                            <Icon name="check" size={10} color={C().accent} />
+                            <Text style={{ fontSize: z(10.5), color: C().accent }}>
                                 {p().signedIn?.type === 'api_key' ? 'Key configured' : 'Signed in'}
                             </Text>
                         </View>
@@ -883,7 +883,7 @@ export function Models() {
                                     <Text
                                         style={{
                                             fontSize: T.meta,
-                                            color: note()?.tone === 'error' ? DANGER : SEDGE,
+                                            color: note()?.tone === 'error' ? DANGER : C().accent,
                                         }}
                                     >
                                         {note()?.text ?? ''}

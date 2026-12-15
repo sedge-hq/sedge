@@ -13,7 +13,7 @@ import { findConnector } from './connectors';
 import { connectorSearch, highlight, linkTarget, sectionsOf, snippet } from '../manual-words';
 import { key, prefs, setPref } from '../prefs';
 import { openExternal, sedgeRun } from '../run';
-import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
+import { actionColor, C, R, S, T, z, DANGER } from '../theme';
 import { Button, Header, Muted } from '../ui';
 import { chooseOption } from '../modelpicker';
 
@@ -407,7 +407,7 @@ function Reading() {
                     <If when={p().prev}>
                         <View role="link" onPress={() => void readPart(p().prev!.id)}>
                             <Text style={{ fontSize: T.meta, color: C().fg3 }}>Previous</Text>
-                            <Text style={{ fontSize: T.ui, color: SEDGE }}>
+                            <Text style={{ fontSize: T.ui, color: actionColor() }}>
                                 {`← ${p().prev?.title ?? ''}`}
                             </Text>
                         </View>
@@ -421,7 +421,7 @@ function Reading() {
                             style={{ alignItems: 'flex-end' }}
                         >
                             <Text style={{ fontSize: T.meta, color: C().fg3 }}>Next</Text>
-                            <Text style={{ fontSize: T.ui, color: SEDGE }}>
+                            <Text style={{ fontSize: T.ui, color: actionColor() }}>
                                 {`${p().next?.title ?? ''} →`}
                             </Text>
                         </View>

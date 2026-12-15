@@ -51,7 +51,7 @@ import {
     type KindInfo,
 } from '../store';
 import { Popup } from '../popup';
-import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
+import { C, R, S, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 import { Sprout } from '../sprout';
 import { startChat } from './chat';
@@ -622,7 +622,7 @@ export function ConnectForm() {
                         style={{
                             fontSize: T.ui,
                             fontFamily: 'monospace',
-                            color: SEDGE,
+                            color: C().accent,
                             userSelect: 'text',
                         }}
                     >

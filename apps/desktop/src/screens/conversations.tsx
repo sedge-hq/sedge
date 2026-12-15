@@ -40,7 +40,7 @@ import { chooseLook } from '../look-sheet';
 /** The agent a conversation is with (sedge for its own), for its emoji and colour. */
 const agentOf = (thread: string) => agents().find((a) => a.name === ownerOf(thread));
 import { screen, selectedThread as selected } from '../shell';
-import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
+import { actionColor, C, R, S, T, z, DANGER } from '../theme';
 import { Button, Chip, Composer, Header, IconButton, Suggestions, tip } from '../ui';
 import { suggestionsFor } from '../suggestions';
 import { words } from '../prefs';
@@ -226,7 +226,7 @@ function LineView(props: { line: () => Line }) {
                         <View
                             style={{
                                 maxWidth: '82%',
-                                backgroundColor: SEDGE,
+                                backgroundColor: actionColor(),
                                 borderRadius: R.lg,
                                 paddingHorizontal: S.lg,
                                 paddingVertical: S.sm + 2,
@@ -262,7 +262,7 @@ function LineView(props: { line: () => Line }) {
                     }}
                 >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-                        <Icon name={l().icon} size={14} color={SEDGE} />
+                        <Icon name={l().icon} size={14} color={actionColor()} />
                         <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
                             {l().title}
                         </Text>

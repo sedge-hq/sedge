@@ -1,15 +1,15 @@
-import { DARK, LIGHT, SEDGE } from './desktop/src/tokens';
+import { DARK, LIGHT } from './desktop/src/tokens';
 
-// The app's surfaces and type, plus a dark green for readable links on white.
+// Follow the app's surfaces, type and action colors in each appearance.
 export const webDark = {
     background: DARK.bg,
     foreground: DARK.fg,
     muted: DARK.fg2,
     card: DARK.raised,
     border: '#323235',
-    primary: SEDGE,
+    primary: DARK.accent,
     onPrimary: DARK.onAccent,
-    tint: '#1d3021',
+    tint: DARK.tint,
 };
 export const webLight = {
     background: LIGHT.bg,
@@ -17,9 +17,9 @@ export const webLight = {
     muted: LIGHT.fg2,
     card: LIGHT.sunken,
     border: '#dedee2',
-    primary: '#1a7f37',
+    primary: LIGHT.accent,
     onPrimary: LIGHT.onAccent,
-    tint: '#eaf7ec',
+    tint: LIGHT.tint,
 };
 
 // The download and sign-in Workers return standalone pages with no stylesheet request.

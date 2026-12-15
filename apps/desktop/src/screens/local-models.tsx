@@ -38,7 +38,7 @@ import { openExternal } from '../run';
 import { front } from '../sessions';
 import { daemon, models, refreshSettings } from '../store';
 import { chatsSignedIn } from '../tabs';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER } from '../theme';
+import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 import { words } from '../prefs';
 
@@ -394,7 +394,7 @@ export function openFinder(text = '') {
 }
 
 const FIT_COLOR: Record<Fit, () => string> = {
-    good: () => SEDGE,
+    good: () => C().accent,
     tight: () => '#d29922',
     slow: () => '#d29922',
     no: () => RED,
@@ -408,7 +408,7 @@ function FitPill(props: { fit: () => Fit }) {
                 paddingHorizontal: S.sm,
                 borderRadius: R.round(z(20)),
                 justifyContent: 'center',
-                backgroundColor: props.fit() === 'good' ? SEDGE_DIM : C().sunken,
+                backgroundColor: props.fit() === 'good' ? C().tint : C().sunken,
             }}
         >
             <Text style={{ fontSize: z(11), color: FIT_COLOR[props.fit()]() }}>
@@ -478,7 +478,7 @@ function HereRow(props: { m: () => Here; first: () => boolean }) {
                                 />
                             }
                         >
-                            <Text style={{ fontSize: T.meta, color: SEDGE }}>
+                            <Text style={{ fontSize: T.meta, color: C().accent }}>
                                 sedge's default model
                             </Text>
                         </If>
@@ -645,7 +645,9 @@ function HitRow(props: { m: () => Match; first: () => boolean }) {
                     <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
                         <Name text={() => hit().name} />
                         <If when={recommended()} else={<FitPill fit={() => choice().fit} />}>
-                            <Text style={{ fontSize: T.meta, color: SEDGE, fontWeight: '600' }}>
+                            <Text
+                                style={{ fontSize: T.meta, color: C().accent, fontWeight: '600' }}
+                            >
                                 Best fit
                             </Text>
                         </If>

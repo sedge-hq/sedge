@@ -41,7 +41,7 @@ import {
 import { whyFailed } from '../plain';
 import { Popup } from '../popup';
 import { showToast } from '../chatmeta';
-import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
+import { C, R, S, T, z, DANGER } from '../theme';
 import { Button, Header, Muted, tip } from '../ui';
 import { addAccount, addServiceAccount } from '../accounts';
 import { accountFor } from '../connect-words';
@@ -397,7 +397,7 @@ function StateDot(props: { state?: Item['state'] }) {
                         borderRadius: R.round(z(6)),
                         backgroundColor:
                             props.state === 'Connected'
-                                ? SEDGE
+                                ? C().accent
                                 : props.state === 'Failed' || props.state === 'Needs attention'
                                   ? DANGER
                                   : C().fg3,

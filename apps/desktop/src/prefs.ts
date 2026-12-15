@@ -1,5 +1,6 @@
 // The app's own preferences (not sedge's config): one JSON file in the app's folder, read once at
 // start and written whenever one changes.
+import type { Appearance } from './appearance';
 import { readJson, writeJson } from './json-file';
 import { signal } from 'nsh';
 import { config } from './config';
@@ -7,6 +8,7 @@ import { keyLabel, platformWords } from './platform';
 
 export type Prefs = {
     zoom?: number;
+    appearance?: Appearance;
     /** What Return does while sedge is working; ⌘↩ (Ctrl+↩) does the other. */
     enterWhileBusy?: 'queue' | 'steer';
     /** Folders opened as projects, most recent first. */
