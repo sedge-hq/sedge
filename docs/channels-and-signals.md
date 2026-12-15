@@ -323,12 +323,16 @@ The desktop app, terminal and agent use the same kinds. The short package name `
 means `@sedge-hq/web`. A package can provide several kinds. Adding one connection only
 turns on the one you set up.
 
+You can search the **Manual** for a task like `printer online`. Open a result and
+choose **Show in Connectors**. The manual also includes channels and signals you
+haven't installed yet.
+
 ### Channels
 
 | From Connectors | Kind         | What you can do                                              | Package                                                                     |
 | --------------- | ------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------- |
 | Telegram        | `telegram`   | Chat with your bot and approve requests from your phone.     | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
-| Slack           | `slack`      | Talk to sedge privately in your workspace.                   | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Slack           | `slack`      | Chat on Slack in a private conversation with your bot.       | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
 | WhatsApp        | `whatsapp`   | Send yourself a message or choose who can reach sedge.       | [`whatsapp`](https://github.com/sedge-hq/sedge/blob/main/packages/whatsapp) |
 | iMessage        | `imessage`   | Use Messages on your Mac to talk to sedge.                   | [`imessage`](https://github.com/sedge-hq/sedge/blob/main/packages/imessage) |
 | Discord         | `discord`    | Message your bot privately and respond to approvals.         | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
@@ -343,22 +347,22 @@ turns on the one you set up.
 
 | From Connectors      | Kind                 | What you can do                                             | Package                                                                     |
 | -------------------- | -------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Price or value       | `web-value`          | Follow a price, stock level or number on a website.         | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Price or value       | `web-value`          | Watch for a price drop or a change in stock on a website.   | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Calendar changes     | `calendar-changes`   | Know when plans move, appear or get cancelled.              | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
 | Incoming email       | `mailbox`            | Watch an inbox, folder or Gmail label for new mail.         | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
 | Weather forecast     | `weather`            | Get a heads-up about rain, snow, heat or cold.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Files in a folder    | `files`              | Notice when files appear, change or disappear.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | GitHub releases      | `github-release`     | Follow new versions of an app or library.                   | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
 | Calendar reminders   | `calendar`           | Get a daily agenda or a reminder before a meeting.          | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
-| News feed            | `feed`               | Keep up with new posts from a site or blog.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| News feed            | `feed`               | Follow new posts in an RSS, Atom or JSON feed.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Bluesky              | `bluesky`            | Follow a public profile or posts about a topic.             | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Web page             | `web-page`           | Watch a page for new text, listings or announcements.       | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Website availability | `uptime`             | Get an alert when a site goes down or comes back online.    | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Website availability | `uptime`             | Get an alert when a site goes down or comes back up.        | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Service outages      | `statuspage`         | Follow incidents and recoveries on a public Statuspage.     | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Live stream          | `stream`             | Follow live events from a feed or home server.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Webhook              | `webhook`            | Receive notifications sent to a local web address.          | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | Telegram posts       | `telegram-posts`     | Watch a Telegram group or channel for new posts.            | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
-| Slack channel        | `slack-channel`      | Follow a channel or a single thread from its Slack link.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Slack channel        | `slack-channel`      | Watch a Slack channel or follow one thread from its link.   | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
 | Slack activity       | `slack-activity`     | Follow app mentions, replies, reactions, pins and edits.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
 | Discord channel      | `discord-channel`    | Follow new messages in a server’s text channel.             | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
 | Matrix room          | `matrix-room`        | Watch new messages in an unencrypted room.                  | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
@@ -371,7 +375,7 @@ turns on the one you set up.
 | MCP server           | `mcp`                | Follow changes in a tool’s results or a resource.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | Shell command        | `command`            | Watch a command’s output or follow a log.                   | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | This computer        | `system`             | Watch battery, disk space, running apps or network changes. | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Device presence      | `presence`           | Notice a device joining or leaving the network.             | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Device presence      | `presence`           | See when a printer or other device comes online or leaves.  | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | Home Assistant       | `home-assistant`     | Watch a light, door or sensor at home.                      | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | MQTT                 | `mqtt`               | Follow readings and messages from your smart home.          | [`mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt)         |
 | Scanner uploads      | `ftp`                | Receive files from a device using passive FTP.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
@@ -494,7 +498,7 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
 - For a **printer**, **AirPlay** or **Google Cast** device, search for it by type.
   In **Device type**, choose the service and enter its exact Bonjour name, which can
   differ from the name displayed in an app. Choose **Secure printer** for IPPS.
-  This sends the name to the local network. Use a network you trust. The watch checks
+  This sends the name to the local network using multicast DNS (mDNS). Use a network you trust. The watch checks
   whether that service is available without connecting to it. The first check sets
   a starting point. A sleeping device or blocked multicast can look like an absence.
 - **This computer** (`system`) lets you watch just one type of change. For example,

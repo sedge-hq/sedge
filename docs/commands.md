@@ -34,7 +34,9 @@ lists them.
 ### The manual
 
 sedge carries these docs inside it, cut into parts: each section, and each setting, command and
-tool. `sedge manual throttle` (or any words: `sedge manual too many events from a signal`) prints
+tool. Search by task with `sedge manual price drop` to find the matching connector
+even before you install its package. `sedge manual throttle` (or any words like
+`sedge manual too many events from a signal`) prints
 the parts that match best, best first, each with an id; `sedge manual <id>` prints one in full, and
 `sedge manual` alone lists them all. The agents look things up in the same parts with their
 `manual` tool, which also knows the channels and signals you've installed.

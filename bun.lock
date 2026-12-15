@@ -137,6 +137,7 @@
       "name": "@sedge-hq/core",
       "version": "0.0.0",
       "dependencies": {
+        "@sedge-hq/protocol": "workspace:*",
         "effect": "4.2.0",
         "node-html-markdown": "2.0.0",
       },

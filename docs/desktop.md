@@ -186,7 +186,9 @@ particular agent. **Agents** lists what each one does, with **Chat** and **Manag
   connections with a problem first, and the latest events.
 - **Manual** opens where you left off. Choose **On this page** to jump to a section
   or return to the top. On longer pages you can type a few words to filter the headings.
-  Press `/` or Ctrl/⌘F to search across the manual. The pages include screenshots and code
+  Press `/` or Ctrl/⌘F to search across the manual. Try `low battery`, press Enter, then
+  choose **Show in Connectors** to see the matching signal. You decide whether to set it up.
+  The pages include screenshots and code
   you can copy. Agents can read the same pages with the manual tool or `sedge manual`.
 
 ![A project chat in progress with routine steps folded and elapsed time above the message box](./screenshots/desktop-working.png)
@@ -201,7 +203,7 @@ particular agent. **Agents** lists what each one does, with **Chat** and **Manag
 
 ![Search Connectors by task or browse private chats, alerts and connections in use](./screenshots/desktop-connectors.png)
 
-![The manual with navigation, a section picker and the open page](./screenshots/desktop-manual.png)
+![A low battery search in the manual with a shortcut to the matching signal](./screenshots/desktop-manual.png)
 
 ## Tabs
 

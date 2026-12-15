@@ -670,6 +670,11 @@ function eventFor(k: OfficialKind, terms: string[]) {
     return indexed(k).events.get(phrase.join(' '));
 }
 
+/** The event a complete task would select, even before its package is installed. */
+export function suggestedEvent(kind: OfficialKind, query: string) {
+    return eventFor(kind, task(words(query)));
+}
+
 /** Only preselect a listed option offered by the installed official connector.
  * Partial searches, general browsing and existing watches keep their own settings. */
 export function suggestedSettings(
@@ -678,7 +683,7 @@ export function suggestedSettings(
 ): Record<string, string> {
     const own = officialKind(kind.name);
     if (!query || !own?.events || kind.origin !== '@sedge-hq/' + own.package) return {};
-    const event = eventFor(own, task(words(query)));
+    const event = suggestedEvent(own, query);
     const field = kind.fields.find((f) => f.name === 'events' && !f.secret);
     return event && field?.choices?.includes(event) ? { events: event } : {};
 }
@@ -713,6 +718,42 @@ export function searchConnectors(query: string, type?: OfficialKind['type']) {
         })
         .sort((a, b) => a.rank - b.rank)
         .map((row) => row.k);
+}
+
+// A single keyword can have another meaning in the manual (apps, charge, terminal).
+// Only take over the ranking for unambiguous short queries and full names.
+const standalone = new Set([
+    'airplay',
+    'airprint',
+    'atom',
+    'battery',
+    'bonjour',
+    'chromecast',
+    'forecast',
+    'ipps',
+    'mdns',
+    'printer',
+    'rain',
+    'rss',
+    'snow',
+    'temperature',
+]);
+
+/** The manual also covers non-connector topics. Keep broad or partial searches there,
+ * but take a specific service, task or event to the same setup as Connectors. */
+export function connectorTopic(query: string) {
+    const q = query.trim().toLowerCase();
+    const [first, second] = searchConnectors(q);
+    if (!first) return;
+    if (first.name === q || first.title.toLowerCase() === q) return first;
+    const tokens = words(q);
+    const terms = task(tokens);
+    if (!terms.length) return;
+    if (tokens.length === 1 && !standalone.has(q)) return;
+    if (eventFor(first, terms)) return first;
+    const entry = indexed(first);
+    if (!terms.every((t) => entry.text.includes(t))) return;
+    if (!second || terms.some((t) => entry.title.includes(t))) return first;
 }
 
 /** Keep the terminal useful offline, including the short name that installs each result. */

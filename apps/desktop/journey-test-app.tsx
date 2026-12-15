@@ -3,6 +3,7 @@
 import { mount, signal, Text, View } from 'nsh';
 import { Window } from 'nsh/desktop';
 import { accountSheet, AccountSheet, addServiceAccount } from './src/accounts';
+import { ConnectorHint } from './src/screens/manual';
 import { Connectors, connectorsTab } from './src/screens/connectors';
 import { connectForm, ConnectForm } from './src/screens/connect-form';
 import { accountProviders, kinds } from './src/store';
@@ -58,6 +59,71 @@ const agent = (name: string) => {
     selectedThread.set('agent:' + name);
     screen.set('conversations');
 };
+function directory(from: 'manual' | 'connectors') {
+    kinds.set([
+        {
+            name: 'system',
+            type: 'signal',
+            origin: '@sedge-hq/local',
+            summary: 'This computer',
+            fields: [
+                {
+                    name: 'events',
+                    optional: true,
+                    secret: false,
+                    choices: ['Low battery', 'App changes', 'Network changes'],
+                    description: 'Watch one event or combine alerts.',
+                },
+                {
+                    name: 'apps',
+                    optional: true,
+                    secret: false,
+                    input: 'list',
+                    description: 'Apps to watch',
+                },
+                {
+                    name: 'battery',
+                    optional: true,
+                    secret: false,
+                    input: 'number',
+                    description: 'Battery percentage',
+                },
+                {
+                    name: 'network',
+                    optional: true,
+                    secret: false,
+                    input: 'flag',
+                    description: 'Follow network changes',
+                },
+            ],
+        },
+        {
+            name: 'weather',
+            origin: '@sedge-hq/web',
+            summary: 'Weather forecast',
+            type: 'signal',
+            fields: [
+                {
+                    name: 'location',
+                    description: 'A town’s latitude and longitude',
+                    secret: false,
+                    optional: false,
+                },
+                {
+                    name: 'hours',
+                    description: 'Hours ahead',
+                    secret: false,
+                    optional: true,
+                    input: 'number',
+                },
+            ],
+        },
+    ]);
+    connectorsTab.set('Signals');
+
+    screen.set(from);
+    page.set('directory');
+}
 function Journey() {
     return (
         <View style={{ flex: 1 }}>
@@ -91,77 +157,8 @@ function Journey() {
                 <Button label="Add a helper" onPress={() => askNewAgent()} />
                 <NewAgentSheet />
                 <View style={{ flexDirection: 'row' }}>
-                    <Button
-                        label="Find a signal"
-                        onPress={() => {
-                            kinds.set([
-                                {
-                                    name: 'system',
-                                    type: 'signal',
-                                    origin: '@sedge-hq/local',
-                                    summary: 'This computer',
-                                    fields: [
-                                        {
-                                            name: 'events',
-                                            optional: true,
-                                            secret: false,
-                                            choices: [
-                                                'Low battery',
-                                                'App changes',
-                                                'Network changes',
-                                            ],
-                                            description: 'Watch one event or combine alerts.',
-                                        },
-                                        {
-                                            name: 'apps',
-                                            optional: true,
-                                            secret: false,
-                                            input: 'list',
-                                            description: 'Apps to watch',
-                                        },
-                                        {
-                                            name: 'battery',
-                                            optional: true,
-                                            secret: false,
-                                            input: 'number',
-                                            description: 'Battery percentage',
-                                        },
-                                        {
-                                            name: 'network',
-                                            optional: true,
-                                            secret: false,
-                                            input: 'flag',
-                                            description: 'Follow network changes',
-                                        },
-                                    ],
-                                },
-                                {
-                                    name: 'weather',
-                                    origin: '@sedge-hq/web',
-                                    summary: 'Weather forecast',
-                                    type: 'signal',
-                                    fields: [
-                                        {
-                                            name: 'location',
-                                            description: 'A town’s latitude and longitude',
-                                            secret: false,
-                                            optional: false,
-                                        },
-                                        {
-                                            name: 'hours',
-                                            description: 'Hours ahead',
-                                            secret: false,
-                                            optional: true,
-                                            input: 'number',
-                                        },
-                                    ],
-                                },
-                            ]);
-                            connectorsTab.set('Signals');
-                            screen.set('connectors');
-                            page.set('directory');
-                        }}
-                    />
+                    <Button label="Find a signal" onPress={() => directory('connectors')} />
+                    <Button label="Signal help" onPress={() => directory('manual')} />
                     <Button label="Set up server" onPress={() => page.set('server')} />
                 </View>
                 <Button
@@ -456,7 +453,9 @@ function Journey() {
                 />
             </If>
             <If when={page() === 'directory'}>
-                <Connectors />
+                <If when={screen() === 'manual'} else={<Connectors />}>
+                    <ConnectorHint name="system" words="low battery" />
+                </If>
                 <If when={!!connectForm()}>
                     <ConnectForm />
                 </If>

@@ -3,6 +3,7 @@ export {
     OFFICIAL_KINDS,
     connectorStatus,
     settingLabel,
+    suggestedEvent,
     officialKind,
     searchConnectors,
     type OfficialKind,

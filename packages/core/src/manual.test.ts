@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { OFFICIAL_KINDS } from '@sedge-hq/protocol/connector-catalog';
 import { describe, expect, it } from 'vitest';
 import {
     answerManual,
@@ -75,6 +76,43 @@ describe('the manual', () => {
         expect(ids('dailyCost')).toContain('configuration#limits/limits.dailycost');
         expect(ids('SEDGE_HOME')[0]).toBe('configuration#environment-variables/sedge_home');
         expect(ids('when').length).toBeGreaterThan(0);
+    });
+
+    it('puts a whole task in a heading ahead of pages about individual words', () => {
+        expect(ids('local models')[0]).toBe('models#chat-offline-with-a-local-model');
+        expect(ids('offline')[0]).toBe('models#chat-offline-with-a-local-model');
+        expect(ids('Google login')[0]).toBe('accounts#shared-google-sign-in');
+        expect(ids('Microsoft account')[0]).toBe('accounts#microsoft');
+        expect(ids('GitHub login')[0]).toBe('accounts#github');
+        expect(ids('authorize GitHub')[0]).toBe('accounts#github');
+        expect(ids('Slack login')[0]).toBe('accounts#slack');
+    });
+
+    it('opens the command row when a search starts with a slash, including grouped commands', () => {
+        expect(ids('/connectors')[0]).toBe('commands#in-the-tui/connectors-words');
+        expect(ids('/connectors').some((id) => id.includes('#channels/'))).toBe(false);
+        expect(ids('/login')[0]).toBe('desktop#commands-in-the-app/settings');
+        expect(ids('/model')[0]).toBe('desktop#commands-in-the-app/model');
+    });
+
+    it('can open every official connector by name from the bundled manual', () => {
+        const parts = manualParts();
+        for (const kind of OFFICIAL_KINDS) {
+            const [first] = searchManual(parts, kind.name, 1);
+            expect(findPart(parts, first!.id)?.connector, kind.name).toBe(kind.name);
+        }
+    });
+
+    it.each([
+        ['price drop', 'web-value'],
+        ['RSS', 'feed'],
+        ['printer online', 'presence'],
+        ['rain', 'weather'],
+        ['Slack thread', 'slack-channel'],
+    ])('finds the setup for %s before any connector is installed', (words, kind) => {
+        const first = ids(words)[0]!;
+        expect(first).toBe('channels-and-signals#signals-by-task/' + kind);
+        expect(answerManual(manualParts(), { read: [first] })).toContain('/connectors ' + kind);
     });
 
     it('reads a section with its subsections, and links as ids it can read next', () => {
