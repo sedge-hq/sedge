@@ -1,0 +1,58 @@
+scripts/publish-connectors.ts
+  s_67cd6580727af5::t_6d6884aefd387e 1-30
+  s_67cd6580727af5::t_a15c6573f4e7b6 31-39
+.changeset/README.md
+  s_67cd6580727af5::t_523b8c299bb431 3-5
+.github/actions/windows-signing/action.yml
+  s_67cd6580727af5::t_cae277088bb325 1-26
+scripts/windows-sign.ts
+  s_67cd6580727af5::t_560c59d9fda265 91,94,105
+  s_67cd6580727af5::t_46ad7a3bf220f3 78
+  s_67cd6580727af5::t_171417465b42d0 1,3-77,79-90,93,95-104,106-111,113-114
+  s_67cd6580727af5::t_1148b3845565ea 2,92,112
+.github/actions/windows-signing/configure.ps1
+  s_67cd6580727af5::t_4cb99f18a191b0 1-46
+scripts/compile-cli.ts
+  s_67cd6580727af5::t_171417465b42d0 4,6-30
+  s_67cd6580727af5::t_a96af3466a787f 1-3,5,31
+apps/desktop/scripts/installer-check.ts
+  s_67cd6580727af5::t_171417465b42d0 12,79-84
+docs/configuration.md
+  s_67cd6580727af5::t_43b9e2851b6450 228-234
+scripts/build.ts
+  s_67cd6580727af5::t_1001a85bdde7c8 9-10
+  s_67cd6580727af5::t_171417465b42d0 90-93
+.github/workflows/release.yml
+  s_67cd6580727af5::t_a822abf977fe7e 85-86,88-131,136,158-162,176-178,188,199,263-274,349
+apps/cli/src/publish-connectors.test.ts
+  s_67cd6580727af5::t_802b6c32cb9176 1-4,10-24
+  s_67cd6580727af5::t_50eb9312fbd430 5-9
+apps/desktop/scripts/package.ts
+  s_67cd6580727af5::t_171417465b42d0 19,275-282,297,304
+.github/workflows/desktop.yml
+  s_67cd6580727af5::t_7f1507ca38d5bc 14-15
+apps/desktop/installer/sedge.iss
+  s_67cd6580727af5::t_fb9421d98aae7b 45-48
+apps/desktop/test/windows-sign.test.ts
+  s_67cd6580727af5::t_278d4565969545 1-48
+docs/development.md
+  s_67cd6580727af5::t_e9e10f5ac448e1 188-190,267-298
+scripts/release.ts
+  s_67cd6580727af5::t_eba8621f85bddc 4,15,102,115-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8707b2fc439b978f66184bb82961d8034d9625bf",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
