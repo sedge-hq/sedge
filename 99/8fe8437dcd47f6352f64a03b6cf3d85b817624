@@ -1,0 +1,19 @@
+packages/discord/src/discord.test.ts
+  s_67cd6580727af5::t_1b5431a034f532 33,50,125,459,462-465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "998fe8437dcd47f6352f64a03b6cf3d85b817624",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
