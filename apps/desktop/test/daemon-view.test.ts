@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daemonView, viewWords } from '../src/daemon-view';
+import { daemonProblem, daemonView, startupProblem, viewWords } from '../src/daemon-view';
 
 const status = {
     info: { version: '0.17.4', startedAt: Date.UTC(2026, 0, 1, 16, 38) },
@@ -52,6 +52,58 @@ describe('the sedge in the background card', () => {
         expect(
             viewWords(daemonView({ ...base, connection: 'offline', starting: 2 })).detail,
         ).toMatch(/try 2/);
+    });
+
+    it('keeps waiting for the first status from a connected service', () => {
+        const words = viewWords(daemonView({ ...base, connection: 'connected' }));
+        expect(words.title).toBe('Starting…');
+        expect(words.actions).toEqual([]);
+    });
+
+    it('explains a slow start even with the stack trace from an earlier release', () => {
+        const stdout = [
+            '[01:42:27.044] ERROR (#1): DaemonUnavailable: The daemon did not start; see /home/logs/daemon.log',
+            '    at <anonymous> (/$bunfs/root/sedge:19297:7345)',
+            '    at Effect.fn (definition) (/$bunfs/root/sedge:19394:1180)',
+        ].join('\r\n');
+        for (const result of [
+            { code: 1, stderr: '', stdout },
+            { code: 1, stderr: 'sedge: No response yet. Check /home/logs/daemon.log.', stdout: '' },
+            { code: null, stderr: '', stdout: '' },
+        ]) {
+            const stop = { at: Date.now(), ...startupProblem(result) };
+            const words = viewWords(
+                daemonView({ ...base, connection: 'offline', origin: 'failed', stop }),
+            );
+            expect(words.title).toBe('No response yet');
+            expect(words.dot).toBe('busy');
+            expect(words.startLabel).toBe('Try again');
+            expect(words.detail).toContain('reconnect automatically');
+            expect(words.detail).not.toMatch(/Effect|bunfs|at <anonymous>/);
+        }
+    });
+
+    it('shows the cause of a failure and never a bare stack frame', () => {
+        const frame = '    at Effect.fn (definition) (/$bunfs/root/sedge:19394:1180)';
+        expect(
+            daemonProblem(
+                '[01:42:00.000] INFO (#1): starting\n[01:42:01.000] ERROR (#1): Error: database is locked\n' +
+                    frame,
+            ),
+        ).toBe('database is locked');
+        expect(
+            startupProblem({
+                code: 1,
+                stderr: 'sedge: Invalid JSON. Check config.json.',
+                stdout: frame,
+            }),
+        ).toEqual({
+            reason: 'failed',
+            detail: 'Invalid JSON. Check config.json.',
+        });
+        expect(startupProblem({ code: 1, stderr: frame, stdout: '' }).detail).toContain(
+            'daemon.log',
+        );
     });
 
     it('names a sedge from the terminal or from login', () => {

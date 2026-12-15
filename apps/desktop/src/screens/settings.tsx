@@ -53,6 +53,7 @@ import {
     type ModelProvider,
 } from './models';
 import {
+    daemonNow,
     daemonWords,
     originWords,
     restartNow,
@@ -1030,7 +1031,11 @@ function settings(): Setting[] {
                 <View style={{ flexDirection: 'row', gap: S.sm }}>
                     <If when={daemonWords().actions.includes('start')}>
                         <RowAction
-                            label={busy() === 'start' ? 'Starting…' : 'Start'}
+                            label={
+                                busy() === 'start'
+                                    ? 'Starting…'
+                                    : (daemonWords().startLabel ?? 'Start')
+                            }
                             disabled={!!busy()}
                             tooltip={busy() ? 'Already starting' : undefined}
                             onPress={() => act('start', startNow)}
@@ -1058,7 +1063,10 @@ function settings(): Setting[] {
         {
             section: 'sedge in the background',
             title: 'Where it comes from',
-            detail: `${originWords()} The app and the sedge command share it: chats, agents, memory and channels.`,
+            detail:
+                daemonNow().state === 'running'
+                    ? `${originWords()} The app and terminal share chats, agents, memory and channels.`
+                    : 'The app and terminal use the same background service.',
             keywords: 'bundled cli terminal daemon',
         },
         {

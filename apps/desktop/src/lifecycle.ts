@@ -6,9 +6,16 @@
 // installs it: on macOS and Linux it writes the launchd job into its throwaway home, where nothing
 // loads it, and on Windows it only logs.
 import fs from 'fs/promises';
-import { effect, signal } from 'nsh';
+import { effect, signal, untracked } from 'nsh';
 import { config } from './config';
-import { daemonView, viewWords, type Stop } from './daemon-view';
+import {
+    daemonProblem,
+    daemonView,
+    noReply,
+    startupProblem,
+    viewWords,
+    type Stop,
+} from './daemon-view';
 import { prefs, setPref } from './prefs';
 import { run, sedgeRun } from './run';
 import { daemon, status } from './store';
@@ -88,6 +95,9 @@ export const daemonNow = () =>
         starting: starting(),
     });
 export const daemonWords = () => viewWords(daemonNow());
+const ready = () => daemon.status() === 'connected' && !!status();
+// A reply, timeout or recovery scheduled for an old connection must not change the next one.
+let generation = 0;
 
 /** The end of sedge's own log, where a start that failed or a crash says why. */
 async function logTail(lines = 12) {
@@ -96,13 +106,28 @@ async function logTail(lines = 12) {
     return { file, tail: text.trimEnd().split('\n').slice(-lines).join('\n') };
 }
 
+function reportStartProblem(problem: ReturnType<typeof startupProblem>) {
+    // A reply can arrive even after the launcher timed out.
+    if (ready() || stoppedOnPurpose) return;
+    console.warn(`daemon: ${problem.detail}`);
+    starting.set(0);
+    const detail = problem.detail.replaceAll(config.sedgeHome + config.sep, '');
+    lastError.set(detail);
+    stopInfo.set({ at: Date.now(), reason: problem.reason, detail });
+    origin.set('failed');
+}
+
 /** Starts the sedge inside the app (`sedge start`), logging the command and how it ended. */
-async function startDaemon(why: string, attempt = 1): Promise<boolean> {
+async function startDaemon(why: string, attempt = 1) {
+    if (starting() || ready()) return;
+    const mine = ++generation;
     starting.set(attempt);
     origin.set('starting');
+    if (daemon.status() === 'connected') return waitForStatus();
     const command = [config.sedge.command, ...config.sedge.prefix, 'start'].join(' ');
     console.log(`daemon: starting (${why}, try ${attempt}): ${command}`);
-    const r = await sedgeRun(['start'], 60_000).catch((e) => ({
+    // Allow for the command's socket and handshake deadlines, plus launch time.
+    const r = await sedgeRun(['start']).catch((e) => ({
         code: 1,
         stdout: '',
         stderr: String(e),
@@ -111,40 +136,28 @@ async function startDaemon(why: string, attempt = 1): Promise<boolean> {
     console.log(
         `daemon: start exited ${r.code}${pid ? ` (pid ${pid})` : ''}${r.stderr.trim() ? `; stderr: ${r.stderr.trim().slice(-600)}` : ''}`,
     );
-    if (r.code !== 0 || !pid) {
-        const reason = (r.stderr || r.stdout).trim().split('\n').pop() || "it didn't say why";
-        const log = await logTail();
-        console.warn(`daemon: didn't start; the end of ${log.file}:\n${log.tail || '(empty)'}`);
-        starting.set(0);
-        origin.set('failed');
-        lastError.set(reason);
-        stopInfo.set({ at: Date.now(), reason: 'failed', detail: reason });
-        return false;
+    if (mine !== generation) return;
+    if (r.code === 0 && pid) {
+        setPref('daemonPid', pid);
+        // In a dev build, Status can arrive before the command identifies the process it started.
+        if (status()?.info.pid === pid && origin() === 'command') origin.set('app');
     }
-    setPref('daemonPid', pid);
-    const up = await until(() => daemon.status() === 'connected' && !!status(), 15_000);
-    starting.set(0);
-    if (!up) {
-        const log = await logTail();
-        console.warn(`daemon: started but never answered; the end of ${log.file}:\n${log.tail}`);
-        origin.set('failed');
-        stopInfo.set({
-            at: Date.now(),
-            reason: 'failed',
-            detail: `it never answered (see ${log.file})`,
-        });
-        return false;
-    }
-    stopInfo.set(null);
-    await classify();
-    return true;
+    if (!starting() || stoppedOnPurpose) return;
+    if ((r.code !== 0 || !pid) && daemon.status() !== 'connected')
+        return reportStartProblem(startupProblem(r));
+    await waitForStatus();
+}
+
+async function waitForStatus() {
+    const mine = generation;
+    if (!(await until(() => ready() || mine !== generation, 30_000))) reportStartProblem(noReply);
 }
 
 /** Uses a sedge that is already running, or starts the app's own. */
 export async function ensureDaemon() {
     void detectLogin();
     watchDaemon();
-    if (await until(() => daemon.status() === 'connected' && !!status(), 3000)) return classify();
+    if (await until(() => daemon.status() === 'connected', 3000)) return waitForStatus();
     await startDaemon('none was running at launch');
 }
 
@@ -164,6 +177,21 @@ function watchDaemon() {
     watching = true;
     let was = daemon.status();
     let healthy: ReturnType<typeof setTimeout> | undefined;
+    // A late first Status is just as authoritative as one that arrived during 'sedge start'.
+    // Classify once per connection, not on every refresh of the dashboard.
+    let answered: number | undefined;
+    effect(() => {
+        const pid = daemon.status() === 'connected' ? status()?.info.pid : undefined;
+        if (pid === answered) return;
+        answered = pid;
+        if (!pid) return;
+        restartingUntil = 0;
+        stoppedOnPurpose = false;
+        starting.set(0);
+        lastError.set(null);
+        stopInfo.set(null);
+        void untracked(classify);
+    });
     effect(() => {
         const now = daemon.status();
         if (now === was) return;
@@ -177,15 +205,28 @@ function watchDaemon() {
         }
         if (before !== 'connected' || now !== 'offline') return;
         clearTimeout(healthy);
+        const mine = ++generation;
+        starting.set(0);
+        status.set(null);
         if (stoppedOnPurpose) {
             console.log('daemon: stopped on purpose');
             stopInfo.set({ at: Date.now(), reason: 'by-you' });
             origin.set('none');
             return;
         }
-        if (Date.now() < restartingUntil) return console.log('daemon: restarting itself');
+        if (Date.now() < restartingUntil) {
+            console.log('daemon: restarting itself');
+            origin.set('starting');
+            void until(() => ready() || mine !== generation, restartingUntil - Date.now()).then(
+                (up) => {
+                    if (!up) reportStartProblem(noReply);
+                },
+            );
+            return;
+        }
         void logTail().then(({ file, tail }) => {
-            const last = tail.split('\n').filter(Boolean).pop();
+            if (mine !== generation || daemon.status() === 'connected' || stoppedOnPurpose) return;
+            const last = daemonProblem(tail);
             console.warn(`daemon: went away by itself; the end of ${file}:\n${tail || '(empty)'}`);
             stopInfo.set({ at: Date.now(), reason: 'crashed', detail: last });
             origin.set('none');
@@ -194,7 +235,7 @@ function watchDaemon() {
             const attempt = ++recoveries;
             setTimeout(
                 () => {
-                    if (daemon.status() !== 'connected' && !stoppedOnPurpose)
+                    if (mine === generation && daemon.status() !== 'connected' && !stoppedOnPurpose)
                         void startDaemon('it went away', attempt + 1);
                 },
                 attempt === 1 ? 3000 : 15_000,
@@ -236,6 +277,7 @@ export const stoppingWithTheApp = () => {
 async function classify() {
     const info = status()?.info;
     const service = await serviceLoaded();
+    if (!ready() || status()?.info.pid !== info?.pid) return;
     if (
         !config.dev &&
         !changingLogin() &&
@@ -303,7 +345,10 @@ export const originWords = () =>
         launchd: 'Started at login; the app uses that one.',
         none: 'Not running.',
         starting: 'Starting sedge…',
-        failed: `Couldn't start: ${lastError() ?? 'unknown error'}`,
+        failed:
+            stopInfo()?.reason === 'timeout'
+                ? 'Waiting for sedge to respond.'
+                : `Couldn't start: ${lastError() ?? 'unknown error'}`,
     })[origin()];
 
 /**
@@ -333,17 +378,17 @@ export async function setStartAtLogin(on: boolean, replace = false) {
             return;
         }
         restartingUntil = Date.now() + 60_000;
-        const result = await sedgeRun(on ? ['start', '--service'] : ['stop'], 60_000);
+        const result = await sedgeRun(on ? ['start', '--service'] : ['stop']);
         if (result.code !== 0)
             throw new Error(
-                (result.stderr || result.stdout).trim().split('\n').filter(Boolean)[0] ||
+                daemonProblem(result.stderr) ??
+                    daemonProblem(result.stdout) ??
                     'Could not change start at login.',
             );
         setPref('startAtLogin', on);
         if (!on) await startDaemon('start at login turned off');
         else {
-            await until(() => daemon.status() === 'connected' && !!status(), 15_000);
-            await classify();
+            await waitForStatus();
         }
     } catch (error) {
         if (daemon.status() === 'offline' && !stoppedOnPurpose)

@@ -1,9 +1,10 @@
 import { BunSocket } from '@effect/platform-bun';
 import { compareVersions, isDevBuild, type SedgePaths, VERSION } from '@sedge-hq/core';
-import { startDaemon } from '@sedge-hq/daemon';
+import { daemonLog, startDaemon } from '@sedge-hq/daemon';
 import { type DaemonInfo, PROTOCOL, SedgeRpcs } from '@sedge-hq/protocol';
 import { Context, Effect, Layer, Schema } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
+import { stat } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 
 export class DaemonUnavailable extends Schema.TaggedError<DaemonUnavailable>()(
@@ -30,17 +31,75 @@ export const isListening = (paths: SedgePaths) =>
         return Effect.sync(() => socket.destroy());
     });
 
+// Starting after an update (including the handoff from the old process) can take longer
+// than stopping. The TUI waits here off its startup path, just like the start command.
 const waitUntil = (paths: SedgePaths, listening: boolean) =>
     Effect.gen(function* () {
-        for (let i = 0; i < 100; i++) {
-            if ((yield* isListening(paths)) === listening) return true;
-            yield* Effect.sleep('100 millis');
-        }
-        return false;
-    });
+        while ((yield* isListening(paths)) !== listening) yield* Effect.sleep('100 millis');
+        return true;
+    }).pipe(
+        Effect.timeoutOrElse({
+            duration: listening ? '60 seconds' : '10 seconds',
+            orElse: () => Effect.succeed(false),
+        }),
+    );
 
 const makeClient = RpcClient.make(SedgeRpcs);
 export type Client = Effect.Success<typeof makeClient>;
+
+const noResponse = (paths: SedgePaths) =>
+    new DaemonUnavailable({ message: `No response yet. Check ${daemonLog(paths)}.` });
+
+// A failed start can release the lock before the first socket probe. Only look for errors
+// written by this launch, including when the daemon rotated the log. Never echo log contents.
+const launchFailure = async (paths: SedgePaths) => {
+    const log = daemonLog(paths);
+    const before = await stat(log).catch(() => undefined);
+    return async () => {
+        if (await Bun.file(paths.lock).exists()) return;
+        const now = await stat(log).catch(() => undefined);
+        if (!now) return;
+        const offset = before?.ino === now.ino ? before.size : 0;
+        if (now.size <= offset) return;
+        const tail = await Bun.file(log)
+            .slice(Math.max(offset, now.size - 16384), now.size)
+            .text()
+            .catch(() => '');
+        const error = /^\[[\d:.]+\] (?:ERROR|FATAL) \(#\d+\): (.*)$/m.exec(tail)?.[1];
+        if (!error) return;
+        if (error.startsWith('SyntaxError: JSON Parse'))
+            return `Invalid JSON. Check ${paths.config} and ${log}.`;
+        if (/\bENOSPC\b/.test(error))
+            return 'Out of disk space. Free some space and start sedge again.';
+        return `The service exited during startup. Check ${log}.`;
+    };
+};
+
+/** Allow a slow start, but don't make someone wait a minute for an error we already have. */
+export const startAndWait = <A, E, R>(paths: SedgePaths, launch: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+        const failure = yield* Effect.promise(() => launchFailure(paths));
+        const result = yield* launch;
+        const exited = Effect.gen(function* () {
+            while (true) {
+                yield* Effect.sleep('1 second');
+                const message = yield* Effect.promise(failure);
+                if (message) return yield* new DaemonUnavailable({ message });
+            }
+        });
+        if (!(yield* Effect.raceFirst(waitUntil(paths, true), exited)))
+            return yield* noResponse(paths);
+        return result;
+    });
+
+// The socket can open before the daemon can answer a request.
+const hello = (client: Client, paths: SedgePaths) =>
+    client.Hello().pipe(
+        Effect.timeoutOrElse({
+            duration: '30 seconds',
+            orElse: () => Effect.fail(noResponse(paths)),
+        }),
+    );
 
 export class Daemon extends Context.Service<
     Daemon,
@@ -51,7 +110,9 @@ export class Daemon extends Context.Service<
 const connect = (paths: SedgePaths) =>
     Effect.gen(function* () {
         const protocol = yield* Layer.build(
-            RpcClient.layerProtocolSocket().pipe(
+            // Give Hello its full deadline before a missed ping can turn a slow start
+            // into a generic socket read error. Pings still go out every five seconds.
+            RpcClient.layerProtocolSocket({ pingTimeout: '35 seconds' }).pipe(
                 Layer.provide(RpcSerialization.layerNdjson),
                 Layer.provide(BunSocket.layerNet({ path: paths.socket })),
             ),
@@ -98,16 +159,11 @@ export const DaemonLive = (
                 if (!options.autostart) {
                     return yield* new DaemonUnavailable({ message: 'The daemon is not running.' });
                 }
-                yield* startDaemon(paths);
-                if (!(yield* waitUntil(paths, true))) {
-                    return yield* new DaemonUnavailable({
-                        message: `The daemon did not start; see ${paths.logs}/daemon.log`,
-                    });
-                }
+                yield* startAndWait(paths, startDaemon(paths));
             }
 
             let client = yield* connect(paths);
-            let info = yield* client.Hello();
+            let info = yield* hello(client, paths);
 
             const fit = daemonFor({ version: VERSION, protocol: PROTOCOL }, info, isDevBuild);
             if (options.replace !== false && fit === 'too new') {
@@ -119,14 +175,17 @@ export const DaemonLive = (
                 // SEDGE_NO_AUTOSTART: someone else runs the daemon (the desktop app, for its chat), so
                 // it restarts itself rather than becoming a child of this process.
                 const itself = !!process.env.SEDGE_NO_AUTOSTART;
-                yield* client.Shutdown({ restart: itself });
-                if (!itself) yield* startDaemon(paths, { SEDGE_REPLACES_PID: String(info.pid) });
-                yield* waitUntil(paths, false);
-                if (!(yield* waitUntil(paths, true))) {
-                    return yield* new DaemonUnavailable({ message: 'The daemon did not restart.' });
-                }
+                yield* startAndWait(
+                    paths,
+                    Effect.gen(function* () {
+                        yield* client.Shutdown({ restart: itself });
+                        if (!itself)
+                            yield* startDaemon(paths, { SEDGE_REPLACES_PID: String(info.pid) });
+                        yield* waitUntil(paths, false);
+                    }),
+                );
                 client = yield* connect(paths);
-                info = yield* client.Hello();
+                info = yield* hello(client, paths);
             }
 
             return Daemon.of({ client, info });

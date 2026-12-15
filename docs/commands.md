@@ -31,6 +31,10 @@ Every command takes `--help` (`sedge dash --help`, `sedge install --help`). The 
 take the agent's options (`--model`, `--continue`, `--resume`, `--thinking`, …); `sedge pi --help`
 lists them.
 
+`sedge start` waits up to a minute for the background service to open its socket, then up to
+30 seconds for a reply. If it reports **No response yet**, the service may still be starting.
+Run `sedge doctor` to check its status or see `~/.sedge/logs/daemon.log` for details.
+
 The [Linux desktop installer](./desktop.md#linux) also accepts `./install.sh --system` for an
 administrator-managed installation. Add `--uninstall` to remove that copy.
 

@@ -15,7 +15,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { Daemon, DaemonLive, isListening, waitUntil } from './client';
+import { Daemon, DaemonLive, isListening, startAndWait, waitUntil } from './client';
 import { loadPi } from './load-pi';
 import { OFFICIAL, connectorList, packageSpec } from '@sedge-hq/protocol';
 import { isSedgeHome } from './sedge-home';
@@ -167,9 +167,11 @@ const start = Command.make(
                 });
                 yield* waitUntil(paths, false);
             }
-            const file = yield* installService(paths).pipe(
-                Effect.tap(() => waitUntil(paths, true)),
-                Effect.tapError(() => (wasRunning ? startDaemon(paths) : Effect.void)),
+            const file = yield* startAndWait(
+                paths,
+                installService(paths).pipe(
+                    Effect.tapError(() => (wasRunning ? startDaemon(paths) : Effect.void)),
+                ),
             );
             return yield* Console.log(`Installed ${file}; sedge now starts at login.`);
         }
@@ -652,6 +654,7 @@ export const runSedgeCommand = () =>
             pi,
         ]),
         Command.run({ version: VERSION }),
+        Effect.catchTag('DaemonUnavailable', (error) => refuse(`sedge: ${error.message}`)),
         Effect.provide(BunServices.layer),
         BunRuntime.runMain,
     );

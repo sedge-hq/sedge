@@ -25,6 +25,7 @@ const plist = (job: {
     readonly argv: ReadonlyArray<string>;
     readonly env: Readonly<Record<string, string>>;
     readonly keepAlive: boolean;
+    readonly interactive: boolean;
     readonly log: string;
 }) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -44,7 +45,7 @@ ${Object.entries(job.env)
     )
     .join('\n')}
     </dict>
-    <key>RunAtLoad</key><true/>
+    ${job.interactive ? '<key>ProcessType</key><string>Interactive</string>\n    ' : ''}<key>RunAtLoad</key><true/>
     <key>KeepAlive</key><${job.keepAlive}/>
     <key>StandardOutPath</key><string>${escapeXml(job.log)}</string>
     <key>StandardErrorPath</key><string>${escapeXml(job.log)}</string>
@@ -55,7 +56,9 @@ ${Object.entries(job.env)
 /** Where a daemon that runs in the background writes what it says. */
 export const daemonLog = (paths: SedgePaths) => join(paths.logs, 'daemon.log');
 
-export const launchdPlist = (paths: SedgePaths) =>
+// The desktop waits for replies over a Unix socket. launchd throttles ordinary jobs under
+// load, and its Adaptive class can only see XPC requests. Keep terminal services unchanged.
+export const launchdPlist = (paths: SedgePaths, fromApp = false) =>
     plist({
         label: LABEL,
         argv: selfCommand('start', '--foreground'),
@@ -65,6 +68,7 @@ export const launchdPlist = (paths: SedgePaths) =>
             PATH: process.env.PATH ?? '/usr/bin:/bin',
         },
         keepAlive: true,
+        interactive: fromApp,
         log: daemonLog(paths),
     });
 
@@ -133,6 +137,7 @@ export const startOnce = (paths: SedgePaths, env: Readonly<Record<string, string
             argv: selfCommand('start', '--foreground'),
             env: jobEnv(env),
             keepAlive: false,
+            interactive: true,
             log: daemonLog(paths),
         });
         return yield* Effect.promise(() => writeFile(file, job, { mode: 0o600 })).pipe(
@@ -249,9 +254,9 @@ export const installService = (paths: SedgePaths) =>
                 mkdir(join(homedir(), 'Library', 'LaunchAgents'), { recursive: true }),
             );
             yield* sh(['launchctl', 'unload', file]);
-            yield* Effect.promise(() => writeFile(file, launchdPlist(paths)));
-            yield* sh(['launchctl', 'enable', `${domain()}/${LABEL}`]);
             const fromApp = process.env.SEDGE_INSTALLED_BY === 'desktop';
+            yield* Effect.promise(() => writeFile(file, launchdPlist(paths, fromApp)));
+            yield* sh(['launchctl', 'enable', `${domain()}/${LABEL}`]);
             if (!fromApp || !(yield* loadAsHelper(file, LABEL)))
                 yield* sh(['launchctl', 'load', '-w', file]);
             return file;

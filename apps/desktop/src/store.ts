@@ -307,21 +307,23 @@ const refreshListeners: Array<() => Promise<void>> = [];
 export const onRefresh = (listener: () => Promise<void>) => refreshListeners.push(listener);
 
 export async function refresh() {
+    // Status is enough to know the service is up. A slow connector or a failed Inbox read
+    // must not make the desktop start another copy of a daemon that already answered.
+    const live = daemon.call<DaemonStatus>('Status').then((s) => status.set(s));
     for (const listener of refreshListeners) void listener().catch(() => undefined);
     const started = Date.now();
     try {
-        const [a, i, o, c, s] = await Promise.all([
+        const [a, i, o, c] = await Promise.all([
             daemon.call<AgentInfo[]>('Agents'),
             daemon.call<InboxEntry[]>('Inbox', { agent: null, limit: 300 }),
             daemon.call<OutboxEntry[]>('Outbox', { agent: null, limit: 300 }),
             daemon.call<ConnectionInfo[]>('Connections'),
-            daemon.call<DaemonStatus>('Status'),
+            live,
         ]);
         agents.set(a);
         inbox.set(i);
         outbox.set(o);
         connections.set(c);
-        status.set(s);
         lastRefreshMs.set(Date.now() - started);
     } catch (error) {
         daemon.error.set(String(error));
