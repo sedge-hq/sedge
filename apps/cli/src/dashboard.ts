@@ -125,7 +125,7 @@ const loadRows = async (
         );
         const items = inboxActivity(events, messages, request.limit);
         return items.map((item) => ({
-            line: `${paint.dim(when(item.createdAt))}  ${paint.bold(owner(item.thread).padEnd(10))} ${status(itemStatus(item).padEnd(7))} ${paint.muted(item.source.padEnd(10))} ${item.label ? `${paint.accent(`[${item.label}]`)} ` : ''}${oneLine(item.prompt)}`,
+            line: `${paint.dim(when(item.createdAt))}  ${paint.bold(owner(item.thread).padEnd(10))} ${status(itemStatus(item).padEnd(7))} ${paint.muted(item.source.padEnd(10))} ${item.label ? `${paint.accent(`[${item.label}]`)} ` : ''}${oneLine('preview' in item ? item.preview : item.prompt)}`,
             detail: [
                 item.status === 'alert'
                     ? `${paint.dim('Alert from')} ${item.source} · ${when(item.createdAt)}`

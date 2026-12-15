@@ -23,6 +23,9 @@ export function inboxActivity<T extends { readonly createdAt: number }>(
                       thread: m.thread,
                       source: m.alert,
                       prompt: m.alertSummary ? m.text + '\nEvent · ' + m.alertSummary : m.text,
+                      // Lead with what changed. The user may have written the same
+                      // alert for an outage and recovery, and short rows truncate it.
+                      preview: m.alertSummary ? m.alertSummary + ' · ' + m.text : m.text,
                       status: 'alert',
                       createdAt: m.createdAt,
                       finishedAt: null,

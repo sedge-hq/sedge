@@ -3,6 +3,7 @@ import { connect } from 'node:net';
 import { checkDevice, device } from './device';
 
 const operations = { coil: 1, discrete: 2, holding: 3, input: 4 } as const;
+const formats = ['uint16', 'int16', 'uint32', 'int32', 'float32'] as const;
 const settings = {
     host: field.text('The private IPv4 address or .local name of your meter or sensor.'),
     address: field.number(
@@ -10,7 +11,7 @@ const settings = {
     ),
     addresses: field.optional(
         field.list(
-            'Up to eight more addresses on this device with the same settings. Separate them with commas. You can name each reading, like Kitchen=5, Patio=8.',
+            'Add up to 31 readings, separated by commas. They inherit the settings below unless you specify their own, like Kitchen=5, Patio=8 input int16 scale=0.1.',
         ),
     ),
     kind: field.optional(
@@ -21,7 +22,7 @@ const settings = {
     ),
     format: field.optional(
         field.oneOf(
-            ['uint16', 'int16', 'uint32', 'int32', 'float32'],
+            [...formats],
             'Number format from the device manual. Defaults to an unsigned 16-bit number.',
         ),
     ),
@@ -141,36 +142,80 @@ export async function readValue(s: Reading, signal: AbortSignal) {
     return Number(value.toPrecision(12));
 }
 
-function measurements(s: Reading) {
-    const points: Array<{ address: number; label?: string }> = [{ address: s.address }];
-    if ((s.addresses?.length ?? 0) > 8) throw new Error('Add at most eight more readings.');
-    for (const item of s.addresses ?? []) {
-        const match = /^(?:([^=,]{1,48})=)?(\d{1,5})$/u.exec(item.trim());
-        if (!match || (match[1] && !match[1].trim()))
-            throw new Error('Use a zero-based address like 5, or give it a label like Kitchen=5.');
-        const address = Number(match[2]);
-        if (points.some((p) => p.address === address))
-            throw new Error('Use each address only once.');
-        points.push({ address, ...(match[1] ? { label: match[1].trim() } : {}) });
+/** Each extra point inherits the form's settings. A label and overrides are optional.
+ * For example, "Kitchen=5 input int16 scale=0.1 change=0.5, Front door=8 coil". */
+function extraReading(s: Reading, raw: string) {
+    const item = raw.trim();
+    const match = /^(?:(?!\d+\s+[a-zA-Z]+=)([^=,]{1,48})=\s*)?(\d{1,5})(?:\s+(.+))?$/u.exec(item);
+    if (!match || (match[1] && !match[1].trim()))
+        throw new Error('Use a zero-based address like 5, or give it a label like Kitchen=5.');
+    const point = { ...s, address: Number(match[2]) };
+    const seen = new Set<string>();
+    function claim(option: string) {
+        if (seen.has(option)) throw new Error('Set ' + option + ' only once per reading.');
+        seen.add(option);
     }
-    return points.map(({ address, label }) => {
-        const point = { ...s, address };
-        reading(point);
+    for (const option of match[3]?.split(/\s+/) ?? []) {
+        const kind = Object.keys(operations).find((k) => k === option);
+        const format = formats.find((f) => f === option);
+        const number = /^(scale|change)=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/i.exec(
+            option,
+        );
+        if (kind) {
+            claim('kind');
+            point.kind = kind as keyof typeof operations;
+        } else if (format) {
+            claim('format');
+            point.format = format;
+        } else if (option === 'swap' || option === 'noswap') {
+            claim('swap');
+            point.swap = option === 'swap';
+        } else if (number) {
+            const key = number[1]!.toLowerCase();
+            claim(key);
+            if (key === 'scale') point.scale = Number(number[2]);
+            else point.change = Number(number[2]);
+        } else
+            throw new Error(
+                'Unknown reading option. Try Kitchen=5 input int16 scale=0.1 change=0.5.',
+            );
+    }
+    if ((point.kind === 'coil' || point.kind === 'discrete') && [...seen].some((k) => k !== 'kind'))
+        throw new Error('A coil or discrete input is on or off. Leave out its number options.');
+    return { point, label: match[1]?.trim() };
+}
+
+function measurements(s: Reading) {
+    if ((s.addresses?.length ?? 0) > 31) throw new Error('Add at most 31 more readings.');
+    const points = [
+        { point: s, label: undefined },
+        ...(s.addresses ?? []).map((item) => extraReading(s, item)),
+    ];
+    const keys = new Set<string>();
+    const labels = new Set<string>();
+    return points.map(({ point, label }) => {
+        const { op, address } = reading(point);
+        const key = op + '/' + address;
+        if (keys.has(key)) throw new Error('Use each address only once per kind of reading.');
+        keys.add(key);
+        const fallback = points.some((p) => p.point !== point && p.point.address === address)
+            ? (point.kind ?? 'holding') + ' ' + address
+            : 'Address ' + address;
+        const name = label ?? (points.length === 1 ? 'Meter reading' : fallback);
+        if (labels.has(name.toLowerCase())) throw new Error('Give each reading a different name.');
+        labels.add(name.toLowerCase());
+        // Leave the signature compatible with single and same-format groups.
         const signature = JSON.stringify([
-            s.host,
-            s.port,
-            s.unit,
+            point.host,
+            point.port,
+            point.unit,
             address,
-            s.kind,
-            s.format,
-            s.swap,
-            s.scale,
+            point.kind,
+            point.format,
+            point.swap,
+            point.scale,
         ]);
-        return {
-            point,
-            signature,
-            label: label ?? (points.length === 1 ? 'Meter reading' : 'Address ' + address),
-        };
+        return { point, signature, label: name };
     });
 }
 
@@ -182,7 +227,6 @@ export default defineSignal({
     settings,
     validate: measurements,
     async *watch(s, kit) {
-        const change = s.change ?? 0;
         const points = measurements(s);
         let saved = await kit.memo.get('reading');
         // Older versions saved a single measurement. Reordering or relabelling readings
@@ -218,14 +262,14 @@ export default defineSignal({
                     previous === value ||
                     (typeof previous === 'number' &&
                         typeof value === 'number' &&
-                        Number(Math.abs(value - previous).toPrecision(12)) < change)
+                        Number(Math.abs(value - previous).toPrecision(12)) < (point.change ?? 0))
                 )
                     continue;
                 if (previous !== undefined)
                     yield {
                         text: label + ' changed from ' + previous + ' to ' + value + '.',
                         details: {
-                            kind: s.kind ?? 'holding',
+                            kind: point.kind ?? 'holding',
                             address: point.address,
                             value,
                             previous,
@@ -240,7 +284,16 @@ export default defineSignal({
                 await kit.memo.set('reading', next);
                 saved = next;
             }
-            kit.status([...failures, ...latest].join(' · '));
+            if (points.length <= 4) kit.status([...failures, ...latest].join(' · '));
+            else
+                kit.status(
+                    latest.length +
+                        ' of ' +
+                        points.length +
+                        ' readings available' +
+                        (failures.length ? ' · ' + failures[0] : ''),
+                );
+
             await kit.sleep(1000 * Math.max(2, s.seconds ?? 30));
         }
     },

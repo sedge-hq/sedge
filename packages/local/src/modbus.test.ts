@@ -143,8 +143,97 @@ it('keeps each named reading independent across reordering and a failed reading'
 
 it('validates all additional readings before making a connection', () => {
     const point = { host: 'meter.local', address: 1, format: 'float32' };
+    expect(
+        modbus.check({ ...point, addresses: ['Outlet=1 coil', 'Room=65535 int16'] }),
+    ).toBeUndefined();
+    expect(modbus.check({ ...point, addresses: ['Outlet=1 coil int16'] })).toContain('on or off');
+    expect(modbus.check({ ...point, addresses: ['Outlet=2 scale=0'] })).toContain('nonzero');
+    expect(modbus.check({ ...point, addresses: ['Room=2 scale=0.1 scale=0.2'] })).toContain(
+        'only once',
+    );
+    expect(modbus.check({ ...point, addresses: ['Room=2 change=-1'] })).toContain('minimum change');
+    expect(modbus.check({ ...point, addresses: ['Room=2 float'] })).toContain('Unknown reading');
+    expect(modbus.check({ ...point, addresses: ['Room=2', 'room=8'] })).toContain('different name');
     expect(modbus.check({ ...point, addresses: ['Kitchen=65535'] })).toContain('zero-based');
     expect(modbus.check({ ...point, addresses: ['A=001'] })).toContain('only once');
     expect(modbus.check({ ...point, addresses: ['not a number'] })).toContain('zero-based');
-    expect(modbus.check({ ...point, addresses: Array(9).fill('4') })).toContain('at most');
+    expect(modbus.check({ ...point, addresses: Array(32).fill('4') })).toContain('at most');
+});
+
+it('uses each reading’s own kind, representation, scale and threshold on one device', async () => {
+    const meter = await fakeMeter();
+    const h = testHost();
+    const sample = async () => {
+        h.statuses.length = 0;
+        const watch = modbus.start(
+            {
+                ...meter.point,
+                change: 20,
+                addresses: [
+                    'Patio=9 input int16 scale=0.1 change=0.5',
+                    'Light=5 coil',
+                    'Roof=8 float32 swap change=1',
+                ],
+            },
+            h.host,
+        );
+        try {
+            await h.until(() => h.statuses.some((text) => text.includes('Roof ')));
+        } finally {
+            await watch.stop();
+        }
+    };
+    try {
+        meter.answer([3, 2, 0, 10]);
+        meter.answer([4, 2, 255, 211], 9);
+        meter.answer([1, 1, 0], 5);
+        meter.answer([3, 4, 0, 0, 65, 72], 8);
+        await sample();
+        expect(h.events).toEqual([]);
+        meter.answer([3, 2, 0, 11]);
+        meter.answer([4, 2, 255, 215], 9);
+        meter.answer([1, 1, 1], 5);
+        meter.answer([3, 4, 0, 0, 65, 88], 8);
+        await sample();
+        meter.answer([4, 2, 255, 216], 9);
+        await sample();
+        expect(h.events.map((e) => e.details)).toEqual([
+            { kind: 'coil', address: 5, label: 'Light', previous: false, value: true },
+            { kind: 'holding', address: 8, label: 'Roof', previous: 12.5, value: 13.5 },
+            { kind: 'input', address: 9, label: 'Patio', previous: -4.5, value: -4 },
+        ]);
+    } finally {
+        meter.close();
+    }
+});
+
+it('tracks separate baselines up to the last of 32 readings without flooding the status line', async () => {
+    const meter = await fakeMeter();
+    const h = testHost();
+    const sample = async () => {
+        h.statuses.length = 0;
+        const watch = modbus.start(
+            {
+                ...meter.point,
+                addresses: Array.from({ length: 31 }, (_, i) => 'Reading ' + i + '=' + i),
+            },
+            h.host,
+        );
+        try {
+            await h.until(() => h.statuses.includes('32 of 32 readings available'));
+        } finally {
+            await watch.stop();
+        }
+    };
+    try {
+        meter.answer([3, 2, 0, 10]);
+        await sample();
+        meter.answer([3, 2, 0, 20], 30);
+        await sample();
+        expect(h.events.map((e) => e.details)).toEqual([
+            { kind: 'holding', label: 'Reading 30', address: 30, previous: 10, value: 20 },
+        ]);
+    } finally {
+        meter.close();
+    }
 });

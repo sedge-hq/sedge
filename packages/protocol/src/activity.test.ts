@@ -49,6 +49,10 @@ describe('the user inbox', () => {
             'Check the shop\nEvent · Back online',
             'Check the shop\nEvent · Site unavailable',
         ]);
+        expect(activity.map((row) => row.preview)).toEqual([
+            'Back online · Check the shop',
+            'Site unavailable · Check the shop',
+        ]);
         expect(updates.map((row) => row.text)).toEqual(['Check the shop', 'Check the shop']);
     });
     it('keeps the newest message visible when the activity list fills up', () => {

@@ -3,6 +3,7 @@ import { deliveries } from '@sedge-hq/kit/listener';
 import { DEFAULT_API } from './api';
 import type { Envelope } from './slack';
 import { listen } from './socket';
+import { activityChannel } from './target';
 
 const groups = [
     'All activity',
@@ -159,7 +160,7 @@ export const activitySignal = (api = DEFAULT_API) =>
             'live Slack messages, app mentions, replies, reactions, edits, pins and membership changes',
         settings: {
             channel: field.text(
-                'The ID at the bottom of About in Slack. Invite your bot to this channel.',
+                'Paste a Slack channel link or ID. Invite your bot to this channel.',
             ),
             appToken: secret(
                 'The app-level token (xapp-…) for a Slack app with Socket Mode and the event subscriptions you choose. Use the same app token as your Slack chat in Sedge.',
@@ -189,10 +190,10 @@ export const activitySignal = (api = DEFAULT_API) =>
                 !['All activity', 'Slash command'].includes(settings.events)
             )
                 throw new Error('Choose Slash command or All activity to watch this command.');
-            if (!/^[CG][A-Z0-9]+$/.test(settings.channel))
-                throw new Error('Choose a Slack channel ID starting with C or G.');
+            activityChannel(settings.channel);
         },
-        async *watch(settings, kit) {
+        async *watch(input, kit) {
+            const settings = { ...input, channel: activityChannel(input.channel) };
             const controller = new AbortController();
             const signal = AbortSignal.any([kit.signal, controller.signal]);
             const queue = deliveries<Happening>(signal, 128);

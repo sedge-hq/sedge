@@ -193,7 +193,7 @@ function InboxLine(props: { entry: () => InboxEntry }) {
             detail={
                 alert() && open()
                     ? ''
-                    : (e().error ?? e().result ?? e().prompt.replace(/\s+/g, ' '))
+                    : (e().error ?? e().result ?? (e().preview ?? e().prompt).replace(/\s+/g, ' '))
             }
             right={alert() ? (open() ? 'Show less' : 'View alert') : e().status}
             at={e().createdAt}

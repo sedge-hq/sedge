@@ -354,7 +354,7 @@ turns on the one you set up.
 | Live stream          | `stream`             | Follow live events from a feed or home server.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Webhook              | `webhook`            | Receive notifications sent to a local web address.          | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | Telegram posts       | `telegram-posts`     | Watch a Telegram group or channel for new posts.            | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
-| Slack channel        | `slack-channel`      | Follow new top-level posts in a channel your bot can read.  | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Slack channel        | `slack-channel`      | Follow a channel or a single thread from its Slack link.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
 | Slack activity       | `slack-activity`     | Follow app mentions, replies, reactions, pins and edits.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
 | Discord channel      | `discord-channel`    | Follow new messages in a server’s text channel.             | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
 | Matrix room          | `matrix-room`        | Watch new messages in an unencrypted room.                  | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
@@ -410,7 +410,7 @@ events that have left the calendar. Preview a sample before leaving the signal o
 | `telegram-posts`                                                         | `event` (`posted` or `edited`), `chat`, `id`, `text` and, when present, `sender`, `topic`                                                                                                                   |
 | `uptime`                                                                 | `event` (`down` or `up`), `host`, `status` (when available), `failures` on outage, `downFor` in minutes on recovery                                                                                         |
 | `statuspage`                                                             | `id`, `title`, `status`, `impact`, `update`, `url`                                                                                                                                                          |
-| `slack-channel`, `discord-channel`                                       | `channel`, `id`, `sender`, `text` (Discord also includes `mentioned` and the matched `keyword`)                                                                                                             |
+| `slack-channel`, `discord-channel`                                       | `channel`, `id`, `sender`, `text`. A Slack reply includes `thread`. Discord includes `mentioned` and the matched `keyword`.                                                                                 |
 | `slack-activity`                                                         | `event`, `channel` and, when available, `ts`, `user`, `reaction`, `thread`, `command`, `text`                                                                                                               |
 | `matrix-room`, `mattermost-channel`, `rocketchat-channel`, `zulip-topic` | `room`, `sender`, `id`, `text`, and `topic` for Zulip                                                                                                                                                       |
 | `ftp`                                                                    | `name`, `size` in bytes                                                                                                                                                                                     |
@@ -549,10 +549,13 @@ use them with equipment and data suitable for that network. Pause the signal to 
   The signal does not collect video or control the camera.
 - **Meter readings** (Modbus TCP) reads registers, coils or inputs on a local device.
   Use the address and format from its manual. The first holding register (often 40001)
-  is address `0`. In **More readings**, add up to eight addresses with the same settings,
-  like `Kitchen=5, Patio=8`. Choose a scale such as `0.1` and the smallest change to report.
-  Each address has its own starting value and change threshold. If one reading fails,
-  the others continue. sedge only reads from the device.
+  is address `0`. Choose the kind, number format, scale and smallest change to report.
+  In **More readings**, enter up to 31 additional addresses separated by commas.
+  For example, `Kitchen=5, Patio=8` uses those settings for both readings.
+  To mix different sensors, try `Patio=8 input int16 scale=0.1 change=0.5, Door=1 coil`.
+  The patio reading now comes from an input register in tenths of a degree. It triggers
+  after a change of half a degree. The door reports on or off. Each reading keeps its own
+  starting value. If one fails, the others continue. sedge only reads from the device.
 - **Serial** reads lines from a connected sensor. Select its port, such as `COM3`,
   `/dev/cu.usbmodem1` or `/dev/ttyUSB0`, and speed (default 9600, 8N1). You can keep only
   lines with a certain prefix and skip repeats. A line of JSON also makes its properties
@@ -792,10 +795,15 @@ bot (or you) are in.
 
 ### Watch a Slack channel
 
-Copy the channel ID from **About** in Slack. Invite the bot to that channel.
+Invite your bot to the channel, then copy the channel link or its ID from **About** in Slack.
 
-- **Slack channel** uses a bot token and the channel history permission
-  (`channels:history` or `groups:history`). It checks top-level posts one page per minute.
+- **Slack channel** follows new top-level posts. To follow just one conversation,
+  copy a link to a message or reply in Slack and paste it into **Channel or thread**.
+  sedge skips existing messages on the first check. After a restart it catches up on
+  replies in that thread, oldest first. It checks one page per minute with a bot token
+  and the channel history permission (`channels:history` or `groups:history`). The
+  bot needs access to the selected [channel](https://docs.slack.dev/reference/methods/conversations.history/)
+  or [thread](https://docs.slack.dev/reference/methods/conversations.replies/).
 - **Slack activity** uses Socket Mode and the app-level token. Select which events to
   receive, and enable their bot event subscriptions and permissions in Slack.
   For a heads-up when someone tags your bot, choose **App mentions**, subscribe to
@@ -809,7 +817,8 @@ Copy the channel ID from **About** in Slack. Invite the bot to that channel.
   exact name, for example `/triage`. Only submissions in the chosen channel for that command
   become events. The arguments can reach your model, so keep credentials out of them.
   Leave the command field empty to ignore all commands. This is a live feed. Events during a
-  disconnection may be missed. Use the same app token as your Slack chat so sedge can
+  disconnection may be missed. To catch up on one thread, use **Slack channel** above.
+  Use the same app token as your Slack chat so sedge can
   share the connection. Avoid opening a second client with that token.
 
 ## Discord
@@ -836,8 +845,9 @@ attachments; files you send are saved like Telegram's.
 
 For a separate **Discord channel** signal, give the bot **View Channel** and **Read
 Message History** for the channel you choose. Enable **Message Content Intent** to
-read server message text. In Discord's settings enable Developer Mode, then right-click
-the channel or thread and choose **Copy Channel ID**. You can opt into other bots’ posts.
+read server message text. Paste a channel link or use **Copy Message Link** on a post.
+The watch follows the server channel or thread containing that message. You can also enter
+its numeric channel ID. You can opt into other bots’ posts.
 
 Choose **Bot mentions** to follow posts that mention the bot. Or choose **Keywords**
 and list words or phrases, separated by commas. **Mentions or keywords** accepts either

@@ -19,7 +19,7 @@ it('treats server messages as events, ignores DMs and bots and resumes by exact 
                 return new Response(null, { status: 401 });
             if (u.pathname === '/users/@me') return Response.json({ id: 'bot', bot: true });
             if (u.pathname === '/channels/497')
-                return Response.json({ id: '497', guild_id: 'g', type: 0, name: 'shop' });
+                return Response.json({ id: '497', guild_id: '555', type: 0, name: 'shop' });
             if (u.pathname === '/channels/111') return Response.json({ id: '111', type: 1 });
             const after = u.searchParams.get('after');
             return Response.json(
@@ -46,9 +46,28 @@ it('treats server messages as events, ignores DMs and bots and resumes by exact 
         }
     };
     try {
-        await run('497', () => h.memo.get('last') === first);
+        for (const channel of [
+            'https://discord.com/channels/@me/497',
+            'https://discord.com.example.org/channels/555/497',
+            'https://discord.com/channels/555/497?token=private',
+            'https://discord.gg/test',
+        ])
+            expect(plugin.check({ channel, token: 'test' })).toContain('server channel');
+        await run(
+            'https://discord.com/channels/555/497/1000000000000000001',
+            () => h.memo.get('last') === first,
+        );
         await run('497', () => h.memo.get('last') === '1000000000000000003');
-        await run('111', () => h.statuses.at(-1)?.includes('in a server') ?? false);
+        await run(
+            'https://discord.com/channels/334/497',
+            () => h.statuses.at(-1)?.includes('in a server') ?? false,
+        );
+        const before = h.statuses.length;
+        await run(
+            '111',
+            () =>
+                h.statuses.length > before && (h.statuses.at(-1)?.includes('in a server') ?? false),
+        );
         expect(h.events).toMatchObject([
             { key: '1000000000000000002', details: { channel: '497', text: 'Shop opens at 9' } },
         ]);

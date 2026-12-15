@@ -320,10 +320,12 @@ export function Overview() {
                                             ? `Alert from ${e().source}`
                                             : `${threadLabel(e().thread)} ← ${e().source}`
                                     }
-                                    detail={(e().error ?? e().result ?? e().prompt).replace(
-                                        /\s+/g,
-                                        ' ',
-                                    )}
+                                    detail={(
+                                        e().error ??
+                                        e().result ??
+                                        e().preview ??
+                                        e().prompt
+                                    ).replace(/\s+/g, ' ')}
                                     right={relative(e().createdAt, clock())}
                                     onPress={() =>
                                         e().status === 'alert'

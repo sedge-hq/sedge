@@ -2,13 +2,36 @@ import { defineSignal, field, secret } from '@sedge-hq/kit';
 import { subscribe } from './channel-live';
 import { DEFAULT_API, makeBot } from './bot';
 
+/** A link gives us a channel and server ID. Only the configured Discord API is contacted. */
+function destination(input: string): { id: string; guild?: string } {
+    const value = input.trim();
+    if (/^\d{1,20}$/.test(value)) return { id: value };
+    const url = URL.parse(value);
+    if (
+        url &&
+        url.protocol === 'https:' &&
+        !url.username &&
+        !url.password &&
+        !url.port &&
+        !url.search &&
+        !url.hash &&
+        /^(?:(?:ptb|canary|www)\.)?discord(?:app)?\.com$/.test(url.hostname)
+    ) {
+        const match = /^\/channels\/(\d{1,20})\/(\d{1,20})(?:\/\d{1,20})?\/?$/.exec(url.pathname);
+        if (match) return { guild: match[1]!, id: match[2]! };
+    }
+    throw new Error(
+        'Paste a Discord server channel or message link, or enter the numeric channel ID.',
+    );
+}
+
 export const channelSignal = (api = DEFAULT_API) =>
     defineSignal({
         name: 'discord-channel',
         summary: 'new messages in one Discord server channel or thread',
         settings: {
             channel: field.text(
-                'The numeric ID of a server channel or thread. In Discord turn on Developer Mode, then choose Copy Channel ID.',
+                'Paste a channel or message link to follow its server channel or thread. You can also enter the numeric channel ID.',
             ),
             token: secret(
                 'A bot token with View Channel and Read Message History. Enable Message Content Intent to read text.',
@@ -37,14 +60,14 @@ export const channelSignal = (api = DEFAULT_API) =>
                 throw new Error('Add at least one keyword or phrase.');
             if (!byWord && keywords?.length)
                 throw new Error('Select Keywords or Mentions or keywords to filter by words.');
-            if (!/^\d{1,20}$/.test(channel))
-                throw new Error('Use the numeric channel ID from Discord.');
+            destination(channel);
         },
-        async *watch({ channel, token, bots, live, events, keywords }, kit) {
+        async *watch({ channel: input, token, bots, live, events, keywords }, kit) {
+            const { id: channel, guild } = destination(input);
             const words = keywords?.map((word) => word.trim().toLowerCase()).filter(Boolean) ?? [];
             const bot = makeBot(token, api, kit.signal);
             const self = await bot.me();
-            const name = await bot.textChannel(channel);
+            const name = await bot.textChannel(channel, guild);
             let last = await kit.memo.get('last');
             const updates = live ? subscribe(api, token, channel, kit.signal) : undefined;
             try {
