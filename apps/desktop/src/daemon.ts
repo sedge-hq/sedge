@@ -141,8 +141,8 @@ export class Daemon {
     }
 
     /** One request; the success value, or a rejection with the failure. */
-    call<A>(tag: string, payload: unknown = null): Promise<A> {
-        return this.send(tag, payload) as Promise<A>;
+    call<A>(tag: string, payload: unknown = null, onStart?: (id: string) => void): Promise<A> {
+        return this.send(tag, payload, undefined, onStart) as Promise<A>;
     }
 
     /** A streaming request: `onChunk` gets each batch of values until it ends. `onStart` gets its id, to stop it. */

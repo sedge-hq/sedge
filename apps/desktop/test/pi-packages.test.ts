@@ -19,9 +19,9 @@ describe('installed pi packages', () => {
         expect(packageName('npm:pi-web-search@1.2.0')).toBe('pi-web-search');
     });
 
-    it('finds none in settings without packages, or settings that are not JSON', () => {
+    it('distinguishes an empty package list from settings that need the pi list fallback', () => {
         expect(settingsPackages('{"defaultProvider": "openai"}')).toEqual([]);
-        expect(settingsPackages('{ not json')).toEqual([]);
+        expect(settingsPackages('{ not json')).toBeNull();
     });
 
     it("reads them from `pi list`'s output when it has to", () => {

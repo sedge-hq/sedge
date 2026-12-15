@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { runsFreely } from './chat-permissions';
+import { confirmChange } from './chat-permissions';
 import {
     fromSflow,
     outlineOf,
@@ -65,7 +65,7 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
     pi.registerTool({
         name: 'save_workflow',
         label: 'Save workflow',
-        description: `Create or replace a workflow. \`workflow\` is { title? (its name as people read it, "Morning brief"), icon? (one emoji), color? (#rrggbb), description?, enabled?, nodes: { <id>: node }, edges: [{ from, out?, to }] }. Nodes: start { signal? | every? ("15m") }, filter { match?, ignore?, when? }, decide { question, answers: [...] } (outputs: each answer and "unsure"), if { when } (yes/no), agent { instruction, agent?, thread?: "own"|"each" } (next/failed), tool { server, tool, arguments? (JSON text) } (next/failed), act { connection, action, input? (JSON text of the action's fields) } (one of a channel's or signal's actions, as you'd use act for: post in a Slack channel, send an email; next/failed), approve { question } (asks the user: yes/no), notify { text, channel? (a channel's name: tell the user there) }, wait { for: "5m" }, throttle { every }, repeat { times (1 to 100), every? (a pause between rounds), until? (a condition) } (again/done: wire again back to the steps to repeat, done on after; a loop, instead of copying steps), remember { name, value }. Give every workflow a title, an emoji and a colour of its own. Every node takes title?, x?, y? (its place on the desktop app's canvas). Text can use {{event.text}}, {{event.details.x}}, {{last}}, {{<node-id>}}, {{state.name}}. A signal a workflow starts from hands it its events instead of waking the agent. The user confirms first.`,
+        description: `Create or replace a workflow. \`workflow\` is { title? (its name as people read it, "Morning brief"), icon? (one emoji), color? (#rrggbb), description?, enabled?, nodes: { <id>: node }, edges: [{ from, out?, to }] }. Nodes: start { signal? | every? ("15m") }, filter { match?, ignore?, when? }, decide { question, answers: [...] } (outputs: each answer and "unsure"), if { when } (yes/no), agent { instruction, agent?, thread?: "own"|"each" } (next/failed), tool { server, tool, arguments? (JSON text) } (next/failed), act { connection, action, input? (JSON text of the action's fields) } (one of a channel's or signal's actions, as you'd use act for: post in a Slack channel, send an email; next/failed), approve { question } (asks the user: yes/no), notify { text, channel? (a channel's name: tell the user there) }, wait { for: "5m" }, throttle { every }, repeat { times (1 to 100), every? (a pause between rounds), until? (a condition) } (again/done: wire again back to the steps to repeat, done on after; a loop, instead of copying steps), remember { name, value }. Give every workflow a title, an emoji and a colour of its own. Every node takes title?, x?, y? (its place on the desktop app's canvas). Text can use {{event.text}}, {{event.details.x}}, {{last}}, {{<node-id>}}, {{state.name}}. A signal a workflow starts from hands it its events instead of waking the agent.`,
         parameters: Type.Object({
             name: Type.String({ description: 'Lowercase letters, digits and dashes.' }),
             workflow: Type.Unknown(),
@@ -77,10 +77,7 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
             } catch {
                 return text('That isn\'t a workflow: it needs "nodes" and "edges".');
             }
-            // Running freely, the chat makes it without asking (chat-permissions.ts).
-            const ok =
-                (await runsFreely()) ||
-                (await ctx.ui.confirm(`Save the workflow "${params.name}"?`, outline));
+            const ok = await confirmChange(pi, ctx, `Save the workflow "${params.name}"?`, outline);
             if (!ok) return text('The user declined.');
             const saved = await withDaemon(({ client }) =>
                 client
@@ -98,10 +95,12 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
     pi.registerTool({
         name: 'remove_workflow',
         label: 'Remove workflow',
-        description: 'Remove a workflow; its unfinished runs stop. The user confirms first.',
+        description: 'Remove a workflow; its unfinished runs stop.',
         parameters: Type.Object({ name: Type.String() }),
         execute: async (_id, params, _signal, _update, ctx) => {
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Remove the workflow "${params.name}"?`,
                 'Its unfinished runs stop.',
             );
@@ -199,7 +198,7 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
         name: 'add_workflow',
         label: 'Add workflow',
         description:
-            'Add a workflow an installed package offers (see workflow_templates): `template` is its name, `settings` what it asks for, `name` what to call it. The user sees it as an outline and confirms first.',
+            'Add a workflow an installed package offers (see workflow_templates): `template` is its name, `settings` what it asks for, `name` what to call it.',
         parameters: Type.Object({
             template: Type.String(),
             name: Type.String({ description: 'Lowercase letters, digits and dashes.' }),
@@ -214,13 +213,12 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
             if (built._tag === 'Failure') return text(`Can't build it: ${message(built.failure)}`);
             const workflow = built.success.workflow as Workflow;
             const outline = outlineOf(workflow);
-            // Running freely, the chat makes it without asking (chat-permissions.ts).
-            const ok =
-                (await runsFreely()) ||
-                (await ctx.ui.confirm(
-                    `Add the workflow "${params.name}" (${params.template})?`,
-                    `${outline}${built.success.problems.length ? `\n\nWhat's wrong with it: ${built.success.problems.join(' ')}` : ''}`,
-                ));
+            const ok = await confirmChange(
+                pi,
+                ctx,
+                `Add the workflow "${params.name}" (${params.template})?`,
+                `${outline}${built.success.problems.length ? `\n\nWhat's wrong with it: ${built.success.problems.join(' ')}` : ''}`,
+            );
             if (!ok) return text('The user declined.');
             const saved = await withDaemon(({ client }) =>
                 client.SaveWorkflow({ name: params.name, workflow }).pipe(Effect.result),
@@ -255,14 +253,16 @@ export const registerWorkflowTools = (pi: ExtensionAPI, withDaemon: WithDaemon) 
     pi.registerTool({
         name: 'import_workflow',
         label: 'Import workflow',
-        description: `Add a workflow from a ${SFLOW_EXTENSION} file someone shared. Shows the user what it does (it runs tools and agents as them) and saves it only when they say yes; \`name\` overrides the file's.`,
+        description: `Add a workflow from a ${SFLOW_EXTENSION} file someone shared. It runs tools and agents as the user. \`name\` overrides the file's.`,
         parameters: Type.Object({ path: Type.String(), name: Type.Optional(Type.String()) }),
         execute: async (_id, params, _signal, _update, ctx) => {
             const path = resolve(ctx.cwd, params.path);
             const read = fromSflow(await readFile(path, 'utf8').catch(() => ''));
             if ('problem' in read) return text(`Can't import ${path}: ${read.problem}`);
             const name = params.name ?? read.name;
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Add the workflow "${name}" from ${path}?`,
                 `It runs as you: its tools and agents too.\n${outlineOf(read.workflow)}`,
             );

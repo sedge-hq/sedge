@@ -1,4 +1,4 @@
-import { runsFreely } from './chat-permissions';
+import { confirmChange } from './chat-permissions';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Effect, Stream } from 'effect';
 import { Type } from 'typebox';
@@ -141,7 +141,7 @@ const describeSettings = (settings: Settings) =>
 /**
  * Agents in the TUI: the agent here creates and changes them when you ask ("make an agent that
  * watches my CI and only tells me when main breaks"), hands them tasks, and reads their inbox,
- * outbox and timers. You confirm every change.
+ * outbox and timers.
  */
 export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => {
     pi.registerTool({
@@ -179,7 +179,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'create_agent',
         label: 'Create agent',
         description:
-            'Create an agent, or change one: a name and its purpose in the user’s words (what it watches or does, when to bother the user, what to hand to other agents). `connections` gives it channels or signals to handle; what they bring goes to it from then on. It gets its own conversation and memory, and talks to the other agents with tell. Give it an emoji (icon) and a colour of its own. Its own settings (model, thinking, triageModel, workspace, permissions, limits, tools, mcp) override sedge’s for it; leave out the ones the user didn’t ask about (they stay as they are), and use null to clear one. The user confirms first.',
+            'Create an agent, or change one: a name and its purpose in the user’s words (what it watches or does, when to bother the user, what to hand to other agents). `connections` gives it channels or signals to handle; what they bring goes to it from then on. It gets its own conversation and memory, and talks to the other agents with tell. Give it an emoji (icon) and a colour of its own. Its own settings (model, thinking, triageModel, workspace, permissions, limits, tools, mcp) override sedge’s for it; leave out the ones the user didn’t ask about (they stay as they are), and use null to clear one.',
         promptSnippet: 'Make an agent with a purpose of its own, or change one',
         parameters: Type.Object({
             name: Type.String({ description: 'Lowercase, e.g. "ci" or "inbox".' }),
@@ -197,22 +197,21 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
             );
             const { name, purpose, connections, ...settings } = params;
             const changes = describeSettings(settings);
-            // A chat that runs freely doesn't stop to ask, as with apps and workflows.
-            const ok =
-                (await runsFreely()) ||
-                (await ctx.ui.confirm(
-                    `${existing ? 'Change' : 'Create'} the agent "${params.name}"?`,
-                    [
-                        params.purpose,
-                        ...(params.connections?.length
-                            ? [`It handles: ${params.connections.join(', ')}.`]
-                            : []),
-                        ...changes,
-                        settings.permissions === undefined && !existing?.permissions
-                            ? 'It runs in the background with the same permissions as sedge.'
-                            : 'Its permissions are its own, over sedge’s.',
-                    ].join('\n'),
-                ));
+            const ok = await confirmChange(
+                pi,
+                ctx,
+                `${existing ? 'Change' : 'Create'} the agent "${params.name}"?`,
+                [
+                    params.purpose,
+                    ...(params.connections?.length
+                        ? [`It handles: ${params.connections.join(', ')}.`]
+                        : []),
+                    ...changes,
+                    settings.permissions === undefined && !existing?.permissions
+                        ? 'It runs in the background with the same permissions as sedge.'
+                        : 'Its permissions are its own, over sedge’s.',
+                ].join('\n'),
+            );
             if (!ok) return text('The user declined; nothing changed.');
             const saved = await withDaemon(({ client }) =>
                 client
@@ -236,10 +235,12 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'remove_agent',
         label: 'Remove agent',
         description:
-            'Remove an agent. Its channels and signals go back to main, its timers stop; its memory folder stays. The user confirms first.',
+            'Remove an agent. Its channels and signals go back to main, its timers stop; its memory folder stays.',
         parameters: Type.Object({ name: Type.String() }),
         execute: async (_id, params, _signal, _update, ctx) => {
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 `Remove the agent "${params.name}"?`,
                 'Its channels and signals go back to main and its timers stop. Its memory folder is kept.',
             );
@@ -359,7 +360,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'set_model',
         label: 'Set model',
         description:
-            "Set the model the daemon's runs use, as provider/model from `models`: for the daemon as a whole (main, and agents without their own), for one agent, or for one channel or signal (the runs it wakes on its own). Leave out model to go back to the default. Applies from the next run. The user confirms first.",
+            "Set the model the daemon's runs use, as provider/model from `models`: for the daemon as a whole (main, and agents without their own), for one agent, or for one channel or signal (the runs it wakes on its own). Leave out model to go back to the default. Applies from the next run.",
         parameters: Type.Object({
             model: Type.Optional(
                 Type.String({
@@ -378,7 +379,9 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
                 : params.agent
                   ? `the agent ${params.agent}`
                   : "the daemon's runs";
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 'Set the model?',
                 `${scope}: ${params.model ?? 'back to the default'}`,
             );
@@ -423,7 +426,7 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
         name: 'set_value',
         label: 'Set a named value',
         description:
-            "Set a named value (mode = away) as the user, or forget it with null. Signals' conditions read it at once as state.<name>. The user confirms first.",
+            "Set a named value (mode = away) as the user, or forget it with null. Signals' conditions read it at once as state.<name>.",
         parameters: Type.Object({
             name: Type.String({ description: 'Letters, digits, - and _, starting with a letter.' }),
             value: Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()], {
@@ -431,7 +434,9 @@ export const registerAgentTools = (pi: ExtensionAPI, withDaemon: WithDaemon) => 
             }),
         }),
         execute: async (_id, params, _signal, _update, ctx) => {
-            const ok = await ctx.ui.confirm(
+            const ok = await confirmChange(
+                pi,
+                ctx,
                 params.value === null ? `Forget ${params.name}?` : `Set ${params.name}?`,
                 params.value === null
                     ? `Forget the named value ${params.name}.`

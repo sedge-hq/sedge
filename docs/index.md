@@ -1,17 +1,27 @@
 ---
 title: Introduction
-description: An always-on, event-driven agent that lives on your machine.
+description: An always-on assistant for your computer.
 ---
 
-sedge is an agent that keeps working after you close the terminal. You talk to it in a TUI on
-your computer, or from your phone on Telegram or Slack. It's event-driven: it wakes when something happens (a message, a
-timer, your CI failing), does the work, tells you what matters, and goes back to sleep.
+Ask sedge to plan your day, build an app or keep an eye on something for you. It runs on
+your computer and wakes up for messages, timers and events. It can tell you when a price
+drops, a build fails or a file changes.
+
+[Start with the desktop app](./getting-started.md#your-first-chat) on Mac, Windows or Linux,
+or [open a terminal](./getting-started.md#in-the-terminal). You can also pair a phone with
+Telegram or Slack.
+
+![The Apps gallery in sedge](./screenshots/desktop-gallery.png)
+
+## How it works
 
 ![How sedge works: events go into the inbox, a durable run handles them, and what it says leaves through the outbox](./architecture-light.svg#gh-light-mode-only)
 ![How sedge works: events go into the inbox, a durable run handles them, and what it says leaves through the outbox](./architecture-dark.svg#gh-dark-mode-only)
 
-It has two halves, and a desktop app that shows both in one window ([Desktop app](./desktop.md)):
+The desktop app and the terminal share your logins, chats and background work.
 
+- **The [desktop app](./desktop.md)** puts [apps and dashboards](./apps.md), a visual
+  [workflow editor](./workflows.md) and [a browser](./browser.md) beside your chats.
 - **The TUI** (`sedge`): a coding agent in your terminal, built on
   [pi](https://github.com/earendil-works/pi). Everything pi does works here, plus tools to set
   sedge up.
@@ -21,9 +31,8 @@ It has two halves, and a desktop app that shows both in one window ([Desktop app
 
 ## Why use it
 
-A coding agent in a terminal stops when you stop. Most of what needs you happens while you're
-doing something else: CI goes red after you've left, someone asks for your review, the release
-you were waiting on comes out. sedge is the coding agent that's still there.
+You can close the window and leave sedge watching for changes. When something needs your
+attention, it can send an update to your inbox or phone.
 
 - **It notices things for you.** Tell it to watch CI on `main`, your GitHub reviews and
   mentions, your inbox and calendar, a page, a price or a feed, a webhook, a folder, a log, a NAS, your
@@ -58,13 +67,14 @@ you were waiting on comes out. sedge is the coding agent that's still there.
   model that runs on your computer, free and offline. See [Models](./models.md).
 - **It's yours.** It runs on your machine, with your model logins, MCP servers and skills (add
   more from [skills.sh](./mcp-and-skills.md#add-skills), no node needed). Your MCP servers can
-  wake it too. There is no sedge server, and it sends no telemetry.
+  wake it too. sedge sends no usage telemetry. See [Privacy](./privacy.md) for what reaches a
+  model, a connector or the optional sign-in service.
 
 [Use cases](./use-cases.md) has more, from watering plants to catching a spike in errors.
 
 ## Use it
 
-[Getting started](./getting-started.md) · [Models](./models.md) · [Use cases](./use-cases.md) · [Channels and signals](./channels-and-signals.md) ·
+[Getting started](./getting-started.md) · [Desktop app](./desktop.md) · [Apps and dashboards](./apps.md) · [Models](./models.md) · [Use cases](./use-cases.md) · [Channels and signals](./channels-and-signals.md) ·
 [Agents](./agents.md) · [Workflows](./workflows.md) · [Memory](./memory.md) · [Extensions, MCP and skills](./mcp-and-skills.md)
 
 ## Understand it
@@ -79,3 +89,7 @@ you were waiting on comes out. sedge is the coding agent that's still there.
 ## Build on it
 
 [The kit](./kit.md) · [Development](./development.md)
+
+## Legal
+
+[Privacy](./privacy.md)

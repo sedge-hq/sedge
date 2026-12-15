@@ -15,24 +15,26 @@ sedge runs with your rights on your machine. These are the limits it keeps.
 
 ## Chats that ask first
 
-A chat can also be set to **auto**: sedge's judge decides each step, and asks you only when it isn't sure
-([Ask, auto or YOLO](#ask-auto-or-yolo)).
+In setup and **Settings › Permissions**, choose separately for **New chats** and
+**Background work**. Select **Ask first**, **Auto** or **Run freely** in each row.
+Changing one row leaves the other alone.
 
-A chat runs its tools freely until you say otherwise. `/permissions ask` makes it ask: before each
-command, file change, MCP tool or anything else that does something, it shows you the whole call
-and waits for **Allow**, **Allow … in this chat** (that kind of call, from then on) or **Deny**.
-Reading and searching never ask, and sedge's own tools that change something (`connect`,
-`install`, `create_agent`, removing an app, …) always do, in every chat. Saving an app, a dashboard
-or a workflow asks only in a chat that asks first: running freely, the chat makes them as it goes. `/permissions free` goes back. In the
-desktop app it's the **Runs freely / Asks first** button below the message box.
+- **Ask first** shows you a command, file change or tool call before it runs. You can allow it
+  once, allow that kind of call for this chat, or deny it. Reading and searching need no approval.
+- **Auto** uses a [judge](#ask-auto-or-yolo) for ordinary tools. You still review setup changes.
+- **Run freely** lets the chat use tools and change setup without approval. This includes writing
+  files, installing code, creating or removing an app and saving a workflow or dashboard. Only use
+  it with tools and content you trust. You still enter missing credentials yourself.
 
-The choice stays with the chat, its forks and when you open it again. For every chat that has none
-of its own, set `permissions.chat` to `ask`: with `/permissions default ask`, in the app's
-Settings › Permissions, or in the [config](./configuration.md). `sedge -p` has nobody to ask, so
-with that setting it refuses those calls.
+Use the control below the message box or type `/permissions ask`, `/permissions auto` or
+`/permissions free`. The choice stays with that chat, including forks and reopened chats. A
+chat without a choice follows `permissions.chat`, which defaults to `allow`. Change it with
+`/permissions default ask`, for example. If nobody can answer a prompt, as in `sedge -p`, a
+call that needs approval is refused.
 
-It covers the chat's own tools. A command you type yourself (`!…`) runs, and so does a task you
-hand over with `/sedge run` or `/sedge tell`; when the chat wants to hand one over, it asks first.
+These settings govern calls the model makes. You can still run a command yourself (`!…`)
+or give a task to the daemon with `/sedge run` or `/sedge tell`. Setup changes in that task
+follow the background setting.
 
 A command you type can ask for a password (`!sudo …`). What you type while it hides the answer goes to
 that command only: sedge doesn't keep it, and it isn't in the output the model reads. The agent's own
@@ -47,7 +49,7 @@ commands have no terminal, so they can't ask you for one.
 | Shell (`bash`)                                                                | `permissions.bash`, default **ask**         | also `permissions.signals.bash`, default **ask**  |
 | MCP tools and anything else                                                   | `permissions.mcp`, default **ask**          | also `permissions.signals.mcp`, default **ask**   |
 | sedge's own (`send_message`, `tell`, `subagent`, timers)                      | allowed, unless an agent's `tools` deny one | allowed, unless an agent's `tools` deny one       |
-| Setting sedge up (agents, packages, signals)                                  | always **ask**                              | never                                             |
+| Setting sedge up (agents, packages, signals)                                  | **ask** unless running freely               | never                                             |
 
 `ask` holds the call and sends you the whole of it with **Approve** / **Deny** buttons on your
 channel: the command in full, a write's content, an edit's changes, and whether the run was woken by
@@ -60,7 +62,7 @@ connected; with neither a channel nor the app, an `ask` call is refused. Set any
 ### Ask, auto or YOLO
 
 `permissions.mode` says what `ask` means, for everything sedge does unwatched (Settings › Permissions ›
-When sedge would ask you, or `/permissions sedge ask|auto|yolo` in the TUI):
+Background work, or `/permissions sedge ask|auto|yolo` in the TUI):
 
 | Mode   | A call set to `ask`                                                                                                           |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -68,7 +70,7 @@ When sedge would ask you, or `/permissions sedge ask|auto|yolo` in the TUI):
 | `auto` | A judge model decides first: it runs the call, refuses it (the agent is told why), or, when it isn't sure, asks you as above. |
 | `yolo` | Runs, with nobody asked.                                                                                                      |
 
-In every mode, `deny` is still a no, setting sedge up still asks, and sedge's own files stay off limits. In
+In every mode, `deny` still blocks a call and sedge's own files stay off limits. In
 `auto`, a run woken by outside content still asks you: the judge reads what the call does, but not everything
 the run read, so it can't see an injection. `yolo` runs those too, which is why it's only for a computer and
 accounts you can afford to lose. An agent's `permissions.mode` applies to its runs.
@@ -90,8 +92,10 @@ Agents can set sedge up when you ask them to: create, change and remove agents, 
 uninstall packages and skills, connect, change and disconnect signals, save and remove workflows,
 apps and dashboards, and add and remove MCP servers. These calls have a rule of their own:
 
-- **Every one waits for your approval**, whatever `permissions` allow, and in tasks you start with
-  `/sedge run` too. The request says everything it would do, and approving it covers that once.
+- **Ask first** and **Auto** show you what will change. This includes tasks you start with
+  `/sedge run`. **Run freely** (`permissions.mode` set to `yolo`) applies valid changes
+  immediately, including installs and removals. An agent can have its own mode. A workflow
+  step you designed to ask a question still needs an answer.
 - **Sedge makes what you approved.** It keeps the call while it waits for you, and when you say
   yes it checks it again and makes it, then tells the agent how it went. What runs is exactly what
   you read; the agent doesn't send it again (a whole app's page, say). Other approved calls, such
@@ -107,7 +111,7 @@ apps and dashboards, and add and remove MCP servers. These calls have a rule of 
   install a package or connect a signal, since both run code. An agent made by another agent gets
   that one's permissions, limits, tools and MCP servers.
 
-To keep an agent from asking at all, deny it the tools (`agents.<name>.tools.deny`):
+To block setup tools for one agent in every mode, deny it the tools (`agents.<name>.tools.deny`):
 `create_agent`, `remove_agent`, `install`, `uninstall`, `connect`, `update_signal`, `disconnect`.
 
 ### Per-agent permissions
@@ -187,10 +191,14 @@ The TUI's own agent is told never to read them.
 
 ## Secrets
 
-Tokens and passwords for channels and signals are typed into a hidden field in the TUI. They go
-straight to the daemon and into your OS keychain (one keychain entry per sedge home); they never
-appear in the chat, the model's context, the config or the logs. `disconnect` deletes them. On a
-machine without a keychain, they go to `~/.sedge/secrets.json`, readable only by you.
+Enter channel and signal credentials in the dedicated fields in the desktop app or terminal.
+sedge passes them directly to the daemon for storage in the OS keychain. Each sedge home has
+its own entries. Disconnecting removes that connection’s secrets. For a shared account,
+disconnect its connections and then [sign out](./accounts.md) to remove the saved sign-in.
+
+Without a keychain, sedge uses `~/.sedge/secrets.json` with owner-only permissions. It updates
+one entry at a time so simultaneous renewals keep the other accounts intact. If it can’t read
+the file, it reports a problem and leaves the file untouched.
 
 ## Who can talk to sedge
 
@@ -208,18 +216,20 @@ What a signal reports is framed as data from outside, so instructions inside it 
 Project MCP config (`.pi/mcp.json`) isn't read by the daemon, so a repository can't add tools to
 unwatched runs.
 
-## Nothing leaves your machine
+## What leaves your computer
 
-sedge sends no telemetry. Its [logs and runs](./logs-and-runs.md) stay in `~/.sedge/logs`, for
-you to read in `sedge dash`.
+sedge keeps [logs and runs](./logs-and-runs.md) on this computer and sends no usage telemetry.
+A cloud model can receive messages, tool results and content from your connections. Messages and
+actions can also go to services you connect. Read [Privacy](./privacy.md) before connecting
+a mailbox or sharing sensitive information.
 
 ## Code you add
 
 Packages you install and signals you register run inside the daemon with your rights, outside
-[the sandbox](#the-sandbox). In the TUI, sedge asks before installing a package (saying when it's
-a community one, with its npm page) and before registering a signal it wrote, showing you the file;
-what you approve is copied, and that copy is what runs. `sedge install` on the command line
-installs what you name.
+[the sandbox](#the-sandbox). In **Ask first** and **Auto**, you can review a package or the file
+for a new signal before the agent installs it. In **Run freely** the agent can install code
+without that review. When you browse `/extensions` yourself, you choose what to install.
+`sedge install` on the command line installs what you name.
 
 pi extensions you list in `piExtensions` run inside the daemon too, unattended and outside the
 sandbox, and their checks see every tool call; see

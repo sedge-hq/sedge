@@ -68,7 +68,12 @@ describe('MCP servers sedge sets up', () => {
             env: Record<string, string>;
         };
         expect(entry.command).toBe(process.execPath);
-        expect(entry.args).toEqual(['x', '@modelcontextprotocol/server-github', '--read-only']);
+        expect(entry.args).toEqual([
+            'x',
+            '--bun',
+            '@modelcontextprotocol/server-github',
+            '--read-only',
+        ]);
         expect(entry.env.BUN_BE_BUN).toBe('1');
     });
 

@@ -13,12 +13,15 @@ import {
     LOGO,
     type SedgePaths,
     VERSION,
-    APP_STARTERS,
-    DASHBOARD_STARTERS,
-    WORKFLOW_STARTERS,
 } from '@sedge-hq/core';
-import type { Notice } from '@sedge-hq/protocol';
-import { Effect, Fiber, ManagedRuntime, Schedule, Stream } from 'effect';
+import {
+    bytes,
+    canSuggestLocal,
+    choiceOf,
+    recommendedLocal,
+    type Notice,
+} from '@sedge-hq/protocol';
+import { Effect, Fiber, Layer, ManagedRuntime, Schedule, Stream } from 'effect';
 import { Daemon, DaemonLive, waitUntil } from './client';
 import { sedgeGuide } from './guide';
 import { registerAccountTools } from './account-tools';
@@ -27,6 +30,9 @@ import { registerAppCommands } from './app-commands';
 import { chatPermissions } from './chat-permissions';
 import { registerGoal } from './goal';
 import { registerEndpoints } from './endpoints';
+import { runSetup, starterMenu, type SetupActions } from './first-run';
+import { growth } from './growth';
+import { registerExtensions } from './extensions';
 import { registerLocalModels } from './local-models';
 import { registerConnectionTools } from './connection-tools';
 import { registerWorkflowTools } from './workflow-tools';
@@ -39,7 +45,8 @@ import { registerTheme } from './theme';
 import { registerUserShell } from './user-shell';
 
 /** A tuft of sedge, three rows tall, beside the name and the keys worth knowing. */
-const headerLines = (theme: Theme) => {
+type Welcome = 'start' | 'resume' | 'command';
+const headerLines = (theme: Theme, setup?: Welcome, local?: string) => {
     const leaf = (text: string) => theme.fg('success', text);
     const hint = (key: string, label: string) =>
         `${theme.fg('muted', key)} ${theme.fg('dim', label)}`;
@@ -47,23 +54,46 @@ const headerLines = (theme: Theme) => {
         '',
         ...[
             `${theme.bold('sedge')} ${theme.fg('dim', `v${VERSION}`)}`,
-            [
-                hint('esc', 'interrupt'),
-                hint('ctrl+c/d', 'clear/exit'),
-                hint('/', 'commands'),
-                hint('!', 'bash'),
-            ].join(theme.fg('dim', ' · ')),
-            theme.fg('dim', 'The daemon keeps working when you close this. /sedge for its status.'),
+            setup
+                ? [
+                      hint(
+                          setup === 'command' ? '/sedge setup' : 'Enter',
+                          setup === 'resume' ? 'finish setup' : 'get started',
+                      ),
+                      hint(
+                          setup === 'resume' ? '/model' : '/login',
+                          setup === 'resume' ? 'change model' : 'sign in',
+                      ),
+                      hint('/sedge', 'explore'),
+                  ].join(theme.fg('dim', '  ·  '))
+                : [
+                      hint('/model', 'change model'),
+                      hint('/sedge', 'agents & tasks'),
+                      hint('/', 'commands'),
+                  ].join(theme.fg('dim', '  ·  ')),
+            setup
+                ? theme.fg(
+                      'dim',
+                      setup === 'resume'
+                          ? 'Your model is ready. Finish setup or write a message.'
+                          : 'Choose a model, set approvals and try your first chat.',
+                  )
+                : [hint('/sedge starters', 'ideas to try'), hint('/extensions', 'add tools')].join(
+                      theme.fg('dim', '  ·  '),
+                  ),
         ].map((text, row) => ` ${leaf((LOGO[row] ?? '').padEnd(6))}  ${text}`),
+        ...(local ? [`         ${hint('/local-models', local)}`] : []),
         '',
     ];
 };
 
 /** The header component, in the shape pi's `setHeader` takes. */
-export const sedgeHeader = (_tui: unknown, theme: Theme) => ({
-    render: (width: number) => headerLines(theme).map((line) => truncateToWidth(line, width)),
+const header = (setup?: Welcome, local?: string) => (_tui: unknown, theme: Theme) => ({
+    render: (width: number) =>
+        headerLines(theme, setup, local).map((line) => truncateToWidth(line, width)),
     invalidate: () => {},
 });
+export const sedgeHeader = header();
 
 interface CompletionDetails {
     readonly source: string;
@@ -95,6 +125,7 @@ const HELP = formatSedgeHelp();
  */
 export const sedgeExtension = (
     paths: SedgePaths,
+    actions: SetupActions = {},
     registerPermissions = chatPermissions(paths),
 ): InlineExtension => ({
     name: 'sedge',
@@ -103,8 +134,13 @@ export const sedgeExtension = (
         // `sedge` starts the daemon without waiting for it, so the first connection waits here,
         // off pi's startup path, for the socket to come up. autostart stays off: a second spawn
         // while the first is still booting would only lose the lock race.
-        const runtime = ManagedRuntime.make(DaemonLive(paths, { autostart: false }));
-        const ready = Effect.runPromise(waitUntil(paths, true));
+        // ManagedRuntime builds (and caches) its layer before running the first effect.
+        // Waiting inside the notice watcher misses that race and caches "offline" on a cold start.
+        const runtime = ManagedRuntime.make(
+            Layer.unwrap(
+                Effect.as(waitUntil(paths, true), DaemonLive(paths, { autostart: false })),
+            ),
+        );
         let watcher: Fiber.Fiber<unknown, unknown> | undefined;
         // Notices from when this TUI opened on; a reconnect asks for those after the last one.
         let since = Date.now();
@@ -113,7 +149,6 @@ export const sedgeExtension = (
         const withDaemon = async <A, E>(
             use: (daemon: Daemon['Service']) => Effect.Effect<A, E>,
         ) => {
-            await ready;
             return runtime.runPromise(
                 Effect.gen(function* () {
                     return yield* use(yield* Daemon);
@@ -129,9 +164,10 @@ export const sedgeExtension = (
         registerAccountTools(pi, withDaemon);
         registerManualTool(pi, withDaemon);
         registerGoal(pi, withDaemon);
-        registerLocalModels(pi, paths, withDaemon);
+        registerExtensions(pi, withDaemon);
+        const openLocal = registerLocalModels(pi, paths, withDaemon);
         registerEndpoints(pi, withDaemon);
-        registerPermissions(pi, withDaemon);
+        const refresh = registerPermissions(pi, withDaemon);
         registerAppCommands(pi);
         registerUserShell(pi);
         registerTheme(pi, paths);
@@ -164,17 +200,109 @@ export const sedgeExtension = (
             }
         };
 
+        let welcome = 0;
+        let local: string | undefined;
+        let pending: Welcome | undefined;
+        let guiding = false;
+        const showSetup = async (ctx: ExtensionContext, resume = false) => {
+            if (guiding) return;
+            guiding = true;
+            try {
+                const result = await runSetup(
+                    ctx,
+                    paths,
+                    withDaemon,
+                    refresh,
+                    openLocal,
+                    actions,
+                    () => local,
+                    resume,
+                );
+                if (pending === 'resume' && result === 'finished') {
+                    pending = undefined;
+                    ctx.ui.setHeader(sedgeHeader);
+                }
+            } catch (error) {
+                ctx.ui.notify(`Setup could not finish. ${errorText(error)}`, 'error');
+            } finally {
+                guiding = false;
+            }
+        };
+        const firstModel = async (ctx: ExtensionContext, revision: number) => {
+            try {
+                const info = await withDaemon(({ client }) => client.LocalModels());
+                if (revision !== welcome) return;
+                if (info.models.length || info.downloads.length) {
+                    local = info.models.length
+                        ? 'Choose a downloaded model'
+                        : 'Check your downloads';
+                } else if (
+                    !/^(1|true|yes)$/i.test(process.env.PI_OFFLINE ?? '') &&
+                    canSuggestLocal(info)
+                ) {
+                    const hits = await withDaemon(({ client }) => client.SearchLocalModels({}));
+                    const fit = recommendedLocal(info, hits);
+                    if (revision !== welcome || !fit) return;
+                    local = `Best fit here · ${fit.name} · ${bytes(choiceOf(fit).size + info.extra)}`;
+                }
+                if (local) ctx.ui.setHeader(header(pending, local));
+            } catch {
+                // Login and chat don't depend on the catalogue, even on a first run offline.
+            }
+        };
+        pi.on('model_select', (_, ctx) => {
+            welcome++;
+            if (ctx.mode !== 'tui' || !pending) return;
+            if (pending !== 'resume') ctx.ui.setFooter(undefined);
+            pending = actions.open ? 'resume' : undefined;
+            ctx.ui.setHeader(header(pending));
+        });
         pi.on('session_start', async (_event, ctx) => {
             // Print mode (`sedge -p`) runs one prompt and exits; it has nothing to show.
             if (ctx.mode !== 'tui') return;
-            // Usually already in place (see installEarlyHeader); this covers pi versions where
-            // that hook doesn't apply.
-            ctx.ui.setHeader(sedgeHeader);
+            const revision = ++welcome;
+            local = undefined;
+            const setup = !ctx.model || ctx.model.id === 'unknown';
+            pending = setup ? (actions.open ? 'start' : 'command') : undefined;
+            ctx.ui.setHeader(header(pending));
+            if (setup) {
+                // pi's usual footer would say "0.0%/0" and "unknown" before sign-in.
+                ctx.ui.setFooter((_tui, theme, data) => ({
+                    render(width) {
+                        const statuses = [...data.getExtensionStatuses().values()];
+                        return [
+                            truncateToWidth(
+                                theme.fg(
+                                    'muted',
+                                    ['Choose a model to start', ...statuses].join('  ·  '),
+                                ),
+                                width,
+                            ),
+                        ];
+                    },
+                    invalidate() {},
+                }));
+                void firstModel(ctx, revision);
+            }
+            actions.submit = (text) => {
+                if (!pending || !ctx.isIdle() || /^[!/]/.test(text.trimStart())) return false;
+                if (text.trim()) {
+                    if (pending === 'resume') {
+                        pending = undefined;
+                        ctx.ui.setHeader(sedgeHeader);
+                        return false;
+                    }
+                    // The editor clears itself on submit. Keep this text as a draft through login.
+                    ctx.ui.setEditorText(text);
+                }
+                void showSetup(ctx, pending === 'resume');
+                return true;
+            };
+            ctx.ui.setWorkingIndicator(growth(ctx.ui.theme));
             // Never hold up pi's startup: status and the watcher fill in once the daemon answers.
             void showStatus(ctx);
             watcher ??= runtime.runFork(
                 Effect.gen(function* () {
-                    yield* Effect.promise(() => ready);
                     const { client } = yield* Daemon;
                     yield* client.WatchNotices({ surface: 'tui', since }).pipe(
                         Stream.runForEach((notice) =>
@@ -305,6 +433,8 @@ export const sedgeExtension = (
         });
 
         pi.on('session_shutdown', async () => {
+            welcome++;
+            delete actions.submit;
             for (const fiber of [watcher]) {
                 if (fiber) await Effect.runPromise(Fiber.interrupt(fiber));
             }
@@ -315,7 +445,7 @@ export const sedgeExtension = (
             description:
                 'sedge: its dashboard, status, and tasks for it and its agents (run, tell, approve, deny, stop)',
             getArgumentCompletions: (prefix) =>
-                [...TABS, 'status', 'starters', 'run', 'tell', 'approve', 'deny', 'stop']
+                [...TABS, 'status', 'setup', 'starters', 'run', 'tell', 'approve', 'deny', 'stop']
                     .filter((value) => value.startsWith(prefix))
                     .map((value) => ({ value, label: value })),
             handler: async (args, ctx) => {
@@ -329,17 +459,10 @@ export const sedgeExtension = (
                         );
                     return openDashboard(ctx, withDaemon, (sub || 'agents') as Tab, rest[0]);
                 }
-                if (sub === 'starters') {
-                    // Something to make: its prompt goes in the box, to change and send.
-                    const all = [
-                        ...APP_STARTERS.map((s) => ({ ...s, kind: 'App' })),
-                        ...DASHBOARD_STARTERS.map((s) => ({ ...s, kind: 'Dashboard' })),
-                        ...WORKFLOW_STARTERS.map((s) => ({ ...s, kind: 'Workflow' })),
-                    ];
-                    const labels = all.map((s) => `${s.kind} · ${s.title}: ${s.detail}`);
-                    const picked = await ctx.ui.select('Make something from a starter', labels);
-                    const starter = all[labels.indexOf(picked ?? '')];
-                    if (starter) ctx.ui.setEditorText(starter.prompt);
+                if (sub === 'setup' && ctx.mode === 'tui') return showSetup(ctx);
+                if (sub === 'starters' && ctx.mode === 'tui') {
+                    const prompt = await starterMenu(ctx);
+                    if (prompt) ctx.ui.setEditorText(prompt);
                     return;
                 }
                 if (sub === 'status') {
@@ -356,6 +479,25 @@ export const sedgeExtension = (
                 }
                 // `bg` is the old name of `run`, kept so it still works.
                 if (sub === 'run' || sub === 'bg' || sub === 'tell') {
+                    if (sub === 'tell' && !rest.length && ctx.hasUI) {
+                        try {
+                            const agents = await withDaemon(({ client }) => client.Agents());
+                            const labels = agents.map((a) =>
+                                [a.name === 'main' ? 'sedge' : a.name, a.purpose]
+                                    .filter(Boolean)
+                                    .join(' · '),
+                            );
+                            const picked = await ctx.ui.select(
+                                'Choose an agent, then type a task',
+                                labels,
+                            );
+                            const agent = agents[labels.indexOf(picked ?? '')];
+                            if (agent) ctx.ui.setEditorText(`/sedge tell ${agent.name} `);
+                        } catch (e) {
+                            ctx.ui.notify(errorText(e), 'error');
+                        }
+                        return;
+                    }
                     const agent = sub === 'tell' ? rest.shift() : undefined;
                     const task = rest.join(' ');
                     if (!task || (sub === 'tell' && !agent)) {
@@ -366,19 +508,36 @@ export const sedgeExtension = (
                             'warning',
                         );
                     }
-                    // Fire and forget: the daemon owns the run, Watch reports the result.
-                    runtime.runFork(
-                        Effect.gen(function* () {
-                            const { client } = yield* Daemon;
-                            yield* client
-                                .Prompt({ text: task, cwd: ctx.cwd, ...(agent ? { agent } : {}) })
-                                .pipe(Stream.take(1), Stream.runDrain);
-                        }),
+                    // The first event acknowledges the inbox entry. Keep the editor free while
+                    // connecting and never say a task was handed off if it was not accepted.
+                    void withDaemon(({ client }) =>
+                        client
+                            .Prompt({
+                                text: task,
+                                cwd: ctx.cwd,
+                                ...(agent ? { agent } : {}),
+                            })
+                            .pipe(Stream.runHead),
+                    ).then(
+                        (result) => {
+                            if (result._tag === 'Some' && result.value._tag === 'Queued')
+                                ctx.ui.notify(
+                                    agent ? `Handed to ${agent}.` : 'Handed to the daemon.',
+                                    'info',
+                                );
+                            else
+                                ctx.ui.notify(
+                                    'No confirmation. Check /sedge inbox before trying again.',
+                                    'warning',
+                                );
+                        },
+                        (error) =>
+                            ctx.ui.notify(
+                                `Couldn’t confirm that task. ${errorText(error)} Check /sedge inbox.`,
+                                'error',
+                            ),
                     );
-                    return ctx.ui.notify(
-                        agent ? `Handed to ${agent}.` : 'Handed to the daemon.',
-                        'info',
-                    );
+                    return;
                 }
                 if (sub === 'approve' || sub === 'deny') {
                     const id = rest[0]?.replace(/^#/, '');

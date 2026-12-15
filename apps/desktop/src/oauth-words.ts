@@ -3,6 +3,7 @@
 
 /** A provider as the daemon describes it (ProviderInfo). */
 export type Provider = {
+    googleExchange?: 'testing' | 'review';
     name: string;
     title: string;
     authorize: string;
@@ -48,13 +49,13 @@ export const NO_ADVANCED: CustomAdvanced = {
 
 /** What to install to use a provider nothing uses yet. */
 export const INSTALL_HINT: Record<string, string> = {
-    google: 'Install Mail or Calendar to use it.',
-    microsoft: 'Install Mail or Calendar to use it.',
-    github: 'Install GitHub to use it.',
-    slack: 'Install the Slack channel to use it.',
+    google: 'Add Mail to read and send Gmail messages with this account.',
+    microsoft: 'Add Mail to read and send Outlook messages with this account.',
+    github: 'Use this account for GitHub updates. You can choose which repositories to follow when you add a signal.',
+    slack: 'Use this account with the Slack channel.',
 };
 export const notUsedYet = (provider: string) =>
-    `Not used yet. ${INSTALL_HINT[provider] ?? 'Install Mail, Calendar… to use it.'}`;
+    INSTALL_HINT[provider] ?? 'Choose this account when you add a channel or signal.';
 /**
  * What a kind does, in the words people know it by ("Mail", "Calendar", "GitHub notifications"),
  * never its kind or package name.
@@ -79,37 +80,7 @@ export function featureOf(kind: string, summary = ''): string {
 export const listWords = (items: readonly string[]) =>
     items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
-/** What a scope lets sedge do, as a short point ("Read, send and organise Gmail"). */
-export function scopePoint(scope: string): string {
-    const known: Array<[RegExp, string]> = [
-        [/^(openid|email|profile)$|userinfo|read:user|user:email/, 'See your email address'],
-        [/^offline_access$/, 'Stay signed in'],
-        [/^https:\/\/mail\.google\.com\/?$/, 'Read, send and organise Gmail'],
-        [/gmail\.readonly$/, 'Read Gmail'],
-        [/gmail\.(modify|send)$/, 'Read and send Gmail'],
-        [/calendar\.readonly$/, 'See your calendars'],
-        [/calendar(\.events)?$/, 'See and change your calendars'],
-        [/drive\.readonly$/, 'See your Drive files'],
-        [/IMAP\.AccessAsUser\.All$/, 'Read and organise Outlook mail'],
-        [/SMTP\.Send$/, 'Send mail as you'],
-        [/Calendars\.Read/, 'See your Outlook calendars'],
-        [/^notifications$/, 'Read your GitHub notifications'],
-        [/^repo$/, 'Read and change your repositories'],
-        [/^chat:write/, 'Post messages'],
-        [/history$/, 'Read messages'],
-    ];
-    return known.find(([re]) => re.test(scope))?.[1] ?? scope.replace(/^https?:\/\/[^/]+\//, '');
-}
-
-/**
- * The permissions as short points: "See your email address · Read, send and organise Gmail · Stay
- * signed in". Every account sedge keeps stays signed in (it refreshes its tokens).
- */
-export function permissionPoints(scopes: readonly string[]): string {
-    const points = [...new Set(scopes.map(scopePoint))].filter((p) => p !== 'Stay signed in');
-    const first: string[] = points.filter((p) => p === 'See your email address');
-    return [...first, ...points.filter((p) => !first.includes(p)), 'Stay signed in'].join(' · ');
-}
+export { scopePoint, permissionPoints } from '../../../packages/core/src/account-words';
 
 /**
  * The redirect to register with the service: the daemon listens on the loopback address on a

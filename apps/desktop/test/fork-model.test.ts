@@ -63,6 +63,53 @@ function fakePi(session: PiSession, recorded: { model: string; thinking: string 
     return { sent, now: () => ({ model, thinking }) };
 }
 
+describe('extension setup stays in its chat', () => {
+    test('reloading a blank chat restores an unsent model and reasoning choice', async () => {
+        const session = new PiSession({} as never, {});
+        const recorded = { model: 'demo/fallback', thinking: 'off' };
+        const pi = fakePi(session, recorded);
+        session.model.set('local/notes/4b');
+        session.thinking.set('medium');
+        vi.spyOn(session, 'restart').mockImplementation(async () => {
+            session.model.set(recorded.model);
+            session.thinking.set(recorded.thinking);
+        });
+        await session.loadExtensions();
+        expect(pi.now()).toEqual({ model: 'local/notes/4b', thinking: 'medium' });
+        expect(session.loadingExtensions()).toBe(false);
+    });
+    test('a stale, busy or shadowed command cannot reach the model as a prompt', async () => {
+        const session = new PiSession({} as never, {});
+        const pi = fakePi(session, { model: 'local/notes', thinking: 'off' });
+        session.state.set('ready');
+        const name = 'npm:calendar@1.3';
+        const registered = {
+            name: 'agenda',
+            source: 'extension',
+            sourceInfo: { scope: 'user' as const, source: name, origin: 'package' },
+        };
+        session.commands.set([
+            { ...registered, sourceInfo: { ...registered.sourceInfo, scope: 'project' } },
+        ]);
+        await expect(session.runSetupStep(name, '/agenda connect')).rejects.toThrow('Reload');
+        session.commands.set([registered]);
+        await expect(session.runSetupStep('npm:calendar@1.4', '/agenda connect')).rejects.toThrow(
+            'Reload',
+        );
+        await expect(session.runSetupStep(name, '/agenda connect --force')).rejects.toThrow(
+            'Reload',
+        );
+        session.busy.set(true);
+        await expect(session.runSetupStep(name, '/agenda connect')).rejects.toThrow('Finish');
+        expect(pi.sent).toHaveLength(0);
+        session.busy.set(false);
+        await session.runSetupStep(name, '/agenda connect');
+        expect(pi.sent).toMatchObject([{ type: 'prompt', message: '/agenda connect' }]);
+        expect(session.busy()).toBe(false);
+        expect(session.setupStep()?.stage).toBe('returned');
+    });
+});
+
 describe('forking keeps the model you picked', () => {
     test('edit and resend sends on the model picked after the first one refused', async () => {
         const session = new PiSession({} as never, {});

@@ -99,6 +99,36 @@ describe("an app's sources and its Updated", () => {
 });
 
 describe('the page blocks and the layout check', () => {
+    it('can check a covered web view without waiting on a suspended frame or leaving it narrow', async () => {
+        const style = { width: '100%', maxWidth: '', overflow: 'hidden' };
+        const measured: string[] = [];
+        // A covered window has a layout, but WebKit won't call requestAnimationFrame.
+        const page = {
+            addEventListener: () => {},
+            __sedgeCheck: undefined as unknown as () => Promise<{ widths: number[] }>,
+        };
+        const code = await Bun.file(new URL('../page-kit/check.js', import.meta.url)).text();
+        runInNewContext(code, {
+            window: page,
+            document: {
+                hidden: true,
+                documentElement: { clientWidth: 904 },
+                body: {
+                    innerText: 'My list',
+                    style,
+                    querySelectorAll: () => {
+                        measured.push(style.width);
+                        return [];
+                    },
+                },
+            },
+        });
+        const result = await page.__sedgeCheck();
+        expect(result.widths).toEqual([904, 700, 400]);
+        expect(measured).toContain('400px');
+        expect(style).toEqual({ width: '100%', maxWidth: '', overflow: 'hidden' });
+    });
+
     it('are built into the app from their sources: run `bun scripts/page-kit.ts` after changing them', async () => {
         const fresh = await pageKitSource();
         expect(fresh).toContain(JSON.stringify(PAGE_KIT_JS));

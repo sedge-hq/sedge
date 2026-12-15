@@ -5,6 +5,9 @@
 // Daemon RPCs where it has them (Kinds, Connections, Connect, Disconnect, ReloadKinds, Accounts,
 // SignOut); the `sedge` CLI where it doesn't (install / uninstall, `pi mcp`, `pi install`). The
 // CLI runs with the build's environment: a dev build's throwaway folders, or yours in a release.
+import type { McpServerSpec } from '../../../../packages/core/src/mcp-spec';
+import { messageOf } from '../daemon';
+import { serverStatus } from '../mcp-words';
 import { mcpServersChanged } from '../pi';
 import { effect, Image, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
@@ -26,9 +29,10 @@ import { Popup } from '../popup';
 import { showToast } from '../chatmeta';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Header, Muted, tip } from '../ui';
-import { addAccount } from '../accounts';
+import { addAccount, addServiceAccount } from '../accounts';
 import { accountFor } from '../connect-words';
 import { kindMark, markSource } from '../brand';
+import { Working } from '../sprout';
 import { Extensions } from './extensions';
 import { Skills } from './skills';
 import {
@@ -53,8 +57,7 @@ const INTRO: Partial<Record<Tab, string>> = {
     Extensions:
         "Extensions add to sedge's chats: commands like /review, tools like web search, a status line, how it compacts long chats. They're pi packages, shared by the app and the sedge command.",
     Skills: "Skills are instructions sedge follows when a task calls for one: filling PDFs, a team's way of writing, a deploy checklist. Every chat and run has them.",
-    Accounts:
-        'Accounts are the Google, Microsoft and other sign-ins your channels and signals share. Sign in once; everything that names the account uses it.',
+    Accounts: 'Sign in once, then choose this account when you set up a channel or signal.',
 };
 const TABS: Tab[] = [
     'All',
@@ -95,9 +98,9 @@ type Item = {
     logo: string;
     line: string;
     publisher: string;
-    section: 'By sedge' | 'Community' | 'Configured' | 'Installed';
-    kind: 'channel' | 'signal' | 'mcp' | 'extension' | 'account';
-    state?: 'Connected' | 'Installed' | 'Failed';
+    section: 'By sedge' | 'Community' | 'Configured' | 'Installed' | 'Accounts';
+    kind: 'channel' | 'signal' | 'mcp' | 'account';
+    state?: 'Connected' | 'Installed' | 'Failed' | 'Sign in again';
     /** npm package or CLI target. */
     pkg?: string;
     detail?: string;
@@ -115,7 +118,7 @@ const FIRST_PARTY: Array<[string, Item['kind'], string]> = [
     ['web', 'signal', 'Pages and feeds that change.'],
     ['local', 'signal', 'Webhooks, files and commands on this machine.'],
     ['mqtt', 'signal', 'MQTT topics: sensors and home automation.'],
-    ['calendar', 'signal', 'Events coming up.'],
+    ['calendar', 'signal', 'Event reminders and a daily agenda from an iCal link.'],
 ];
 
 /**
@@ -141,12 +144,48 @@ async function searchNpm(keyword: string, text: string): Promise<NpmHit[]> {
 
 const query = signal('');
 const community = signal<NpmHit[]>([]);
-const piHits = signal<NpmHit[]>([]);
-const mcpServers = signal<Array<{ name: string; status: string; detail: string }>>([]);
-const piInstalled = signal<string[]>([]);
+const mcpProblem = signal('');
 const busy = signal<string | null>(null);
 const sheet = signal<Item | null>(null);
 const addingMcp = signal(false);
+
+async function addPackageServer(name: string, server: McpServerSpec) {
+    if (busy()) return;
+    busy.set('Connecting ' + name);
+    try {
+        const state = await daemon.call<string>('AddMcpServer', { name, server, secrets: {} });
+        addingMcp.set(false);
+        if (!state.startsWith('ready')) showToast(`Saved ${name}. ${state}`);
+        else showToast(`${name} is connected. Open a new chat or type /reload to use it.`);
+        void loadCli(true);
+    } catch (e) {
+        showToast('Couldn’t add ' + name + '. ' + messageOf(e));
+    } finally {
+        busy.set(null);
+    }
+}
+
+async function removeServer(server: McpServer) {
+    if (busy()) return;
+    const name = server.name;
+    const label = 'Removing ' + name;
+    // Sedge's daemon owns global entries and their keychain items. Pi owns project config.
+    if (server.scope === 'project') {
+        const why = await run(label, ['pi', 'mcp', 'remove', name, '--local']);
+        if (why) showToast(why);
+        return;
+    }
+    busy.set(label);
+    try {
+        await daemon.call('RemoveMcpServer', { name });
+        showToast('Removed ' + name + '. Reload open chats to stop using it.');
+        await loadCli(true);
+    } catch (e) {
+        showToast('Couldn’t remove ' + name + '. ' + messageOf(e));
+    } finally {
+        busy.set(null);
+    }
+}
 
 // A chat added or removed an MCP server: read the list again (the first change, not at start).
 let seenMcpChange = 0;
@@ -154,54 +193,54 @@ effect(() => {
     const now = mcpServersChanged();
     if (now === seenMcpChange) return;
     seenMcpChange = now;
-    void loadCli();
+    void loadCli(true);
 });
 
-export async function loadCli() {
-    const m = await sedge(['pi', 'mcp', 'list'], 60_000).catch(() => null);
-    console.log(
-        `connectors: pi mcp list → ${(m ? m.stdout + m.stderr : '').trim().split('\n')[0]}`,
-    );
-    mcpList.set(parseMcpList(m ? m.stdout + m.stderr : ''));
-    mcpChecking.set(false);
-    const lines = (m ? m.stdout + m.stderr : '')
-        .split('\n')
-        .filter((l) => l.trim() && !l.startsWith(' '))
-        .map((l) => l.trim());
-    mcpServers.set(
-        lines
-            .filter((l) => !l.startsWith('No MCP servers'))
-            .map((l) => {
-                const [name = l, ...rest] = l.split(/\s+/);
-                return {
-                    name: name.replace(/:$/, ''),
-                    status: /fail|error/i.test(l)
-                        ? 'Failed'
-                        : /connected|ok|tools?/i.test(l)
-                          ? 'Connected'
-                          : 'Configured',
-                    detail: rest.join(' '),
-                };
-            }),
-    );
-    const p = await sedge(['pi', 'list'], 60_000).catch(() => null);
-    console.log(
-        `connectors: pi list → ${(p ? p.stdout + p.stderr : '').trim().split('\n').slice(0, 3).join(' | ')}`,
-    );
-    piInstalled.set(
-        ((p?.stdout ?? '').match(/npm:[^\s]+|@[\w-]+\/[\w-]+|[\w-]+@[\d.]+/g) ?? []).map((s) =>
-            s.replace(/^npm:/, ''),
-        ),
-    );
+// The overview and the MCP tab share the same slow check. A change invalidates
+// any check started before it, even if the old process finishes last.
+let listing: Promise<void> | undefined;
+let revision = 0;
+export function loadCli(changed = false): Promise<void> {
+    if (listing && !changed) return listing;
+    const mine = ++revision;
+    mcpChecking.set(true);
+    mcpProblem.set('');
+    listing = sedge(['pi', 'mcp', 'list', '--json'], 60_000)
+        .then(({ code, stdout, stderr }) => {
+            if (mine !== revision) return;
+            if (code !== 0 && !stdout.trim())
+                throw new Error(whyFailed(stderr) || 'Check the server settings and try again.');
+            const { servers, errors } = parseMcpList(stdout);
+            mcpList.set(servers);
+            if (errors.length) mcpProblem.set(errors.join('\n'));
+        })
+        .catch((e) => {
+            if (mine === revision) mcpProblem.set('Couldn’t check MCP servers. ' + messageOf(e));
+        })
+        .finally(() => {
+            if (mine !== revision) return;
+            listing = undefined;
+            mcpChecking.set(false);
+        });
+    return listing;
 }
 
-async function search() {
-    community.set(
-        (await searchNpm('sedge-kit', query()).catch(() => [])).filter(
-            (h) => !h.name.startsWith('@sedge-hq/'),
-        ),
-    );
-    piHits.set(await searchNpm('pi-package', query()).catch(() => []));
+let request = 0;
+let delayed: ReturnType<typeof setTimeout> | undefined;
+function queueSearch(text: string, delay = 0) {
+    clearTimeout(delayed);
+    const mine = ++request;
+    query.set(text);
+    community.set([]);
+    if (['Skills', 'Extensions', 'MCP servers', 'Accounts'].includes(connectorsTab())) return;
+    delayed = setTimeout(() => {
+        void searchNpm('sedge-kit', text)
+            .then((found) => {
+                if (request === mine)
+                    community.set(found.filter((h) => !h.name.startsWith('@sedge-hq/')));
+            })
+            .catch(() => undefined);
+    }, delay);
 }
 
 /** Runs a `sedge` command and shows its progress as `label`; says why it failed, if it did. */
@@ -211,7 +250,7 @@ export async function run(label: string, args: string[]): Promise<string | null>
         const { code, stdout, stderr } = await sedge(args, 300_000);
         if (code !== 0) console.warn(`${label}: ${stderr}`);
         await daemon.call('ReloadKinds').catch(() => undefined);
-        await Promise.all([refreshSettings(), refresh(), loadCli()]);
+        await Promise.all([refreshSettings(), refresh(), loadCli(true)]);
         return code === 0 ? null : whyFailed(stderr || stdout) || "It didn't work.";
     } catch (e) {
         console.warn(`${label}: ${String(e)}`);
@@ -270,50 +309,28 @@ function items(): Item[] {
         pkg: h.name,
         state: kinds().some((k) => k.origin === h.name) ? 'Installed' : undefined,
     }));
-    const mcp: Item[] = mcpServers().map((m) => ({
+    const mcp: Item[] = mcpList().map((m) => ({
         id: `mcp:${m.name}`,
         name: m.name,
         logo: 'mcp',
-        line: m.detail || 'MCP server',
+        line:
+            m.state === 'connected'
+                ? `MCP server · ${m.tools} tool${m.tools === 1 ? '' : 's'}`
+                : serverStatus(m),
         publisher: '',
         section: 'Configured',
         kind: 'mcp',
         state:
-            m.status === 'Failed' ? 'Failed' : m.status === 'Connected' ? 'Connected' : 'Installed',
+            m.state === 'failed' ? 'Failed' : m.state === 'connected' ? 'Connected' : 'Installed',
         icon: icons()[`mcp:${m.name}`],
     }));
-    const ext: Item[] = [
-        ...piInstalled().map((n) => ({
-            id: `ext:${n}`,
-            name: n,
-            logo: 'package',
-            line: 'Installed extension',
-            publisher: '',
-            section: 'Installed' as const,
-            kind: 'extension' as const,
-            pkg: n,
-            state: 'Installed' as const,
-            icon: icons()[`extension:${n}`],
-        })),
-        ...piHits()
-            .filter((h) => !piInstalled().includes(h.name))
-            .map((h) => ({
-                id: `ext:${h.name}`,
-                name: h.name,
-                logo: 'package',
-                line: h.description ?? '',
-                publisher: h.publisher?.username ?? 'npm',
-                section: 'Community' as const,
-                kind: 'extension' as const,
-                pkg: h.name,
-            })),
-    ];
     const acc: Item[] = [
         ...accounts().map((a) => ({
             id: `acc:${a.name}`,
             name: a.title,
-            // Google's or Microsoft's mark; a custom sign-in (any other OAuth service) a neutral key.
-            logo: /google|microsoft|outlook/i.test(a.provider) ? kindMark(a.provider) : 'key',
+            logo: /google|microsoft|outlook|github|slack/i.test(a.provider)
+                ? kindMark(a.provider)
+                : 'key',
             // Who it is, and what it's for: two X accounts read apart.
             line: [a.address ?? a.provider, accountFor(a, kinds()).join(', ')]
                 .filter(Boolean)
@@ -322,23 +339,35 @@ function items(): Item[] {
             publisher: '',
             section: 'Configured' as const,
             kind: 'account' as const,
-            state: 'Connected' as const,
+            state: a.problem ? ('Sign in again' as const) : ('Connected' as const),
             detail: a.name,
         })),
-        ...(['Google', 'Microsoft'] as const)
+        ...(['Google', 'Microsoft', 'GitHub', 'Slack'] as const)
+            // Slack's OAuth app needs the user scopes provided by the installed channel.
             .filter(
-                (p) => !accounts().some((a) => a.provider.toLowerCase().includes(p.toLowerCase())),
+                (p) =>
+                    p !== 'Slack' ||
+                    (connectorsTab() === 'Accounts' &&
+                        kinds().some((k) =>
+                            k.fields.some((f) =>
+                                f.account?.some((a) => a.name === 'slack' && a.scopes.length > 0),
+                            ),
+                        )),
             )
+            .filter((p) => !accounts().some((a) => a.provider.toLowerCase() === p.toLowerCase()))
             .map((p) => ({
                 id: `acc-new:${p}`,
                 name: p,
-                logo: p.toLowerCase(),
-                line: `Gmail, Calendar and Drive for channels and signals`.replace(
-                    'Gmail, Calendar and Drive',
-                    p === 'Google' ? 'Gmail, Calendar and Drive' : 'Outlook, Calendar and OneDrive',
-                ),
+                logo: kindMark(p),
+                detail: p.toLowerCase(),
+                line: {
+                    Google: 'Gmail and Google Workspace mail',
+                    Microsoft: 'Outlook and Microsoft 365 mail',
+                    GitHub: 'Issues, pull requests and Actions',
+                    Slack: 'Messages and files in your workspace',
+                }[p],
                 publisher: '',
-                section: 'By sedge' as const,
+                section: 'Accounts' as const,
                 kind: 'account' as const,
             })),
     ];
@@ -350,11 +379,9 @@ function items(): Item[] {
               ? [...own, ...yours, ...comm].filter((i) => i.kind === 'signal')
               : tab === 'MCP servers'
                 ? mcp
-                : tab === 'Extensions'
-                  ? ext
-                  : tab === 'Accounts'
-                    ? acc
-                    : [...own, ...yours, ...mcp, ...acc, ...comm];
+                : tab === 'Accounts'
+                  ? acc
+                  : [...own, ...yours, ...mcp, ...acc, ...comm];
     const q = query().toLowerCase();
     return all.filter(
         (i) => !q || `${i.name} ${i.line}`.toLowerCase().includes(q) || i.section === 'Community',
@@ -387,20 +414,24 @@ function StateDot(props: { state?: Item['state'] }) {
 function CardView(props: { item: () => Item }) {
     const hover = signal(false);
     const i = props.item;
+    const open = () =>
+        i().kind === 'account' && !i().state ? addServiceAccount(i().detail!) : sheet.set(i());
     const action = () =>
-        i().kind === 'account'
-            ? i().state
+        i().kind === 'mcp'
+            ? 'Manage'
+            : i().kind === 'account'
+              ? i().state
+                  ? 'Manage'
+                  : 'Sign in'
+              : i().state === 'Connected'
                 ? 'Manage'
-                : 'Sign in'
-            : i().state === 'Connected'
-              ? 'Manage'
-              : i().state
-                ? 'Connect'
-                : 'Add';
+                : i().state
+                  ? 'Connect'
+                  : 'Add';
     return (
         <View
             role="button"
-            onPress={() => sheet.set(i())}
+            onPress={open}
             onMouseEnter={() => hover.set(true)}
             onMouseLeave={() => hover.set(false)}
             style={{
@@ -469,7 +500,7 @@ function CardView(props: { item: () => Item }) {
                 <View style={{ flex: 1 }}>
                     <StateDot state={i().state} />
                 </View>
-                <Button label={action()} onPress={() => sheet.set(i())} />
+                <Button label={action()} onPress={open} />
             </View>
         </View>
     );
@@ -554,7 +585,7 @@ function Sheet() {
                     </Text>
                     <Text
                         style={{ fontSize: T.meta, color: C().fg3 }}
-                    >{`${i().kind === 'mcp' ? 'MCP server' : i().kind === 'extension' ? 'Extension' : i().kind === 'account' ? 'Account' : i().kind === 'channel' ? 'Channel' : 'Signal'}${i().publisher ? ` · by ${i().publisher}` : ''}`}</Text>
+                    >{`${i().kind === 'mcp' ? 'MCP server' : i().kind === 'account' ? 'Account' : i().kind === 'channel' ? 'Channel' : 'Signal'}${i().publisher ? ` · by ${i().publisher}` : ''}`}</Text>
                 </View>
                 <StateDot state={i().state} />
             </View>
@@ -635,19 +666,6 @@ function Sheet() {
                             )}
                         </Each>
                     </If>
-                    <If when={i().kind === 'account' && !i().state}>
-                        <Muted>
-                            Signing in opens the provider's page in your browser; sedge keeps the
-                            sign-in in your keychain.
-                        </Muted>
-                        <View style={{ alignSelf: 'flex-start' }}>
-                            <Button
-                                label="Add account"
-                                tone="primary"
-                                onPress={() => (sheet.set(null), addAccount())}
-                            />
-                        </View>
-                    </If>
                     <If when={confirming()}>
                         <Text style={{ fontSize: T.ui, color: C().fg, lineHeight: z(19) }}>
                             {`${i().pkg} is published on npm by ${i().publisher}, not by sedge. Its code runs on this machine as you. Install it only if you trust them.`}
@@ -713,19 +731,26 @@ function Sheet() {
                 </If>
                 <If when={i().kind === 'mcp'}>
                     <Button
-                        label="Remove"
-                        tone="danger"
+                        label="Manage server"
                         disabled={!!busy()}
-                        onPress={() =>
-                            void act(
-                                `Removing ${i().name}`,
-                                ['pi', 'mcp', 'remove', i().name],
-                                true,
-                            )
-                        }
+                        onPress={() => {
+                            sheet.set(null);
+                            connectorsTab.set('MCP servers');
+                            void loadCli();
+                        }}
                     />
                 </If>
                 <If when={i().kind === 'account' && i().state}>
+                    <Button
+                        label="Sign in again"
+                        onPress={() => {
+                            const account = accounts().find((a) => a.name === i().detail);
+                            if (account) {
+                                sheet.set(null);
+                                addAccount(account);
+                            }
+                        }}
+                    />
                     <Button
                         label="Sign out"
                         onPress={() =>
@@ -733,6 +758,7 @@ function Sheet() {
                                 .call('SignOut', { name: i().detail! })
                                 .then(refreshSettings)
                                 .then(() => sheet.set(null))
+                                .catch((e) => showToast('Couldn’t sign out. ' + messageOf(e)))
                         }
                     />
                 </If>
@@ -746,11 +772,17 @@ export function Connectors() {
     effect(() => {
         if (daemon.status() === 'connected') void refreshSettings();
     });
-    void search();
-    void loadCli();
+    queueSearch(query());
+    if (['All', 'MCP servers'].includes(connectorsTab())) void loadCli();
     const sections = () => {
         const list = items();
-        const order: Item['section'][] = ['Configured', 'Installed', 'By sedge', 'Community'];
+        const order: Item['section'][] = [
+            'Configured',
+            'Installed',
+            'By sedge',
+            'Accounts',
+            'Community',
+        ];
         return order
             .map((s) => ({ label: s, items: list.filter((i) => i.section === s) }))
             .filter((s) => s.items.length > 0);
@@ -759,7 +791,7 @@ export function Connectors() {
         <View style={{ flex: 1 }}>
             <Header title="Connectors">
                 <If when={busy()}>
-                    <Text style={{ fontSize: T.meta, color: C().fg2 }}>{`${busy()}…`}</Text>
+                    <Working label={`${busy()}…`} />
                 </If>
                 <If when={connectorsTab() === 'Accounts'}>
                     <Button label="Add account" tone="primary" onPress={() => addAccount()} />
@@ -769,7 +801,7 @@ export function Connectors() {
                         label={mcpChecking() ? 'Checking' : 'Check again'}
                         icon="retry"
                         disabled={mcpChecking()}
-                        onPress={() => (mcpChecking.set(true), void loadCli())}
+                        onPress={() => void loadCli()}
                     />
                     <Button label="Add server" tone="primary" onPress={() => addingMcp.set(true)} />
                 </If>
@@ -798,7 +830,11 @@ export function Connectors() {
                     {TABS.map((t) => (
                         <View
                             role="tab"
-                            onPress={() => connectorsTab.set(t)}
+                            onPress={() => {
+                                connectorsTab.set(t);
+                                queueSearch('');
+                                if (t === 'MCP servers' || t === 'All') void loadCli();
+                            }}
                             style={{
                                 paddingHorizontal: S.md - 2,
                                 height: z(24),
@@ -847,11 +883,11 @@ export function Connectors() {
                         backgroundColor: C().raised,
                     }}
                 >
-                    <Icon name="thread" size={13} />
+                    <Icon name="search" size={13} />
                     <Input
                         value={query()}
-                        onChange={({ value }) => query.set(value)}
-                        onSubmit={() => void search()}
+                        onChange={({ value }) => queueSearch(value, 300)}
+                        onSubmit={() => queueSearch(query())}
                         submitBehavior="submit"
                         placeholder="Search"
                         style={{
@@ -865,132 +901,144 @@ export function Connectors() {
                     />
                 </View>
             </View>
-            <Scroll style={{ flex: 1 }}>
-                <View style={{ padding: S.xl, gap: S.xl }}>
-                    <If when={connectorsTab() === 'Skills'}>
-                        <Skills />
-                    </If>
-                    <If when={connectorsTab() === 'Extensions'}>
-                        <Extensions />
-                    </If>
-                    <If when={connectorsTab() === 'Accounts' && accounts().length === 0}>
-                        <View
-                            style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: S.md,
-                                padding: S.lg,
-                                borderRadius: R.md,
-                                borderWidth: 1,
-                                borderColor: C().border,
-                                backgroundColor: C().raised,
-                            }}
-                        >
-                            <Text style={{ flex: 1, fontSize: T.ui, color: C().fg }}>
-                                No accounts yet. Mail and Calendar sign in with one; so can other
-                                channels and signals that need your Google or Microsoft data.
-                            </Text>
-                            <Button
-                                label="Add account"
-                                tone="primary"
-                                onPress={() => addAccount()}
-                            />
-                        </View>
-                    </If>
-                    <If when={connectorsTab() === 'MCP servers'}>
-                        <If when={mcpList().length === 0}>
-                            <View
-                                style={{
-                                    gap: S.md,
-                                    padding: S.lg,
-                                    borderRadius: R.md,
-                                    borderWidth: 1,
-                                    borderColor: C().border,
-                                    backgroundColor: C().raised,
-                                }}
+            <If
+                when={connectorsTab() === 'Extensions'}
+                else={
+                    <Scroll style={{ flex: 1 }}>
+                        <View style={{ padding: S.xl, gap: S.xl }}>
+                            <If when={connectorsTab() === 'Skills'}>
+                                <Skills />
+                            </If>
+
+                            <If
+                                when={
+                                    connectorsTab() === 'Accounts' &&
+                                    accounts().length === 0 &&
+                                    !query().trim()
+                                }
                             >
-                                <Text style={{ fontSize: T.ui, color: C().fg }}>
-                                    No MCP servers yet.
-                                </Text>
                                 <Muted>
-                                    Common ones: a filesystem server for a folder you choose, a
-                                    database you query, your issue tracker's or docs site's own
-                                    server. Most have a command to run or an address to paste.
+                                    Sign in once, then choose the account when you set up a channel
+                                    or signal.
                                 </Muted>
-                                <View style={{ alignSelf: 'flex-start' }}>
-                                    <Button
-                                        label="Add server"
-                                        tone="primary"
-                                        onPress={() => addingMcp.set(true)}
-                                    />
+                            </If>
+                            <If when={connectorsTab() === 'MCP servers'}>
+                                <If when={mcpChecking() && mcpList().length === 0}>
+                                    <Working label="Checking MCP servers…" />
+                                </If>
+                                <If when={!!mcpProblem()}>
+                                    <Muted>{mcpProblem()}</Muted>
+                                </If>
+                                <If
+                                    when={!mcpChecking() && !mcpProblem() && mcpList().length === 0}
+                                >
+                                    <View
+                                        style={{
+                                            gap: S.md,
+                                            padding: S.lg,
+                                            borderRadius: R.md,
+                                            borderWidth: 1,
+                                            borderColor: C().border,
+                                            backgroundColor: C().raised,
+                                        }}
+                                    >
+                                        <Text style={{ fontSize: T.ui, color: C().fg }}>
+                                            No MCP servers yet.
+                                        </Text>
+                                        <Muted>
+                                            Add a package, a web address or a program you already
+                                            use. Packages run with sedge’s built-in runtime.
+                                        </Muted>
+                                        <View style={{ alignSelf: 'flex-start' }}>
+                                            <Button
+                                                label="Add server"
+                                                tone="primary"
+                                                onPress={() => addingMcp.set(true)}
+                                            />
+                                        </View>
+                                    </View>
+                                </If>
+                                <View style={{ gap: S.md }}>
+                                    <Each of={mcpList()} key={(s: McpServer) => s.name}>
+                                        {(s) => (
+                                            <McpCard
+                                                s={s}
+                                                busy={() => !!busy()}
+                                                onChanged={() => void loadCli(true)}
+                                                onRemove={() => void removeServer(s())}
+                                            />
+                                        )}
+                                    </Each>
                                 </View>
-                            </View>
-                        </If>
-                        <View style={{ gap: S.md }}>
-                            <Each of={mcpList()} key={(s: McpServer) => s.name}>
+                            </If>
+                            <If
+                                when={
+                                    !['MCP servers', 'Extensions', 'Skills'].includes(
+                                        connectorsTab(),
+                                    ) && sections().length === 0
+                                }
+                            >
+                                <Muted>
+                                    {query().trim()
+                                        ? `Nothing matches “${query().trim()}”.`
+                                        : 'Nothing here yet.'}
+                                </Muted>
+                            </If>
+                            <Each
+                                of={
+                                    ['MCP servers', 'Extensions', 'Skills'].includes(
+                                        connectorsTab(),
+                                    )
+                                        ? []
+                                        : sections()
+                                }
+                                key={(s: { label: string; items: Item[] }) => s.label}
+                            >
                                 {(s) => (
-                                    <McpCard
-                                        s={s}
-                                        busy={() => !!busy()}
-                                        onChanged={() => void loadCli()}
-                                        onRemove={() =>
-                                            void run(`Removing ${s().name}`, [
-                                                'pi',
-                                                'mcp',
-                                                'remove',
-                                                s().name,
-                                            ])
-                                        }
-                                    />
+                                    <View style={{ gap: S.md }}>
+                                        <Text
+                                            style={{
+                                                fontSize: T.ui,
+                                                fontWeight: '600',
+                                                color: C().fg2,
+                                            }}
+                                        >
+                                            {s().label === 'Accounts' &&
+                                            connectorsTab() === 'Accounts'
+                                                ? 'Available services'
+                                                : s().label}
+                                        </Text>
+                                        <View
+                                            style={{
+                                                flexDirection: 'row',
+                                                flexWrap: 'wrap',
+                                                gap: S.md,
+                                            }}
+                                        >
+                                            <Each of={s().items} key={(i: Item) => i.id}>
+                                                {(i) => <CardView item={i} />}
+                                            </Each>
+                                        </View>
+                                    </View>
                                 )}
                             </Each>
                         </View>
-                    </If>
-                    <If
-                        when={
-                            !['MCP servers', 'Extensions', 'Skills'].includes(connectorsTab()) &&
-                            sections().length === 0
-                        }
-                    >
-                        <Muted>
-                            {query().trim()
-                                ? `Nothing matches “${query().trim()}”.`
-                                : 'Nothing here yet.'}
-                        </Muted>
-                    </If>
-                    <Each
-                        of={
-                            ['MCP servers', 'Extensions', 'Skills'].includes(connectorsTab())
-                                ? []
-                                : sections()
-                        }
-                        key={(s: { label: string; items: Item[] }) => s.label}
-                    >
-                        {(s) => (
-                            <View style={{ gap: S.md }}>
-                                <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg2 }}>
-                                    {s().label}
-                                </Text>
-                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
-                                    <Each of={s().items} key={(i: Item) => i.id}>
-                                        {(i) => <CardView item={i} />}
-                                    </Each>
-                                </View>
-                            </View>
-                        )}
-                    </Each>
-                </View>
-            </Scroll>
+                    </Scroll>
+                }
+            >
+                <Extensions />
+            </If>
             <If when={sheet()}>
                 <Sheet />
             </If>
             <If when={editingMcp()}>
-                <EditServerSheet onChanged={() => void loadCli()} />
+                <EditServerSheet onChanged={() => void loadCli(true)} />
             </If>
             <If when={addingMcp()}>
                 <AddServerSheet
                     busy={() => !!busy()}
                     onClose={() => addingMcp.set(false)}
+                    onPackage={(name, spec) => void addPackageServer(name, spec)}
                     onAdd={(args, name) =>
                         void run(`Adding ${name}`, args).then((why) =>
                             why ? showToast(why) : addingMcp.set(false),

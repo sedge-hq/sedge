@@ -37,6 +37,7 @@ import { screen } from '../shell';
 import { emojiOf } from '../apps';
 import { Tile } from './apps-page';
 import { startChat } from './chat';
+import { StarterGallery } from '../starter-gallery';
 import { WORKFLOW_STARTERS } from '../../../../packages/core/src/starters';
 import {
     agents,
@@ -2112,13 +2113,43 @@ function Overview(props: { query: () => string }) {
             >
                 {row('Pinned', pinned)}
                 {row(pinned().length ? 'Workflows' : '', rest)}
-                <If when={list() && !all().length}>
-                    <Muted>
-                        {q()
-                            ? 'No workflow called that.'
-                            : "No workflows yet. New workflow… draws one, or ask sedge in a chat; a signal's Open as workflow starts from it."}
-                    </Muted>
+                <If when={list() && !all().length && !q()}>
+                    <View style={{ gap: S.sm, alignItems: 'flex-start' }}>
+                        <Text style={{ fontSize: z(21), fontWeight: '600', color: C().fg }}>
+                            Automate a routine
+                        </Text>
+                        <Text style={{ fontSize: T.body, color: C().fg2 }}>
+                            Start from an idea to adapt it in chat, or draw the steps on a blank
+                            canvas.
+                        </Text>
+                        <Button
+                            label="Open a blank canvas"
+                            icon="plus"
+                            onPress={() => creating.set(true)}
+                        />
+                    </View>
                 </If>
+                <If
+                    when={
+                        list() &&
+                        q() &&
+                        !all().length &&
+                        !WORKFLOW_STARTERS.some((s) =>
+                            [s.title, s.detail, 'Workflow ideas'].some((t) =>
+                                t.toLowerCase().includes(q()),
+                            ),
+                        )
+                    }
+                >
+                    <Muted>No workflows or ideas match. Try a different search.</Muted>
+                </If>
+                <StarterGallery
+                    title="Workflow ideas"
+                    starters={WORKFLOW_STARTERS}
+                    query={props.query()}
+                    choose={(s) => startChat(s.prompt)}
+                    limit={6}
+                />
             </View>
         </ScrollBox>
     );
@@ -2149,17 +2180,18 @@ export function Workflows() {
                 else={
                     <Header
                         title="Workflows"
-                        summary="What happens to an event, step by step: draw it, and sedge runs it."
+                        summary="Run a series of steps on a schedule or when something changes."
                     >
                         <Input
                             value={query()}
                             onChange={({ value }) => query.set(value)}
-                            placeholder="Find a workflow"
+                            placeholder="Search workflows and ideas"
                             style={{
                                 fontSize: T.ui,
                                 paddingHorizontal: S.sm + 2,
                                 height: z(32),
                                 width: z(220),
+                                flexShrink: 1,
                                 borderWidth: 1,
                                 borderColor: C().border,
                                 borderRadius: R.sm,

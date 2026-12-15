@@ -5,6 +5,8 @@
 export type Tab = {
     id: string;
     page?: string;
+    /** The daemon conversation on this tab. An old tab opens the main thread. */
+    thread?: string;
     file?: string | null;
     folder?: string | null;
     /** A chat's title when it was last open: shown until its file is read again. */
@@ -13,6 +15,18 @@ export type Tab = {
 export type Open = { tabs: Tab[]; active: string | null };
 
 export const isChat = (tab: Tab) => tab.page === undefined;
+
+export const samePage = (tab: Tab, page: string, thread?: string) =>
+    tab.page === page &&
+    (page !== 'conversations' || (tab.thread ?? 'main') === (thread ?? 'main'));
+
+/** A contiguous set of tabs for the available width. Keep the current one in view. */
+export function visibleTabs(tabs: readonly Tab[], active: string | null, slots: number) {
+    const count = Math.max(1, Math.floor(slots));
+    const index = tabs.findIndex((t) => t.id === active);
+    const start = Math.max(0, Math.min(index - Math.floor(count / 2), tabs.length - count));
+    return tabs.slice(start, start + count);
+}
 
 /** Next to the tab you're in, where what you open from it is looked for. */
 export const insert = ({ tabs, active }: Open, tab: Tab): Open => {
@@ -63,7 +77,16 @@ export const restore = (
     const { tabs = [], active = null } = (kept ?? {}) as Partial<Open>;
     const seen = new Set<string>();
     const good = (Array.isArray(tabs) ? tabs : []).filter((t) => {
-        const what = t?.page ?? t?.file;
+        if (
+            t?.page === 'conversations' &&
+            t.thread !== undefined &&
+            (typeof t.thread !== 'string' || !t.thread)
+        )
+            return false;
+        const what =
+            t?.page === 'conversations'
+                ? 'conversations:' + (t.thread ?? 'main')
+                : (t?.page ?? t?.file);
         if (!t?.id || !what || seen.has(what)) return false;
         seen.add(what);
         return t.page

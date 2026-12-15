@@ -300,7 +300,7 @@ export default defineSignal({
     summary: 'your calendar: a word before each event, and the day ahead each morning',
     settings: {
         url: secret(
-            'The calendar’s iCal address (.ics; webcal:// works). Google: the calendar’s settings → Secret address in iCal format. iCloud: share it as a public calendar. Outlook: Settings → Calendar → Shared calendars → Publish.',
+            'The calendar’s iCal link (.ics or webcal://). In Google Calendar, use the secret address in iCal format. Anyone with the link can read events. Avoid publishing a private calendar.',
         ),
         before: field.optional(
             field.list(

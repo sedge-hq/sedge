@@ -3,8 +3,8 @@ title: Logs and runs
 description: See what sedge did, how long it took, and what went wrong, on your machine only.
 ---
 
-sedge keeps a record of what it does, for you. Nothing is sent anywhere: there is no telemetry to
-us or anyone else, and no exporter to turn on by accident.
+sedge keeps these records locally. It has no telemetry exporter. The requests that produce
+these records can involve your model provider or the services you connect. See [Privacy](./privacy.md).
 
 ## Runs
 

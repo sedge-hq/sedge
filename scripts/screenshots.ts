@@ -11,7 +11,7 @@ import { Terminal } from '@xterm/headless';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dir, '..');
 const out = join(root, 'docs/screenshots');
@@ -461,11 +461,11 @@ ${parts.join('\n')}
 };
 
 /** Runs a command in a pseudo-terminal, mirrored into a headless xterm. */
-const session = (command: Array<string>) => {
+const session = (command: Array<string>, overrides: Record<string, string> = {}) => {
     const term = new Terminal({ cols: COLS, rows: ROWS, allowProposedApi: true });
     let last = Date.now();
     const proc = Bun.spawn(command, {
-        env,
+        env: { ...env, ...overrides },
         cwd: project,
         terminal: {
             cols: COLS,
@@ -539,27 +539,63 @@ try {
     await Bun.sleep(3000);
     warmup.close();
 
+    // A clean account shows what someone sees before connecting a model.
+    const fresh = join(person, '.pi/agent');
+    await mkdir(fresh, { recursive: true });
+    await writeFile(
+        join(fresh, 'settings.json'),
+        JSON.stringify({ lastChangelogVersion: piVersion }),
+    );
+    const start = session(sedge, {
+        SEDGE_CODING_AGENT_DIR: fresh,
+        SEDGE_AGENT_DIR: fresh,
+        PI_CODING_AGENT_DIR: fresh,
+        // Reuse search tools from the warmup while keeping model settings separate.
+        PATH: [join(agentDir, 'bin'), process.env.PATH].join(delimiter),
+        PI_OFFLINE: '1',
+    });
+    try {
+        await start.until('Enter get started');
+        start.type('\r');
+        await start.until('1 of 3');
+        start.type('\u001b[A');
+        await start.until('› Choose later');
+        start.type('\r');
+        await start.until('When should sedge ask?');
+        await start.shot('tui-setup', 'sedge · Set approvals');
+    } finally {
+        start.close();
+    }
+
+    const command = async (name: string, result: string, shot: string) => {
+        const chat = session([...sedge, '--model', MODEL]);
+        try {
+            await chat.until('sedge v');
+            chat.type(name);
+            await Bun.sleep(500);
+            // The first Enter may accept an autocomplete suggestion.
+            for (let i = 0; i < 2; i++) {
+                chat.type('\r');
+                if (
+                    await chat.until(result, 3).then(
+                        () => true,
+                        () => false,
+                    )
+                )
+                    break;
+            }
+            await chat.until(result);
+            await chat.shot(shot, 'sedge · ' + name);
+        } finally {
+            chat.close();
+        }
+    };
     const tui = session([...sedge, '--model', MODEL]);
     await tui.until('sedge v');
     await tui.shot('tui', 'sedge');
-    tui.type('/sedge inbox');
-    await Bun.sleep(500);
-    // The first Enter may take an autocomplete suggestion; the next one runs the command.
-    for (let i = 0; i < 3; i++) {
-        tui.type('\r');
-        await Bun.sleep(1200);
-        if (
-            tui.term.buffer.active.getLine(0) &&
-            (await tui.until('github-ci', 2).then(
-                () => true,
-                () => false,
-            ))
-        )
-            break;
-    }
-    await tui.until('github-ci');
-    await tui.shot('tui-sedge-inbox', 'sedge · /sedge inbox');
     tui.close();
+    await command('/sedge starters', 'Ideas to try', 'tui-starters');
+    await command('/sedge inbox', 'github-ci', 'tui-sedge-inbox');
 } finally {
     daemon.kill();
     await Bun.sleep(300);

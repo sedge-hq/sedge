@@ -62,10 +62,13 @@ export const addMcpServer = async (
         (secret.in === 'env' ? env : headers)[secret.key] = secretCommand(stored, secret.prefix);
     }
     // A package runs with sedge's own Bun: the compiled binary is Bun itself with BUN_BE_BUN set,
-    // and a source checkout runs on Bun already. `x` fetches the package and starts it.
+    // and a source checkout runs on Bun already. Force Bun for a package with a Node shebang.
     const command = spec.package ? process.execPath : spec.command;
     const runner = spec.package
-        ? { args: ['x', spec.package, ...(spec.args ?? [])], env: { ...env, BUN_BE_BUN: '1' } }
+        ? {
+              args: ['x', '--bun', spec.package, ...(spec.args ?? [])],
+              env: { ...env, BUN_BE_BUN: '1' },
+          }
         : { args: [...(spec.args ?? [])], env };
     const entry = spec.url
         ? { url: spec.url, ...(Object.keys(headers).length ? { headers } : {}) }

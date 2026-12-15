@@ -1,10 +1,11 @@
 // Model and thinking pickers as native menus (NSMenu on macOS): one submenu per provider.
 import { Menu, type MenuItem } from 'nsh/desktop';
+import { THINKING_LEVELS } from './model-order';
 import { chooseModel, chooseOption } from './modelpicker';
 import type { PiSession } from './pi';
 import { models, pi } from './store';
 
-export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export { THINKING_LEVELS };
 
 /** `ids` are `provider/model`; a searchable list, the current one checked. */
 export function pickModel(
@@ -17,9 +18,13 @@ export function pickModel(
         ...pi.models().map((m) => [`${m.provider}/${m.id}`, m.name] as const),
         ...(models()?.available ?? []).map((m) => [m.id, m.name] as const),
     ]);
+    const details = new Map(pi.models().map((m) => [`${m.provider}/${m.id}`, m]));
     chooseModel(
         ids.map((id) => ({
             id,
+            contextWindow: details.get(id)?.contextWindow,
+            reasoning: details.get(id)?.reasoning,
+            vision: details.get(id)?.input?.includes('image'),
             name: named.get(id) ?? id.split('/').slice(1).join('/'),
             provider: id.split('/')[0]!,
         })),
@@ -111,27 +116,29 @@ export const pickThinkingFor = (s: PiSession) =>
         (level) => void s.setThinking(level).catch((e) => s.fail('change the thinking level', e)),
     );
 
+export const chatOptions = [
+    {
+        value: 'ask',
+        label: 'Ask first',
+        detail: 'Review changes and commands. Reading files never asks.',
+    },
+    {
+        value: 'auto',
+        label: 'Auto',
+        detail: 'A model checks tool calls and asks you when unsure. You still review setup changes.',
+    },
+    {
+        value: 'allow',
+        label: 'Run freely',
+        detail: 'Change files, build apps and install or remove tools without asking.',
+    },
+];
+
 /** Ask first or run freely, for one chat (`/permissions`, apps/cli/src/chat-permissions.ts). */
 export function pickPermissionsFor(s: PiSession) {
     chooseOption(
-        'When this chat wants to run a command or change a file',
-        [
-            {
-                value: 'free',
-                label: 'Run freely',
-                detail: 'Commands, file changes and other tools run without asking.',
-            },
-            {
-                value: 'auto',
-                label: 'Auto: a judge decides',
-                detail: "sedge's judge allows or refuses each one, and asks you here when it isn't sure.",
-            },
-            {
-                value: 'ask',
-                label: 'Ask first',
-                detail: 'Each one waits here for your yes. Reading files never asks.',
-            },
-        ],
+        'Approvals in this chat',
+        chatOptions.map((o) => (o.value === 'allow' ? { ...o, value: 'free' } : o)),
         s.chatMode(),
         (mode) =>
             void s
@@ -141,9 +148,15 @@ export function pickPermissionsFor(s: PiSession) {
 }
 
 /** The permission chip's words and tooltip for a chat's mode. */
-export const MODE_LABEL = { ask: 'Asks first', auto: 'Auto', free: 'Runs freely' } as const;
+export const MODE_LABEL = {
+    loading: 'Approvals',
+    ask: 'Asks first',
+    auto: 'Auto',
+    free: 'Runs freely',
+} as const;
 export const MODE_TIP = {
+    loading: 'Reading the approval setting for this chat…',
     ask: 'Asks you before it runs a command or changes a file',
     auto: "sedge's judge decides on each step, and asks you when it isn't sure",
-    free: 'Runs commands and changes files without asking',
+    free: 'Runs tools and changes settings without asking. Sign-ins and secrets still need you.',
 } as const;

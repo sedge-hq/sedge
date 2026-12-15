@@ -6,6 +6,12 @@
 // new_session, get_messages (rebuilds the transcript), get_fork_messages (user entry ids), fork,
 // clone, bash, and the extension UI responses. Events: message_*, tool_execution_*, queue_update,
 // agent_start / agent_settled, bash_execution_update, extension_ui_request.
+import {
+    commandsForExtension,
+    isSetupCommand,
+    readExtensionTools,
+    type ExtensionTool,
+} from '../../../packages/core/src/extension-setup';
 import { madeBy, type Made } from './made';
 import { signal } from 'nsh';
 import {
@@ -18,6 +24,7 @@ import { type McpProblem, readAnswer, readProblems } from './mcp-words';
 import { splitSent } from './attachments';
 import { Child } from './run';
 import { modelError } from './model-error';
+import type { Stage } from './turn';
 
 export type Item =
     /** `entryId`: the session entry pi forks from (get_fork_messages), once known. */
@@ -60,7 +67,7 @@ export type Item =
           /** While it runs: it reads what you type, and whether it asks for something. */
           input?: ShellWaiting & { run: string };
       }
-    | { kind: 'notice'; id: string; text: string; at: number }
+    | { kind: 'notice'; id: string; text: string; at: number; level?: string }
     /** `/sedge help`: the commands as a table (packages/core sedge-help.ts). */
     | { kind: 'help'; id: string; lead?: string; at: number }
     | {
@@ -110,9 +117,21 @@ export type PiCommand = {
     name: string;
     description?: string;
     source: string;
-    sourceInfo?: { path?: string; scope?: 'user' | 'project' | 'temporary' };
+    sourceInfo?: {
+        path?: string;
+        scope?: 'user' | 'project' | 'temporary';
+        source?: string;
+        origin?: string;
+    };
 };
-export type PiModel = { id: string; provider: string; name: string; reasoning?: boolean };
+export type PiModel = {
+    id: string;
+    provider: string;
+    name: string;
+    reasoning?: boolean;
+    contextWindow?: number;
+    input?: string[];
+};
 export type PiConfig = { command: string; args: string[]; cwd: string };
 
 type Block = {
@@ -148,7 +167,9 @@ type PiRecord = {
     error?: string;
     data?: { model?: PiModel } & Record<string, unknown>;
     message?: Message | string;
-    assistantMessageEvent?: { type: string; delta?: string };
+    assistantMessageEvent?: { type: string; delta?: string; toolName?: string };
+    attempt?: number;
+    maxAttempts?: number;
     toolCallId?: string;
     toolName?: string;
     args?: unknown;
@@ -202,6 +223,8 @@ export class PiSession {
      */
     readonly checking = signal<{ name: string; rounds: number } | null>(null);
     readonly busy = signal(false);
+    readonly startedAt = signal(0);
+    readonly stage = signal<Stage | undefined>(undefined);
     /** What's queued while a run goes (queue_update): steering first, then follow-ups. */
     readonly queue = signal<{ steering: string[]; followUp: string[] }>({
         steering: [],
@@ -212,7 +235,14 @@ export class PiSession {
     /** Whether this chat asks before it runs tools (`/permissions`, apps/cli chat-permissions.ts). */
     readonly asksFirst = signal(false);
     /** How this chat decides on a tool: asks you, has the judge decide (`auto`), or runs it (`free`). */
-    readonly chatMode = signal<'free' | 'ask' | 'auto'>('free');
+    readonly chatMode = signal<'free' | 'ask' | 'auto' | 'loading'>('loading');
+    private permissionOverride = false;
+
+    setChatDefault(mode: string) {
+        if (this.permissionOverride) return;
+        this.asksFirst.set(mode !== 'allow');
+        this.chatMode.set(mode === 'allow' ? 'free' : mode === 'auto' ? 'auto' : 'ask');
+    }
     /** The models picked with `/scoped-models`, as `provider/model`: listed first. */
     readonly firstModels = signal<string[]>([]);
     /** The MCP servers this chat couldn't connect to (mcp-problems.tsx). */
@@ -226,6 +256,15 @@ export class PiSession {
     /** A saved chat is opening: nothing shows yet, and it isn't a new one. */
     readonly opening = signal(false);
     readonly commands = signal<PiCommand[]>([]);
+    readonly loadingExtensions = signal(false);
+    readonly extensionTools = signal<ExtensionTool[]>([]);
+    readonly setupStep = signal<{
+        source: string;
+        command: string;
+        start: number;
+        end?: number;
+        stage: 'running' | 'returned' | 'cancelled' | 'error';
+    } | null>(null);
     readonly models = signal<PiModel[]>([]);
     readonly stderr = signal('');
     /** The session file pi writes (get_state), and its name. */
@@ -259,6 +298,8 @@ export class PiSession {
      * busy, ask pi every few seconds (get_state) and clear it when pi says nothing streams.
      */
     private setBusy(on: boolean) {
+        if (on && !this.busy()) this.startedAt.set(Date.now());
+        if (!on) this.stage.set(undefined);
         this.busy.set(on);
         clearInterval(this.idleCheck);
         if (!on) return;
@@ -274,6 +315,11 @@ export class PiSession {
                         !state.isStreaming &&
                         !state.isCompacting &&
                         !state.pendingMessageCount &&
+                        this.stage()?.kind !== 'retry' &&
+                        this.setupStep()?.stage !== 'running' &&
+                        !this.items().some(
+                            (item) => item.kind === 'dialog' && item.answered === undefined,
+                        ) &&
                         this.busy()
                     ) {
                         console.warn('chat: pi is idle but the app thought it was busy; cleared');
@@ -307,14 +353,24 @@ export class PiSession {
             env: this.env,
         });
         this.child = child;
+        this.setupStep.set(null);
+        this.extensionTools.set([]);
+        // Don't display a grant before this session has reported its real mode.
+        this.chatMode.set('loading');
+        this.asksFirst.set(false);
         this.stopping = false;
         this.state.set('starting');
         // What it showed before it slept stays on screen until it's read again.
         this.opening.set(!!resume && this.items().length === 0);
-        child.on('stdout', (line) => this.onLine(line));
+        child.on('stdout', (line) => {
+            if (this.child === child) this.onLine(line);
+        });
         child.on('stderr', (line) => this.stderr.set((this.stderr() + line + '\n').slice(-4000)));
         child.on('exit', (result) => {
             if (this.child !== child) return;
+            for (const request of this.waiting.values())
+                request.reject(new Error('The chat closed.'));
+            this.waiting.clear();
             this.setBusy(false);
             // The details go to the log, never into the conversation.
             console.warn(
@@ -369,9 +425,9 @@ export class PiSession {
      * a chat moves between projects.
      */
     async relaunch(cwd: string, sessionDir: string, session?: string) {
-        // A new chat told to ask first, moved before anything was said, still asks.
+        // Keep a choice the user made for this draft. An untouched draft follows the default.
         const said = this.items().some((i) => i.kind === 'user');
-        const asks = !session && this.asksFirst() && !said ? this.chatMode() : null;
+        const permission = !session && this.permissionOverride && !said ? this.chatMode() : null;
         const args = [...this.config.args];
         const at = args.indexOf('--session-dir');
         if (at >= 0) args[at + 1] = sessionDir;
@@ -387,6 +443,8 @@ export class PiSession {
         this.current = null;
         this.shownUser = null;
         this.items.set([]);
+        this.commands.set([]);
+        this.extensionTools.set([]);
         this.mcpProblems.set([]);
         this.queue.set({ steering: [], followUp: [] });
         this.sessionFile.set(null);
@@ -400,7 +458,8 @@ export class PiSession {
                 100,
             );
         });
-        if (asks) await this.command(`/permissions ${asks}`);
+        if (permission && permission !== 'loading')
+            await this.command(`/permissions ${permission}`);
     }
 
     /**
@@ -413,6 +472,18 @@ export class PiSession {
         const started = this.items().some((i) => i.kind === 'user');
         await this.relaunch(this.config.cwd, dir, (started && this.sessionFile()) || undefined);
         await this.loaded;
+    }
+
+    /** Installing an extension shouldn't change the chat's model or reasoning,
+     * including a choice made before its first message. */
+    async loadExtensions() {
+        if (this.loadingExtensions()) return;
+        this.loadingExtensions.set(true);
+        try {
+            await this.keepChoices(() => this.restart());
+        } finally {
+            this.loadingExtensions.set(false);
+        }
     }
 
     /**
@@ -431,6 +502,54 @@ export class PiSession {
     /** Runs a command of sedge's or an extension's without showing it as a message of yours. */
     async command(text: string) {
         await this.request('prompt', { message: text });
+    }
+
+    /** Only call the package's registered command. Running an unknown slash
+     * command through pi can otherwise send it as a normal model message. */
+    async runSetupStep(source: string, command: string) {
+        const named = commandsForExtension(this.commands(), source);
+        const root = command.split(' ')[0];
+        if (
+            !isSetupCommand(command) ||
+            !named.some((c) => '/' + c.name === root) ||
+            this.state() !== 'ready' ||
+            !this.child
+        )
+            throw new Error('Reload this chat to use the extension.');
+        if (
+            this.busy() ||
+            this.items().some((i) => i.kind === 'dialog' && i.answered === undefined)
+        )
+            throw new Error('Finish the current request first.');
+        const step = { source, command, start: this.items().length, stage: 'running' as const };
+        this.setupStep.set(step);
+        this.setBusy(true);
+        try {
+            await this.command(command);
+            const replies = this.items().slice(step.start);
+            const cancelled = replies.some(
+                (item) =>
+                    item.kind === 'dialog' &&
+                    (item.answered === 'cancelled' ||
+                        (item.method === 'confirm' && item.answered === 'No')),
+            );
+            const failed = replies.some(
+                (item) =>
+                    item.kind === 'notice' && (item.level === 'error' || item.level === 'warning'),
+            );
+            if (this.setupStep() === step)
+                this.setupStep.set({
+                    ...step,
+                    end: this.items().length,
+                    stage: cancelled ? 'cancelled' : failed ? 'error' : 'returned',
+                });
+        } catch (error) {
+            if (this.setupStep() === step)
+                this.setupStep.set({ ...step, end: this.items().length, stage: 'error' });
+            throw error;
+        } finally {
+            if (this.setupStep()?.command === command && !this.current) this.setBusy(false);
+        }
     }
 
     /**
@@ -549,8 +668,8 @@ export class PiSession {
         this.note(`Couldn't ${what}.`);
     }
 
-    note(text: string) {
-        this.push({ kind: 'notice', id: nextId(), text, at: Date.now() });
+    note(text: string, level?: string) {
+        this.push({ kind: 'notice', id: nextId(), text, at: Date.now(), level });
     }
 
     /** `/sedge`'s commands, as a table in the chat; `lead` says why first (an unknown word). */
@@ -765,7 +884,7 @@ export class PiSession {
         const thinking = this.thinking();
         await replace();
         const at = model.indexOf('/');
-        if (at > 0 && this.model() !== model)
+        if (at > 0 && !model.endsWith('/unknown') && this.model() !== model)
             await this.setModel(model.slice(0, at), model.slice(at + 1));
         if (this.thinking() !== thinking) await this.setThinking(thinking);
     }
@@ -866,6 +985,20 @@ export class PiSession {
                     this.model.set(`${r.data.model.provider}/${r.data.model.id}`);
                 return;
             }
+            case 'auto_retry_start':
+                this.stage.set({
+                    kind: 'retry',
+                    attempt: r.attempt ?? 1,
+                    total: r.maxAttempts ?? 1,
+                });
+                return;
+            case 'compaction_start':
+                this.stage.set({ kind: 'compact' });
+                return;
+            case 'auto_retry_end':
+            case 'compaction_end':
+                this.stage.set(undefined);
+                return;
             case 'agent_start':
                 this.setBusy(true);
                 return;
@@ -885,6 +1018,7 @@ export class PiSession {
                         );
                 }
                 if (m?.role === 'assistant') {
+                    this.stage.set(undefined);
                     this.current = nextId();
                     this.push({
                         kind: 'assistant',
@@ -902,6 +1036,10 @@ export class PiSession {
                 const at = this.current;
                 if (!e || !at) return;
                 const now = Date.now();
+                if (e.type === 'toolcall_start')
+                    this.stage.set({ kind: 'preparing', tool: e.toolName });
+                if (e.type === 'thinking_start') this.stage.set({ kind: 'thinking' });
+                if (e.type === 'text_start') this.stage.set({ kind: 'writing' });
                 // How long it thought: from its first thinking to its first text.
                 const thought = (i: Extract<Item, { kind: 'assistant' }>) =>
                     i.thinkStart && !i.thinkMs ? { thinkMs: now - i.thinkStart } : {};
@@ -928,6 +1066,7 @@ export class PiSession {
                 return;
             }
             case 'message_end': {
+                this.stage.set(undefined);
                 const m = typeof r.message === 'object' ? r.message : undefined;
                 if (this.current && m?.role === 'assistant')
                     this.update(this.current, (i) => {
@@ -947,6 +1086,7 @@ export class PiSession {
                 return;
             }
             case 'tool_execution_start':
+                this.stage.set(undefined);
                 this.push({
                     kind: 'tool',
                     id: r.toolCallId!,
@@ -1026,10 +1166,15 @@ export class PiSession {
                         .catch(() => undefined);
                 }
                 return;
+            case 'extension_error':
+                if (this.setupStep()?.stage === 'running')
+                    this.note(r.error ?? 'The extension stopped.', 'error');
+                return;
             case 'extension_ui_request':
                 if (r.method === 'notify') {
                     const text = typeof r.message === 'string' ? r.message : (r.title ?? '');
-                    if (!this.mcpSaid(text, r.notifyType === 'error')) this.note(text);
+                    if (!this.mcpSaid(text, r.notifyType === 'error'))
+                        this.note(text, r.notifyType);
                 }
                 if (r.method === 'confirm')
                     this.push({
@@ -1059,6 +1204,8 @@ export class PiSession {
                         at: Date.now(),
                     });
                 }
+                if (r.method === 'setStatus' && r.statusKey === 'sedge-permissions-override')
+                    this.permissionOverride = !!r.statusText;
                 if (r.method === 'setStatus' && r.statusKey === 'sedge-permissions')
                     (this.asksFirst.set(!!r.statusText),
                         this.chatMode.set(
@@ -1068,6 +1215,8 @@ export class PiSession {
                                   ? 'ask'
                                   : 'free',
                         ));
+                if (r.method === 'setStatus' && r.statusKey === 'sedge-extension-tools')
+                    this.extensionTools.set(readExtensionTools(r.statusText));
                 if (r.method === 'setStatus' && r.statusKey === 'sedge-models')
                     this.firstModels.set(JSON.parse(r.statusText ?? '[]') as string[]);
                 if (r.method === 'setStatus') this.shellWaiting(r.statusKey ?? '', r.statusText);

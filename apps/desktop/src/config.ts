@@ -1,7 +1,7 @@
 // Where sedge and the app's own data live, for this build. `build.gen.ts` (scripts/configure.ts)
 // says which build: a release uses your sedge (~/.sedge, its socket and workspace, pi's own agent
 // folder for logins and sessions, the `sedge` shipped inside the app); a dev build runs on a
-// throwaway sedge home with its own agent folder, and sedge from the repo's source.
+// throwaway home with its own agent folder. It uses the CLI from source unless packaged with --sedge.
 import process from 'process';
 import { Paths } from 'sedge-native';
 import { BUILD } from './build.gen';
@@ -40,16 +40,17 @@ function bundledSedge() {
     return join(dir, 'sedge', os === 'windows' ? 'sedge.exe' : 'sedge');
 }
 
-const sedge = BUILD.dev
-    ? {
-          command: BUILD.bun,
-          // The screenshots' build runs sedge from source as the release it shows.
-          prefix:
-              BUILD.screenshots && BUILD.version
-                  ? ['--define', `SEDGE_VERSION="${BUILD.version}"`, BUILD.main]
-                  : [BUILD.main],
-      }
-    : { command: bundledSedge(), prefix: [] as string[] };
+const sedge =
+    BUILD.dev && !BUILD.bundled
+        ? {
+              command: BUILD.bun,
+              // The screenshots' build runs sedge from source as the release it shows.
+              prefix:
+                  BUILD.screenshots && BUILD.version
+                      ? ['--define', `SEDGE_VERSION="${BUILD.version}"`, BUILD.main]
+                      : [BUILD.main],
+          }
+        : { command: bundledSedge(), prefix: [] as string[] };
 
 const paths = appPaths({
     os,

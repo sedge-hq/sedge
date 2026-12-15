@@ -6,6 +6,8 @@
 import { effect, Image, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { AlertDialog, Input } from 'nsh/base';
 import { addAccount } from '../accounts';
+import { accountAccess } from '../builtin-providers';
+import { showToast } from '../chatmeta';
 import {
     connectRequest,
     customRequest,
@@ -13,6 +15,7 @@ import {
     formFrom,
     isLongHelp,
     isPathField,
+    mainSetting,
     missing,
     updateRequest,
     type FormValues,
@@ -39,14 +42,12 @@ import {
 import { Popup } from '../popup';
 import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
+import { Sprout } from '../sprout';
 import { startChat } from './chat';
 import { run } from './connectors';
 import { askNewAgent } from './new-agent';
 import { PickerButton } from '../picker-button';
 import { Switch } from './settings';
-
-/** Optional settings that are still the main choice, so they show before More settings. */
-const UP_FRONT: Record<string, ReadonlyArray<string>> = { mcp: ['tool', 'arguments'] };
 
 /** The open form: a new connection of `kind`, or `edit` of an existing signal. */
 export const connectForm = signal<{ kind: KindInfo; edit?: ConnectionInfo } | null>(null);
@@ -88,14 +89,22 @@ export function openEdit(c: ConnectionInfo) {
 export async function remove(c: ConnectionInfo) {
     const { action } = await AlertDialog.show({
         title: `Remove ${c.name}?`,
-        description: `The ${c.type === 'unknown' ? 'connection' : c.type} stops, and its settings and secrets are deleted.`,
+        description:
+            c.type === 'signal'
+                ? 'This deletes the signal, its settings, credentials and event log. Turn it off instead to keep your place.'
+                : 'This deletes its settings, credentials and pairings. If you add it again, pair your accounts again.',
         actions: [
             { id: 'cancel', label: 'Cancel', role: 'cancel' },
             { id: 'remove', label: 'Remove', role: 'destructive' },
         ],
     });
     if (action !== 'remove') return;
-    await daemon.call('Disconnect', { name: c.name }).catch((e) => console.warn(String(e)));
+    try {
+        await daemon.call('Disconnect', { name: c.name });
+        showToast(`Removed ${c.name}.`);
+    } catch (e) {
+        showToast(`Couldn’t remove ${c.name}. ${messageOf(e)}`);
+    }
     await refresh();
 }
 
@@ -255,20 +264,32 @@ function McpChoices(props: { field: 'server' | 'tool'; value: string }) {
 function Field(props: { field: FieldInfo }) {
     const f = props.field;
     const value = () => values()?.settings[f.name] ?? '';
+    const kind = connectForm()?.kind.name ?? '';
+    const mailbox = kind === 'mailbox' && f.name === 'folder';
     const long = isLongHelp(f);
-    const usable = () =>
-        accounts().filter(
-            (a) =>
-                f.anyProvider ||
-                (f.account ?? []).some((p) => a.provider.toLowerCase() === p.name.toLowerCase()),
-        );
+    const usable = () => accounts().filter((a) => accountAccess(a, f) === 'ready');
+    const needsAccess = () => accounts().filter((a) => accountAccess(a, f) === 'missing');
+    const signIn = (again?: { name: string; provider: string }) => {
+        const form = connectForm();
+        if (!form) return;
+        addAccount(again, {
+            kind: form.kind.name,
+            field: f,
+            use: (account) => {
+                if (connectForm() === form) setting(f.name, account);
+            },
+        });
+    };
     return (
         <View style={{ gap: z(4) }}>
             <Label
                 text={f.name.replace(/^./, (c) => c.toUpperCase())}
                 optional={f.optional || !!f.instead}
             />
-            <If when={long || f.instead}>
+            <If when={mailbox}>
+                <Help text="Enter a mail folder or Gmail label. Leave this blank to watch your inbox. This choice only limits what this signal watches." />
+            </If>
+            <If when={!mailbox && (long || f.instead)}>
                 <Help
                     text={`${f.description}${f.instead ? ` Or give ${f.instead} instead.` : ''}`}
                 />
@@ -280,11 +301,11 @@ function Field(props: { field: FieldInfo }) {
                         <Input
                             value={value()}
                             masked={f.secret}
-                            placeholder={long ? '' : f.description}
+                            placeholder={mailbox ? 'INBOX' : long ? '' : f.description}
                             onChange={({ value: v }) => setting(f.name, v)}
                             style={{ ...inputStyle(), flex: 1 }}
                         />
-                        <If when={isPathField(f)}>
+                        <If when={isPathField(kind, f)}>
                             <Button
                                 label="Choose"
                                 onPress={() =>
@@ -306,8 +327,8 @@ function Field(props: { field: FieldInfo }) {
                                 options={() =>
                                     usable().map((a) => ({
                                         value: a.name,
-                                        label: a.title,
-                                        detail: a.address ?? a.provider,
+                                        label: a.address ?? a.name,
+                                        detail: a.title + ' · ' + a.name,
                                     }))
                                 }
                                 value={value() || undefined}
@@ -316,8 +337,18 @@ function Field(props: { field: FieldInfo }) {
                             />
                         </View>
                     </If>
-                    <Button label="Sign in" onPress={() => addAccount()} />
+                    <Button label="Sign in" onPress={() => signIn()} />
                 </View>
+                {() =>
+                    needsAccess().map((a) => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                            <View style={{ flex: 1 }}>
+                                <Muted>{`${a.address ?? a.name} needs more access to connect.`}</Muted>
+                            </View>
+                            <Button label="Add access" onPress={() => signIn(a)} />
+                        </View>
+                    ))
+                }
             </If>
             <If
                 when={
@@ -463,9 +494,7 @@ export function ConnectForm() {
     const kind = () => form().kind;
     const editing = () => !!form().edit;
     const signalKind = () => kind().type === 'signal';
-    // What it can't do without, and a choice between two of those; the rest waits under More settings.
-    const isNeeded = (f: FieldInfo) =>
-        !f.optional || !!f.account || !!f.instead || !!UP_FRONT[kind().name]?.includes(f.name);
+    const isNeeded = (f: FieldInfo) => mainSetting(kind().name, f);
     const needed = () => kind().fields.filter(isNeeded);
     const rare = () => kind().fields.filter((f) => !isNeeded(f));
     const title = () =>
@@ -564,7 +593,7 @@ export function ConnectForm() {
                         <If when={!signalKind() && editing()}>
                             <Muted>
                                 A channel's settings change by connecting it again: remove it and
-                                add it with the new ones.
+                                add it with the new ones. You’ll need to pair it again.
                             </Muted>
                         </If>
                     </View>
@@ -658,10 +687,17 @@ function KindRow(props: {
                 backgroundColor: at() === props.index ? C().selected : 'transparent',
             }}
         >
-            <Image
-                src={markSource(props.mark ?? kindMark(props.name), C().fg)}
-                style={{ width: z(18), height: z(18), flexShrink: 0 }}
-            />
+            <If
+                when={adding() === props.name}
+                else={
+                    <Image
+                        src={markSource(props.mark ?? kindMark(props.name), C().fg)}
+                        style={{ width: z(18), height: z(18), flexShrink: 0 }}
+                    />
+                }
+            >
+                <Sprout size={18} />
+            </If>
             <View style={{ flex: 1, minWidth: 0, gap: z(2) }}>
                 <Text style={{ fontSize: T.ui, fontWeight: '600', color: C().fg }}>
                     {props.title}

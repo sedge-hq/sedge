@@ -27,6 +27,9 @@ tile (or **More** on an open workflow) to open, pin, rename, change its icon and
 now or test it, turn it off or on, export, archive or delete it. Pinned ones come first. Open one to draw it; ‹ goes back to
 all of them, and its title and icon at the top change it there.
 
+When you're new to workflows, choose an example on the Workflows page or use
+`/sedge starters` in the terminal. The example opens as an editable message.
+
 - **New workflow** asks for a name and what starts it: a signal, or a schedule.
 - **Add step**, or right-click empty space › Add step here, adds a step. Drag a step by its
   header to move it; drag the dot of one of its outputs onto another step to wire them, or let go
@@ -56,7 +59,8 @@ all of them, and its title and icon at the top change it there.
   it went on, red where it stopped; a run waiting for you has Yes and No.
 - **Ask sedge** is a chat beside the canvas: say what should happen ("when a CI run fails on main,
   ask me whether to page the team"), and sedge drafts or changes the workflow you have open. It
-  asks before it saves, there in the chat; the canvas then shows what it saved, and you go on
+  saves immediately with Run freely, and asks first in Ask first or Auto. The canvas shows
+  what it saved, and you can go on
   editing by hand. If you had changes of your own, you choose whose to keep. Its composer is a
   chat's: attach files or images, and pick its model, thinking and permissions (or `/model` and
   the other commands); while it works, the button stops it.
@@ -67,8 +71,7 @@ all of them, and its title and icon at the top change it there.
 - On **Signals**, **Open as workflow** opens a signal's path (its triage or labels, then its
   agent) as a workflow to change and save.
 
-In the terminal, ask sedge ("make a workflow that…"): it shows you the workflow as an outline and
-saves it when you say yes. `/workflows` lists yours as outlines; `/workflows <name>` shows its
+In the terminal, ask sedge to make a workflow. Saving follows the same chat permissions. `/workflows` lists yours as outlines; `/workflows <name>` shows its
 latest runs step by step. `export_workflow` and `import_workflow` write and read `.sflow` files. A
 terminal can't draw the graph, so it shows outlines instead.
 

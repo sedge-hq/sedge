@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import { Database } from './database';
 import { kv } from './schema';
@@ -9,6 +9,8 @@ export class Kv extends Context.Service<
         readonly get: (key: string) => Effect.Effect<string | undefined>;
         readonly set: (key: string, value: string) => Effect.Effect<void>;
         readonly delete: (key: string) => Effect.Effect<void>;
+        /** Delete a key and its colon-delimited subkeys, leaving similar names alone. */
+        readonly deleteGroup: (key: string) => Effect.Effect<void>;
         /** Every key that starts with `prefix`, with its value. */
         readonly entries: (
             prefix: string,
@@ -37,6 +39,11 @@ export class Kv extends Context.Service<
                         .pipe(Effect.asVoid, Effect.orDie),
                 delete: (key) =>
                     db.delete(kv).where(eq(kv.key, key)).pipe(Effect.asVoid, Effect.orDie),
+                deleteGroup: (key) =>
+                    db
+                        .delete(kv)
+                        .where(or(eq(kv.key, key), sql`instr(${kv.key}, ${key + ':'}) = 1`))
+                        .pipe(Effect.asVoid, Effect.orDie),
                 entries: (prefix) =>
                     db
                         .select()

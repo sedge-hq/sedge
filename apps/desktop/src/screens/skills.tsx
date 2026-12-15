@@ -4,6 +4,7 @@
 // the work without node, npm or git (core's skills.ts); every chat and run reads the folder afresh.
 import { cleanup, Scroll, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
+import { Working } from '../sprout';
 import { Icon } from '../glyphs';
 import { Popup } from '../popup';
 import { daemon, failure } from '../store';
@@ -236,6 +237,9 @@ function PreviewSheet() {
                 </View>
             </Scroll>
             <View style={{ flexDirection: 'row', gap: S.sm, justifyContent: 'flex-end' }}>
+                <If when={busy()}>
+                    <Working label="Installing…" />
+                </If>
                 <Button label="Cancel" onPress={() => previewing.set(null)} />
                 <Button
                     label={
@@ -330,7 +334,7 @@ export function Skills() {
                     }}
                 />
                 <If when={searching()}>
-                    <Muted>Searching…</Muted>
+                    <Working label="Searching skills…" />
                 </If>
                 <If when={problem()}>
                     <Text style={{ fontSize: T.meta, color: DANGER, userSelect: 'text' }}>

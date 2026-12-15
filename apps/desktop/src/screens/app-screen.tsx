@@ -1,6 +1,6 @@
 // An app in a tab of its own: its page (app-view.tsx), and Ask sedge beside it to change it ("add a
 // due date to the cards"), fix it, or answer about it. The menu puts it on a dashboard, or removes it.
-import { cleanup, signal, Text, View } from 'nsh';
+import { effect, signal, Text, View } from 'nsh';
 import { Menu } from 'nsh/desktop';
 import { AppView, reloadApp } from '../app-view';
 import {
@@ -17,13 +17,21 @@ import { addTile, DEFAULT_SIZE } from '../dashboard-grid';
 import { chooseOption } from '../modelpicker';
 import { screen } from '../shell';
 import { daemon, failure } from '../store';
-import { C, S, T } from '../theme';
+import { C, S, T, z } from '../theme';
 import { chooseLook } from '../look-sheet';
 import { Button, Header, IconButton, Muted, tip } from '../ui';
 import { SidePanel } from '../side-panel';
 import { appPanel, exportApp, HistoryPanel, SourcesPanel, Updated } from '../app-panels';
 import { AskPanel, draftIn, pointedIn, pointIn } from './workflow-chat';
 import { showToast } from '../chatmeta';
+import {
+    PreviewHeader,
+    besidePointing,
+    chatPointed,
+    chatDraft,
+    pointAtPreview,
+    previewCheck,
+} from './chat';
 
 /** Ask sedge is open beside apps. */
 export const asking = signal(false);
@@ -131,105 +139,140 @@ export async function renameApp(name: string, title: string) {
 const togglePanel = (panel: 'sources' | 'history') =>
     appPanel.set(appPanel() === panel ? null : panel);
 
-export function AppScreen(props: { name: string }) {
+export function AppScreen(props: { name: string; active: () => boolean; beside: () => boolean }) {
+    const { active, beside } = props;
+    const full = () => active() && !beside();
     const app = () => appOf(props.name);
     const place = `app:${props.name}`;
     // Leaving the app (or opening another) stops pointing at its page.
-    cleanup(() => pointing.set(false));
+    const width = signal(0);
+    const compact = () => width() < z(650);
+    effect(() => {
+        if (full()) return () => pointing.set(false);
+    });
 
     return (
-        <View style={{ flex: 1 }}>
-            <Header
-                back={{ label: 'All apps', onPress: () => screen.set('apps') }}
-                title={app()?.entry.title ?? props.name}
-                summary={app()?.entry.description}
-                onSummary={(description) =>
-                    void setAppLook(props.name, { description }).catch((e) => showToast(failure(e)))
-                }
-                glyph={emojiOf(app()?.entry.icon)}
-                glyphColor={app()?.entry.color}
-                icon="panel"
-                onGlyph={() => chooseLook('app', props.name)}
-                onRename={(title) =>
-                    void renameApp(props.name, title).catch((e) => showToast(failure(e)))
+        <View style={{ flex: 1 }} onLayout={(e) => width.set(e.bounds.size.width)}>
+            <If
+                when={beside()}
+                else={
+                    <Header
+                        back={{ label: 'All apps', onPress: () => screen.set('apps') }}
+                        title={app()?.entry.title ?? props.name}
+                        summary={app()?.entry.description}
+                        onSummary={(description) =>
+                            void setAppLook(props.name, { description }).catch((e) =>
+                                showToast(failure(e)),
+                            )
+                        }
+                        glyph={emojiOf(app()?.entry.icon)}
+                        glyphColor={app()?.entry.color}
+                        icon="panel"
+                        onGlyph={() => chooseLook('app', props.name)}
+                        onRename={(title) =>
+                            void renameApp(props.name, title).catch((e) => showToast(failure(e)))
+                        }
+                    >
+                        <If when={width() >= z(760)}>
+                            <Updated name={props.name} />
+                        </If>
+                        <View tooltip={tip('Reload the app')}>
+                            <IconButton
+                                name="retry"
+                                label="Reload the app"
+                                onPress={() => reloadApp(props.name)}
+                            />
+                        </View>
+                        <If when={!compact()}>
+                            <View tooltip={tip('Sources: where its data comes from')}>
+                                <IconButton
+                                    name="database"
+                                    label="Sources"
+                                    onPress={() => togglePanel('sources')}
+                                />
+                            </View>
+                            <View tooltip={tip('History: every version sedge saved')}>
+                                <IconButton
+                                    name="history"
+                                    label="History"
+                                    onPress={() => togglePanel('history')}
+                                />
+                            </View>
+                        </If>
+                        <View
+                            tooltip={tip(
+                                'Point at a part of the page to ask about it (Esc to stop)',
+                            )}
+                        >
+                            <IconButton
+                                name="pick"
+                                label="Point at a part"
+                                active={pointing()}
+                                onPress={() => pointing.set(!pointing())}
+                            />
+                        </View>
+                        <Button
+                            label="Ask sedge"
+                            icon="sparkle"
+                            tone={asking() && !appPanel() ? 'primary' : 'plain'}
+                            onPress={() => {
+                                appPanel.set(null);
+                                asking.set(!(asking() && !appPanel()));
+                            }}
+                        />
+                        <Button
+                            label="More"
+                            icon="more"
+                            onPress={() =>
+                                void Menu.popup([
+                                    ...(compact()
+                                        ? [
+                                              {
+                                                  label: 'Sources',
+                                                  onSelect: () => togglePanel('sources'),
+                                              },
+                                              {
+                                                  label: 'History',
+                                                  onSelect: () => togglePanel('history'),
+                                              },
+                                          ]
+                                        : []),
+                                    {
+                                        label: 'Put on a dashboard',
+                                        onSelect: () => putAppOnDashboard(props.name),
+                                    },
+                                    {
+                                        label: 'Icon and colour',
+                                        onSelect: () => chooseLook('app', props.name),
+                                    },
+                                    { type: 'separator' },
+                                    {
+                                        label: 'Export',
+                                        submenu: [
+                                            {
+                                                label: 'Records as CSV',
+                                                onSelect: () => void exportApp(props.name, 'csv'),
+                                            },
+                                            {
+                                                label: 'Records as JSON',
+                                                onSelect: () => void exportApp(props.name, 'json'),
+                                            },
+                                            {
+                                                label: 'A copy of the page (HTML)',
+                                                onSelect: () => void exportApp(props.name, 'page'),
+                                            },
+                                        ],
+                                    },
+                                    { type: 'separator' },
+                                    { label: 'Remove app', onSelect: () => removeApp(props.name) },
+                                ])
+                            }
+                        />
+                    </Header>
                 }
             >
-                <Updated name={props.name} />
-                <View tooltip={tip('Reload the app')}>
-                    <IconButton
-                        name="retry"
-                        label="Reload the app"
-                        onPress={() => reloadApp(props.name)}
-                    />
-                </View>
-                <View tooltip={tip('Sources: where its data comes from')}>
-                    <IconButton
-                        name="database"
-                        label="Sources"
-                        onPress={() => togglePanel('sources')}
-                    />
-                </View>
-                <View tooltip={tip('History: every version sedge saved')}>
-                    <IconButton
-                        name="history"
-                        label="History"
-                        onPress={() => togglePanel('history')}
-                    />
-                </View>
-                <View tooltip={tip('Point at a part of the page to ask about it (Esc to stop)')}>
-                    <IconButton
-                        name="pick"
-                        label="Point at a part"
-                        active={pointing()}
-                        onPress={() => pointing.set(!pointing())}
-                    />
-                </View>
-                <Button
-                    label="Ask sedge"
-                    icon="sparkle"
-                    tone={asking() && !appPanel() ? 'primary' : 'plain'}
-                    onPress={() => {
-                        appPanel.set(null);
-                        asking.set(!(asking() && !appPanel()));
-                    }}
-                />
-                <Button
-                    label="More"
-                    icon="more"
-                    onPress={() =>
-                        void Menu.popup([
-                            {
-                                label: 'Put on a dashboard',
-                                onSelect: () => putAppOnDashboard(props.name),
-                            },
-                            {
-                                label: 'Icon and colour',
-                                onSelect: () => chooseLook('app', props.name),
-                            },
-                            { type: 'separator' },
-                            {
-                                label: 'Export',
-                                submenu: [
-                                    {
-                                        label: 'Records as CSV',
-                                        onSelect: () => void exportApp(props.name, 'csv'),
-                                    },
-                                    {
-                                        label: 'Records as JSON',
-                                        onSelect: () => void exportApp(props.name, 'json'),
-                                    },
-                                    {
-                                        label: 'A copy of the page (HTML)',
-                                        onSelect: () => void exportApp(props.name, 'page'),
-                                    },
-                                ],
-                            },
-                            { type: 'separator' },
-                            { label: 'Remove app', onSelect: () => removeApp(props.name) },
-                        ])
-                    }
-                />
-            </Header>
+                <PreviewHeader name={props.name} />
+            </If>
             <If
                 when={app()}
                 else={
@@ -252,9 +295,21 @@ export function AppScreen(props: { name: string }) {
                     <AppView
                         name={props.name}
                         view="page"
-                        pointing={pointing}
-                        pointed={() => pointedIn(place).map((p) => p.id)}
+                        active={active}
+                        pointing={() => active() && (beside() ? besidePointing() : pointing())}
+                        pointed={() =>
+                            beside()
+                                ? chatPointed()?.app === props.name
+                                    ? chatPointed()!.parts.map((p) => p.id)
+                                    : []
+                                : pointedIn(place).map((p) => p.id)
+                        }
+                        onChecked={beside() ? previewCheck(props.name) : undefined}
+                        onOpen={() => {
+                            if (beside()) openApp(props.name);
+                        }}
                         onPoint={(part, more) => {
+                            if (beside()) return pointAtPreview(props.name, part, more);
                             // The part first: stopping says which parts keep their outline.
                             if (part) pointIn(place, part, more || pointedIn(place).length > 0);
                             if (!more) pointing.set(false);
@@ -263,11 +318,15 @@ export function AppScreen(props: { name: string }) {
                             asking.set(true);
                         }}
                         onFix={(error) => {
+                            if (beside())
+                                return chatDraft.set(
+                                    `The app's page shows this error: ${error}\nFix it.`,
+                                );
                             draftIn(place, `The page shows this error: ${error}\nFix it.`);
                             asking.set(true);
                         }}
                     />
-                    <If when={appPanel()}>
+                    <If when={full() && appPanel()}>
                         <SidePanel id="app-info" width={380}>
                             {appPanel() === 'sources' ? (
                                 <SourcesPanel name={props.name} />
@@ -276,14 +335,14 @@ export function AppScreen(props: { name: string }) {
                             )}
                         </SidePanel>
                     </If>
-                    <If when={asking() && !appPanel()}>
+                    <If when={full() && asking() && !appPanel()}>
                         <SidePanel id="app" width={380}>
                             <AskPanel
                                 place={place}
                                 context={() => context(props.name)}
                                 intro={{
                                     title: 'Change this app',
-                                    text: "Say what to change, or ask about what's in it. Sedge asks before it saves.",
+                                    text: 'Say what to change or ask about the data in this app.',
                                     // Any app's: a board, a synth or a practice room.
                                     examples: [
                                         'Make it denser',

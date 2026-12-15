@@ -144,6 +144,56 @@ const BUILDS = {
 };
 
 describe('an agent setting sedge up', () => {
+    it('lets a YOLO agent build an app and a dashboard without a pending approval', async () => {
+        const { paths, run, call, pending, stop } = await setup({
+            agents: { studio: { purpose: 'Make apps', permissions: { mode: 'yolo' } } },
+        });
+        try {
+            const studio = run({ thread: 'agent:studio' });
+            const app = {
+                name: 'today',
+                entry: { title: 'Today' },
+                html: '<ui-button><button>Add</button></ui-button><script type="module">sedge.on("change", () => {}); await sedge.ready;</script>',
+            };
+            const dashboard = {
+                name: 'home',
+                dashboard: { title: 'Home', tiles: [{ app: 'today', x: 0, y: 0, w: 12, h: 6 }] },
+            };
+            expect((await call(studio, 'save_app', app)).done).toContain('Made');
+            await call(studio, 'save_dashboard', dashboard);
+            expect((await loadConfig(paths)).dashboards?.home).toMatchObject(dashboard.dashboard);
+            expect(await pending()).toEqual([]);
+            // The same operation still waits in a different agent with its default mode.
+            expect((await call(run(), 'save_dashboard', dashboard)).refused).toContain('approval');
+        } finally {
+            await stop();
+        }
+    });
+
+    it('YOLO keeps setup restrictions and collects required secrets, even in terminal tasks', async () => {
+        const { run, call, pending, stop } = await setup({
+            permissions: { mode: 'yolo' },
+            agents: { reader: { purpose: 'Read', permissions: { bash: 'deny' } } },
+        });
+        try {
+            expect((await call(run({ untrusted: true }), 'create_agent', CI)).refused).toContain(
+                'outside content',
+            );
+            expect(
+                (await call(run({ thread: 'agent:reader' }), 'install', { name: 'local' })).refused,
+            ).toContain('permissions.bash');
+            expect(await pending()).toEqual([]);
+            const fromTerminal = run({ sources: ['cli'] });
+            expect((await call(fromTerminal, 'create_agent', CI)).done).toContain('Created ci');
+            expect((await call(fromTerminal, 'connect', BUILDS)).refused).toContain('approval');
+            expect(await pending()).toMatchObject([
+                { needs: [{ name: 'token', optional: false }] },
+            ]);
+        } finally {
+            await stop();
+        }
+    });
+
     it('makes an agent once you approve exactly that, and only once', async () => {
         const { paths, run, call, pending, answer, stop } = await setup();
         const first = await call(run(), 'create_agent', CI);

@@ -6,6 +6,7 @@ import { cleanup, effect, Scroll, signal, Text, View, type ScrollRef } from 'nsh
 import { Input } from 'nsh/base';
 import { C, S, T, z, DANGER, R } from '../theme';
 import {
+    kinds,
     connections,
     daemon,
     namedValues,
@@ -17,8 +18,11 @@ import {
 import { Button, Card, Dot, Empty, Header, Muted, Row, time } from '../ui';
 import { parseValue, testExample, validValueName, valueText } from '../connect-words';
 import { AlertDialog } from 'nsh/base';
-import { NoneYet, ReloadKinds, unknown, UnknownCards } from './channels';
-import { kindChooser, openEdit, remove } from './connect-form';
+import { kindChoices } from '../official-kinds';
+import { Icon, type IconName } from '../glyphs';
+import { Working } from '../sprout';
+import { ReloadKinds, unknown, UnknownCards } from './channels';
+import { chooseKind, kindChooser, openEdit, remove } from './connect-form';
 import { openSignalAsWorkflow } from './workflows';
 import { screen } from '../shell';
 
@@ -140,18 +144,26 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
     const text = signal('');
     /** The test event: what was typed, else the example the field shows. */
     const event = () => text() || testExample(c().kind);
-    const run = async <A,>(what: Promise<A>, show: (a: A) => string) => {
+    const busy = signal('');
+    const run = async <A,>(action: string, what: () => Promise<A>, show: (a: A) => string) => {
+        if (busy()) return;
+        busy.set(action);
+        output.set('');
         try {
-            output.set(show(await what));
+            output.set(show(await what()));
         } catch (error) {
             output.set(String(error));
+        } finally {
+            busy.set('');
         }
         void refresh();
     };
     return (
         <Card>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ flex: 1 }}>
+            <View
+                style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}
+            >
+                <View style={{ flex: 1, minWidth: z(160) }}>
                     <Dot
                         on={c().running}
                         label={`${c().name} · ${c().kind}${c().enabled === false ? ' · off' : ''}`}
@@ -161,11 +173,13 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     label={c().enabled === false ? 'Turn on' : 'Turn off'}
                     onPress={() =>
                         void run(
-                            daemon.call('UpdateSignal', {
-                                name: c().name,
-                                enabled: c().enabled === false,
-                            }),
-                            () => 'updated',
+                            'Saving…',
+                            () =>
+                                daemon.call('UpdateSignal', {
+                                    name: c().name,
+                                    enabled: c().enabled === false,
+                                }),
+                            () => 'Signal updated.',
                         )
                     }
                 />
@@ -201,9 +215,14 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
             />
             <Row
                 label="conversation"
-                value={c().thread === 'own' ? `its own (main#signal:${c().name})` : "its agent's"}
+                value={c().thread === 'own' ? 'Separate conversation' : 'Agent’s conversation'}
             />
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Text style={{ fontSize: T.ui, color: C().fg2 }}>
+                Preview checks the filters. Send event runs the signal and can start work.
+            </Text>
+            <View
+                style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap', alignItems: 'center' }}
+            >
                 <Input
                     value={text()}
                     placeholder={testExample(c().kind)}
@@ -211,33 +230,48 @@ function SignalCard(props: { c: () => ConnectionInfo }) {
                     class="text-foreground border-input"
                     style={{
                         flex: 1,
-                        fontSize: 12,
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
+                        minWidth: z(130),
+                        fontSize: T.ui,
+                        color: C().fg,
+                        paddingHorizontal: S.md,
+                        height: z(32),
                         borderWidth: 1,
+                        borderColor: C().border,
                         borderRadius: R.sm,
+                        backgroundColor: C().sunken,
+                        placeholderColor: C().fg2,
                     }}
                 />
                 <Button
-                    label="Test (dry run)"
+                    label="Preview"
+                    disabled={!!busy()}
                     onPress={() =>
                         void run(
-                            daemon.call<string[]>('TestSignal', { name: c().name, text: event() }),
+                            'Checking filters…',
+                            () =>
+                                daemon.call<string[]>('TestSignal', {
+                                    name: c().name,
+                                    text: event(),
+                                }),
                             (steps) => steps.join('\n'),
                         )
                     }
                 />
                 <Button
-                    label="Emit"
-                    tone="primary"
+                    label="Send event"
+                    disabled={!!busy()}
                     onPress={() =>
                         void run(
-                            daemon.call('Emit', { name: c().name, text: event() }),
-                            () => "emitted: it goes through the signal's filters to the agent",
+                            'Sending event…',
+                            () => daemon.call('Emit', { name: c().name, text: event() }),
+                            () => 'Event sent. Open the event log to see what happened.',
                         )
                     }
                 />
             </View>
+            <If when={!!busy()}>
+                <Working label={busy()} />
+            </If>
             <If when={output()}>
                 <Text
                     class="text-muted-foreground"
@@ -379,24 +413,89 @@ function NamedValues() {
 /** DEV: the page's scroll view, so the dev command file can show its end (Named values). */
 export const page: { ref?: ScrollRef } = {};
 
+const examples: Array<[string, string, string, IconName]> = [
+    ['web-page', 'Watch a web page', 'Get an update when a page you follow changes.', 'globe'],
+    ['files', 'Watch a folder', 'Do something when a file arrives or changes.', 'folder'],
+    ['feed', 'Follow a feed', 'Get new posts from a blog or news site.', 'signal'],
+];
+
+function SignalIdeas() {
+    const connect = (name: string) => {
+        const choice = kindChoices('signal', kinds()).find((k) => k.name === name);
+        if (choice) void chooseKind(choice, 'signal');
+    };
+    return (
+        <View style={{ gap: S.md }}>
+            <Text style={{ fontSize: z(21), fontWeight: '600', color: C().fg }}>
+                What should sedge watch for?
+            </Text>
+            <Text style={{ fontSize: T.body, lineHeight: z(20), color: C().fg2 }}>
+                Choose a source to set up a signal. Then decide which changes matter and who should
+                handle them.
+            </Text>
+            {examples.map(([kind, title, summary, icon]) => (
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        gap: S.lg,
+                        padding: S.lg,
+                        alignItems: 'center',
+                        backgroundColor: C().raised,
+                        borderRadius: R.md,
+                        borderWidth: 1,
+                        borderColor: C().border,
+                    }}
+                >
+                    <Icon name={icon} size={20} color={C().fg2} />
+                    <View style={{ flex: 1, gap: S.xs }}>
+                        <Text style={{ fontSize: T.body, fontWeight: '600', color: C().fg }}>
+                            {title}
+                        </Text>
+                        <Text style={{ fontSize: T.ui, color: C().fg2 }}>{summary}</Text>
+                    </View>
+                    <Button label="Set up" onPress={() => connect(kind)} tooltip={title} />
+                </View>
+            ))}
+            <View style={{ alignSelf: 'flex-start' }}>
+                <Button
+                    label="Browse all sources"
+                    icon="plus"
+                    onPress={() => kindChooser.set('signal')}
+                />
+            </View>
+        </View>
+    );
+}
+
 export function Signals() {
     void refreshSettings();
     const signals = () => connections().filter((c) => c.type === 'signal');
     return (
         <View style={{ flex: 1 }}>
-            <Header title="Signals">
+            <Header
+                title="Signals"
+                summary="Bring changes from your apps, files and the web to your agents."
+            >
                 <ReloadKinds />
-                <Button label="New signal" onPress={() => kindChooser.set('signal')} />
+                <Button
+                    label="New signal"
+                    icon="plus"
+                    tone="primary"
+                    onPress={() => kindChooser.set('signal')}
+                />
             </Header>
             <Scroll ref={(r) => (page.ref = r)} style={{ flex: 1 }}>
-                <View style={{ padding: 12, gap: 12 }}>
+                <View
+                    style={{
+                        padding: S.xl,
+                        gap: S.lg,
+                        maxWidth: z(1024),
+                        width: '100%',
+                        alignSelf: 'center',
+                    }}
+                >
                     <If when={signals().length + unknown().length === 0}>
-                        <NoneYet
-                            title="No signals yet"
-                            text="A signal wakes sedge when something happens: a file changes, a build fails, mail arrives."
-                            action="New signal"
-                            onAction={() => kindChooser.set('signal')}
-                        />
+                        <SignalIdeas />
                     </If>
                     <Each of={signals()} key={(c: ConnectionInfo) => c.name}>
                         {(c) => <SignalCard c={c} />}

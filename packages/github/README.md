@@ -12,7 +12,7 @@ a token in a hidden field (a fine-grained token that can read the repositories, 
 for `github-ci`), and keeps it in your keychain. GitHub Enterprise works too (`api`).
 
 Or sign in instead of pasting a token: set **`account`** to a GitHub account you signed in to with
-sedge (`sign_in`), with an OAuth app of your own whose callback URL is `http://127.0.0.1/`
+sedge (`sign_in`). Use the one-time code or a browser redirect
 ([Accounts](https://github.com/sedge-hq/sedge/blob/main/docs/accounts.md#github)). It asks for the
 `repo` scope. Give `token` or `account`, not both; connections with a token keep working as they
 are.

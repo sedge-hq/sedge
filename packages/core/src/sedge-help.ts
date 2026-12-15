@@ -29,6 +29,7 @@ export const SEDGE_HELP = {
                     '/sedge <tab> [agent]',
                     `Open the dashboard on a tab (${SEDGE_TABS.join(', ')}), for one agent if you name it`,
                 ],
+                ['/sedge setup', 'Choose a model, set approval defaults and try a first message'],
                 ['/sedge status', "Show sedge's version and what it's working on"],
                 [
                     '/sedge starters',

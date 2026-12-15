@@ -41,6 +41,17 @@ interface ServerConfig {
     readonly auth?: unknown;
 }
 
+/** A packaged server can be downloading on first launch. Only opening the connection
+ * gets more time. A configured timeout, and the time limit on every tool call, still apply. */
+export const mcpTimeouts = (config: ServerConfig) => {
+    const requestTimeoutMs = (config.timeout ?? 60) * 1000;
+    const installing = !config.url && config.env?.BUN_BE_BUN === '1' && config.args?.[0] === 'x';
+    return {
+        requestTimeoutMs,
+        connectTimeoutMs: installing && config.timeout === undefined ? 240_000 : requestTimeoutMs,
+    };
+};
+
 export interface McpServerState {
     readonly name: string;
     /** `ready (n tools)`, why it isn't, or `off`. */
@@ -201,7 +212,7 @@ export const openMcp = async (options: {
             const client = new McpClient({
                 name: 'sedge',
                 version: options.version,
-                requestTimeoutMs: (config.timeout ?? 60) * 1000,
+                ...mcpTimeouts(config),
             });
             await client.connect(transport);
             clients.push(client);

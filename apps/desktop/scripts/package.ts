@@ -3,7 +3,7 @@
  * names the result for the GitHub release:
  *
  *   bun scripts/package.ts --sedge <dir> [--arch arm64|x64|universal] [--out dist] [--smoke]
- *   bun scripts/package.ts --dev [--smoke]      the dev build, packaged, to try on this machine
+ *   bun scripts/package.ts --dev [--sedge <dir>] [--home <dir>] [--smoke]   packaged for testing
  *   bun scripts/package.ts --compile-only [--arch …]   only the native program, for what comes after
  *
  * `--sedge` is the folder scripts/build.ts makes for this platform (`dist/npm/sedge-<os>-<cpu>/bin`:
@@ -15,6 +15,7 @@
  *   Linux    sedge-desktop-<version>-linux-<arch>.tar.gz (no AppImage yet)
  *   Windows  sedge-desktop-<version>-windows-<arch>.zip, and -setup.exe with Inno Setup (ISCC)
  */
+import { bundleRuntime } from './windows-runtime';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -27,7 +28,7 @@ const flag = (name: string) => {
     const at = args.indexOf(`--${name}`);
     return at >= 0 ? args[at + 1] : undefined;
 };
-// `--dev`: the dev build (a throwaway home, sedge from this repo's source, its own app id), packaged
+// `--dev`: a throwaway home, its own app id and a CLI from source or `--sedge`, packaged
 // as a release would be but unsigned, with no disk image or installer, to try the real package
 // on this machine. `--smoke`: then start it with scripts/smoke.ts, as CI does. `--compile-only`: stop
 // once the app's native program is compiled, which is most of the work; the next run finds it
@@ -54,7 +55,16 @@ const sh = async (cmd: Array<string>, cwd = here) => {
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-await sh(['bun', 'scripts/configure.ts', dev ? 'dev' : 'release', '--version', version]);
+const devHome = flag('home');
+await sh([
+    'bun',
+    'scripts/configure.ts',
+    dev ? 'dev' : 'release',
+    '--version',
+    version,
+    ...(dev && sedgeDir ? ['--bundled'] : []),
+    ...(dev && devHome ? ['--home', resolve(devHome)] : []),
+]);
 // A release never carries the dev build's command file, throwaway paths or DEV badge.
 const { BUILD } = (await import(join(here, 'src', 'build.gen.ts'))) as { BUILD: { dev: boolean } };
 if (BUILD.dev !== dev)
@@ -164,22 +174,26 @@ async function buildDmg(app: string, dmg: string) {
 
 /** Puts the sedge folder where config.ts looks for it. */
 const bundleSedge = async (dest: string) => {
-    // A dev build runs sedge from this repo's source instead.
+    // Without a supplied binary a dev build uses this checkout.
     if (!sedgeDir) return;
     await rm(dest, { recursive: true, force: true });
     await mkdir(dest, { recursive: true });
     await cp(sedgeDir, dest, { recursive: true });
     const x64 = flag('sedge-x64');
     if (os === 'macos' && arch === 'universal' && x64) {
-        // One binary for both: the two Bun builds joined.
-        await sh([
-            'lipo',
-            '-create',
-            join(sedgeDir, 'sedge'),
-            join(x64, 'sedge'),
-            '-output',
-            join(dest, 'sedge'),
-        ]);
+        // All of the programs inside a universal app must run on Intel too. Older
+        // development bundles can lack the optional helpers.
+        for (const exe of ['sedge', 'agent-browser', 'search-tools/fd', 'search-tools/rg']) {
+            if (exe !== 'sedge' && !existsSync(join(sedgeDir, exe))) continue;
+            await sh([
+                'lipo',
+                '-create',
+                join(sedgeDir, exe),
+                join(x64, exe),
+                '-output',
+                join(dest, exe),
+            ]);
+        }
     }
 };
 
@@ -207,6 +221,16 @@ if (os === 'macos') {
         // again either way.
         const { sign: signBinary } = await import('../../../scripts/macos-sign');
         await signBinary(join(app, 'Contents', 'Resources', 'sedge', 'sedge'), sign.identity);
+        if (arch === 'universal') {
+            for (const exe of ['agent-browser', 'search-tools/fd', 'search-tools/rg']) {
+                const file = join(app, 'Contents', 'Resources', 'sedge', exe);
+                if (existsSync(file))
+                    await signBinary(file, sign.identity, {
+                        identifier: `sh.sedge.${exe.split('/').at(-1)}`,
+                        jit: false,
+                    });
+            }
+        }
         if (hasHelper) await signBinary(helper, sign.identity, { identifier: id, jit: false });
         await sh([
             'codesign',
@@ -246,6 +270,7 @@ if (os === 'macos') {
     const dir = join(build, folder.name);
     await bundleSedge(join(dir, 'sedge'));
     if (os === 'windows') {
+        await bundleRuntime(dir, arch);
         // The folder itself, not what's in it: the app's updater takes an archive that holds one
         // folder, the app, and refuses one with Sedge.exe at the top.
         await sh([

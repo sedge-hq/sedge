@@ -27,6 +27,14 @@ export type Screen =
     | `dashboard:${string}`;
 export const screen = signal<Screen>('chat');
 export const sidebarOpen = signal(true);
+export const hasTabStrip = signal(false);
+/** Every background thread can have its own tab. */
+export const selectedThread = signal('main');
+export const agentThread = (name: string) => (name === 'main' ? 'main' : `agent:${name}`);
+export function talkTo(name: string) {
+    selectedThread.set(agentThread(name));
+    screen.set('conversations');
+}
 /** Bumped when a new chat starts, from wherever: the chat's composer takes the cursor. */
 export const newChats = signal(0);
 /**

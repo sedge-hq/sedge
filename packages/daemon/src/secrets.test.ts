@@ -1,5 +1,5 @@
 import { sedgePaths } from '@sedge-hq/core';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +59,38 @@ describe('where secrets are kept', () => {
         expect(vi.mocked(console.warn).mock.calls[0]![0]).toContain('the keychain is busy');
         await store.set('telegram.token', '1:abc');
         expect(await store.get('telegram.token')).toBe('1:abc');
+    });
+
+    it('preserves other sign-ins when accounts and MCP update the same file together', async () => {
+        vi.stubEnv('SEDGE_SECRET_STORE', 'file');
+        const mail = await openSecretStore(paths);
+        const github = await openSecretStore(paths);
+        await mail.set('disconnected', 'old');
+        await Promise.all([
+            mail.set('account.mail', 'renewed'),
+            github.set('account.github', 'rotated'),
+            github.delete('disconnected'),
+            mail.set('mcp.calendar', 'connected'),
+        ]);
+        expect(await mail.get('account.mail')).toBe('renewed');
+        expect(await mail.get('account.github')).toBe('rotated');
+        expect(await github.get('mcp.calendar')).toBe('connected');
+        expect(await github.get('disconnected')).toBeUndefined();
+    });
+
+    it('reports an unreadable store without replacing the other accounts and can recover', async () => {
+        vi.stubEnv('SEDGE_SECRET_STORE', 'file');
+        const store = await openSecretStore(paths);
+        for (const invalid of ['private-value', '[]', '{"account":false}']) {
+            await writeFile(paths.secrets, invalid);
+            await expect(store.set('work', 'new')).rejects.toThrow(
+                /^The saved credentials file has an unexpected format\. It has been left unchanged\.$/,
+            );
+            expect(await readFile(paths.secrets, 'utf8')).toBe(invalid);
+        }
+        await writeFile(paths.secrets, '{}');
+        await store.set('work', 'new');
+        expect(await store.get('work')).toBe('new');
     });
 
     // It was 'Missing key at ["token"]', which says neither what's wrong nor what to do.

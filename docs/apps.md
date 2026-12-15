@@ -20,17 +20,31 @@ dashboard: a money cockpit, a trip planner, mission control for your agents…),
 **New app** or **New dashboard** on the Apps page or in the **+** beside Pinned, in ⌘K, or with
 `/sedge starters` in the terminal: its prompt goes in a new chat's box to change before you send it. Sedge works out
 where the data comes from, sets up what's missing (it can install a package, connect a signal or
-[add an MCP server](./mcp-and-skills.md#add-mcp-servers)), builds the page and shows you what it
-will make: what the app reads, what it may do, and whether your changes become events. It's made
-when you say yes. An app that doesn't build (a typo, an import that isn't there) goes back to sedge
-with the file and line before you're asked, and sedge fixes it.
+[add an MCP server](./mcp-and-skills.md#add-mcp-servers)) and builds the page. In **Ask first**
+or **Auto** you review what the app reads, what it may do and whether changes become events.
+**Run freely** saves the app or dashboard without an approval prompt. Build errors go back to
+sedge with the file and line so it can fix them.
+
+If you're starting from scratch, look through the examples on **Apps**. Pick an app or dashboard
+to open an editable draft. Nothing runs until you send it.
+
+![The Apps gallery with examples you can adapt, including a habit tracker and a weekly planner](./screenshots/desktop-gallery.png)
 
 Once it's saved and open beside the chat, sedge looks at it the way you would: at the width it has,
-then as if it were 700 and 400 points wide. Anything past the edge, text cut off, blocks that
+then as if it were 700 and 400 points wide. Anything past the edge, text cut off, labels that spill outside a button, a title out of line with its menu, blocks that
 overlap or sit a few points off one line, text too small to read, a script error or an empty page
 goes back to the chat, and sedge fixes it and saves again (at most twice in a row; after that it's
 yours to judge). You can ask for the same look any time ("check the spending app's layout"):
-it's `app_page` with `check`.
+it's `app_page` with `check`. When a page is still opening, sedge waits for its first data before
+checking or reading it. Clicks and typing only run on a page that’s already ready.
+
+Keep the tab open to return to the same page, including unsent form entries, scroll position
+and navigation history. Switching tabs pauses the data feed. When you come back, the page
+gets any updates. Moving from beside a chat to a full app tab keeps the same view.
+A dashboard tile keeps its own view. A page can use `sedge.on('visibility', visible => …)`
+to pause animations or polling while hidden. Background views cannot start bridge calls.
+Closing the tab, reloading the page, replacing its HTML or quitting starts a new view.
+Save important data in records.
 
 In the desktop app, an app sedge makes in a chat opens beside the chat as soon as it's saved, and
 the chat shows a card for it: **Open** shows it beside the chat again, the other button opens it in
@@ -90,7 +104,7 @@ reach, so say no to one that loads from somewhere you don't trust.
   A workflow that keeps changing the records it starts from is stopped after five starts in a
   minute.
 - **What it may do**: ask sedge a question, start workflows, call MCP tools, each by name. You
-  see all of it before it's made.
+  see all of it before it's made in Ask first and Auto.
 
 Records the page and sedge both use have a `title` and a `status` (`todo`, `doing`, `done`); a
 workflow waiting on an app goes on once each of its records is `done`.
@@ -122,6 +136,10 @@ opens it in a tab, refreshes it, sets how often it asks for new data, or takes i
 dashboard (the app stays). An app can be on several dashboards: change it once and every tile
 changes. Apps made only for dashboards stay out of the sidebar.
 
+In a narrow window, tiles stack so each app can use the full width. Your saved layout stays the
+same. Widen the window to see the grid again, or use **More › Arrange tiles** when there is room
+to edit the grid. Choose **Stack tiles** to return to the reading view.
+
 ![A dashboard: the release board and a tile of the ci signal's latest failures, side by side](./screenshots/desktop-dashboard.png)
 
 Each tile is the app itself, live, drawn smaller: a board shows its columns, a tile of a number
@@ -138,7 +156,8 @@ dashboard keeps it.
 
 ## Its bar
 
-At the top of an app's tab:
+The toolbar at the top of an app's tab includes the following controls. When space is tight,
+open **More** to find **Sources** and **History**.
 
 - **Updated 3 min. ago**: when anything it shows last changed (a record, a source, its page).
 - **Sources**: where its data comes from. Its records, and each source: what it is (an MCP tool, a
@@ -195,4 +214,4 @@ An app's entry is in `config.json` under [`apps`](./configuration.md), its files
 `apps/<name>/src` and its built page in `apps/<name>.html` in sedge's home, its versions in
 `apps/.history/<name>`, and its records in sedge's database. The app SDK is installed in
 `app-sdk/` there. Dashboards are under `dashboards`. Agents'
-file tools can't write into the apps folder: apps are made through `save_app`, which asks you.
+file tools can't write into the apps folder: apps are made through `save_app`, following your [setup permissions](./security.md#setting-sedge-up).

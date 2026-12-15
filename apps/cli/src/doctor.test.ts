@@ -1,6 +1,10 @@
 import { ConnectionInfo } from '@sedge-hq/protocol';
 import { describe, expect, it } from 'vitest';
-import { diagnose, type Observed } from './doctor';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { canWriteHome, diagnose, type Observed } from './doctor';
 
 const signal = (fields: Partial<ConnectionInfo> & { name: string; status: string }) =>
     new ConnectionInfo({
@@ -26,6 +30,21 @@ const base: Observed = {
 };
 
 describe('sedge doctor', () => {
+    it('accepts a new home without creating it and catches a file in the way', async () => {
+        const parent = await mkdtemp(join(tmpdir(), 'sedge-doctor-'));
+        try {
+            const next = join(parent, 'new');
+            const home = join(next, '.sedge');
+            expect(await canWriteHome(home)).toBe(true);
+            expect(existsSync(next)).toBe(false);
+            await writeFile(next, 'occupied');
+            expect(await canWriteHome(next)).toBe(false);
+            expect(await canWriteHome(home)).toBe(false);
+        } finally {
+            await rm(parent, { recursive: true, force: true });
+        }
+    });
+
     it('fails what will break and passes what works', () => {
         const findings = diagnose({
             ...base,

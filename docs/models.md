@@ -34,14 +34,30 @@ model with `/model` in the TUI, or the model button by the message box in the ap
 Models you run yourself are free, work without a connection, and what you say to them stays on your
 computer. They're slower than the big ones and know less, so they suit simple work best.
 
-- **In the app**: Models › Find a model, or **Run a model on this Mac** in the welcome.
-- **In the TUI**: `/local-models`, or `/local-models coder` to search at once.
+- In the app, choose **Models → Find a model**. During setup, choose **Review** beside the suggestion for your computer.
+- In the TUI, use `/local-models`, or `/local-models coder` to search at once.
 
 ![Models: the ones that suit this computer, with their size, speed and what they can do](./screenshots/desktop-local-models.png)
 
-You see what suits your computer, or search by name. The models come from
-[Hugging Face](https://huggingface.co/models?library=gguf), so new ones appear as they come out. For
-each, sedge says how it would do here:
+Setup offers a local download only if sedge finds a good fit. It checks the computer's graphics
+memory, disk space and the model's estimated speed. It looks for a general-purpose model with
+tool support and at least 32,768 tokens of context, leaving space for the runtime and 2 GiB
+of free disk. If there is no match or the catalog is unavailable, continue with a provider.
+You can still browse local models here at any time.
+
+### Find a good fit
+
+Start with the suggestions, search by name or publisher, or paste a Hugging Face model address.
+Filter by **size**, **type** (such as coding or vision) and **fit**. Choose **Smallest first** for
+a quick download. **Fastest first** sorts by estimated speed. **Most downloaded** sorts by
+popularity. In the terminal, choose **Filters**.
+
+Scroll within a page or use **Next** and **Previous** to move through the results already loaded.
+**Load more** fetches the next batch and keeps your filters. If nothing in the current batch
+matches, try **Search further** or **Reset**. The count covers the models loaded so far.
+
+Models come from [Hugging Face](https://huggingface.co/models?library=gguf).
+The label next to each model estimates how it will run on this computer.
 
 | Says          | Means                                                                                                                 |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -50,18 +66,31 @@ each, sedge says how it would do here:
 | **Slow here** | It would be slower than reading, or has to run on the processor, as on most PCs without a graphics card of their own. |
 | **Too big**   | It needs more memory than your computer has, so it can't be downloaded from the app.                                  |
 
-The tokens a second are an estimate from your computer's memory until a model is here; then it's
-what was measured. A token is about three quarters of a word. "can't use tools" means it can talk
-but not do anything for you: sedge mostly needs one that can.
+Choose **Details** to see what a model can do, its estimated speed and its page on Hugging Face.
+A token is about three quarters of a word. Once a model is installed, sedge can measure its speed.
+Models marked **chat only** can answer questions. Choose **Tool use** if you want sedge to take
+actions or build apps.
 
-Most models come in several sizes. sedge picks the usual one; **Size** has the others. Smaller ones
-take less memory and know a little less.
+Most models come in several sizes. **Details → Choose size** shows the versions that match your
+filters. The size and fit always refer to the same version. **Download** gets that version.
+Smaller versions take less memory and can lose some accuracy.
+
+### MLX on Apple silicon
+
+sedge downloads and runs **GGUF** models on its own. You can also select **MLX** on Apple silicon
+to browse models that need a separate app. Choose **How to use** and copy the model address.
+In [LM Studio](https://lmstudio.ai/docs/app/basics/download-model), paste it in Discover, download
+the model and load it. [Start the local server](https://lmstudio.ai/docs/developer/core/server)
+under Developer, then return to sedge and choose **Connect**. In the terminal, use
+`/endpoints http://localhost:1234/v1` if you kept the default port. LM Studio manages those
+downloads. Memory fit for MLX is an estimate and speed depends on the app running the model.
 
 ### The download
 
 It's done by sedge in the background: close the app or the TUI, and it goes on. Pause it, or restart
 your computer, and it goes on from where it was when you say so. Every file is checked against the
-checksum Hugging Face gives for it. The first download also brings
+checksum Hugging Face gives for it. **Cancel** discards the partial download. You can download the
+same model again. The first download also brings
 [llama.cpp](https://github.com/ggml-org/llama.cpp) (13 to 39 MB), which runs the models.
 
 When it's here, sedge tries it once. If your computer can't run it, you're told then. If it can, it's
@@ -78,8 +107,7 @@ own, so no web page or other computer can use it. A model is loaded when somethi
 takes a few seconds, and leaves memory after ten minutes without use. One is loaded at a time, and it
 answers one request at a time: two agents on the same local model wait for each other.
 
-sedge uses the same kind of model file (GGUF) everywhere, so there are no separate MLX versions for Macs to
-choose. On Macs, models run on the graphics chip. On Linux and Windows llama.cpp uses Vulkan when the graphics
+On Macs, GGUF models run on the graphics chip. On Linux and Windows llama.cpp uses Vulkan when the graphics
 card's driver has it, else the processor. To use your own build of llama.cpp (for CUDA, say), set
 `SEDGE_LLAMA_SERVER` to its `llama-server`; `HF_ENDPOINT` points at a mirror of Hugging Face.
 

@@ -67,3 +67,121 @@ describe('sign_in without a client ID', () => {
         expect(started.at(-1)).toMatchObject({ clientId: 'abc123' });
     });
 });
+
+describe('choosing access in a chat', () => {
+    const google = {
+        name: 'google',
+        title: 'Google',
+        authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+        token: 'https://oauth2.googleapis.com/token',
+        scopes: ['openid', 'email'],
+        googleExchange: 'testing',
+    };
+    const remaining = (scope: string) => ({
+        ...google,
+        googleExchange: undefined,
+        scopes: [...google.scopes, scope],
+    });
+    const installed = [
+        { name: 'mailbox', fields: [{ account: [remaining('https://mail.google.com/')] }] },
+        {
+            name: 'calendar',
+            fields: [{ account: [remaining('https://www.googleapis.com/auth/calendar.readonly')] }],
+        },
+    ];
+    async function choose(option: number, forKinds?: string[], interactive = true, review = false) {
+        const tools: Tool[] = [];
+        const prompts: string[] = [];
+        const started: unknown[] = [];
+        const client = {
+            Kinds: () =>
+                Effect.succeed(
+                    review
+                        ? [
+                              {
+                                  name: 'mailbox',
+                                  fields: [
+                                      {
+                                          account: [
+                                              {
+                                                  ...remaining('https://mail.google.com/'),
+                                                  googleExchange: 'review',
+                                              },
+                                          ],
+                                      },
+                                  ],
+                              },
+                          ]
+                        : installed,
+                ),
+            Accounts: () => Effect.succeed([]),
+            AccountProviders: () => Effect.succeed([google]),
+            StartSignIn: (input: unknown) => {
+                started.push(input);
+                return Effect.fail(new Error('stop before browser'));
+            },
+        };
+        const daemon = (use: (d: { client: typeof client }) => Effect.Effect<unknown, unknown>) =>
+            Effect.runPromise(use({ client }) as Effect.Effect<never>);
+        registerAccountTools(
+            { registerTool: (tool: Tool) => tools.push(tool) } as never,
+            daemon as never,
+        );
+        await tools
+            .find((t) => t.name === 'sign_in')!
+            .execute(
+                'sign-in',
+                { name: 'home', provider: 'google', for: forKinds },
+                undefined,
+                undefined,
+                {
+                    hasUI: interactive,
+                    ui: {
+                        confirm: async (_title: string, detail: string) => {
+                            prompts.push(detail);
+                            return true;
+                        },
+                        select: async (title: string, options: string[]) => {
+                            prompts.push(title);
+                            return options[option];
+                        },
+                        notify: () => undefined,
+                        input: async () => undefined,
+                    },
+                },
+            );
+        return { prompts: prompts.join(' '), started };
+    }
+    it('keeps basic sign-in separate and explains the hosted route before any request', async () => {
+        const hosted = await choose(0);
+        expect(hosted.prompts).toContain('auth.sedge.sh');
+        expect(hosted.prompts).toContain('automatic renewal');
+        expect(hosted.started).toMatchObject([
+            { provider: { scopes: ['openid', 'email'] }, useGoogleExchange: 'testing' },
+        ]);
+        expect((await choose(1)).started).toEqual([]);
+        expect((await choose(2)).started).toEqual([]);
+        expect((await choose(0, undefined, false)).started).toEqual([]);
+    });
+    it('adds only the requested feature and explains the full mail permission, including deletion', async () => {
+        const mail = await choose(0, ['mailbox']);
+        expect(mail.prompts).toContain('permanently delete');
+        expect(mail.prompts).toContain('model');
+        expect(mail.started).toMatchObject([
+            {
+                provider: { scopes: ['openid', 'email', 'https://mail.google.com/'] },
+                for: ['mailbox'],
+            },
+        ]);
+        expect(mail.started[0]).not.toHaveProperty('useGoogleExchange');
+    });
+    it('presents the full mail warning before a reviewer opts in and lets them cancel', async () => {
+        const mail = await choose(0, ['mailbox'], true, true);
+        expect(mail.prompts).toContain('automatic renewal');
+        expect(mail.prompts).toContain('permanently delete');
+        expect(mail.prompts).not.toContain('requires a Google Desktop app of your own');
+        expect(mail.started[0]).toHaveProperty('useGoogleExchange', 'review');
+        expect((await choose(2, ['mailbox'], true, true)).started).toEqual([]);
+        expect((await choose(0, ['mailbox'], false, true)).started).toEqual([]);
+    });
+});

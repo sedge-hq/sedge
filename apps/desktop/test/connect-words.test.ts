@@ -5,6 +5,7 @@ import {
     emptyForm,
     formFrom,
     isPathField,
+    mainSetting,
     missing,
     problemScreen,
     screenOf,
@@ -49,8 +50,21 @@ describe('the add form', () => {
     });
 
     it('offers a folder chooser for a path, not for a secret', () => {
-        expect(isPathField(files.fields[0]!)).toBe(true);
-        expect(isPathField(telegram.fields[0]!)).toBe(false);
+        expect(isPathField(files.name, files.fields[0]!)).toBe(true);
+        expect(isPathField(telegram.name, telegram.fields[0]!)).toBe(false);
+    });
+
+    it('keeps the mail folder visible and never offers a local folder chooser for a Gmail label', () => {
+        const field = {
+            name: 'folder',
+            description: 'The folder to watch. Default: INBOX.',
+            optional: true,
+            secret: false,
+        };
+        expect(mainSetting('mailbox', field)).toBe(true);
+        expect(isPathField('mailbox', field)).toBe(false);
+        expect(isPathField('files', field)).toBe(true);
+        expect(mainSetting('mailbox', { ...field, name: 'attachments' })).toBe(false);
     });
 
     it('sends secrets apart from settings, so they go to the keychain', () => {

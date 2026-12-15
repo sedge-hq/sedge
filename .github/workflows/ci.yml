@@ -58,3 +58,9 @@ jobs:
             # Compiles this runner's binary and checks that it starts.
             - run: bun scripts/build.ts
             - run: ./dist/npm/sedge-*/bin/sedge* --version
+            - name: Check the file search tools on a clean install
+              run: |
+                  exe=""
+                  if [[ "$RUNNER_OS" == Windows ]]; then exe=".exe"; fi
+                  ./dist/npm/sedge-*/bin/search-tools/fd"$exe" --version
+                  ./dist/npm/sedge-*/bin/search-tools/rg"$exe" --version

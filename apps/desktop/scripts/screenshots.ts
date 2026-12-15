@@ -14,7 +14,15 @@
  * app shows.
  */
 import { demoDaemon } from '../../cli/scripts/demo-daemon';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import optimise, { init } from '@jsquash/oxipng/optimise.js';
 import { startFakes } from './screenshots/fakes';
@@ -75,6 +83,24 @@ const write = (path: string, text: string) => {
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(path, text);
 };
+// A local demo extension with no onboarding command. The setup buttons
+// come from the chat's own command list, with no third-party install.
+const journal = join(AGENT, 'extensions', 'plant-journal.ts');
+write(
+    journal,
+    `/** Keep watering notes and reminders for the plants in your garden. */
+export default function(pi) {
+    pi.registerCommand('journal', {
+        description: [
+            '/journal connect — Choose a notebook to store your plant notes.',
+            '/journal config — Set your preferred units for rain and temperature.',
+            '/journal status — Check which notebook is connected.',
+        ].join('\\n'),
+        handler: (_args,ctx) => ctx.ui.notify('This example uses the garden notebook.', 'info'),
+    });
+}
+`,
+);
 write(
     join(AGENT, 'models.json'),
     JSON.stringify({
@@ -149,6 +175,10 @@ write(
     'export const waterings = (rainedMm: number) => (rainedMm > 5 ? 2 : 3);\n',
 );
 write(
+    join(GARDEN, 'test', 'watering.test.ts'),
+    "import { expect, test } from 'bun:test';\nimport { waterings } from '../src/schedule';\ntest('tomato bed gets three waterings a week', () => expect(waterings(8)).toBe(3));\n",
+);
+write(
     join(GARDEN, 'logs', 'test.log'),
     [
         'bun test v1.2.0',
@@ -174,7 +204,14 @@ write(
 );
 
 // ── The stand-ins, the daemon, the kinds ───────────────────────────────────────────────────────
-const fakes = startFakes(4999);
+// Hold the stand-in's reply while capturing the in-progress turn. The tools
+// run in the actual project chat and the app decides how to group them.
+const inspected = Promise.withResolvers<void>();
+const finishTurn = Promise.withResolvers<void>();
+const fakes = startFakes(4999, () => {
+    inspected.resolve();
+    return finishTurn.promise;
+});
 const fake = `http://127.0.0.1:${fakes.port}`;
 log(`stand-in model and services on ${fake}`);
 const daemon = Bun.spawn([...cli, 'start', '--foreground'], {
@@ -191,7 +228,7 @@ for (let i = 0; ; i++) {
 await Bun.sleep(1500);
 log('daemon up');
 
-for (const pkg of ['local', 'github', 'telegram']) {
+for (const pkg of ['local', 'github', 'telegram', 'mail']) {
     const install = Bun.spawnSync([...cli, 'install', join(repo, 'packages', pkg)], { env });
     if (install.exitCode !== 0)
         throw new Error(`installing ${pkg} failed: ${install.stderr.toString()}`);
@@ -277,32 +314,34 @@ await sedge.saveWorkflow('ci-triage', {
 });
 log('saved the ci-triage workflow');
 
-// Apps: the Kanban board from sedge's own skill, with a few cards; a tile of ci's latest events;
-// and a dashboard of the two.
-const skill = await Bun.file(join(repo, 'skills/sedge-apps/SKILL.md')).text();
-const board = /```html\n([\s\S]*?)```/.exec(skill)![1]!;
-await sedge.saveApp(
-    'releases',
-    { title: 'Release 0.20', signal: {}, size: { w: 32, h: 20 } },
-    board,
-);
-for (const [title, status] of [
-    ['Write the release notes', 'doing'],
-    ['Check the Windows installer', 'todo'],
-    ['Record the demo', 'todo'],
-    ['Fix the flaky sandbox test', 'done'],
-    ['Bump pi to 1.8', 'done'],
-] as const)
-    await sedge.writeApp('releases', { title, status });
-await sedge.saveApp(
-    'ci-failures',
-    {
-        title: 'CI failures',
-        sidebar: false,
-        size: { w: 16, h: 12 },
-        sources: [{ id: 'ci', kind: 'signal', signal: 'ci', keep: 6 }],
-    },
-    `<style>
+// Capture the gallery before the demo has made anything.
+async function addDemoApps() {
+    // Apps: the Kanban board from sedge's own skill, with a few cards; a tile of ci's latest events;
+    // and a dashboard of the two.
+    const skill = await Bun.file(join(repo, 'skills/sedge-apps/SKILL.md')).text();
+    const board = /```html\n([\s\S]*?)```/.exec(skill)![1]!;
+    await sedge.saveApp(
+        'releases',
+        { title: 'Release 0.20', signal: {}, size: { w: 32, h: 20 } },
+        board,
+    );
+    for (const [title, status] of [
+        ['Write the release notes', 'doing'],
+        ['Check the Windows installer', 'todo'],
+        ['Record the demo', 'todo'],
+        ['Fix the flaky sandbox test', 'done'],
+        ['Bump pi to 1.8', 'done'],
+    ] as const)
+        await sedge.writeApp('releases', { title, status });
+    await sedge.saveApp(
+        'ci-failures',
+        {
+            title: 'CI failures',
+            sidebar: false,
+            size: { w: 16, h: 12 },
+            sources: [{ id: 'ci', kind: 'signal', signal: 'ci', keep: 6 }],
+        },
+        `<style>
   ul { list-style: none; margin: 0; padding: var(--sedge-space-3); display: grid; gap: var(--sedge-space-2); }
   li { display: grid; gap: 2px; padding: var(--sedge-space-2) var(--sedge-space-3); border: 1px solid var(--sedge-border); border-radius: var(--sedge-radius-sm); background: var(--sedge-raised); }
   .t { font-size: var(--sedge-text-ui); } .m { font-size: var(--sedge-text-meta); color: var(--sedge-fg3); }
@@ -319,16 +358,17 @@ await sedge.saveApp(
   };
   sedge.on('change', render); render(await sedge.ready);
 </script>`,
-);
-await sedge.saveDashboard('ops', {
-    title: 'Ops',
-    tiles: [
-        { app: 'releases', x: 0, y: 0, w: 30, h: 20 },
-        { app: 'ci-failures', x: 30, y: 0, w: 18, h: 12 },
-    ],
-    background: { fill: 'aurora', pattern: 'dots' },
-});
-log('saved the releases app and the ops dashboard');
+    );
+    await sedge.saveDashboard('ops', {
+        title: 'Ops',
+        tiles: [
+            { app: 'releases', x: 0, y: 0, w: 30, h: 20 },
+            { app: 'ci-failures', x: 30, y: 0, w: 18, h: 12 },
+        ],
+        background: { fill: 'aurora', pattern: 'dots' },
+    });
+    log('saved the releases app and the ops dashboard');
+}
 Bun.spawnSync(
     [
         ...cli,
@@ -377,7 +417,18 @@ const hostPid = () =>
 /** SHOTS_SLOW=4: waits four times as long for each step, on a busy machine. */
 const SLOW = Number(process.env.SHOTS_SLOW ?? 1);
 const command = async (cmd: Record<string, unknown>, wait = 3) => {
-    writeFileSync(join(APP_DATA, 'demo-cmd.json'), JSON.stringify(cmd));
+    // The desktop polls and removes the command before dispatch. Never
+    // replace a pending navigation with the next step (e.g. tidyTabs).
+    const path = join(APP_DATA, 'demo-cmd.json');
+    const pending = path + '.new';
+    writeFileSync(pending, JSON.stringify(cmd));
+    renameSync(pending, path);
+    const deadline = Date.now() + 20_000;
+    while (existsSync(path)) {
+        if (app.exitCode !== null || Date.now() > deadline)
+            throw new Error('The app did not receive ' + JSON.stringify(cmd));
+        await Bun.sleep(50);
+    }
     await Bun.sleep(wait * 1000 * SLOW);
 };
 await init(
@@ -387,9 +438,32 @@ await init(
 );
 const taken: string[] = [];
 let previous: Buffer | undefined;
-const shot = async (name: string, cmd: Record<string, unknown>, wait = 4) => {
+// A native window can be ready before its web views. Wait for content in every tile.
+const waitForPage = async (app: string) => {
+    for (let attempt = 0; attempt < 8; attempt++) {
+        const result = (await sedge.checkPage(app).catch(() => null)) as {
+            widths?: number[];
+            problems?: string[];
+        } | null;
+        if (result?.widths?.length) return result.problems ?? [];
+        await Bun.sleep(400);
+    }
+    throw new Error(
+        `No content rendered in ${app}. Check the demo app before replacing its screenshot.`,
+    );
+};
+const shot = async (name: string, cmd: Record<string, unknown>, wait = 4, pages: string[] = []) => {
     await command(cmd, wait);
-    await command({ tidyTabs: true }, 1.5);
+    await command({ tidyTabs: true }, pages.length ? 0.5 : 1.5);
+    if (pages.length) {
+        await Promise.all(
+            pages.map(async (page) => {
+                const problems = await waitForPage(page);
+                if (problems.length) log(`${page}: ${problems.join(' ')}`);
+            }),
+        );
+        await Bun.sleep(250);
+    }
     const id = Bun.spawnSync([winid, 'sedge-native-macos-host', hostPid()])
         .stdout.toString()
         .trim();
@@ -410,16 +484,36 @@ const shot = async (name: string, cmd: Record<string, unknown>, wait = 4) => {
 };
 
 await command({ window: 'open', onboarding: false, scheme: 'dark' }, 2);
+await shot('gallery', { screen: 'apps' });
+await shot('new-chat', { screen: 'chat' });
+await addDemoApps();
 // A chat in the garden project with tool calls, then the release notes in another.
 await command({ project: GARDEN }, 3);
 await command({ draft: 'Draft release notes for 0.9', send: true }, 6);
 await command({ project: GARDEN }, 3);
-await command({ draft: 'Why do the tests fail?', send: true }, 12);
+await command({ draft: 'Why do the tests fail?', send: true }, 1);
+try {
+    await Promise.race([
+        inspected.promise,
+        Bun.sleep(30000).then(() => {
+            throw new Error('The project chat never finished checking the files.');
+        }),
+    ]);
+    await shot('working', { screen: 'chat' }, 1);
+} finally {
+    finishTurn.resolve();
+}
 await shot('chat', { screen: 'chat' }, 4);
 await shot('overview', { screen: 'overview' });
 await shot('approval', { screen: 'conversations', thread: 'agent:ci' });
 await shot('approvals', { tab: 'Approvals' });
 await shot('signals', { screen: 'signals', connectForm: { kind: 'files' } }, 4);
+await command({ connectForm: false }, 1);
+await shot(
+    'mailbox',
+    { screen: 'signals', connectForm: { kind: 'mailbox', settings: { folder: 'Garden notices' } } },
+    3,
+);
 await command({ connectForm: false }, 1);
 // SHOTS_CHECK=1: a look at what the docs don't show (the edit form, Named values), into /tmp only.
 if (process.env.SHOTS_CHECK) {
@@ -437,10 +531,14 @@ if (process.env.SHOTS_CHECK) {
 // The canvas gets the window's width: the sidebar folds away for this one.
 await shot('workflows', { sidebar: false, workflow: 'ci-triage', workflowPane: 'runs' }, 4);
 await command({ sidebar: true }, 1);
-await shot('app', { screen: 'app:releases' }, 6);
-await shot('dashboard', { sidebar: false, screen: 'dashboard:ops' }, 7);
+await shot('app', { screen: 'app:releases' }, 0.9, ['releases']);
+await shot('dashboard', { sidebar: false, screen: 'dashboard:ops' }, 0.9, [
+    'releases',
+    'ci-failures',
+]);
 await command({ sidebar: true }, 1);
 await shot('skills', { skillSearch: 'pdf' }, 6);
+await shot('agents', { screen: 'agents' });
 await shot('agent', { agentPage: 'ci' });
 await shot('models', { screen: 'models' });
 // What suits this computer, live from Hugging Face.
@@ -449,9 +547,87 @@ await command({ findModel: false }, 1);
 await shot('endpoints', { screen: 'models', addEndpoint: 'Microsoft Foundry' }, 3);
 await command({ addEndpoint: false }, 1);
 await shot('notifications', { settings: 'Notifications' });
-await shot('connectors', { screen: 'connectors' });
+await shot('connectors', { ctab: 'All' });
+await shot('extensions', { extSearch: 'memory' }, 8);
+await shot('extension-setup', { extSearch: 'setup ' + journal });
 await shot('manual', { screen: 'manual', manual: { read: 'channels-and-signals' } }, 5);
-await shot('onboarding', { onboarding: 0 }, 3);
+// Use a real web view here. The headless UI runner can check the tab strip but
+// cannot tell if switching tabs recreated a document and lost its form and route.
+async function checkAppTabs() {
+    const name = 'restore-check';
+    await sedge.saveApp(
+        name,
+        { title: 'Notes', sidebar: false },
+        `
+        <ui-button><button type="button" id="edit" style="width:240px;height:68px">Edit note</button></ui-button>
+        <ui-input><input name="note" aria-label="Note" id="text"></ui-input>
+        <style>
+            .row { display: flex; gap: 6px; container-type: inline-size; }
+            .menu { display: flex; gap: 8px; align-items: flex-start; }
+            .menu span { font: 13px/18px sans-serif; } .menu button { height: 32px; }
+            .row button { display: inline-flex; justify-content: center; white-space: nowrap; overflow: visible; height: 28px; }
+            @container (max-width: 440px) { #done { width: 28px; min-width: 0; } }
+        </style>
+        <div class="row"><button id="done"><span>Done · Undo</span></button><button>Archive</button></div>
+        <div class="menu"><span>Note title</span><button aria-label="Note actions" aria-haspopup="menu">⋯</button></div>
+        <script>
+        document.querySelector('#edit').onclick = () => {
+            history.pushState({}, '', '#/entry/42');
+            document.querySelector('#text').value = 'Draft of a note';
+            document.querySelector('#text').dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector('#edit').textContent = location.hash;
+        };
+        </script>`,
+    );
+    await command({ screen: 'app:' + name }, 2);
+    const layout = await waitForPage(name);
+    if (
+        !layout.some((issue) => /Done · Undo.*label outside.*400pt/.test(issue)) ||
+        layout.some((issue) => /Archive.*label outside/.test(issue))
+    )
+        throw new Error(
+            'The app check missed a label spilling onto the next control. ' + layout.join(' '),
+        );
+    if (!layout.some((issue) => /Note title.*off center/.test(issue)))
+        throw new Error('The app check missed an off-center menu button. ' + layout.join(' '));
+    log('the app check detected a misplaced menu and a label overflowing at 400pt');
+    await command({ point: { app: name, click: { x: 50, y: 32 } } }, 2);
+    const check = async () => {
+        const snapshot = JSON.stringify(await sedge.readPage(name));
+        if (!snapshot.includes('Draft of a note') || !snapshot.includes('#/entry/42'))
+            throw new Error(
+                `The app lost its unsaved note or navigation. ${snapshot.slice(0, 300)}`,
+            );
+    };
+    await check();
+    await command({ screen: 'apps' }, 2);
+    await command({ screen: 'app:' + name }, 2);
+    await check();
+    log('an open tab kept its form and page');
+    await command({ screen: 'apps' }, 2);
+    await sedge.saveApp(
+        name,
+        { title: 'Notes', sidebar: false },
+        `<ui-button><button id="new">New notebook</button></ui-button>
+        <script>document.querySelector('#new').onclick = () => history.pushState({}, '', '#/new');</script>`,
+    );
+    await command({ screen: 'app:' + name }, 2);
+    await waitForPage(name);
+    for (let attempt = 0; attempt < 10; attempt++) {
+        const snapshot = await sedge.readPage(name).catch(() => null);
+        if (JSON.stringify(snapshot).includes('New notebook')) {
+            log('a changed app updated on return');
+            return;
+        }
+        await Bun.sleep(300);
+    }
+    throw new Error('The app still shows an old version after a save.');
+}
+await checkAppTabs();
+
+await shot('choose-model', { onboarding: 0 }, 3);
+await shot('approval-settings', { onboarding: 1 }, 3);
+await shot('onboarding', { onboarding: 2 }, 3);
 
 // ── Done: tidy up, and the Manual's copies of the screenshots ──────────────────────────────────
 app.kill();

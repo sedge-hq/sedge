@@ -62,6 +62,15 @@ app on all three, starts it, and on Windows installs and uninstalls it
 (`.github/workflows/desktop.yml`; run it by hand from the Actions tab for any branch). Pull requests
 build the macOS app for Apple silicon only; a release, and a run by hand, build it for Intel too.
 
+To test a self-contained development app without using your normal profile, build the CLI
+with `bun scripts/build.ts`. In `apps/desktop`, run
+`bun scripts/package.ts --dev --sedge <absolute path to the platform’s bin folder> --home <absolute path to a fresh test folder>`.
+This uses the bundled executable even if Bun is installed. Leave out `--sedge` to run the CLI from source.
+Development builds store test credentials in the test folder. Use test accounts only.
+
+Use `bun run test:ui` in `apps/desktop` for the desktop interaction tests. The headless runner
+exercises all three platform layouts. It cannot test a native web view or a packaged installer.
+
 Most of a desktop build is compiling the app's native program: NSH's runner with our native module
 (`apps/desktop/ext`) in it. The jobs keep it between runs (`.github/actions/compile-desktop`) and
 compile it again when the module, NSH or Rust changes; that action pins the Rust version. What a pull request saves never reaches a
@@ -119,7 +128,13 @@ command, tool, setting or environment variable is missing from [Commands](./comm
 
 ## Screenshots
 
-The screenshots in these pages are drawn, not captured: `bun scripts/screenshots.ts` runs the
+On macOS, run `bun apps/desktop/scripts/screenshots.ts` from the repository root to refresh the
+desktop pictures in the manual and on the website. This uses a demo home and a stand-in model,
+checks a narrow app’s button labels, switches away from an unsaved form and returns to it, then
+checks that a saved change to the app reaches the existing tab. Review the new pictures before
+committing them.
+
+For the terminal, `bun scripts/screenshots.ts` runs the
 real `sedge dash` and TUI from source, with sample data in a throwaway home, in a terminal nobody
 sees, and writes each screen to `docs/screenshots/` as SVG. Run it after changing what they show.
 
@@ -137,6 +152,11 @@ bun run preview   # the built site through the Worker
 
 Pushing to `main` deploys it: Cloudflare Workers Builds builds `apps/site` from the repository.
 
+The homepage and each manual page have a canonical URL. The build generates
+[the sitemap](https://sedge.sh/sitemap.xml) from those pages and advertises it in
+[robots.txt](https://sedge.sh/robots.txt). Add a manual page in `docs/` and it appears on the next
+deploy. Keep installer links, text exports, API endpoints and preview images out of the sitemap.
+
 ## Releases
 
 Every user-facing change has a changeset (`bun run changeset`). Merging to `main` opens or updates
@@ -153,6 +173,49 @@ can publish it, and npm only sets it up for a package that exists: publish its f
 hand, then run
 `npm trust github @sedge-hq/<name> --file release.yml --repo sedge-hq/sedge --allow-publish`.
 A release that stops partway can be run again: what's already on npm is skipped.
+
+### Shared sign-in for desktop and terminal
+
+An optional public client ID lets people sign in without registering their own application.
+Set the appropriate GitHub Actions repository variables. The build includes **only public IDs**
+in all six binaries. Anyone with a binary can read them. Keep web client secrets, API keys and
+tokens out of these variables. Unset variables leave the [own-app setup](./accounts.md#client-ids)
+available.
+
+- `SEDGE_GITHUB_CLIENT_ID` uses a GitHub OAuth app with [Device Flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) enabled.
+- `SEDGE_MICROSOFT_CLIENT_ID` uses a [public desktop application](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-registration) with a system browser, `http://localhost` and PKCE.
+
+Test with a separate account through sign-in, token refresh and sign-out before releasing. If a provider needs a confidential web client, use a separate backend for that client. Sedge doesn’t embed confidential credentials.
+
+### Hosted sign-in
+
+The Worker in `apps/auth` serves [auth.sedge.sh](https://auth.sedge.sh/). The directory, provider
+pages and API routes come from one list of services in `src/worker.ts`. Give each service a stable
+path, a plain-language description of the data exchanged, an explicit grant policy and a handler
+with fixed upstream URLs. Keep registration secrets in the Worker's encrypted bindings.
+
+- `/google` explains what happens. The app starts sign-in in the system browser. The browser returns
+  to the loopback address on the user's computer.
+- `GET /v1/google/client` supplies the public Desktop ID and allowed scopes. `POST /v1/google/token`
+  handles the code with PKCE and subsequent refreshes. Both use the native client’s exchange header.
+  The Worker checks the returned identity and permissions before returning tokens.
+- Set `SEDGE_GOOGLE_EXCHANGE=testing` on the daemon to offer an identity test by invitation.
+  Users must choose the service. Personal registrations always talk directly to Google.
+- The Gmail demonstration uses a separate Google project. Set `SEDGE_GOOGLE_EXCHANGE=review`
+  on an isolated daemon and supply the Worker's encrypted `GOOGLE_REVIEW_CLIENT_ID`,
+  `GOOGLE_REVIEW_CLIENT_SECRET` and `GOOGLE_REVIEWER` bindings. Only that verified account can
+  use this flow, which requires explicit mail access. Use synthetic data. Revoke the demo grant
+  and remove `GOOGLE_REVIEWER` after recording. Keep the restricted [mail permission](https://developers.google.com/workspace/gmail/api/auth/scopes)
+  closed to public use until Google completes
+  [verification](https://developers.google.com/identity/protocols/oauth2/policies).
+
+Use Cloudflare Workers Builds with the `sedge-google-exchange` Worker, `main` branch and `apps/auth`
+root. Run `bun run typecheck && bun run test` before `bun run wrangler deploy`. Keep preview builds,
+preview URLs, Worker logs and traces off. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the
+[Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) registration and
+`GOOGLE_TESTER` to the invited address as **runtime secrets**. Keep all three out of build variables,
+logs, Git and application binaries. Tests use synthetic credentials and a local Worker runtime.
+See [Privacy](./privacy.md#google-and-gmail) for the user-facing disclosure.
 
 ### When a release becomes the latest
 

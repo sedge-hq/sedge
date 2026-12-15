@@ -5,6 +5,7 @@ import { CopyCommand, CopyInline } from '@/components/copy-command';
 import { DesktopDownload } from '@/components/desktop-download';
 import { Diagram } from '@/components/diagram';
 import { AppsShowcase } from '@/components/home/apps-showcase';
+import { DesktopTour } from '@/components/home/desktop-tour';
 import { EventDemo } from '@/components/home/event-demo';
 import { Examples } from '@/components/home/examples';
 import { PairDemo } from '@/components/home/pair-demo';
@@ -13,17 +14,24 @@ import '@/components/home/home.css';
 import { repositoryUrl, tagline } from '@/lib/shared';
 
 export const metadata: Metadata = {
-    title: { absolute: 'sedge: an always-on agent that lives on your machine' },
+    title: { absolute: 'sedge · An always-on assistant for your computer' },
+    description: tagline.description,
+    alternates: { canonical: '/' },
 };
 
 function Install() {
     return (
-        <div className="w-full max-w-md">
-            <CopyCommand command="curl -fsSL sedge.sh | sh" />
-            <p className="mt-3 text-sm text-fd-muted-foreground">
-                or <CopyInline command="npm i -g @sedge-hq/sedge" />
-            </p>
-        </div>
+        <details className="mt-3 w-full max-w-md text-sm">
+            <summary className="mx-auto w-fit cursor-pointer text-fd-muted-foreground underline decoration-fd-border underline-offset-4 hover:text-fd-foreground">
+                Install in a terminal
+            </summary>
+            <div className="mt-4 text-left">
+                <CopyCommand command="curl -fsSL sedge.sh | sh" />
+                <p className="mt-3 text-sm text-fd-muted-foreground">
+                    or <CopyInline command="npm i -g @sedge-hq/sedge" />
+                </p>
+            </div>
+        </details>
     );
 }
 
@@ -45,35 +53,42 @@ export default function HomePage() {
                 className="dot-field pointer-events-none absolute inset-x-0 top-0 h-40"
             />
             <div className="relative w-full max-w-5xl">
-                <h1 className="max-w-2xl text-[32px] leading-[1.12] font-semibold tracking-tight text-balance sm:text-[44px]">
-                    {tagline.title}
-                </h1>
-                <p className="mt-3 mb-7 max-w-xl text-lg text-fd-muted-foreground text-pretty">
-                    {tagline.description}
-                </p>
-                <div className="mb-10 flex flex-wrap items-start gap-x-4 gap-y-6">
-                    <Install />
+                <header className="mb-10 flex flex-col items-center text-center sm:mb-14">
+                    <h1 className="max-w-[18ch] text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl lg:text-[58px]">
+                        {tagline.title}
+                    </h1>
+                    <p className="mt-4 mb-6 max-w-xl text-base text-fd-muted-foreground text-balance sm:text-lg">
+                        {tagline.description}
+                    </p>
                     <DesktopDownload />
-                </div>
-                <EventDemo />
+                    <Install />
+                </header>
+                <DesktopTour />
 
                 <Section
-                    title="Ask for an interface, and use it"
-                    text="Ask sedge for an app and it builds one: a page you use, live from your data, in the desktop app or as a tile on a dashboard. These were each one sentence."
+                    title="Keep an eye on things while you’re away"
+                    text="Tell sedge what to watch and when to interrupt you. It can check in before acting, even if you’re answering from your phone."
+                >
+                    <EventDemo />
+                </Section>
+
+                <Section
+                    title="Make an app in a chat"
+                    text="Describe what you want to do and sedge builds an app you can open again tomorrow. Each example below started with a single request."
                 >
                     <AppsShowcase />
                 </Section>
 
                 <Section
-                    title="Ask for it in a sentence"
-                    text="You say what you want to know. sedge sets up what watches for it, and writes a small signal of its own when nothing fits."
+                    title="What would you like to hear about?"
+                    text="See how to track a price, spot a problem in your logs or get a reminder to water a plant."
                 >
                     <Examples />
                 </Section>
 
                 <Section
-                    title="Made to be left running"
-                    text="A daemon wakes for each event, does the work, and sleeps again. These are the parts that make that safe to leave alone."
+                    title="Decide what needs your attention"
+                    text="Choose when sedge asks for permission, set a spending limit and see what happened while you were away."
                 >
                     <Tiles />
                 </Section>
@@ -81,23 +96,23 @@ export default function HomePage() {
                 <section className="grid items-center gap-x-12 gap-y-8 pt-24 sm:pt-32 md:grid-cols-2">
                     <div>
                         <h2 className="text-2xl font-semibold tracking-tight text-balance">
-                            Then talk to it from your phone
+                            Take the conversation with you
                         </h2>
                         <p className="mt-2 text-fd-muted-foreground text-pretty">
-                            Ask sedge to set up Telegram or Slack and it walks you through it. Your
-                            token goes to the system keychain, never into the chat, and nobody but
-                            you gets answers.
+                            Ask sedge to connect Telegram or Slack. It walks you through setup and
+                            stores your token in the system keychain. Pair your account to get
+                            updates and reply on the go.
                         </p>
                         <p className="mt-4 text-fd-muted-foreground text-pretty">
-                            The terminal it runs in is{' '}
+                            Prefer a terminal? The desktop app and command line share one assistant,
+                            built on{' '}
                             <a
                                 href="https://github.com/earendil-works/pi"
                                 className="text-fd-foreground underline underline-offset-4"
                             >
                                 pi
                             </a>
-                            , a full coding agent, with its models, commands, MCP servers and
-                            skills.{' '}
+                            . Your models, commands, MCP servers and skills are available in both.{' '}
                             <Link
                                 href="/docs/getting-started"
                                 className="whitespace-nowrap text-fd-foreground underline underline-offset-4"
@@ -110,8 +125,8 @@ export default function HomePage() {
                 </section>
 
                 <Section
-                    title="One inbox in, one outbox out"
-                    text="Everything that can wake sedge lands in one inbox, and everything it tells you leaves through one outbox."
+                    title="How sedge works"
+                    text="Messages, timers and signals arrive in one inbox. A background process on your computer picks up each task and sends its replies through a shared outbox."
                 >
                     <Diagram />
                 </Section>
@@ -119,6 +134,9 @@ export default function HomePage() {
                 <footer className="mt-24 flex flex-wrap gap-4 border-t pt-8 text-sm text-fd-muted-foreground">
                     <Link href="/docs" className="hover:text-fd-foreground">
                         Docs
+                    </Link>
+                    <Link href="/docs/privacy" className="hover:text-fd-foreground">
+                        Privacy
                     </Link>
                     <a href={repositoryUrl} className="hover:text-fd-foreground">
                         GitHub

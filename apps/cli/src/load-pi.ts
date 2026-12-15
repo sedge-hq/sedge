@@ -1,7 +1,7 @@
 import { isCompiled, sedgeHome, VERSION } from '@sedge-hq/core';
 import { mkdir, readlink, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { installWithoutNpm } from './package-manager';
 
 /**
@@ -47,6 +47,12 @@ const brandSourceRun = async () => {
 export const loadPi = async () => {
     await brandSourceRun();
     await import('./pi-setup');
+    if (isCompiled()) {
+        // Keep user-installed versions first. This process alone sees the bundled fallback.
+        const tools = join(dirname(process.execPath), 'search-tools');
+        const entries = process.env.PATH?.split(delimiter) ?? [];
+        if (!entries.includes(tools)) process.env.PATH = [...entries, tools].join(delimiter);
+    }
     const pi = await import('@earendil-works/pi-coding-agent');
     installWithoutNpm(pi.SettingsManager.prototype);
     return pi;

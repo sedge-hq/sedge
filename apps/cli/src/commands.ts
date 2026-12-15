@@ -1,6 +1,7 @@
 import { BunRuntime, BunServices } from '@effect/platform-bun';
 import { sedgePaths, VERSION } from '@sedge-hq/core';
 import {
+    checkService,
     detectInstallMethod,
     installService,
     openSecretStore,
@@ -135,14 +136,18 @@ const start = Command.make(
     },
     Effect.fn(function* ({ foreground, service }) {
         if (service) {
-            if (yield* isListening(paths)) {
+            yield* checkService;
+            const wasRunning = yield* isListening(paths);
+            if (wasRunning) {
                 yield* withDaemon(({ client }) => client.Shutdown({ restart: false }), {
                     autostart: false,
                 });
                 yield* waitUntil(paths, false);
             }
-            const file = yield* installService(paths);
-            yield* waitUntil(paths, true);
+            const file = yield* installService(paths).pipe(
+                Effect.tap(() => waitUntil(paths, true)),
+                Effect.tapError(() => (wasRunning ? startDaemon(paths) : Effect.void)),
+            );
             return yield* Console.log(`Installed ${file}; sedge now starts at login.`);
         }
         if (!foreground) {

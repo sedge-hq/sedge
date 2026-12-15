@@ -21,14 +21,18 @@ settings: {
 
 sedge runs the sign-in in the browser (the authorization-code flow with PKCE, coming back to a
 page on this machine), keeps the refresh token in the keychain, and refreshes access tokens before
-they expire. A token that comes with no lifetime and no refresh token (GitHub's) is kept in the
+they expire. A token that comes with no lifetime and no refresh token is kept in the
 keychain as it is. Kinds only ever get access tokens, for the scopes they declared.
 
 The providers here:
 
 - **`google`**, **`microsoft`**: mail, calendars and the rest of their APIs.
-- **`github`**: an OAuth app of your own, with the callback URL `http://127.0.0.1/` (GitHub lets
-  the port differ). It wants the client secret even with PKCE. The account is named by its login.
+- **`github`** supports [device sign-in](https://github.com/sedge-hq/sedge/blob/main/docs/accounts.md#github)
+  with `startGitHubDeviceSignIn(clientId, scopes)`. Show `userCode` to the person signing in,
+  open `url` in their browser, then await `done`. Call `cancel()` if they close the dialog.
+  Use `refresh` with the client ID for expiring device grants. Save the new refresh token
+  and discard the old token pair. The browser redirect flow uses `startSignIn` with both
+  the client ID and secret.
 - **`slack`**: **as the user, not a bot.** Slack lets an app that signs in on a computer (PKCE,
   coming back to `http://localhost:53682/`) ask only for user scopes, which it reads from
   `authed_user`. The account is named by the user and workspace.

@@ -7,7 +7,11 @@ type Message = {
     content?: string | Array<{ type: string; text?: string }> | null;
     tool_calls?: Array<{ function: { name: string; arguments: string } }>;
 };
-type Reply = { say?: string; call?: { name: string; args: Record<string, unknown> } };
+type Reply = {
+    say?: string;
+    inspected?: boolean;
+    call?: { name: string; args: Record<string, unknown> };
+};
 
 const text = (m: Message | undefined) =>
     typeof m?.content === 'string'
@@ -19,8 +23,12 @@ export function answer(messages: Message[]): Reply {
     const last = messages.at(-1);
     const firstUser = text(messages.find((m) => m.role === 'user'));
     if (last?.role === 'tool') {
-        if (/test fail|tests fail/i.test(firstUser))
+        if (/test fail|tests fail/i.test(firstUser)) {
+            const files = ['src/schedule.ts', 'test/watering.test.ts'];
+            const path = files[messages.filter((m) => m.role === 'tool').length - 1];
+            if (path) return { call: { name: 'read', args: { path } } };
             return {
+                inspected: true,
                 say: [
                     'One test fails: `watering.test.ts` expects **3** waterings a week for the tomato bed, but the schedule now gives **2**.',
                     '',
@@ -32,6 +40,7 @@ export function answer(messages: Message[]): Reply {
                     "I'd do both. Want me to make the change?",
                 ].join('\n'),
             };
+        }
         return { say: 'Done: it went through without errors.' };
     }
     const asked = text(last);
@@ -94,7 +103,7 @@ const chunk = (id: string, delta: Record<string, unknown>, finish: string | null
     })}\n\n`;
 
 /** Starts the fakes; returns their address and a stop. */
-export function startFakes(port = 4999) {
+export function startFakes(port = 4999, beforeReply?: () => Promise<void>) {
     return Bun.serve({
         hostname: '127.0.0.1',
         port,
@@ -104,6 +113,7 @@ export function startFakes(port = 4999) {
             // The model.
             if (path.endsWith('/chat/completions')) {
                 const reply = answer((body.messages as Message[]) ?? []);
+                if (reply.inspected) await beforeReply?.();
                 const id = `demo-${Date.now()}`;
                 const parts: string[] = [chunk(id, { role: 'assistant' })];
                 if (reply.call)

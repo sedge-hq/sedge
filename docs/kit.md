@@ -212,7 +212,7 @@ scopes again (`scopeOnRefresh`, which Microsoft needs), the sign-in parameter fo
 goes between them (`scopeParam`, `scopeSeparator`: Slack's `user_scope`, with commas), where the
 token sits in the token answer (`tokenPath`: Slack's `authed_user`), and, for a provider without an
 ID token, an `identity` address to ask who signed in (`{ url, address: ['{login}'] }`). A token that
-comes without a lifetime or a refresh token (GitHub's) is kept as it is. Give `clientId` when
+comes without a lifetime or a refresh token is kept as it is. Give `clientId` when
 you've registered an app with the provider; otherwise users bring their own.
 
 Two options shape the setting:

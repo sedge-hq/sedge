@@ -2,6 +2,58 @@
 // plain text ("MCP servers need attention: …, Run /mcp to fix."). No NSH imports, so the tests can
 // run it.
 
+import { mcpProblems, type McpServerSpec } from '../../../packages/core/src/mcp-spec';
+
+/** Arguments go straight to the process. Keep a quoted path together, including on Windows.
+ * No shell, variable expansion or command substitution. */
+export function serverArguments(text: string): string[] | undefined {
+    const parts: string[] = [];
+    let part = '',
+        quote = '',
+        started = false;
+    for (const char of text.trim()) {
+        if (!quote && /\s/.test(char)) {
+            if (started) parts.push(part);
+            part = '';
+            started = false;
+            continue;
+        }
+        started = true;
+        if (!quote && (char === "'" || char === '"')) quote = char;
+        else if (char === quote) quote = '';
+        else part += char;
+    }
+    if (quote) return undefined;
+    if (started) parts.push(part);
+    return parts;
+}
+
+/** Many providers publish the line to paste into a terminal. Recognise the simple
+ * launchers but never run one, and leave unsupported launcher arguments for the user. */
+export function serverPackage(text: string): McpServerSpec | undefined {
+    const parts = serverArguments(text);
+    if (!parts?.length) return undefined;
+    if (parts[0] === 'npx') {
+        parts.shift();
+        if (parts.at(0) === '-y' || parts.at(0) === '--yes') parts.shift();
+    } else if (parts[0] === 'bunx' || (parts[0] === 'bun' && parts[1] === 'x')) {
+        parts.splice(0, parts[0] === 'bun' ? 2 : 1);
+        if (parts.at(0) === '--bun') parts.shift();
+    }
+    const name = parts.shift()?.replace(/^npm:/, '');
+    if (!name || ['npx', 'bunx', 'bun', 'node', 'npm', 'pnpm', 'yarn', 'uvx'].includes(name))
+        return undefined;
+    const spec = { package: name, args: parts };
+    return mcpProblems('server', spec).length ? undefined : spec;
+}
+
+/** Package servers run from the copy of Bun inside sedge. Show the package and its
+ * arguments in the card, keeping the exact launcher in the editable config. */
+export function serverSource(target: string): string {
+    const launched = /^(?:.*[/\\])?(?:sedge|bun)(?:\.exe)?["']? x --bun (.+)$/i.exec(target);
+    return launched?.[1] ?? target;
+}
+
 /** A server this chat couldn't connect to, or a mistake in the MCP settings (no `name`). */
 export type McpProblem = {
     name: string | null;
@@ -84,50 +136,58 @@ export type McpServer = {
     error: string | null;
 };
 
-/** `pi mcp list`'s report, one block per server. */
-export function parseMcpList(text: string): McpServer[] {
-    const out: McpServer[] = [];
-    for (const line of text.split('\n')) {
-        const head =
-            /^(\S[^:]*):\s+(connected|failed|disabled|needs sign-in|not connected|[a-z -]+?)(?:,\s+(\d+)\s+tools?)?\s*(?:\(([^)]*)\))?\s*$/.exec(
-                line,
-            );
-        if (head && !line.startsWith(' ')) {
-            const [exposure = '', scope = ''] = (head[4] ?? '').split(',').map((s) => s.trim());
-            out.push({
-                name: head[1]!,
-                state:
-                    head[2] === 'connected'
-                        ? 'connected'
-                        : head[2] === 'failed'
-                          ? 'failed'
-                          : head[2] === 'disabled'
-                            ? 'disabled'
-                            : head[2] === 'needs sign-in'
-                              ? 'sign-in'
-                              : 'unknown',
-                tools: Number(head[3] ?? 0),
-                toolNames: [],
-                exposure,
-                scope,
-                target: '',
-                error: null,
-            });
-            continue;
-        }
-        const s = out.at(-1);
-        const body = line.trim();
-        if (!s || !body) continue;
-        // How to sign in, for a terminal: the card has Sign in.
-        if (body.startsWith('sign in with:')) continue;
-        if (body.startsWith('tools:'))
-            s.toolNames = body
-                .slice(6)
-                .split(',')
-                .map((t) => t.trim())
-                .filter(Boolean);
-        else if (!s.target) s.target = body;
-        else s.error = s.error ? `${s.error} ${body}` : body;
+export function serverStatus(server: McpServer) {
+    switch (server.state) {
+        case 'connected':
+            return `Connected, ${server.tools} tool${server.tools === 1 ? '' : 's'}`;
+        case 'disabled':
+            return 'Turned off';
+        case 'sign-in':
+            return 'Needs you to sign in';
+        default:
+            return server.error ? `Not connected. ${whyNot(server.error)}` : 'Not connected';
     }
-    return out;
+}
+
+/** Pi exits with 1 for a single unavailable server. Keep the report, including
+ * the healthy servers and the ones whose Sign in or Remove button is needed. */
+export function parseMcpList(text: string): { servers: McpServer[]; errors: string[] } {
+    const bad = new Error('Couldn’t read the server list. Try checking again.');
+    let report;
+    try {
+        report = JSON.parse(text);
+    } catch {
+        throw bad;
+    }
+    if (!Array.isArray(report?.servers) || !Array.isArray(report.errors)) throw bad;
+    const servers: McpServer[] = [];
+    for (const item of report.servers) {
+        if (
+            typeof item?.name !== 'string' ||
+            typeof item.transport !== 'string' ||
+            !Array.isArray(item.tools) ||
+            !item.tools.every((t: unknown) => typeof t === 'string') ||
+            (item.scope !== 'global' && item.scope !== 'project')
+        )
+            throw bad;
+        const state =
+            item.state === 'needs-auth'
+                ? 'sign-in'
+                : item.state === 'connected' || item.state === 'disabled' || item.state === 'failed'
+                  ? item.state
+                  : 'unknown';
+        servers.push({
+            name: item.name,
+            state,
+            tools: item.tools.length,
+            toolNames: item.tools.map((tool: string) =>
+                item.toolExposure?.[tool] ? `${tool} [${item.toolExposure[tool]}]` : tool,
+            ),
+            scope: item.scope,
+            exposure: item.exposure ?? '',
+            target: item.transport,
+            error: typeof item.error === 'string' ? item.error : null,
+        });
+    }
+    return { servers, errors: report.errors.map(String) };
 }

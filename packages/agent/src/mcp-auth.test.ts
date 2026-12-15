@@ -2,8 +2,22 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openMcp } from './mcp';
+import { mcpTimeouts, openMcp } from './mcp';
 import { hasSignedIn, mcpAuthStore } from './mcp-auth';
+
+it('gives the first package download time to finish without lengthening tool calls', () => {
+    const packaged = {
+        command: process.execPath,
+        args: ['x', '--bun', '@scope/calendar'],
+        env: { BUN_BE_BUN: '1' },
+    };
+    expect(mcpTimeouts(packaged)).toEqual({ connectTimeoutMs: 240_000, requestTimeoutMs: 60_000 });
+    expect(mcpTimeouts({ ...packaged, timeout: 15 })).toEqual({
+        connectTimeoutMs: 15_000,
+        requestTimeoutMs: 15_000,
+    });
+    expect(mcpTimeouts({ command: 'my-server' }).connectTimeoutMs).toBe(60_000);
+});
 
 describe('MCP sign-ins shared with the TUI', () => {
     it('reads a sign-in pi stored, under pi’s key for the server', async () => {

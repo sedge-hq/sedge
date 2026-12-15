@@ -22,6 +22,38 @@ describe("an app page's bridge", () => {
         expect(Object.keys(bridge()).toSorted()).toEqual([...NAMES].toSorted());
     });
 
+    it('takes hidden pages out of keyboard navigation without losing their data', async () => {
+        let receive!: (event: { data: string }) => Promise<void>;
+        const window: Record<string, unknown> = {
+            addEventListener: (type: string, listener: typeof receive) => {
+                if (type === 'message') receive = listener;
+            },
+            nsh: { postMessage: () => undefined },
+        };
+        const root = { inert: false, dataset: {} };
+        runInNewContext(BRIDGE, {
+            window,
+            document: { documentElement: root },
+            queueMicrotask: () => undefined,
+        });
+        const send = (body: unknown) => receive({ data: JSON.stringify(body) });
+        const api = window.sedge as {
+            on: (k: string, listener: (visible: boolean) => void) => void;
+            state: unknown;
+        };
+        const changes: boolean[] = [];
+        api.on('visibility', (value) => changes.push(value));
+        await send({ kind: 'state', state: { records: [{ id: 'draft' }] } });
+        const before = api.state;
+        await send({ kind: 'visibility', visible: false });
+        expect(root.inert).toBe(true);
+        await send({ kind: 'visibility', visible: false });
+        await send({ kind: 'visibility', visible: true });
+        expect(root.inert).toBe(false);
+        expect(api.state).toBe(before);
+        expect(changes).toEqual([false, true]);
+    });
+
     it('gives pages crypto.randomUUID, which the web view leaves out of pages like these', () => {
         const crypto = {
             getRandomValues: (bytes: Uint8Array) =>

@@ -2,12 +2,16 @@
 // provider, Return picks the first, Esc closes). `chooseOption`: a short list of choices, each
 // with a sentence saying what it does (permission mode, thinking level) or a line each (a chat's
 // tree); more than a few get the same search, and a line each. `chooseModels`: the model list with a tick on each one you pick.
-import { Scroll, signal, Text, View, windowSize, type ScrollRef } from 'nsh';
+import { computed, Image, List, Scroll, signal, Text, View, windowSize, type ListRef } from 'nsh';
+import { markSource, providerMark } from './brand';
+import { Icon } from './glyphs';
+import { Button, IconButton, tip } from './ui';
+import { screen } from './shell';
 import { bindKeys } from './keys';
 import { Input } from 'nsh/base';
 import { fuzzyFilter } from './fuzzy';
 import { listScroller } from './list-scroll';
-import { modelRows, remember, type ModelOption, type Row } from './model-order';
+import { modelRows, remember, modelFeatures, providerLabel, type ModelOption } from './model-order';
 import { prefs, setPref, words } from './prefs';
 import { Popup } from './popup';
 import { endpoints, pi } from './store';
@@ -255,23 +259,19 @@ function Choices() {
 /** DEV: the open model list's keys, for the dev command file. */
 export const devKeys: { down?: () => void } = {};
 
-/** A group's title: its provider's id, but what sedge adds goes by the name people know. */
+/** A group's title, including names for the user's own endpoints. */
 const groupName = (label: string) =>
     label === 'sedge-local'
         ? `On ${words.computer}`
-        : (endpoints().find((e) => e.id === label)?.name ?? label);
-
-const ROW = z(30);
-const HEAD = z(24);
-/** The highlighted model row (an index into the model rows only). */
-const highlight = signal(0);
-/** Where the list is scrolled to, and how tall it shows. */
-const scrolled = { offset: 0, size: 0 };
+        : (endpoints().find((e) => e.id === label)?.name ?? providerLabel(label));
 
 function Models() {
-    const scroll: { ref?: ScrollRef } = {};
-    scrolled.offset = 0;
-    scrolled.size = 0;
+    const scroll: { ref?: ListRef; offset: number; size: number } = { offset: 0, size: 0 };
+    const highlight = signal(0);
+    const local = signal(false);
+    const rowHeight = () => z(48);
+    const heading = () => z(26);
+    const listHeight = () => Math.max(z(96), Math.min(z(440), windowSize().height - z(260)));
     const pick = (id: string | null) => {
         const o = open();
         if (o?.several) {
@@ -285,43 +285,66 @@ function Models() {
         if (id) setPref('recentModels', remember(prefs().recentModels ?? [], id));
         o?.onPick(id);
     };
-    const rows = () =>
-        modelRows(open()?.options ?? [], {
-            query: query(),
-            current: open()?.current ?? null,
-            recent: open()?.several ? [] : (prefs().recentModels ?? []),
-            // Not while picking them: rows would move under the pointer.
-            first: open()?.several ? [] : pi.firstModels(),
-        });
     const ticked = (id: string) => open()?.several?.ids().includes(id) ?? false;
-    const choices = () => rows().filter((r) => r.kind === 'model');
-    // Starts on the current model, and on the first match after each change to the search.
-    const start = () => {
-        const at = choices().findIndex((r) => r.kind === 'model' && r.current);
-        highlight.set(!query() && at >= 0 ? at : 0);
+    const hasLocal = computed(() => open()?.options.some((m) => m.provider === 'sedge-local'));
+    // Rebuild on a search or source change. Moving the pointer and pressing arrows never
+    // sort a list or search for a row. One cell per model, with its heading in the first.
+    const list = computed(() => {
+        const o = open();
+        const all = o?.options ?? [];
+        const rows = modelRows(local() ? all.filter((m) => m.provider === 'sedge-local') : all, {
+            query: query(),
+            current: o?.current ?? null,
+            recent: o?.several ? [] : (prefs().recentModels ?? []),
+            first: o?.several ? [] : pi.firstModels(),
+        });
+        let header = '';
+        let height = 0;
+        const items = rows.flatMap((row) => {
+            if (row.kind === 'header') {
+                header = groupName(row.label);
+                return [];
+            }
+            const label = header;
+            header = '';
+            const top = height;
+            height += rowHeight() + (label ? heading() : 0);
+            const m = row.option;
+            const description = [groupName(m.provider), ...modelFeatures(m)].join(' · ');
+            return [{ ...row, header: label, top, bottom: height, description }];
+        });
+        return { items, height };
+    });
+    const reset = () => {
+        highlight.set(0);
+        scroll.offset = 0;
+        scroll.ref?.scrollToOffset({ offset: 0, animated: false });
     };
-    start();
-    /** Moves the highlight by `by` (clamped) and scrolls it into view. */
+    const filter = (text: string) => {
+        query.set(text);
+        reset();
+    };
     const move = (to: number) => {
-        const count = choices().length;
-        if (!count) return;
-        highlight.set(Math.max(0, Math.min(count - 1, to)));
-        // The row's place in the list: headers and rows have fixed heights.
-        let y = 0;
-        let seen = -1;
-        for (const r of rows()) {
-            if (r.kind === 'model' && ++seen === highlight()) break;
-            y += r.kind === 'model' ? ROW : HEAD;
-        }
-        // A header right above the first row of its group comes along.
-        const top = y - (y > 0 ? HEAD : 0);
-        if (top < scrolled.offset) scroll.ref?.scrollTo({ y: Math.max(0, top), animated: false });
-        // Before the list has scrolled, its height is the one it was given.
-        else if (y + ROW > scrolled.offset + (scrolled.size || listHeight()))
-            scroll.ref?.scrollTo({ y: y + ROW - (scrolled.size || listHeight()), animated: false });
+        const all = list().items;
+        if (!all.length) return;
+        const index = Math.max(0, Math.min(all.length - 1, to));
+        highlight.set(index);
+        const { top, bottom } = all[index]!;
+        const visible = scroll.size || listHeight();
+        if (
+            top < scroll.offset ||
+            bottom > scroll.offset + visible ||
+            index === 0 ||
+            index === all.length - 1
+        )
+            scroll.ref?.scrollToIndex({
+                index,
+                viewPosition: index === 0 || top < scroll.offset ? 0 : 1,
+                animated: false,
+            });
     };
     devKeys.down = () => move(highlight() + 1);
-    const page = () => Math.max(1, Math.floor((scrolled.size || listHeight()) / ROW) - 1);
+    const page = () => Math.max(1, Math.floor((scroll.size || listHeight()) / rowHeight()) - 1);
     bindKeys(
         {
             up: () => move(highlight() - 1),
@@ -329,130 +352,214 @@ function Models() {
             pageup: () => move(highlight() - page()),
             pagedown: () => move(highlight() + page()),
             home: () => move(0),
-            end: () => move(choices().length - 1),
+            end: () => move(list().items.length - 1),
         },
         { when: 'always' },
     );
-    const chosen = () => {
-        const r = choices()[highlight()];
-        return r?.kind === 'model' ? r.option.id : null;
+    const submit = () => {
+        const selected = list().items[highlight()];
+        if (selected) pick(selected.option.id);
     };
-    // The card fits the window below the scrim's top padding, with room to spare.
-    const listHeight = () =>
-        Math.max(z(120), Math.min(z(420), windowSize().height - z(110) - z(140)));
+    const empty = () => !open()?.options.length;
     return (
         <Popup
             label="Choose a model"
             onClose={closePopovers}
-            width={460}
-            top={110}
-            style={{ padding: S.sm, gap: z(2) }}
+            width={536}
+            top={86}
+            style={{ padding: S.sm, gap: S.xs }}
         >
-            <Input
-                autoFocus
-                value={query()}
-                onChange={({ value }) => (
-                    query.set(value),
-                    start(),
-                    scroll.ref?.scrollTo({ y: 0 })
-                )}
-                onSubmit={() => chosen() && pick(chosen())}
-                submitBehavior="submit"
-                placeholder={
-                    open()?.several ? 'Your models, listed first: search and pick' : 'Search models'
-                }
-                style={SEARCH()}
-            />
-            <View style={{ height: 1, backgroundColor: C().border, marginVertical: S.xs }} />
+            <View
+                style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: S.md, gap: S.xs }}
+            >
+                <Icon name="search" size={16} color={C().fg2} />
+                <Input
+                    autoFocus
+                    value={query()}
+                    onChange={({ value }) => filter(value)}
+                    onSubmit={submit}
+                    submitBehavior="submit"
+                    placeholder={
+                        open()?.several
+                            ? 'Choose models to show first'
+                            : 'Search by model or provider'
+                    }
+                    style={{ ...SEARCH(), flex: 1, height: z(38) }}
+                />
+                <If when={!!query()}>
+                    <IconButton name="x" label="Clear search" onPress={() => filter('')} />
+                </If>
+                <If when={hasLocal()}>
+                    <Button
+                        icon="chip"
+                        label={local() ? 'Show all' : 'On device'}
+                        onPress={() => {
+                            local.set(!local());
+                            reset();
+                        }}
+                    />
+                </If>
+            </View>
+            <View style={{ height: 1, backgroundColor: C().border }} />
             <If when={open()?.allowDefault}>
-                <View
-                    role="button"
-                    onPress={() => pick(null)}
-                    style={{
-                        height: z(30),
-                        paddingHorizontal: S.md,
-                        justifyContent: 'center',
-                        borderRadius: R.sm,
-                    }}
-                >
-                    <Text style={{ fontSize: T.ui, color: C().fg2 }}>Default (the daemon's)</Text>
+                <View style={{ alignItems: 'flex-start', padding: S.xs }}>
+                    <Button label="Use sedge’s default" icon="retry" onPress={() => pick(null)} />
                 </View>
             </If>
-            <If when={choices().length === 0}>
-                <Text
-                    style={{
-                        fontSize: T.ui,
-                        color: C().fg3,
-                        paddingHorizontal: S.md,
-                        paddingVertical: S.sm,
-                    }}
-                >
-                    {`No model matches "${query()}".`}
-                </Text>
+            <If when={list().items.length === 0}>
+                <View style={{ gap: S.md, alignItems: 'flex-start', padding: S.lg }}>
+                    <Text style={{ fontSize: T.body, fontWeight: '600', color: C().fg }}>
+                        {empty() ? 'Connect a model to get started' : 'No matching models'}
+                    </Text>
+                    <Text style={{ fontSize: T.ui, color: C().fg2 }}>
+                        {empty()
+                            ? 'Sign in with a provider or set up a model on this computer.'
+                            : 'Try the provider’s name or a shorter search.'}
+                    </Text>
+                    <If
+                        when={empty()}
+                        else={
+                            <Button
+                                label="Show all models"
+                                onPress={() => {
+                                    local.set(false);
+                                    filter('');
+                                }}
+                            />
+                        }
+                    >
+                        <Button
+                            label="Open Models"
+                            tone="primary"
+                            onPress={() => {
+                                closePopovers();
+                                screen.set('models');
+                            }}
+                        />
+                    </If>
+                </View>
             </If>
-            {/* Scrolls with the wheel or touchpad (a scroll bar shows while it does); ↑↓,
-                    Page Up/Down, Home and End move the highlight and keep it in view. */}
-            <Scroll
+            <List
                 ref={(r) => (scroll.ref = r)}
-                onScroll={(e) => ((scrolled.offset = e.offset.y), (scrolled.size = e.size.height))}
-                style={{ maxHeight: listHeight(), flexShrink: 1 }}
+                each={list().items}
+                keyExtractor={(item) => item.key}
+                estimatedItemSize={rowHeight()}
+                onScroll={(e) => {
+                    scroll.offset = e.offset.y;
+                    scroll.size = e.size.height;
+                }}
+                style={{ height: Math.min(listHeight(), list().height), flexShrink: 1 }}
             >
-                <Each of={rows()} key={(r: Row) => r.key}>
-                    {(r) => {
-                        const row = r();
-                        if (row.kind === 'header')
-                            return (
-                                <Text
-                                    style={{
-                                        height: HEAD,
-                                        paddingHorizontal: S.md,
-                                        paddingTop: z(8),
-                                        fontSize: T.meta,
-                                        fontWeight: '600',
-                                        color: C().fg3,
-                                    }}
-                                >
-                                    {groupName(row.label)}
-                                </Text>
-                            );
-                        const index = () => choices().findIndex((c) => c.key === row.key);
-                        return (
+                {(item, index) => (
+                    <View>
+                        <If when={!!item().header}>
                             <View
-                                role="button"
-                                onPress={() => pick(row.option.id)}
-                                onMouseEnter={() => highlight.set(index())}
                                 style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: S.sm,
-                                    height: ROW,
+                                    height: heading(),
                                     paddingHorizontal: S.md,
-                                    borderRadius: R.sm,
-                                    backgroundColor:
-                                        index() === highlight() ? C().selected : 'transparent',
+                                    justifyContent: 'center',
                                 }}
                             >
                                 <Text
+                                    style={{ fontSize: T.meta, fontWeight: '600', color: C().fg2 }}
+                                >
+                                    {item().header}
+                                </Text>
+                            </View>
+                        </If>
+                        <View
+                            role="button"
+                            accessibilityLabel={item().option.name}
+                            accessibilityState={{
+                                selected: item().current || ticked(item().option.id),
+                            }}
+                            tooltip={tip(item().option.id)}
+                            onPress={() => pick(item().option.id)}
+                            onMouseEnter={() => highlight.set(index())}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: S.md,
+                                height: rowHeight(),
+                                paddingHorizontal: S.md,
+                                borderRadius: R.sm,
+                                backgroundColor:
+                                    index() === highlight() ? C().selected : 'transparent',
+                            }}
+                        >
+                            <View
+                                style={{
+                                    width: z(28),
+                                    height: z(28),
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    borderRadius: R.sm,
+                                    backgroundColor: C().sunken,
+                                }}
+                            >
+                                <Image
+                                    src={markSource(
+                                        item().option.provider === 'sedge-local'
+                                            ? 'system'
+                                            : (providerMark(item().option.provider) ?? 'model'),
+                                        C().fg,
+                                    )}
+                                    style={{ width: z(17), height: z(17) }}
+                                />
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0, gap: z(2) }}>
+                                <Text
                                     style={{
-                                        flex: 1,
-                                        fontSize: T.ui,
+                                        fontSize: T.body,
+                                        fontWeight: '500',
                                         color: C().fg,
                                         numberOfLines: 1,
                                         textOverflow: 'ellipsis',
                                     }}
                                 >
-                                    {row.option.name}
+                                    {item().option.name}
                                 </Text>
-                                <If when={row.current || ticked(row.option.id)}>
-                                    <Text style={{ fontSize: T.meta, color: SEDGE }}>
-                                        {row.current ? '✓ current' : '✓'}
-                                    </Text>
-                                </If>
+                                <Text
+                                    style={{
+                                        fontSize: T.meta,
+                                        color: C().fg2,
+                                        numberOfLines: 1,
+                                        textOverflow: 'ellipsis',
+                                    }}
+                                >
+                                    {item().description}
+                                </Text>
                             </View>
-                        );
+                            <If when={item().current || ticked(item().option.id)}>
+                                <Text style={{ fontSize: T.meta, color: C().fg }}>
+                                    {item().current ? 'Current' : 'Show first'}
+                                </Text>
+                                <Icon name="check" size={15} color={SEDGE} />
+                            </If>
+                        </View>
+                    </View>
+                )}
+            </List>
+            <If when={list().items.length > 0}>
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: S.md,
+                        paddingHorizontal: S.md,
+                        paddingVertical: S.sm,
+                        borderTopWidth: 1,
+                        borderColor: C().border,
                     }}
-                </Each>
-            </Scroll>
+                >
+                    <Text
+                        style={{ fontSize: T.meta, color: C().fg2, flex: 1 }}
+                    >{`${list().items.length} ${list().items.length === 1 ? 'model' : 'models'}`}</Text>
+                    <Text style={{ fontSize: T.meta, color: C().fg2 }}>
+                        ↑ ↓ Move ↵ Choose Esc Close
+                    </Text>
+                </View>
+            </If>
         </Popup>
     );
 }

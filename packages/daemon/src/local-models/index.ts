@@ -2,7 +2,7 @@ import { type LocalModel, type SedgePaths } from '@sedge-hq/core';
 import { Context, Effect, Layer, Schema } from 'effect';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Hit } from './catalogue';
+import type { Hit, CataloguePage } from './catalogue';
 import { type Download, type LocalModelsStore, makeLocalModels } from './store';
 
 export class LocalModelError extends Schema.TaggedError<LocalModelError>()('LocalModelError', {
@@ -20,6 +20,7 @@ export class LocalModelStore extends Context.Service<
                     readonly memory: number;
                     readonly fast: number;
                     readonly graphics: boolean;
+                    readonly mlx?: boolean;
                 };
                 readonly free: number;
                 readonly extra: number;
@@ -28,6 +29,11 @@ export class LocalModelStore extends Context.Service<
             },
             LocalModelError
         >;
+        readonly browse: (
+            query: string,
+            format: 'gguf' | 'mlx',
+            cursor?: string,
+        ) => Effect.Effect<CataloguePage, LocalModelError>;
         readonly search: (query: string) => Effect.Effect<ReadonlyArray<Hit>, LocalModelError>;
         readonly download: (repo: string, quant: string) => Effect.Effect<string, LocalModelError>;
         readonly resume: (id: string) => Effect.Effect<void, LocalModelError>;
@@ -69,6 +75,8 @@ export class LocalModelStore extends Context.Service<
                 );
                 return LocalModelStore.of({
                     status: ask((from) => from.status()),
+                    browse: (query, format, cursor) =>
+                        ask((from) => from.browse(query, format, cursor)),
                     search: (query) => ask((from) => from.search(query)),
                     download: (repo, quant) => ask((from) => from.download(repo, quant)),
                     resume: (id) => ask((from) => from.resume(id)),

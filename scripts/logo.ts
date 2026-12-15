@@ -1,8 +1,8 @@
 import { deflateSync } from 'node:zlib';
 
 /*
- * Writes docs/logo.png (the README's logo, and the avatar for the GitHub org and npm) and docs/logo.svg from the same quadrant-block glyphs the TUI header draws, so the README
- * logo and the terminal one stay identical. Run after changing either: `bun scripts/logo.ts`.
+ * Draw the README, avatar and transparent sign-in badge from the TUI glyphs.
+ * Run after changing the mark with `bun scripts/logo.ts`.
  */
 import { LOGO } from '../packages/core/src/logo';
 
@@ -55,29 +55,7 @@ await Bun.write(
 );
 console.log(`docs/logo.svg: ${pixels.length} pixels, ${width}×${height}`);
 
-// A 512×512 avatar: the same pixels, scaled to keep the terminal's tall cells, centred on dark.
 const SIZE = 512;
-const unitW = 30;
-const unitH = Math.round((unitW * PY) / PX);
-const gridW = width / PX;
-const gridH = height / PY;
-const offX = Math.round((SIZE - gridW * unitW) / 2);
-const offY = Math.round((SIZE - gridH * unitH) / 2);
-const [bg, fg] = [
-    [13, 17, 23],
-    [63, 185, 80],
-] as const;
-const raw = Buffer.alloc((SIZE * 3 + 1) * SIZE);
-for (let y = 0; y < SIZE; y++) {
-    raw[y * (SIZE * 3 + 1)] = 0;
-    for (let x = 0; x < SIZE; x++) {
-        const gx = Math.floor((x - offX) / unitW) + minX;
-        const gy = Math.floor((y - offY) / unitH) + minY;
-        const on = x >= offX && y >= offY && pixels.some(([px, py]) => px === gx && py === gy);
-        const [r, g, b] = on ? fg : bg;
-        raw.set([r, g, b], y * (SIZE * 3 + 1) + 1 + x * 3);
-    }
-}
 const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -96,17 +74,47 @@ const chunk = (type: string, data: Buffer) => {
     out.writeUInt32BE(crc32(body), 8 + data.length);
     return out;
 };
-const header = Buffer.alloc(13);
-header.writeUInt32BE(SIZE, 0);
-header.writeUInt32BE(SIZE, 4);
-header.set([8, 2, 0, 0, 0], 8);
-await Bun.write(
-    new URL('../docs/logo.png', import.meta.url),
-    Buffer.concat([
-        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-        chunk('IHDR', header),
-        chunk('IDAT', deflateSync(raw)),
-        chunk('IEND', Buffer.alloc(0)),
-    ]),
-);
-console.log('docs/logo.png: 512×512');
+async function writeAvatar(file: string, unitW: number, transparent: boolean) {
+    const channels = transparent ? 4 : 3;
+    const unitH = Math.round((unitW * PY) / PX);
+    const gridW = width / PX;
+    const gridH = height / PY;
+    const offX = Math.round((SIZE - gridW * unitW) / 2);
+    const offY = Math.round((SIZE - gridH * unitH) / 2);
+    const [bg, fg] = [
+        [13, 17, 23],
+        [63, 185, 80],
+    ] as const;
+    const raw = Buffer.alloc((SIZE * channels + 1) * SIZE);
+    for (let y = 0; y < SIZE; y++) {
+        raw[y * (SIZE * channels + 1)] = 0;
+        for (let x = 0; x < SIZE; x++) {
+            const gx = Math.floor((x - offX) / unitW) + minX;
+            const gy = Math.floor((y - offY) / unitH) + minY;
+            const on = x >= offX && y >= offY && pixels.some(([px, py]) => px === gx && py === gy);
+            const [r, g, b] = on ? fg : bg;
+            const offset = y * (SIZE * channels + 1) + 1 + x * channels;
+            if (!on && transparent) continue;
+            raw.set([r, g, b], offset);
+            if (transparent) raw[offset + 3] = 255;
+        }
+    }
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(SIZE, 0);
+    header.writeUInt32BE(SIZE, 4);
+    header.set([8, transparent ? 6 : 2, 0, 0, 0], 8);
+    await Bun.write(
+        new URL(`../docs/${file}`, import.meta.url),
+        Buffer.concat([
+            Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+            chunk('IHDR', header),
+            chunk('IDAT', deflateSync(raw)),
+            chunk('IEND', Buffer.alloc(0)),
+        ]),
+    );
+    console.log(`docs/${file}: ${SIZE}×${SIZE}`);
+}
+
+// The provider draws its own circle and padding around the transparent mark.
+await writeAvatar('logo.png', 30, false);
+await writeAvatar('logo-transparent.png', 40, true);

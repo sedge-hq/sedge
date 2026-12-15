@@ -3,6 +3,7 @@
 // does, and its control on the right. Searching shows every match, under its section's name.
 // Reads come from the daemon (Status, Models, Stats, Accounts, ReadConfig); writes go through
 // SetModel and UpdateConfig, or the app's own prefs for what is the app's.
+import { splitSetting } from '../model-order';
 import { Configuration } from './configuration';
 import { effect, Scroll, setColorScheme, setTheme, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
@@ -19,7 +20,7 @@ import {
     setChatDefault,
     useSedgeDefault,
 } from '../chat-default';
-import { key, prefs, setPref, words } from '../prefs';
+import { enterMode, key, prefs, setPref, words } from '../prefs';
 import { screen } from '../shell';
 import {
     accounts,
@@ -37,6 +38,9 @@ import { Header, Muted, RowAction } from '../ui';
 import { showToast } from '../chatmeta';
 import { messageOf } from '../daemon';
 import { setZoom } from '../zoom';
+import { config, loadConfig } from '../user-config';
+import { ApprovalDefault } from '../approval-choice';
+export { config, loadConfig };
 import { accountUses, addAccount, permissionPoints, signOut, signOutMessage } from '../accounts';
 import { byFamiliarity, providerLine, providerName } from '../provider-words';
 import { openEndpoint } from './endpoints';
@@ -51,6 +55,8 @@ import {
     daemonWords,
     originWords,
     restartNow,
+    changingLogin,
+    loginSupported,
     setStartAtLogin,
     startNow,
     stopNow,
@@ -89,25 +95,12 @@ export function applyAppearance() {
 }
 
 /** `provider/model:level` → its parts, as the daemon's splitModel reads it. */
-const split = (setting: string | null | undefined) => {
-    if (!setting) return { id: null, level: null };
-    const at = setting.lastIndexOf(':');
-    const level = at > 0 ? setting.slice(at + 1) : '';
-    return ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(level)
-        ? { id: setting.slice(0, at), level }
-        : { id: setting, level: null };
-};
+const split = (setting: string | null | undefined) => splitSetting(setting, models()?.available);
 const nameOf = (id: string | null) =>
     id
         ? (models()?.available.find((m) => m.id === id)?.name ?? id.split('/').pop()!)
         : "sedge's default";
 
-export const config = signal<Record<string, any>>({});
-export const loadConfig = () =>
-    void daemon.call<{ config: Record<string, any> }>('ReadConfig').then(
-        (r) => config.set(r.config),
-        () => undefined,
-    );
 const update = signal('');
 /** The background card's action under way (its buttons wait for it). */
 const busy = signal<'start' | 'restart' | 'stop' | null>(null);
@@ -457,8 +450,6 @@ const ENDPOINT_KINDS = [
     'Microsoft Foundry',
 ];
 
-const MODE_WORDS: Record<string, string> = { ask: 'Ask me', auto: 'Auto', yolo: 'YOLO' };
-
 /** A model's name as the lists have it, from `provider/model`. */
 const nameOfModel = (id: string | undefined) =>
     id
@@ -572,17 +563,17 @@ function settings(): Setting[] {
                 <Radio
                     options={[
                         [
-                            'queue',
-                            'Queues your message for after this turn',
-                            "sedge finishes what it's doing, then reads your message as the next turn.",
-                        ],
-                        [
                             'steer',
                             'Steers the current turn',
                             'sedge reads your message as soon as its current step ends, and changes course.',
                         ],
+                        [
+                            'queue',
+                            'Queues your message for after this turn',
+                            "sedge finishes what it's doing, then reads your message as the next turn.",
+                        ],
                     ]}
-                    value={() => prefs().enterWhileBusy ?? 'queue'}
+                    value={enterMode}
                     onChange={(v) => setPref('enterWhileBusy', v)}
                 />
             ),
@@ -762,45 +753,14 @@ function settings(): Setting[] {
         // Permissions
         {
             section: 'Permissions',
-            title: 'When sedge would ask you',
+            title: 'Default for background work',
             detail: {
                 ask: 'It asks you, on a channel or here, before a step you set to ask first.',
                 auto: "A judge model decides first, and asks you only when it isn't sure. Runs woken by outside content still ask you.",
-                yolo: "It asks nobody: everything set to ask first just runs. What you set to never happen still doesn't.",
+                yolo: 'Runs tools and setup without approval. Denied actions stay blocked. You still enter required secrets.',
             }[(config().permissions?.mode ?? 'ask') as 'ask' | 'auto' | 'yolo'],
             keywords: 'yolo auto mode judge approve permission ask',
-            control: () => (
-                <RowAction
-                    label={`${MODE_WORDS[config().permissions?.mode ?? 'ask']} ▾`}
-                    onPress={() =>
-                        chooseOption(
-                            'When sedge would ask you',
-                            [
-                                {
-                                    value: 'ask',
-                                    label: 'Ask me',
-                                    detail: 'You approve each one here or on a paired channel.',
-                                },
-                                {
-                                    value: 'auto',
-                                    label: 'Auto: a judge decides',
-                                    detail: "A model you choose allows, refuses, or asks you when it isn't sure.",
-                                },
-                                {
-                                    value: 'yolo',
-                                    label: 'YOLO: never ask',
-                                    detail: 'Everything runs. Only for a computer and accounts you can afford to lose.',
-                                },
-                            ],
-                            config().permissions?.mode ?? 'ask',
-                            (mode) =>
-                                void daemon
-                                    .call('UpdateConfig', { changes: { permissions: { mode } } })
-                                    .then(loadConfig, failed),
-                        )
-                    }
-                />
-            ),
+            below: () => <ApprovalDefault scope="mode" />,
         },
         {
             section: 'Permissions',
@@ -814,38 +774,7 @@ function settings(): Setting[] {
             title: 'Your chats',
             detail: 'Whether a chat asks you before it runs a command, changes a file or uses another tool. Each chat can be told otherwise, below its message box.',
             keywords: 'ask first run freely approve permission bash shell',
-            control: () => (
-                <RowAction
-                    label={`${{ ask: 'Ask first', auto: 'Auto', allow: 'Run freely' }[(config().permissions?.chat ?? 'allow') as 'ask' | 'auto' | 'allow']} ▾`}
-                    onPress={() =>
-                        chooseOption(
-                            'When a chat wants to run a command or change a file',
-                            [
-                                {
-                                    value: 'allow',
-                                    label: 'Run freely',
-                                    detail: 'Commands, file changes and other tools run without asking.',
-                                },
-                                {
-                                    value: 'auto',
-                                    label: 'Auto: a judge decides',
-                                    detail: "sedge's judge allows or refuses each one, and asks you in the chat when it isn't sure.",
-                                },
-                                {
-                                    value: 'ask',
-                                    label: 'Ask first',
-                                    detail: 'Each one waits in the chat for your yes. Reading files never asks.',
-                                },
-                            ],
-                            config().permissions?.chat ?? 'allow',
-                            (chat) =>
-                                void daemon
-                                    .call('UpdateConfig', { changes: { permissions: { chat } } })
-                                    .then(loadConfig, failed),
-                        )
-                    }
-                />
-            ),
+            below: () => <ApprovalDefault scope="chat" />,
         },
         {
             section: 'Permissions',
@@ -854,20 +783,20 @@ function settings(): Setting[] {
             keywords: 'bash approve ask allow deny',
             control: () => (
                 <RowAction
-                    label={`${{ ask: 'Ask first', allow: 'Run freely', deny: 'No shell' }[bash] ?? bash} ▾`}
+                    label={`${{ ask: 'Use approval mode', allow: 'Allow commands', deny: 'No shell' }[bash] ?? bash} ▾`}
                     onPress={() =>
                         chooseOption(
                             'When sedge wants to run a shell command',
                             [
                                 {
                                     value: 'ask',
-                                    label: 'Ask first',
-                                    detail: 'The command waits until you approve it here or on a paired channel.',
+                                    label: 'Use approval mode',
+                                    detail: 'Follow Ask first, Auto or Run freely for this command.',
                                 },
                                 {
                                     value: 'allow',
-                                    label: 'Run freely',
-                                    detail: 'Commands run without asking. Fine for a trusted folder; risky elsewhere.',
+                                    label: 'Allow commands',
+                                    detail: 'Allow shell commands by default. Other tool rules stay the same.',
                                 },
                                 {
                                     value: 'deny',
@@ -998,7 +927,8 @@ function settings(): Setting[] {
                 accountUses(a).length
                     ? `Used by ${accountUses(a).join(', ')}`
                     : "Not used yet: name it in a channel or signal's sign-in setting",
-                permissionPoints(a.scopes),
+                permissionPoints(a.scopes, a.provider),
+                a.googleExchange ? 'Google sign-in and renewal use auth.sedge.sh.' : '',
                 a.problem ?? '',
                 signOutMessage()[a.name] ? `Not signed out: ${signOutMessage()[a.name]}` : '',
             ]
@@ -1019,7 +949,7 @@ function settings(): Setting[] {
             section: 'Accounts',
             group: 'Services',
             title: accounts().length ? 'Add a service account' : 'No service accounts yet',
-            detail: 'Google, Microsoft and any OAuth 2.0 service your mail, calendar and other features sign in to. Sign in once; everything that uses the service shares it.',
+            detail: 'Sign in to Google, Microsoft, GitHub or another service. Choose which connections use each account.',
             keywords: 'add account service sign in google microsoft github slack oauth custom',
             control: () => <RowAction label="Add a service account" onPress={() => addAccount()} />,
         },
@@ -1113,19 +1043,22 @@ function settings(): Setting[] {
         {
             section: 'sedge in the background',
             title: 'Start sedge when you log in',
-            detail: "So it's there after a restart, before you open this app.",
+            detail: loginSupported()
+                ? "So it's there after a restart, before you open this app."
+                : 'Start at login needs a systemd user session. You can still leave sedge running in the background.',
             keywords: 'login startup launchd',
             control: () => (
                 <Switch
-                    on={() => !!prefs().startAtLogin}
-                    onChange={(on) => void setStartAtLogin(on).catch(() => undefined)}
+                    disabled={!loginSupported() || changingLogin()}
+                    on={() => loginSupported() && !!prefs().startAtLogin}
+                    onChange={(on) => void setStartAtLogin(on).catch(failed)}
                 />
             ),
         },
         {
             section: 'sedge in the background',
             title: 'Welcome',
-            detail: 'The first-run steps: sign in, pick a model, connect your phone.',
+            detail: 'Choose a model, set up background work and open a first chat.',
             keywords: 'onboarding setup',
             control: () => (
                 <RowAction
@@ -1243,8 +1176,9 @@ export function Settings() {
     void loadChatDefault();
     void refreshSettings();
     void loadProviders();
-    loadConfig();
-    effect(() => (daemon.status() === 'connected' ? loadConfig() : undefined));
+    effect(() => {
+        if (daemon.status() === 'connected') void loadConfig();
+    });
     const matches = () => {
         const q = query().trim().toLowerCase();
         return q

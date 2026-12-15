@@ -38,14 +38,14 @@ export function DesktopDownload() {
             {mine ? (
                 <a
                     href={`/download/${mine.os}`}
-                    className="flex h-13 w-fit items-center rounded-xl bg-fd-primary px-5 text-[15px] font-medium text-fd-primary-foreground hover:bg-fd-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
+                    className="mx-auto flex h-13 w-fit items-center rounded-xl bg-fd-primary px-5 text-[15px] font-medium text-fd-primary-foreground hover:bg-fd-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
                 >
                     Download for {mine.name}
                 </a>
             ) : (
                 <Link
                     href="/docs/desktop"
-                    className="flex h-13 w-fit items-center rounded-xl bg-fd-primary px-5 text-[15px] font-medium text-fd-primary-foreground hover:bg-fd-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
+                    className="mx-auto flex h-13 w-fit items-center rounded-xl bg-fd-primary px-5 text-[15px] font-medium text-fd-primary-foreground hover:bg-fd-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
                 >
                     Get the desktop app
                 </Link>
@@ -62,7 +62,7 @@ export function DesktopDownload() {
                 ))}
                 .{' '}
                 <Link href="/docs/desktop" className={LINK}>
-                    How to install it
+                    Install guide
                 </Link>
             </p>
         </div>

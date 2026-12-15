@@ -53,6 +53,13 @@ export interface Listed {
         architecture?: string;
     };
     readonly siblings?: ReadonlyArray<ListedFile>;
+    readonly tags?: ReadonlyArray<string>;
+    readonly safetensors?: { total?: number };
+    readonly config?: {
+        chat_template_jinja?: unknown;
+        tokenizer_config?: { chat_template?: unknown };
+        max_position_embeddings?: number;
+    };
 }
 
 /** Who sedge suggests from: people who convert what the labs release, and change nothing in it. */
@@ -102,6 +109,8 @@ export const sortFiles = (files: ReadonlyArray<ListedFile>) => {
     };
 };
 
+const rank: Record<Fit, number> = { good: 0, tight: 1, slow: 2, no: 3 };
+
 /**
  * The usual choice: about five bits for each parameter, which keeps nearly all of what a model
  * knows in a third of the size. Smaller ones when that doesn't fit, but not below three bits, where
@@ -113,7 +122,6 @@ export const bestChoice = (choices: ReadonlyArray<Choice>, params: number): Choi
     // Of two about the same size, the K ones are better than the older and the importance ones.
     const off = (choice: Choice) =>
         Math.abs(bits(choice) - 5) + (/_K_|MXFP/.test(choice.quant) ? 0 : 0.5);
-    const rank: Record<Fit, number> = { good: 0, tight: 1, slow: 2, no: 3 };
     const sane = choices.filter((choice) => bits(choice) >= 3);
     const pool = sane.length > 0 ? sane : choices;
     const usual = pool.toSorted((a, b) => off(a) - off(b))[0];
@@ -146,16 +154,19 @@ export const usedShare = (listed: Pick<Listed, 'id' | 'gguf'>) => {
     return /moe|gpt-oss/i.test(listed.gguf?.architecture ?? '') ? 0.2 : 1;
 };
 
+// Some speech recognizers and rerankers ship with the chat template of their
+// base model. They cannot answer a user's message even if sizes are available.
+const specialized = (listed: Listed) =>
+    /to-image$|to-video$|to-audio$|to-speech$|embedding|similarity|speech-recognition|audio-classification|feature-extraction|text-ranking/.test(
+        listed.pipeline_tag ?? '',
+    ) ||
+    /(?:^|[-_.])(?:asr|tts|stt|embedding|reranker)(?:[-_.]|$)/i.test(listed.id.split('/').pop()!);
+
 /** A listed model as something to download, or undefined when it can't hold a conversation. */
 export const toHit = (listed: Listed, machine: Machine): Hit | undefined => {
     const { gguf } = listed;
     if (!gguf?.chat_template || !gguf.total || listed.gated) return undefined;
-    if (
-        /to-image$|to-video$|to-audio$|to-speech$|embedding|similarity/.test(
-            listed.pipeline_tag ?? '',
-        )
-    )
-        return undefined;
+    if (specialized(listed)) return undefined;
     const { vision, quants } = sortFiles(listed.siblings ?? []);
     const extra = vision.reduce((sum, file) => sum + file.size, 0);
     const params = gguf.total / 1e9;
@@ -267,7 +278,75 @@ export const suggest = (hits: ReadonlyArray<Hit>, now = Date.now(), count = 6) =
         .slice(0, count);
 };
 
-const get = async (path: string): Promise<unknown> => {
+/** The MLX listing is for connecting an external runner on Apple silicon.
+ * It has no GGUF files and can never become a llama.cpp download plan. */
+export type BrowseHit = Omit<Hit, 'created' | 'vision' | 'choices'> & {
+    format: 'gguf' | 'mlx';
+    vision: boolean;
+    choices: ReadonlyArray<Omit<Choice, 'files'>>;
+};
+export type CataloguePage = { hits: ReadonlyArray<BrowseHit>; next?: string };
+const safeRepo = (repo: string) => /^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(repo);
+const exactRepo = (query: string) =>
+    /^(?:https:\/\/huggingface\.co\/)?([\w-][\w.-]*\/[\w-][\w.-]*)\/?$/.exec(query)?.[1];
+
+export function mlxHit(listed: Listed, machine: Machine): BrowseHit | undefined {
+    if (
+        !machine.mlx ||
+        !safeRepo(listed.id) ||
+        specialized(listed) ||
+        listed.gated ||
+        !listed.tags?.includes('mlx')
+    )
+        return;
+    if (!['text-generation', 'image-text-to-text'].includes(listed.pipeline_tag ?? '')) return;
+    const template =
+        listed.config?.chat_template_jinja ?? listed.config?.tokenizer_config?.chat_template;
+    if (!template && !listed.tags.includes('conversational')) return;
+    const weights =
+        listed.siblings?.filter(
+            (f) => !f.rfilename.includes('/') && f.rfilename.endsWith('.safetensors'),
+        ) ?? [];
+    if (!weights.length || weights.some((f) => !f.size || f.size < 0)) return;
+    const size = weights.reduce((total, w) => total + w.size!, 0);
+    const quant = /\b(\d+(?:\.\d+)?[-_]?bit)\b/i.exec(listed.id)?.[1] ?? 'MLX';
+    const params = (listed.safetensors?.total ?? 0) / 1e9;
+    const used = usedShare({ id: listed.id, gguf: { total: listed.safetensors?.total } });
+    const fit = fitOf(size, machine, used);
+    return {
+        repo: listed.id,
+        name: modelName(listed.id)
+            .replace(/\bMLX\b/gi, '')
+            .replace(/\s+/g, ' ')
+            .trim(),
+        format: 'mlx',
+        by: listed.id.split('/')[0]!,
+        params,
+        context: listed.config?.max_position_embeddings ?? 0,
+        downloads: listed.downloads ?? 0,
+        tools: typeof template === 'string' && /\btools\b/.test(template),
+        thinking: typeof template === 'string' && /enable_thinking/.test(template),
+        vision: listed.pipeline_tag === 'image-text-to-text',
+        best: quant,
+        // Speed depends on the external application. Never advertise an invented estimate.
+        choices: [{ quant, size, fit, speed: 0 }],
+    };
+}
+
+/** A Link can point to a mirror. Reuse only its opaque cursor on the original
+ * endpoint, never a host, URL or extra parameters supplied in the response. */
+export function nextCursor(link: string | null) {
+    const next = /<([^>]+)>\s*;\s*rel="?next"?(?:,|$|\s)/i.exec(link ?? '')?.[1];
+    if (!next) return;
+    try {
+        const cursor = new URL(next, endpoint()).searchParams.get('cursor');
+        if (cursor && cursor.length <= 4096) return cursor;
+    } catch {
+        // No valid next page.
+    }
+}
+
+const getPage = async (path: string) => {
     const response = await fetch(`${endpoint()}/api/models${path}`, {
         signal: AbortSignal.timeout(20_000),
         headers: { accept: 'application/json' },
@@ -278,8 +357,12 @@ const get = async (path: string): Promise<unknown> => {
         throw new Error('Hugging Face wants a pause. Try again in a few minutes.');
     if (response.status === 404) throw new Error('There is no such model on Hugging Face.');
     if (!response.ok) throw new Error(`Hugging Face answered ${response.status}.`);
-    return response.json();
+    return {
+        items: (await response.json()) as unknown,
+        next: nextCursor(response.headers.get('link')),
+    };
 };
+const get = async (path: string) => (await getPage(path)).items;
 
 const FIELDS = ['gguf', 'downloads', 'pipeline_tag', 'gated', 'createdAt']
     .map((field) => `expand[]=${field}`)
@@ -293,35 +376,100 @@ export const makeCatalogue = (machine: () => Promise<Machine>) => {
     // Sizes come one model at a time; they don't change while someone looks around.
     const files = new Map<string, Promise<Listed>>();
     const withFiles = (repo: string) => {
+        if (!safeRepo(repo))
+            return Promise.reject(new Error('Use the publisher and model name from Hugging Face.'));
         const known = files.get(repo);
         if (known) return known;
         const asked = get(`/${repo}?blobs=true`) as Promise<Listed>;
+        if (files.size >= 128) files.delete(files.keys().next().value!);
         files.set(repo, asked);
-        asked.catch(() => files.delete(repo));
+        asked.catch(() => {
+            if (files.get(repo) === asked) files.delete(repo);
+        });
         return asked;
     };
     const one = async (repo: string) => toHit(await withFiles(repo), await machine());
+    // A single unavailable repository shouldn't hide other usable models, but
+    // a service outage or rate limit must leave a retry, not an empty search.
+    const loadFiles = async <A>(
+        candidates: readonly Listed[],
+        choose: (item: Listed, full: Listed) => A | undefined,
+    ): Promise<A[]> => {
+        const results = await Promise.allSettled(
+            candidates.map(async (item) => choose(item, await withFiles(item.id))),
+        );
+        if (results[0]?.status === 'rejected' && results.every((r) => r.status === 'rejected'))
+            throw results[0].reason;
+        return results.flatMap((r) =>
+            r.status === 'fulfilled' && r.value !== undefined ? [r.value] : [],
+        );
+    };
     const many = async (listed: ReadonlyArray<Listed>) => {
         const here = await machine();
-        const chat = listed.filter((found) => found.gguf?.chat_template && !found.gated);
-        const hits = await Promise.all(
-            chat.map(async (found) => {
-                const full = await withFiles(found.id).catch(() => undefined);
-                return full && toHit({ ...found, siblings: full.siblings ?? [] }, here);
-            }),
+        const chat = listed.filter(
+            (found) => found.gguf?.chat_template && !found.gated && !specialized(found),
         );
-        return hits.filter((hit) => hit !== undefined);
+        return loadFiles(chat, (found, full) =>
+            toHit({ ...found, siblings: full.siblings ?? [] }, here),
+        );
     };
+    async function browse(
+        query: string,
+        format: 'gguf' | 'mlx',
+        cursor?: string,
+    ): Promise<CataloguePage> {
+        const here = await machine();
+        if (format === 'mlx' && !here.mlx) return { hits: [] };
+        const words = query.trim();
+        const exact = exactRepo(words);
+        if (cursor && cursor.length > 4096) throw new Error('Try searching for this model again.');
+        if (!exact && (words.includes('/') || words.includes('\\')))
+            throw new Error('Use a Hugging Face model name or its page address.');
+        const asGGUF = ({ created: _created, vision, choices, ...hit }: Hit): BrowseHit => ({
+            ...hit,
+            format: 'gguf',
+            vision: vision.length > 0,
+            choices: choices.map(({ files: _files, ...choice }) => choice),
+        });
+        if (exact) {
+            const full = await withFiles(exact);
+            const gguf = format === 'gguf' && toHit(full, here);
+            const hit = gguf ? asGGUF(gguf) : format === 'mlx' ? mlxHit(full, here) : undefined;
+            return { hits: hit ? [hit] : [] };
+        }
+        const paging = cursor ? '&cursor=' + encodeURIComponent(cursor) : '';
+        const search = words ? '&search=' + encodeURIComponent(words) : '';
+        const { items, next } = await getPage(
+            `?filter=${format}&sort=downloads&limit=16&${FIELDS}${search}${paging}`,
+        );
+        const listed = (items as Listed[]).filter((m) => safeRepo(m.id) && !m.gated);
+        let hits: BrowseHit[];
+        if (format === 'gguf') {
+            const trusted = (hit: Hit) => Number(PUBLISHERS.includes(hit.by));
+            const found = await many(listed);
+            hits = found.sort((a, b) => trusted(b) - trusted(a)).map(asGGUF);
+        } else {
+            const candidates = listed.filter((m) =>
+                ['text-generation', 'image-text-to-text'].includes(m.pipeline_tag ?? ''),
+            );
+            hits = await loadFiles(candidates, (_, full) => mlxHit(full, here));
+        }
+        // Prefer usable models in each batch, keeping the previous pages
+        // stable and preserving publisher and popularity order within a fit.
+        const priority = (hit: BrowseHit) =>
+            rank[hit.choices.find((c) => c.quant === hit.best)!.fit];
+        hits.sort((a, b) => priority(a) - priority(b));
+        return { hits, ...(next && next !== cursor ? { next } : {}) };
+    }
     let suggested: { at: number; hits: Promise<ReadonlyArray<Hit>> } | undefined;
 
     return {
         one,
+        browse,
         search: async (query: string): Promise<ReadonlyArray<Hit>> => {
             const words = query.trim();
             // A whole address, or the name on its page, is that model.
-            const exact = /^(?:https:\/\/huggingface\.co\/)?([\w.-]+\/[\w.-]+)\/?$/.exec(
-                words,
-            )?.[1];
+            const exact = exactRepo(words);
             if (exact) {
                 const hit = await one(exact);
                 return hit ? [hit] : [];

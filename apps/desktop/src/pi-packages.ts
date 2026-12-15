@@ -13,33 +13,39 @@ export const listedPackages = (output: string): Array<string> => [
     ),
 ];
 
+/** Ask pi where a git or local package was installed instead of guessing
+ * from its URL. Never associate a project's README with a user installation. */
+export function userPackageFolder(output: string, source: string) {
+    if (/[\r\n]/.test(source)) return;
+    let inUser = false;
+    let matched = false;
+    for (const line of output.split(/\r?\n/)) {
+        if (/^\S/.test(line)) inUser = line === 'User packages:';
+        if (matched && /^ {4}(?:\/|[A-Za-z]:[\\/])/.test(line)) return line.slice(4);
+        matched =
+            inUser &&
+            /^ {2}\S/.test(line) &&
+            line.slice(2).replace(/ \(filtered\)$/, '') === source;
+    }
+}
+
 /** An npm source's package name, without its version: `npm:@a/b@1.2` is `@a/b`. */
 export const packageName = (source: string) => source.replace(/^npm:/, '').replace(/(.)@.*$/, '$1');
 
-/**
- * What to install when someone pastes a source, or the whole command from a package's page, into
- * the search: `pi install npm:pi-foo`, `git:github.com/a/b`, `https://github.com/a/b`. Undefined
- * for ordinary words, which are a search.
- */
-export const pastedSource = (text: string): string | undefined => {
-    const source = text
-        .trim()
-        .replace(/^\$\s*/, '')
-        .replace(/^(sedge\s+)?pi\s+install\s+/, '');
-    return /^(npm:|git:|https:\/\/|ssh:\/\/|git@)\S+$/.test(source) ? source : undefined;
-};
+export { pastedSource } from '../../../packages/core/src/extensions';
 
 /**
  * The packages in pi's settings.json (`packages`: a source, or `{ source, … }`), so the list shows
  * at once instead of after `sedge pi list` loads pi.
  */
-export const settingsPackages = (text: string): Array<string> => {
+export const settingsPackages = (text: string): Array<string> | null => {
     let settings: { packages?: unknown };
     try {
         settings = JSON.parse(text) as { packages?: unknown };
     } catch {
-        return [];
+        return null;
     }
+    if (!settings || typeof settings !== 'object') return null;
     if (!Array.isArray(settings.packages)) return [];
     return [
         ...new Set(

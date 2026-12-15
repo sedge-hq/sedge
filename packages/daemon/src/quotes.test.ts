@@ -74,31 +74,32 @@ const setup = async () => {
             ),
         ),
     );
+    const phoneConfig = {
+        name: 'phone',
+        kind: 'phone',
+        settings: {},
+        secrets: {},
+        instruction: null,
+    };
     await runtime.runPromise(
         Effect.gen(function* () {
             const connections = yield* Connections;
             yield* connections.addKind('phone', PHONE);
-            yield* connections.connect({
-                name: 'phone',
-                kind: 'phone',
-                settings: {},
-                secrets: {},
-                instruction: null,
-            });
+            yield* connections.connect(phoneConfig);
         }),
     );
     /** An agent's message, delivered to the phone: its id there. */
     const send = async (thread: string, text: string, extra?: OutboxExtra) => {
         const before = phone().sent.length;
-        await runtime.runPromise(
+        const message = await runtime.runPromise(
             Effect.flatMap(Outbox, (outbox) => outbox.enqueue({ thread, text, extra })),
         );
         const id = `42:${before + 1}`;
         for (let waited = 0; waited < 10_000; waited += 50) {
-            const kept = await runtime.runPromise(
-                Effect.flatMap(Outbox, (outbox) => outbox.sentAs(`phone\n${id}`)),
+            const deliveries = await runtime.runPromise(
+                Effect.flatMap(Outbox, (outbox) => outbox.list({ thread, limit: 10 })),
             );
-            if (kept) return id;
+            if (deliveries.some((row) => row.id === message.id && row.status === 'sent')) return id;
             await Bun.sleep(50);
         }
         throw new Error('never delivered');
@@ -118,7 +119,15 @@ const setup = async () => {
         );
         return { prompt: items[0]!.prompt, untrusted: items[0]!.untrusted };
     };
-    return { runtime, send, write };
+    const reconnect = () =>
+        runtime.runPromise(
+            Effect.gen(function* () {
+                const connections = yield* Connections;
+                yield* connections.disconnect('phone');
+                yield* connections.connect(phoneConfig);
+            }),
+        );
+    return { runtime, send, write, reconnect };
 };
 
 describe('a reply on a channel', () => {
@@ -139,6 +148,25 @@ describe('a reply on a channel', () => {
         expect(got.prompt).toContain('picked out this part of it:\n> It took 4 minutes.');
         expect(got.prompt).not.toContain('Dinner');
         expect(got.untrusted).toBe(false);
+    }, 30_000);
+
+    it('never quotes a previous account when a new phone reuses its name and message IDs', async () => {
+        const { runtime, send, write, reconnect } = await setup();
+        try {
+            const old = await send('main', 'Private address for the first account');
+            await reconnect();
+            expect(await write('whose address?', { id: old })).toEqual({
+                prompt: 'whose address?',
+                untrusted: false,
+            });
+            const current = await send('main', 'Directions to the new office');
+            expect(current).toBe(old);
+            const got = await write('how far?', { id: current });
+            expect(got.prompt).toContain('> Directions to the new office');
+            expect(got.prompt).not.toContain('Private address');
+        } finally {
+            await runtime.dispose();
+        }
     }, 30_000);
 
     it('names the agent whose message it was, and keeps outside content outside', async () => {

@@ -6,9 +6,9 @@ export const repositoryUrl = `https://github.com/${repository.user}/${repository
 
 /** What the home page says first, and its social image. */
 export const tagline = {
-    title: 'An always-on, event-driven agent that lives on your machine.',
+    title: 'An always-on assistant for your computer.',
     description:
-        'sedge is a coding agent with a daemon behind it that keeps working after you close the terminal.',
+        'Ask sedge to build a habit tracker, watch for a price drop or send a morning briefing. Use a cloud model or run one on your computer.',
 };
 
 /** The social image for a page: `/og/image.png` for the home page. */

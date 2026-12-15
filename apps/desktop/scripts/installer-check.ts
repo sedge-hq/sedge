@@ -8,6 +8,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { runtimeFiles } from './windows-runtime';
 
 const here = resolve(import.meta.dirname, '..');
 const argv = process.argv.slice(2);
@@ -60,11 +61,17 @@ await Bun.spawn([join(out, setup), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTA
 if (!(await waitFor('Sedge.exe to be installed', () => existsSync(exe))))
     throw new Error(`the installer put no Sedge.exe in ${installDir}`);
 if (!existsSync(shortcut)) problems.push(`no Start menu shortcut at ${shortcut}`);
+// The build runner has Visual Studio, so missing DLLs can go unnoticed until a clean install.
+for (const file of runtimeFiles)
+    if (!existsSync(join(installDir, file))) problems.push(`the installer omitted ${file}`);
 
 console.log('starting the installed app');
-Bun.spawn([exe], { stdout: 'ignore', stderr: 'ignore' });
+const app = Bun.spawn([exe], { stdout: 'ignore', stderr: 'ignore' });
 await Bun.sleep(15_000);
-console.log(`running from the installation:\n${await running()}`);
+const processes = await running();
+console.log(`running from the installation:\n${processes}`);
+if (app.exitCode !== null || !processes.toLowerCase().includes(exe.toLowerCase()))
+    problems.push('Sedge exited before its first window could be checked');
 
 const uninstaller = readdirSync(installDir).find((f) => /^unins\d+\.exe$/i.test(f));
 if (!uninstaller) throw new Error(`no uninstaller in ${installDir}`);
@@ -90,7 +97,7 @@ if (registered) problems.push("NSH's notification registration is still there");
 
 if (problems.length) {
     console.error(
-        `\nUninstalling left things behind:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+        `\nWindows installation checks failed:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
     );
     process.exit(1);
 }

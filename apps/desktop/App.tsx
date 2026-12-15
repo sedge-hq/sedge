@@ -1,6 +1,7 @@
 // Sedge's desktop app (experimental), on Native Shell. One window with the content running to the top
 // (hidden title bar, traffic lights in the sidebar, the system sidebar material behind it); the
 // app lives in the menu bar (Tray) and hides its Dock icon while no window is open.
+import { AppTabs } from './src/app-tabs';
 import { AppsPage } from './src/screens/apps-page';
 import { AgentsPage } from './src/screens/agents-page';
 import fs from 'fs/promises';
@@ -23,7 +24,7 @@ import { logDisplay } from './src/display-log';
 import { isMaintenance } from './src/launch';
 import { Input } from 'nsh/base';
 import process from 'process';
-import { Application, Menu, Tray, Window } from 'nsh/desktop';
+import { Application, displays, Menu, Tray, Window } from 'nsh/desktop';
 import { Dock } from 'sedge-native';
 import { chats } from './src/chats';
 import { meta, toast } from './src/chatmeta';
@@ -41,7 +42,13 @@ import {
     stoppingWithTheApp,
 } from './src/lifecycle';
 import { devInstall, searchFor } from './src/screens/extensions';
-import { AccountSheet, accountSheet, devAccount, openBrowser } from './src/accounts';
+import {
+    AccountSheet,
+    accountSheet,
+    closeAccountSheet,
+    devAccount,
+    openBrowser,
+} from './src/accounts';
 import { Onboarding, onboardingOpen, onboardingStep } from './src/onboarding';
 import { prefsLoaded } from './src/prefs';
 import {
@@ -101,10 +108,9 @@ import {
     testRequest,
 } from './src/screens/signals';
 import { Conversations, post, selected } from './src/screens/conversations';
-import { AppScreen, askAboutApp, asking, pointing } from './src/screens/app-screen';
+import { askAboutApp, asking, pointing } from './src/screens/app-screen';
 import { sendIn } from './src/screens/workflow-chat';
 import { Browser as BrowserScreen } from './src/screens/browser';
-import { DashboardScreen } from './src/screens/dashboard';
 import {
     appPage,
     apps,
@@ -114,8 +120,6 @@ import {
     loadApps,
     openApp,
     openDashboard,
-    pageApp,
-    pageDashboard,
 } from './src/apps';
 import {
     APP_STARTERS,
@@ -153,7 +157,8 @@ import {
     settingsSection,
     openConfiguration,
 } from './src/screens/settings';
-import { BAR, screen, sidebarOpen, type Screen } from './src/shell';
+import { TabStrip } from './src/tab-strip';
+import { BAR, screen, sidebarOpen, hasTabStrip, type Screen } from './src/shell';
 import {
     ArchivedSheet,
     archiveAllChats,
@@ -943,7 +948,7 @@ type DemoCmd = {
     activityAgent?: string | null;
     logPause?: boolean;
     logTest?: boolean;
-    extInstall?: { confirm?: string; install?: string };
+    extInstall?: Parameters<typeof devInstall>[0];
     /** Closes the pages that aren't in front, so a picture shows the chats and what it's of. */
     tidyTabs?: boolean;
     /** Opens Add an endpoint with a kind's address filled in, or closes it. */
@@ -973,7 +978,7 @@ type DemoCmd = {
     act?: { on: 'user' | 'assistant'; label: string };
     note?: { agent: string; file: string; text: string };
 };
-if (config.dev) setInterval(() => void devCommand(), 1000);
+if (config.dev) setInterval(() => void devCommand(), config.screenshots ? 150 : 1000);
 
 async function devCommand() {
     // Never in a release: the file could answer held calls and post as you.
@@ -1096,7 +1101,7 @@ async function devCommand() {
         (connectorsTab.set('Extensions'), screen.set('connectors'), searchFor(cmd.extSearch));
     if (cmd.startAtLogin !== undefined)
         await setStartAtLogin(cmd.startAtLogin).catch((e) => console.warn(String(e)));
-    if (cmd.account) cmd.account.close ? accountSheet.set(null) : devAccount(cmd.account);
+    if (cmd.account) cmd.account.close ? closeAccountSheet() : devAccount(cmd.account);
     if (cmd.addModel) addModelProvider();
     if (cmd.connectForm === false) (connectForm.set(null), kindChooser.set(null));
     else if (cmd.connectForm?.choose) kindChooser.set(cmd.connectForm.choose);
@@ -1240,61 +1245,62 @@ effect(() =>
     ),
 );
 
-function App() {
+function Workspace() {
     return (
         <View style={{ flex: 1, flexDirection: 'row' }}>
             <If when={sidebarOpen()}>
                 <Sidebar onNewChat={newChat} onSettings={openSettings} />
             </If>
-            <View style={{ flex: 1, backgroundColor: C().bg }}>
-                <View style={{ flex: 1 }}>
-                    {() => {
-                        // Each chat has a screen of its own: nothing of one shows in the next.
-                        if (screen() === 'chat') front();
-                        switch (screen()) {
-                            case 'conversations':
-                                return <Conversations />;
-                            case 'chat':
-                                return <Chat />;
-                            case 'channels':
-                                return <Channels />;
-                            case 'signals':
-                                return <Signals />;
-                            case 'workflows':
-                                return <Workflows />;
-                            case 'memory':
-                                return <Memory />;
-                            case 'settings':
-                                return <Settings />;
-                            case 'activity':
-                                return <Activity />;
-                            case 'connectors':
-                                return <Connectors />;
-                            case 'configuration':
-                                // An old tab of Configuration: it's a section of Settings now.
-                                return (settingsSection.set('Advanced'), (<Settings />));
-                            case 'models':
-                                return <Models />;
-                            case 'agent':
-                                return <AgentPage />;
-                            case 'manual':
-                                return <Manual />;
-                            case 'overview':
-                                return <Overview />;
-                            case 'browser':
-                                return <BrowserScreen />;
-                            case 'apps':
-                                return <AppsPage />;
-                            case 'agents':
-                                return <AgentsPage />;
-                        }
-                        const page = screen();
-                        const app = pageApp(page);
-                        if (app) return <AppScreen name={app} />;
-                        const board = pageDashboard(page);
-                        if (board) return <DashboardScreen name={board} />;
-                        return null;
-                    }}
+            <View style={{ flex: 1, minWidth: 0, backgroundColor: C().bg }}>
+                <If when={hasTabStrip()}>
+                    <TabStrip newTab={newTab} />
+                </If>
+                <View style={{ flex: 1, flexDirection: 'row', overflow: 'hidden' }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        {() => {
+                            // Each chat has a screen of its own: nothing of one shows in the next.
+                            if (screen() === 'chat') front();
+                            switch (screen()) {
+                                case 'conversations':
+                                    return <Conversations />;
+                                case 'chat':
+                                    return <Chat />;
+                                case 'channels':
+                                    return <Channels />;
+                                case 'signals':
+                                    return <Signals />;
+                                case 'workflows':
+                                    return <Workflows />;
+                                case 'memory':
+                                    return <Memory />;
+                                case 'settings':
+                                    return <Settings />;
+                                case 'activity':
+                                    return <Activity />;
+                                case 'connectors':
+                                    return <Connectors />;
+                                case 'configuration':
+                                    // An old tab of Configuration: it's a section of Settings now.
+                                    return (settingsSection.set('Advanced'), (<Settings />));
+                                case 'models':
+                                    return <Models />;
+                                case 'agent':
+                                    return <AgentPage />;
+                                case 'manual':
+                                    return <Manual />;
+                                case 'overview':
+                                    return <Overview />;
+                                case 'browser':
+                                    return <BrowserScreen />;
+                                case 'apps':
+                                    return <AppsPage />;
+                                case 'agents':
+                                    return <AgentsPage />;
+                            }
+                            return null;
+                        }}
+                    </View>
+                    <AppTabs />
                 </View>
                 <TerminalPanel />
             </View>
@@ -1304,11 +1310,7 @@ function App() {
             <If when={archivedOpen()}>
                 <ArchivedSheet />
             </If>
-            <If when={toast()}>
-                <Toast />
-            </If>
-            {/* Onboarding shows a sign-in in its own step instead. */}
-            <If when={flow() && !onboardingOpen()}>
+            <If when={flow()}>
                 <SignInSheet />
             </If>
             <If when={accountSheet()}>
@@ -1320,8 +1322,20 @@ function App() {
             <If when={connectForm()}>
                 <ConnectForm />
             </If>
-            <If when={onboardingOpen()}>
-                <Onboarding />
+        </View>
+    );
+}
+
+function App() {
+    // Keep hidden controls out of keyboard navigation and the accessibility tree.
+    // Chat processes and drafts live independently of the mounted workspace.
+    return (
+        <View style={{ flex: 1 }}>
+            <If when={onboardingOpen()} else={<Workspace />}>
+                <Onboarding startChat={startChat} />
+            </If>
+            <If when={toast()}>
+                <Toast />
             </If>
             <If when={endpointForm()}>
                 <EndpointSheet />
@@ -1334,6 +1348,18 @@ function App() {
         </View>
     );
 }
+
+// Zoom scales text and controls. Keep the window inside a smaller display's work area,
+// including the system title bar and the taskbar.
+const minimumSize = () => {
+    const screen = Window.get('main')?.state()?.display ?? displays().find((d) => d.primary);
+    const bounds = screen?.visibleBounds.size;
+    const maxWidth = bounds?.width || Infinity;
+    const maxHeight = bounds?.height
+        ? Math.max(1, bounds.height - (config.hiddenTitleBar ? 0 : 64))
+        : Infinity;
+    return { width: Math.min(z(720), maxWidth), height: Math.min(z(480), maxHeight) };
+};
 
 mount(() => (
     <Window
@@ -1348,7 +1374,7 @@ mount(() => (
         defaultSize={
             config.screenshots ? { width: 1280, height: 800 } : { width: z(1280), height: z(820) }
         }
-        minSize={{ width: z(720), height: z(480) }}
+        minSize={minimumSize()}
         // macOS: no separate title bar (the content runs to the top, the traffic lights sit in the
         // sidebar's top bar) and the system's sidebar material behind it. Elsewhere the system's
         // title bar and no backdrop: a backdrop makes NSH compose the window with DirectComposition

@@ -5,7 +5,7 @@ description: Make and change sedge's apps and dashboards. An app is a small inte
 
 # Sedge's apps
 
-An app is three things you save with `save_app` (the user approves it):
+An app is three things you save with `save_app` (sedge handles permissions):
 
 - **A name**: lowercase letters, digits and dashes (`todo`, `open-prs`).
 - **An entry**: what it is, what it reads, what it may do (below).
@@ -26,7 +26,7 @@ A **dashboard** is only a layout of apps: `save_dashboard` with `{ title, tiles:
 2. **Read what's there** with `apps` (and `app <name>` to change one: it gives every file): keep what works, change what was asked.
 3. **Read the shadcn skill** (`shadcn`, shipped with sedge) for how its components compose, and its `rules/ui-sdk.md`: every component is installed; there is no CLI to run.
 4. **Write the entry and the files** as below. Start from the closest app in the [gallery](#gallery) (`releases` for any data page or dashboard) and make it the user's: their data, their words.
-5. **Save** with `save_app`, giving `files` (every file, every time: one left out is gone): never by writing files, which is refused. sedge builds it first: if it doesn't build, you get the errors (file, line and column) and the user isn't asked; fix them and save again. Then the user approves, and the app exists only once it says it was made. Say in a line what it shows and where to find it.
+5. **Save** with `save_app`, giving `files` (every file, every time: one left out is gone): never by writing files, which is refused. sedge builds it first: if it doesn't build, you get the errors (file, line and column) and the user isn't asked; fix them and save again. Do not ask for confirmation in chat. Wait for the tool to report that the app was saved. Say in a line what it shows and where to find it.
 6. **Check it** when the user has the desktop app open: `app_page` with `op: "snapshot"` lists what the page rendered. An empty snapshot, or an error the user reports, means it failed: read it again with `app`, fix it, save again.
 
 When a message starts with `[Pointing at …]`, the user clicked those parts of the app's page: each comes with what it is, where, its text, its classes and the start of its HTML. Find each in the files (search for its text and classes), change what they ask about it, and keep the rest as it is.
@@ -64,7 +64,7 @@ When a message starts with `[Pointing at …]`, the user clicked those parts of 
     - `{ id, kind: "state", names? }`: named values.
     - `{ id, kind: "records", app }`: another app's records.
 - **signal**: present, the user's changes on the page are events of the signal `app:<name>`. A workflow whose Start has `"signal": "app:<name>"` takes them; otherwise `wake: true` wakes `agent` (sedge by default) with them. Leave it out when nobody needs to hear.
-- **allow**: what the page may ask beyond its own records and sources: `ask` (ask sedge a question, answered as text), `workflows` it may start, MCP `tools` it may call (`server/tool`). Ask for only what the page uses; the user sees all of it before saying yes.
+- **allow**: what the page may ask beyond its own records and sources: `ask` (ask sedge a question, answered as text), `workflows` it may start, MCP `tools` it may call (`server/tool`). Request only what the page uses.
 - **theme**: `"sedge"` (default: sedge's look, light and dark) or `"own"` when the user asks for a look of their own or a brand's: then give the app a `theme.css` that sets shadcn's variables (`--background`, `--primary`, `--chart-1`… on `:root` and `.dark`), imported from `app.tsx`, and still follow light and dark.
 - **sidebar**: `false` for an app that only lives on dashboards.
 - **icon** and **color**: always give one emoji that stands for it (`"🎹"`, `"📊"`, `"♟️"`) and a `#rrggbb` for its tile on the Apps page, so it's easy to find among many. Dashboards take them too.
@@ -175,7 +175,7 @@ export default function App() {
 
 - **The app is in sedge's look, light and dark**: neutral greys, one green accent, the system font. Use shadcn's semantic classes (`bg-card`, `text-muted-foreground`, `border`), never raw colours (`bg-blue-500`, `#hex`) or `dark:` overrides: the theme switches them. Follow the shadcn skill's rules: `className` for layout, `gap` not `space-*`, full Card composition, `Badge` for statuses, `Empty` for nothing-yet, `Skeleton` while loading, icons from lucide with no sizing classes inside components.
 - **The finding first.** The page opens with its title, the numbers that matter, and the main chart or list, complete, in the first screen. Reference tables go below.
-- **Exact alignment.** One left edge and one width system: `Page` and the grids give it; don't add margins or fixed widths around them. Side-by-side cards end together. A row of stats divides evenly.
+- **Exact alignment.** One left edge and one width system: `Page` and the grids give it; don't add margins or fixed widths around them. Side-by-side cards end together. A row of stats divides evenly. In a task row, center the text block and its menu button vertically, including when the title wraps.
 - **Nothing sideways.** It must work at 400px wide, beside a chat at about 700, and on a wide window: tables scroll inside their card, long words wrap, grids stack. Use the page's container sizes (`@xl/page:`, `@3xl/page:`) rather than the window's (`md:`), since a page can be narrow in a wide window.
 - **Tiles.** On a dashboard (`useView().tile`) show the one number, the short list, the chart; `PageHeader` hides itself and filters stay on the page. Make it fit the tile without scrolling where you can, and put a "More" link that calls `open()`.
 - **Words.** Sentence case, short labels in the user's words; no emoji as icons, no tracked capitals, no "Dashboard" as a title.
@@ -200,7 +200,7 @@ For a very small tile, or an app made before sedge built React apps, `save_app` 
 - `Page` outermost; `PageHeader`, `StatGrid`, `CardGrid`, `DataTable` where they fit, rather than layout of its own.
 - Every control named; destructive ones marked `data-agent-confirm`.
 - Semantic colours only; light and dark both read.
-- Looks right as a tile and as a page, at 400px and wide.
+- Looks right as a tile and as a page, at 400px and wide. Reserve icon sizes for icon-only buttons. Let text buttons, including their longest state (such as “Done · Undo”), keep their natural width. Wrap the action row before a label can run into its neighbor. Check both states.
 - Errors from sedge's calls shown, not swallowed.
 - The entry asks for only what the app uses.
 
@@ -239,9 +239,12 @@ Entry: `{ "title": "To do", "signal": {}, "size": { "w": 32, "h": 20 } }`
 
 ```html
 <style>
+    body {
+        container-type: inline-size;
+    }
     .board {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: var(--sedge-space-3);
         padding: var(--sedge-space-4);
         height: 100%;
@@ -270,14 +273,15 @@ Entry: `{ "title": "To do", "signal": {}, "size": { "w": 32, "h": 20 } }`
         gap: var(--sedge-space-2);
         overflow: auto;
         flex: 1;
-        border-radius: var(--sedge-radius-md);
+        border-radius: var(--sedge-radius-sm);
     }
     .cards.over {
         background: var(--sedge-accent-dim);
     }
     .card {
         display: flex;
-        align-items: start;
+        flex: none;
+        align-items: center;
         gap: var(--sedge-space-2);
         padding: var(--sedge-space-2) var(--sedge-space-3);
         background: var(--sedge-raised);
@@ -295,12 +299,15 @@ Entry: `{ "title": "To do", "signal": {}, "size": { "w": 32, "h": 20 } }`
         rotate: 1.5deg;
     }
     .slot {
+        flex: none;
         border: 1px dashed var(--sedge-border);
         border-radius: var(--sedge-radius-sm);
     }
     .card p {
         margin: 0;
         flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
         font-size: var(--sedge-text-ui);
     }
     .add {
@@ -309,6 +316,17 @@ Entry: `{ "title": "To do", "signal": {}, "size": { "w": 32, "h": 20 } }`
     }
     .add ui-input {
         flex: 1;
+        min-width: 0;
+    }
+    @container (max-width: 600px) {
+        .board {
+            grid-template-columns: 1fr;
+            height: auto;
+        }
+        .cards {
+            flex: auto;
+            min-height: 40px;
+        }
     }
     .error {
         color: var(--sedge-danger);
