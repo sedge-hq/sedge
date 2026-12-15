@@ -19,6 +19,11 @@ when someone moves a meeting.
   the official list offline. Use `sedge install web-value` to get the package, then set up a
   watch from either interface.
 
+When you search for a specific event like `low battery` or `Slack mentions`, both forms
+preselect that event if your installed connector supports it. Check **Events** before
+starting. You can change the choice or go back to **Use default**. Searching leaves
+existing connections alone.
+
 You can also say “tell me on Telegram if the price of this book drops below $20” in chat.
 Under **When it happens**, choose **Ask sedge** to write an instruction, or **Send a fixed
 alert** for a message you write once, like “Take an umbrella.” A fixed alert uses your usual

@@ -14,7 +14,7 @@ const field = (name: string, extra: Partial<FieldInfo> = {}): FieldInfo => ({
     ...extra,
 });
 
-async function walk(name: string, fields: FieldInfo[], answers: string[]) {
+async function walk(name: string, fields: FieldInfo[], answers: string[], query = '') {
     const pick = officialKind(name)!;
     const kind: KindInfo = {
         name,
@@ -54,12 +54,38 @@ async function walk(name: string, fields: FieldInfo[], answers: string[]) {
             custom: () => answers.shift(),
         },
     } as unknown as ExtensionContext;
-    await configure(ctx, kind, pick, run, async (_ctx, name, provider) => {
-        accounts.push({ name, provider, scopes: ['repo'] });
-    });
+    await configure(
+        ctx,
+        kind,
+        pick,
+        run,
+        async (_ctx, name, provider) => {
+            accounts.push({ name, provider, scopes: ['repo'] });
+        },
+        query,
+    );
     expect(answers).toHaveLength(0);
     return { sent, log };
 }
+
+it('starts a mentions-only draft from a Slack search and leaves out unrelated commands', async () => {
+    const { sent, log } = await walk(
+        'slack-activity',
+        [
+            field('channel'),
+            field('events', {
+                optional: true,
+                choices: ['All activity', 'App mentions', 'Slash command'],
+            }),
+            field('command', { optional: true }),
+        ],
+        ['Channel', 'C123', 'Start watching'],
+        'mentions in Slack',
+    );
+    expect(log).toContain('Events  ·  App mentions');
+    expect(log.some((line) => line.startsWith('Command  ·'))).toBe(false);
+    expect(sent).toMatchObject([{ settings: { channel: 'C123', events: 'App mentions' } }]);
+});
 
 it('keeps a fixed low battery alert from firing on unrelated computer events', async () => {
     const { sent } = await walk(

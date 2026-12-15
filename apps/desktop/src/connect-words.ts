@@ -7,6 +7,7 @@ import {
     NAME_HINT,
     settingRequired,
     setupFields,
+    suggestedSettings,
     alternateSetting,
 } from '../../../packages/protocol/src/connector-catalog';
 export { mainSetting, setupFields } from '../../../packages/protocol/src/connector-catalog';
@@ -53,13 +54,13 @@ export type FormValues = {
     labels: string;
 };
 
-export const emptyForm = (kind: KindInfo, taken: string[] = []): FormValues => {
+export const emptyForm = (kind: KindInfo, taken: string[] = [], search = ''): FormValues => {
     let name = kind.name;
     for (let n = 2; taken.includes(name); n++) name = `${kind.name}-${n}`;
     return {
         name,
         agent: 'main',
-        settings: {},
+        settings: suggestedSettings(kind, search),
         instruction: '',
         response: 'ask',
         alert: '',

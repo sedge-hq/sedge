@@ -72,13 +72,14 @@ const saving = signal(false);
 /** Whether the settings few need show. */
 const more = signal(false);
 
-export function openAdd(kind: KindInfo) {
+export function openAdd(kind: KindInfo, search = '') {
     more.set(false);
     kindChooser.set(null);
     values.set(
         emptyForm(
             kind,
             connections().map((c) => c.name),
+            search,
         ),
     );
     error.set(null);
@@ -787,11 +788,11 @@ const addError = signal('');
 
 type Choice = KindChoice<KindInfo>;
 /** Opens a kind's form. One that isn't here yet is installed first: you only said what you want. */
-export async function chooseKind(choice: Choice, type: 'channel' | 'signal') {
+export async function chooseKind(choice: Choice, type: 'channel' | 'signal', search = '') {
     if (adding()) return;
     if (choice.name === 'imessage' && !isMac && !choice.kind)
         return showToast('iMessage requires a Mac.');
-    if (choice.kind) return openAdd(choice.kind);
+    if (choice.kind) return openAdd(choice.kind, search);
     kindChooser.set(type);
     adding.set(choice.name);
     addError.set('');
@@ -807,7 +808,7 @@ export async function chooseKind(choice: Choice, type: 'channel' | 'signal') {
     if (problem || !kind)
         return addError.set(`${choice.title} couldn't be installed: ${problem ?? 'try again.'}`);
     // Closed meanwhile: it's installed, and you went on to something else.
-    if (kindChooser()) openAdd(kind);
+    if (kindChooser()) openAdd(kind, search);
 }
 
 function KindRow(props: {
@@ -903,7 +904,8 @@ export function KindChooser() {
         kindChooser.set(null);
         startChat(text);
     };
-    const pick = () => (at() < found().length ? void chooseKind(found()[at()]!, type()) : custom());
+    const pick = () =>
+        at() < found().length ? void chooseKind(found()[at()]!, type(), query()) : custom();
     // Room for the title, the search and Custom, and the window's edge below.
     const listHeight = () => Math.max(ROW() * 2, windowSize().height - z(90) - z(230));
     const list = listScroller(listHeight);
@@ -978,7 +980,7 @@ export function KindChooser() {
                             title={k().title}
                             summary={k().summary}
                             index={i()}
-                            onPress={() => void chooseKind(k(), type())}
+                            onPress={() => void chooseKind(k(), type(), query())}
                         />
                     )}
                 </Each>

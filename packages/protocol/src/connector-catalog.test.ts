@@ -4,6 +4,7 @@ import {
     connectorList,
     connectorValue,
     searchConnectors,
+    suggestedSettings,
 } from './connector-catalog';
 import { findPackages, packageSpec } from './setup-words';
 
@@ -35,6 +36,8 @@ describe('connector discovery', () => {
         expect(names('screen locks')).toEqual(['system']);
         expect(names('when my laptop wakes up')).toEqual(['system']);
         expect(names('my Wi-Fi disconnects')).toEqual(['system']);
+        expect(names('when an app starts')[0]).toBe('system');
+        expect(names('rain tomorrow')[0]).toBe('weather');
         expect(names('when my website goes down')).toEqual(['uptime']);
         expect(names('site down')).toEqual(['uptime']);
         expect(names('website going down')).toEqual(['uptime']);
@@ -51,6 +54,24 @@ describe('connector discovery', () => {
         expect(names('a meeting moves')[0]).toBe('calendar-changes');
         expect(names('@sedge-hq/slack')).toContain('slack-activity');
         expect(names('@sedge-hq/slack')).not.toContain('telegram');
+    });
+    it('offers a matching event only for exact tasks supported by this installed connector', () => {
+        const field = {
+            name: 'events',
+            optional: true,
+            secret: false,
+            choices: ['Low battery', 'Screen lock'],
+        };
+        const kind = { name: 'system', origin: '@sedge-hq/local', fields: [field] };
+        expect(suggestedSettings(kind, 'Notify me when my battery is low')).toEqual({
+            events: 'Low battery',
+        });
+        expect(suggestedSettings(kind, 'screen locks')).toEqual({ events: 'Screen lock' });
+        for (const query of ['', 'low', 'battery and screen lock', 'low disk space', 'system']) {
+            expect(suggestedSettings(kind, query)).toEqual({});
+        }
+        expect(suggestedSettings({ ...kind, origin: 'yours' }, 'low battery')).toEqual({});
+        expect(suggestedSettings({ ...kind, fields: [] }, 'low battery')).toEqual({});
     });
     it('keeps searches local unless a community query is requested', async () => {
         const query = vi

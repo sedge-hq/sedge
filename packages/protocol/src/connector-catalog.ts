@@ -16,6 +16,8 @@ export type OfficialKind = {
         | 'Devices';
     line: string;
     keywords: string;
+    /** Event labels and exact task phrases that can preselect them on a new draft. */
+    events?: Record<string, string[]>;
     example?: string;
 };
 
@@ -175,7 +177,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         category: 'Everyday',
         line: 'Get a heads-up about rain, snow, heat or cold.',
         keywords:
-            'outside frost umbrella temperature hot cold heat weather precipitation garden plants',
+            'outside frost umbrella temperature hot cold heat weather precipitation garden plants today tomorrow tonight raining starts',
         example: 'Remind me to take an umbrella if rain is likely.',
     },
     {
@@ -325,6 +327,14 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         line: 'Follow app mentions, replies, reactions, pins and edits.',
         keywords:
             'workspace threads emoji replies changes members join leave realtime socket mode activity slash command channel rename archive',
+        events: {
+            'App mentions': ['mentions', 'mention', 'app mention', 'bot mentions', 'bot mention'],
+            Reactions: ['reaction', 'emoji reactions'],
+            'Edits and deletions': ['edits', 'deletions'],
+            Pins: ['pin'],
+            'Channel changes': ['channel renamed'],
+            'Slash command': ['slash commands'],
+        },
         example: 'Tell me when someone pins a new announcement.',
     },
     {
@@ -450,6 +460,16 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         line: 'Watch battery, disk space, running apps or network changes.',
         keywords:
             'pc macbook laptop sleep wake up woke screen lock unlock storage power low charge charging empty full free space open close start launch application network wifi wi-fi disconnected drives volume mount usb disk connected unplugged',
+        events: {
+            'Low battery': ['battery low', 'battery'],
+            'Low disk space': ['disk space', 'low storage', 'disk full', 'storage low'],
+            'Power changes': ['power', 'charger unplugged'],
+            'Wake from sleep': ['wake', 'wakes up', 'laptop wakes up', 'computer wakes up'],
+            'Screen lock': ['screen locks', 'screen unlocks', 'screen unlock'],
+            'App changes': ['app starts', 'app opens', 'app closes', 'apps'],
+            Drives: ['drive connects', 'drive connected', 'usb drive', 'drive unplugged'],
+            'Network changes': ['network', 'wifi disconnects', 'wi-fi disconnects'],
+        },
         example: 'Tell me when I need to charge or free up space.',
     },
     {
@@ -600,21 +620,50 @@ const words = (text: string) =>
         .split(/[^\p{L}\p{N}]+/u)
         .filter(Boolean);
 
-const searchIndex = new Map<OfficialKind, { title: string[]; text: string[] }>();
+const task = (tokens: string[]) => tokens.filter((t) => !fillers.has(t));
+const searchIndex = new Map<
+    OfficialKind,
+    { title: string[]; text: string[]; events: Map<string, string> }
+>();
 function indexed(k: OfficialKind) {
     let entry = searchIndex.get(k);
     if (!entry) {
         const title = words(k.title + ' ' + k.name);
+        const events = new Map<string, string>();
+        for (const [label, aliases] of Object.entries(k.events ?? {})) {
+            for (const phrase of [label, ...aliases])
+                events.set(task(words(phrase)).join(' '), label);
+        }
         const text = [
             ...title,
+            ...words([...events.keys()].join(' ')),
             ...words(
                 [k.package, k.type + 's', k.category, k.line, k.keywords, k.summary].join(' '),
             ),
         ];
-        entry = { title, text };
+        entry = { title, text, events };
         searchIndex.set(k, entry);
     }
     return entry;
+}
+
+function eventFor(k: OfficialKind, terms: string[]) {
+    if (!k.events) return;
+    const phrase = k.name === 'slack-activity' ? terms.filter((t) => t !== 'slack') : terms;
+    return indexed(k).events.get(phrase.join(' '));
+}
+
+/** Only preselect a listed option offered by the installed official connector.
+ * Partial searches, general browsing and existing watches keep their own settings. */
+export function suggestedSettings(
+    kind: { name: string; origin: string; fields: readonly FormField[] },
+    query: string,
+): Record<string, string> {
+    const own = officialKind(kind.name);
+    if (!query || !own?.events || kind.origin !== '@sedge-hq/' + own.package) return {};
+    const event = eventFor(own, task(words(query)));
+    const field = kind.fields.find((f) => f.name === 'events' && !f.secret);
+    return event && field?.choices?.includes(event) ? { events: event } : {};
 }
 
 /** Match prefixes so typing "telegr" works without finding "files" inside "profile". */
@@ -625,7 +674,7 @@ export function searchConnectors(query: string, type?: OfficialKind['type']) {
         return all.filter((k) => ('@sedge-hq/' + k.package).startsWith(exact));
     const tokens = words(exact);
     if (!tokens.length) return all;
-    const terms = tokens.filter((t) => !fillers.has(t));
+    const terms = task(tokens);
     const matches = (fields: string[]) =>
         (terms.length ? terms : tokens).every((t) => {
             const stem = t.length > 4 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t;
@@ -638,7 +687,7 @@ export function searchConnectors(query: string, type?: OfficialKind['type']) {
             const rank =
                 k.name === exact || k.title.toLowerCase() === exact
                     ? 0
-                    : matches(entry.title)
+                    : eventFor(k, terms) || matches(entry.title)
                       ? 1
                       : 2;
             return [{ k, rank }];
@@ -676,12 +725,22 @@ type FormField = {
     account?: readonly unknown[] | undefined;
     instead?: string | undefined;
 };
-/** A single computer alert uses only its own settings. Hidden fields stay in the
+/** A specific event uses only its own settings. Hidden fields stay in the
  * draft in case the user goes back, but never block setup or reach the daemon. */
 export function setupFields<F extends FormField>(
     kind: { name: string; origin: string; fields: readonly F[] },
     settings: Record<string, unknown>,
 ): readonly F[] {
+    if (
+        kind.name === 'slack-activity' &&
+        kind.origin === '@sedge-hq/slack' &&
+        settings.events &&
+        settings.events !== 'All activity'
+    ) {
+        return settings.events === 'Slash command'
+            ? kind.fields.map((f) => (f.name === 'command' ? { ...f, optional: false } : f))
+            : kind.fields.filter((f) => f.name !== 'command');
+    }
     if (kind.name !== 'system' || kind.origin !== '@sedge-hq/local' || !settings.events)
         return kind.fields;
     const extra =

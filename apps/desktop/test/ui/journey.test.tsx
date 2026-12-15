@@ -264,9 +264,7 @@ describe('discovering signals', () => {
         await app.type('label:Find a connector', 'low battery');
         await app.waitUntil(() => app.count('text:Set up') === 1);
         await app.press('text:Set up');
-        await app.waitFor('label:Choose events: Use default');
-        await app.press('label:Choose events: Use default');
-        await app.press('text:Low battery');
+        await app.waitFor('label:Choose events: Low battery');
         await app.waitFor('label:Battery');
         expect(app.count('label:Apps')).toBe(0);
         await app.type('label:Battery', '15');

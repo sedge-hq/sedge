@@ -14,6 +14,7 @@ import {
     NAME_HINT,
     mainSetting,
     setupFields,
+    suggestedSettings,
     packageSpec,
     searchConnectors,
 } from '@sedge-hq/protocol';
@@ -38,7 +39,7 @@ async function choose<T>(ctx: ExtensionContext, title: string, rows: readonly [s
 }
 
 /** All browsing is local. Don't need a model, API key or running daemon to find a connector. */
-async function browse(ctx: ExtensionContext, query: string): Promise<OfficialKind | undefined> {
+async function browse(ctx: ExtensionContext, query: string) {
     let type: OfficialKind['type'] | undefined;
     if (!query) {
         const what = await choose(ctx, 'What would you like to do?', [
@@ -58,12 +59,15 @@ async function browse(ctx: ExtensionContext, query: string): Promise<OfficialKin
         ctx.ui.notify('No match. Try /connectors to browse all channels and signals.', 'info');
         return;
     }
-    if (found.length === 1) return found[0];
-    return choose(
-        ctx,
-        type === 'channel' ? 'Choose a place to chat' : 'Choose a connector',
-        found.map((k) => [k.title + '  ·  ' + k.line, k]),
-    );
+    const pick =
+        found.length === 1
+            ? found[0]
+            : await choose(
+                  ctx,
+                  type === 'channel' ? 'Choose a place to chat' : 'Choose a connector',
+                  found.map((k) => [k.title + '  ·  ' + k.line, k]),
+              );
+    return pick && { pick, query };
 }
 
 const ready = (account: AccountInfo, field: FieldInfo) => {
@@ -149,6 +153,7 @@ export async function configure(
     pick: OfficialKind,
     run: WithDaemon,
     signIn: SignIn,
+    query = '',
 ) {
     const used = await run(({ client }) => client.Connections());
     let name = unused(kind.name, used),
@@ -156,7 +161,10 @@ export async function configure(
         alert = '',
         once = false,
         advanced = false;
-    const settings: Record<string, string | number | boolean | string[]> = {};
+    const settings: Record<string, string | number | boolean | string[]> = suggestedSettings(
+        kind,
+        query,
+    );
     const secrets: Record<string, string> = {};
 
     const given = (key: string) => settings[key] !== undefined || secrets[key] !== undefined;
@@ -317,8 +325,9 @@ export function registerConnectors(pi: ExtensionAPI, run: WithDaemon, signIn: Si
         async handler(args, ctx) {
             if (!ctx.hasUI) return;
             try {
-                const pick = await browse(ctx, args.trim());
-                if (!pick) return;
+                const selected = await browse(ctx, args.trim());
+                if (!selected) return;
+                const { pick, query } = selected;
                 if (pick.name === 'imessage' && process.platform !== 'darwin')
                     return ctx.ui.notify(
                         'iMessage requires a Mac. Try /connectors for more options.',
@@ -369,7 +378,7 @@ export function registerConnectors(pi: ExtensionAPI, run: WithDaemon, signIn: Si
                     throw new Error(
                         pick.title + ' was not found in ' + spec + '. Check for an update.',
                     );
-                await configure(ctx, kind, pick, run, signIn);
+                await configure(ctx, kind, pick, run, signIn, query);
             } catch (error) {
                 ctx.ui.notify(error instanceof Error ? error.message : String(error), 'error');
             }

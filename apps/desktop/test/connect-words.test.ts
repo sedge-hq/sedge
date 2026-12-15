@@ -25,6 +25,33 @@ const files: KindInfo = {
         { name: 'glob', description: 'Only files matching this', secret: false, optional: true },
     ],
 };
+it('does not connect to all Slack activity after a mention search or send a hidden command', () => {
+    const slack: KindInfo = {
+        name: 'slack-activity',
+        origin: '@sedge-hq/slack',
+        type: 'signal',
+        summary: 'Slack activity',
+        fields: [
+            {
+                name: 'events',
+                description: 'Choose events',
+                secret: false,
+                optional: true,
+                choices: ['All activity', 'App mentions', 'Slash command'],
+            },
+            { name: 'command', description: 'Which command?', secret: false, optional: true },
+        ],
+    };
+    const form = emptyForm(slack, [], 'Slack slash command');
+    expect(missing(slack, form)).toEqual(['command: Which command?']);
+    form.settings.command = '/triage';
+    expect(missing(slack, form)).toEqual([]);
+    form.settings.events = 'App mentions';
+    expect(connectRequest(slack, form).settings).toEqual({ events: 'App mentions' });
+    expect(emptyForm(slack, [], 'Slack mentions').settings).toEqual({ events: 'App mentions' });
+    expect(emptyForm(slack).settings).toEqual({});
+});
+
 const telegram: KindInfo = {
     name: 'telegram',
     type: 'channel',
