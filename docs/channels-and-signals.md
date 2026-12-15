@@ -771,6 +771,9 @@ In terminal chat, type `/connectors team chat` to see which kinds of posts you c
 | Rocket.Chat | Use Rocket.Chat 8.9 or later with a dedicated bot. Enter its user ID and access token, then your own username. Pair in an unencrypted direct message.                     | Add your bot to a public channel and enter the channel’s name, such as `#news`.                            |
 | Zulip       | Make a generic bot under Personal settings → Bots. Enter its email and API key and pair by direct message.                                                                | Subscribe the bot to the channel. Enter the channel name and optionally a single topic in **Zulip topic**. |
 
+Adding a Matrix room starts with new messages. Removing it and adding it again starts fresh.
+Pause the watch instead if you want to catch up on missed messages when you resume.
+
 To answer a choice, send the short code and number shown next to it in the same private chat.
 Open attachments on your computer. On Matrix and Rocket.Chat, the server can read these messages.
 Keep encrypted conversations separate. If the room gains another member or encryption is
