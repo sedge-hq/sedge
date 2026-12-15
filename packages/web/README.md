@@ -101,6 +101,14 @@ appears, for `web-value` and `stream`), and sedge renews it when it's due. Give 
 `account`, not both. A 401 tells sedge the token was refused, so `accounts` can say to sign in
 again.
 
+## Website availability
+
+Use `uptime` to check a public HTTPS `url` such as `example.org/shop` from this computer.
+Leave out credentials and query strings. It reports an outage after two consecutive failed
+checks and a recovery on the first successful response. Page edits are ignored. Set `events`
+to `Outages only` or `Recoveries only` to hear about one of those changes. You can adjust
+`minutes` between checks (default 5) and `failures` before an outage (default 2).
+
 ## Forecasts and incidents
 
 `weather` checks an hourly forecast using a town’s latitude and longitude. Choose rain or snow,

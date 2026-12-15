@@ -479,6 +479,48 @@ describe('system', () => {
         expect(windowsPower('')).toEqual({ onPower: true });
     });
 
+    it('can watch only a battery threshold without checking storage or sending plug and wake alerts', async () => {
+        let onPower = true,
+            level = 55,
+            clock = 0,
+            diskChecks = 0;
+        const { host, statuses, happened } = fakeHost();
+        const plugin = system({
+            platform: 'darwin',
+            run: async () => ({
+                code: 0,
+                out:
+                    "Now drawing from '" +
+                    (onPower ? 'AC' : 'Battery') +
+                    " Power'\n -InternalBattery-0 (id=1)\t" +
+                    level +
+                    '%; x',
+            }),
+            read: async () => undefined,
+            list: async () => [],
+            space: async () => {
+                diskChecks++;
+                return { total: 100, free: 99 };
+            },
+            now: () => Date.now() + clock,
+        });
+        expect(plugin.check({ events: 'App changes' })).toContain('app name');
+        expect(plugin.check({ events: 'Low battery', battery: 0 })).toContain('percent');
+        const run = plugin.start({ events: 'Low battery', battery: 25, seconds: 0.02 }, host);
+        try {
+            await until(() => statuses.some((s) => s.includes('on power')));
+            onPower = false;
+            clock += 3600000;
+            await until(() => statuses.some((s) => s.includes('on battery')));
+            level = 23;
+            await until(() => happened.some((h) => h.text.includes('Battery low')));
+            expect(happened.map((h) => h.text)).toEqual(['Battery low: 23%, on battery.']);
+            expect(diskChecks).toBe(0);
+        } finally {
+            await run.stop();
+        }
+    });
+
     it('reports unplugging, low battery, a full disk, the screen locking and waking from sleep, each once', async () => {
         const state = { battery: 50, onPower: true, free: 50, locked: false, clock: 0 };
         const { run } = scripted((argv) => {

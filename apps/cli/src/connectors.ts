@@ -13,6 +13,7 @@ import {
     CONNECTOR_NAME,
     NAME_HINT,
     mainSetting,
+    setupFields,
     packageSpec,
     searchConnectors,
 } from '@sedge-hq/protocol';
@@ -159,15 +160,15 @@ export async function configure(
     const secrets: Record<string, string> = {};
 
     const given = (key: string) => settings[key] !== undefined || secrets[key] !== undefined;
-    const fields = kind.fields;
-    const needed = (f: FieldInfo) => settingRequired(kind.name, fields, f, given);
     for (;;) {
+        const fields = setupFields(kind, settings);
+        const needed = (f: FieldInfo) => settingRequired(kind.name, fields, f, given);
         const rows: [string, string | FieldInfo][] = [];
         const complete = fields.every((f) => !needed(f) || given(f.name));
         const start = kind.type === 'channel' ? 'Connect and pair' : 'Start watching';
         if (complete) rows.push([start, 'connect']);
         for (const f of fields) {
-            if (!advanced && !mainSetting(kind.name, f) && !needed(f)) continue;
+            if (!advanced && !mainSetting(kind.name, f, settings.events) && !needed(f)) continue;
             const value = f.secret ? (given(f.name) ? '••••••' : undefined) : settings[f.name];
             rows.push([
                 settingLabel(f.name) +
@@ -192,7 +193,7 @@ export async function configure(
                 'frequency',
             ]);
         rows.push(['Name  ·  ' + name, 'name']);
-        if (fields.some((f) => !mainSetting(kind.name, f)))
+        if (fields.some((f) => !mainSetting(kind.name, f, settings.events)))
             rows.push([advanced ? 'Fewer settings' : 'More settings', 'more']);
         rows.push(['Cancel', 'cancel']);
         const choice = await choose(
@@ -258,7 +259,11 @@ export async function configure(
                     .Connect({
                         name,
                         kind: kind.name,
-                        settings,
+                        settings: Object.fromEntries(
+                            Object.entries(settings).filter(([key]) =>
+                                fields.some((f) => f.name === key),
+                            ),
+                        ),
                         secrets,
                         instruction: alert ? null : instruction || null,
                         ...(once ? { once: true } : {}),

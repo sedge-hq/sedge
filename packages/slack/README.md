@@ -45,6 +45,10 @@ For new top-level messages choose `slack-channel`. Enter the channel ID from **A
 your bot to it and use a bot token with `channels:history` or `groups:history`. It checks
 one page of history a minute. Choose `bots` to include other bots’ posts.
 
+To follow mentions of your bot, choose **App mentions** under `slack-activity`. Subscribe to
+[`app_mention`](https://docs.slack.dev/reference/events/app_mention/) with `app_mentions:read`.
+The watch follows the selected channel and counts a post once if Slack sends both events.
+
 Use `slack-activity` with Socket Mode to receive messages, thread replies, edits, deletions,
 pins, reactions, membership and channel changes live. The optional `command` setting also accepts a registered slash command by exact name in this channel. Its arguments can reach your model. Leave the setting blank to ignore commands. Enable the matching bot event subscriptions
 in Slack and select your events in sedge. Use the same app-level token as your sedge Slack

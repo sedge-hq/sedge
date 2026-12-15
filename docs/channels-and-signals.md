@@ -9,7 +9,7 @@ when someone moves a meeting.
 
 ## Connect one
 
-- **Desktop.** Open **Connectors**. Search for a task like `rain` or `price drop`. Choose
+- **Desktop.** Open **Connectors**. Search for a task like `low battery`, `site down` or `Slack mentions`. Choose
   **Channels** for conversations or **Signals** for alerts. Narrow the list by category or
   setup status. Choose a card, install its package if prompted, then enter your settings.
 - **Terminal chat.** Type `/connectors` or `/connectors rain`. Choose a result, fill in the
@@ -329,44 +329,45 @@ turns on the one you set up.
 
 ### Signals by task
 
-| From Connectors     | Kind                 | What you can do                                             | Package                                                                     |
-| ------------------- | -------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Price or value      | `web-value`          | Follow a price, stock level or number on a website.         | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Calendar changes    | `calendar-changes`   | Know when plans move, appear or get cancelled.              | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
-| Incoming email      | `mailbox`            | Watch an inbox, folder or Gmail label for new mail.         | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
-| Weather forecast    | `weather`            | Get a heads-up about rain, snow, heat or cold.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Files in a folder   | `files`              | Notice when files appear, change or disappear.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| GitHub releases     | `github-release`     | Follow new versions of an app or library.                   | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
-| Calendar reminders  | `calendar`           | Get a daily agenda or a reminder before a meeting.          | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
-| News feed           | `feed`               | Keep up with new posts from a site or blog.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Bluesky             | `bluesky`            | Follow a public profile or posts about a topic.             | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Web page            | `web-page`           | Watch a page for new text, listings or announcements.       | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Service outages     | `statuspage`         | Follow incidents and recoveries on a public Statuspage.     | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Live stream         | `stream`             | Follow live events from a feed or home server.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Webhook             | `webhook`            | Receive notifications sent to a local web address.          | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Telegram posts      | `telegram-posts`     | Watch a Telegram group or channel for new posts.            | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
-| Slack channel       | `slack-channel`      | Follow new top-level posts in a channel your bot can read.  | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
-| Slack activity      | `slack-activity`     | Watch replies, reactions, pins and edits as they happen.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
-| Discord channel     | `discord-channel`    | Follow new messages in a server’s text channel.             | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
-| Matrix room         | `matrix-room`        | Watch new messages in an unencrypted room.                  | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Zulip topic         | `zulip-topic`        | Follow a whole channel or just one topic.                   | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Mattermost channel  | `mattermost-channel` | Watch posts in a channel your bot has joined.               | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| Rocket.Chat channel | `rocketchat-channel` | Follow posts in a public workspace channel.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| GitHub activity     | `github`             | Track your reviews, assignments and mentions.               | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
-| npm releases        | `npm-version`        | Follow updates to a public npm package.                     | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| GitHub Actions      | `github-ci`          | Know when a workflow or build fails.                        | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
-| MCP server          | `mcp`                | Follow changes in a tool’s results or a resource.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Shell command       | `command`            | Watch a command’s output or follow a log.                   | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| This computer       | `system`             | Watch battery, disk space, running apps or network changes. | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Who is home         | `presence`           | Notice a device joining or leaving the network.             | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Home Assistant      | `home-assistant`     | Watch a light, door or sensor at home.                      | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
-| MQTT                | `mqtt`               | Follow readings and messages from your smart home.          | [`mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt)         |
-| Scanner uploads     | `ftp`                | Receive files from a device using passive FTP.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Device email        | `smtp`               | Receive mail from a printer or device without an inbox.     | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
-| Camera events       | `onvif`              | Watch local motion or doorbell events without video.        | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Meter readings      | `modbus`             | Track an energy meter or sensor over Modbus TCP.            | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Serial device       | `serial`             | Follow sensor readings over USB or a serial port.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
-| Syslog              | `syslog`             | Receive logs from a router, server or storage device.       | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| From Connectors      | Kind                 | What you can do                                             | Package                                                                     |
+| -------------------- | -------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Price or value       | `web-value`          | Follow a price, stock level or number on a website.         | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Calendar changes     | `calendar-changes`   | Know when plans move, appear or get cancelled.              | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
+| Incoming email       | `mailbox`            | Watch an inbox, folder or Gmail label for new mail.         | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
+| Weather forecast     | `weather`            | Get a heads-up about rain, snow, heat or cold.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Files in a folder    | `files`              | Notice when files appear, change or disappear.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| GitHub releases      | `github-release`     | Follow new versions of an app or library.                   | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
+| Calendar reminders   | `calendar`           | Get a daily agenda or a reminder before a meeting.          | [`calendar`](https://github.com/sedge-hq/sedge/blob/main/packages/calendar) |
+| News feed            | `feed`               | Keep up with new posts from a site or blog.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Bluesky              | `bluesky`            | Follow a public profile or posts about a topic.             | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Web page             | `web-page`           | Watch a page for new text, listings or announcements.       | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Website availability | `uptime`             | Get an alert when a site goes down or comes back online.    | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Service outages      | `statuspage`         | Follow incidents and recoveries on a public Statuspage.     | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Live stream          | `stream`             | Follow live events from a feed or home server.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Webhook              | `webhook`            | Receive notifications sent to a local web address.          | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Telegram posts       | `telegram-posts`     | Watch a Telegram group or channel for new posts.            | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
+| Slack channel        | `slack-channel`      | Follow new top-level posts in a channel your bot can read.  | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Slack activity       | `slack-activity`     | Follow app mentions, replies, reactions, pins and edits.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Discord channel      | `discord-channel`    | Follow new messages in a server’s text channel.             | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
+| Matrix room          | `matrix-room`        | Watch new messages in an unencrypted room.                  | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Zulip topic          | `zulip-topic`        | Follow a whole channel or just one topic.                   | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Mattermost channel   | `mattermost-channel` | Watch posts in a channel your bot has joined.               | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| Rocket.Chat channel  | `rocketchat-channel` | Follow posts in a public workspace channel.                 | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| GitHub activity      | `github`             | Track your reviews, assignments and mentions.               | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
+| npm releases         | `npm-version`        | Follow updates to a public npm package.                     | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| GitHub Actions       | `github-ci`          | Know when a workflow or build fails.                        | [`github`](https://github.com/sedge-hq/sedge/blob/main/packages/github)     |
+| MCP server           | `mcp`                | Follow changes in a tool’s results or a resource.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Shell command        | `command`            | Watch a command’s output or follow a log.                   | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| This computer        | `system`             | Watch battery, disk space, running apps or network changes. | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Who is home          | `presence`           | Notice a device joining or leaving the network.             | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Home Assistant       | `home-assistant`     | Watch a light, door or sensor at home.                      | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
+| MQTT                 | `mqtt`               | Follow readings and messages from your smart home.          | [`mqtt`](https://github.com/sedge-hq/sedge/blob/main/packages/mqtt)         |
+| Scanner uploads      | `ftp`                | Receive files from a device using passive FTP.              | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Device email         | `smtp`               | Receive mail from a printer or device without an inbox.     | [`mail`](https://github.com/sedge-hq/sedge/blob/main/packages/mail)         |
+| Camera events        | `onvif`              | Watch local motion or doorbell events without video.        | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Meter readings       | `modbus`             | Track an energy meter or sensor over Modbus TCP.            | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Serial device        | `serial`             | Follow sensor readings over USB or a serial port.           | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
+| Syslog               | `syslog`             | Receive logs from a router, server or storage device.       | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 
 ### Details for filters
 
@@ -399,6 +400,7 @@ events that have left the calendar. Preview a sample before leaving the signal o
 | `npm-version`                                                            | `package`, `tag`, `previous`, `version`, `url`                                                                                                                                                              |
 | `home-assistant`                                                         | `entity`, `state`, `previous`, `at`                                                                                                                                                                         |
 | `telegram-posts`                                                         | `event` (`posted` or `edited`), `chat`, `id`, `text` and, when present, `sender`, `topic`                                                                                                                   |
+| `uptime`                                                                 | `event` (`down` or `up`), `host`, `status` (when available), `failures` on outage, `downFor` in minutes on recovery                                                                                         |
 | `statuspage`                                                             | `id`, `title`, `status`, `impact`, `update`, `url`                                                                                                                                                          |
 | `slack-channel`, `discord-channel`                                       | `channel`, `id`, `sender`, `text`                                                                                                                                                                           |
 | `slack-activity`                                                         | `event`, `channel` and, when available, `ts`, `user`, `reaction`, `thread`, `command`, `text`                                                                                                               |
@@ -475,11 +477,19 @@ To remove one, disconnect what uses it, then `sedge uninstall <name>`.
   table (`mac`: its hardware address, so a changing address doesn't lose it). It says when the
   device joins, and that it left only after `away` minutes without an answer (default 5), since
   phones sleep their Wi-Fi. Works on macOS, Linux and Windows; on Linux an ARP answer counts too.
-- **`system`** reports this machine being unplugged or plugged in, the battery at 20% (`battery`),
-  a disk 90% full (`disk`, for the disks holding `paths`), waking from sleep, and with
-  `lock: true` the screen locking. It reports changes only.
-  To include other changes, open **More settings**. These checks run once a minute by
-  default, so a brief change between checks can go unnoticed.
+- **This computer** (`system`) lets you watch just one type of change. For example,
+  choose **Low battery** under **Events**, enter `15` under **Battery**, and set a fixed
+  alert that says “Plug in your laptop.” It fires when the battery drops to 15% or less
+  while unplugged. Plugging in and waking up won’t send that message.
+  For **App changes**, enter the apps to follow. **Drives** includes names and mount paths.
+
+    Leave **Events** at its default to combine alerts. By default sedge reports
+    this machine being unplugged or plugged in, the battery at 20% (`battery`),
+    a disk 90% full (`disk`, for the disks holding `paths`), waking from sleep, and with
+    `lock: true` the screen locking. It reports changes only.
+    If an older setup has no **Events** field, run `sedge install system` to update the local package.
+    To include other changes, open **More settings**. These checks run once a minute by
+    default, so a brief change between checks can go unnoticed.
     - **Apps** takes the names of apps you want to follow, such as Spotify. On Linux use the
       process name. Events include `app-opened` or `app-closed`, `app` and `open`.
     - **Volumes** (`volumes`) reports `mounted` or `unmounted`, with `name` and `path`.
@@ -576,9 +586,22 @@ The forecast is adapted from [MET Norway](https://api.met.no/) under
 and precipitation amounts, applying your threshold locally. MET Norway receives your IP
 address and the coordinates rounded to two decimal places. sedge caches forecasts locally.
 
+To watch your own website, search for `site down` and choose **Website availability**.
+Enter a public HTTPS address such as `example.org` or `example.org/shop`. Leave out
+passwords, keys and query strings. sedge checks every five minutes, reports an outage
+after two failed checks in a row, then tells you once when the site comes back. Under
+**More settings**, change the interval or the number of failed checks.
+
+For an alert without a model, choose **Outages only** and **Send a fixed alert**.
+Write the message you want, for example “Check the shop website.” To hear when a site
+is back, choose **Recoveries only**. A change to the page text never triggers this watch.
+
+The check runs from this computer, so losing your own connection can look like an
+outage. sedge follows up to five redirects and waits up to 15 seconds for a successful
+HTTP response (200–299). It discards the page content.
+
 **Service outages** takes a public Statuspage address such as `www.githubstatus.com`.
-It checks for new incidents, updates and recoveries every five minutes by default. Use
-`web-value` to watch whether a specific site responds to requests from this computer.
+It checks for new incidents, updates and recoveries every five minutes by default.
 
 ## Public posts and package updates
 
@@ -757,7 +780,11 @@ Copy the channel ID from **About** in Slack. Invite the bot to that channel.
   (`channels:history` or `groups:history`). It checks top-level posts one page per minute.
 - **Slack activity** uses Socket Mode and the app-level token. Select which events to
   receive, and enable their bot event subscriptions and permissions in Slack.
-  For example, enable `message.channels` for public messages and replies or
+  For a heads-up when someone tags your bot, choose **App mentions**, subscribe to
+  [`app_mention`](https://docs.slack.dev/reference/events/app_mention/) and grant
+  `app_mentions:read`. This watches mentions of the app in the selected channel.
+  In **All activity**, a post delivered as both a message and a mention triggers once.
+  Enable `message.channels` for public messages and replies or
   `reaction_added` and `reaction_removed` for reactions. You can also follow edits,
   deletions, pins, membership changes and a channel being renamed, archived, restored or
   deleted. For a slash command, register it in Slack, choose **Slash command** and enter its

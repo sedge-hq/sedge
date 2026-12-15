@@ -17,6 +17,7 @@ import {
     isLongHelp,
     isPathField,
     mainSetting,
+    setupFields,
     setSetting,
     simpleResponse,
     missing,
@@ -575,9 +576,10 @@ export function ConnectForm() {
     const kind = () => form().kind;
     const editing = () => !!form().edit;
     const signalKind = () => kind().type === 'signal';
-    const isNeeded = (f: FieldInfo) => mainSetting(kind().name, f);
-    const needed = () => kind().fields.filter(isNeeded);
-    const rare = () => kind().fields.filter((f) => !isNeeded(f));
+    const fields = () => setupFields(kind(), values()?.settings ?? {});
+    const isNeeded = (f: FieldInfo) => mainSetting(kind().name, f, values()?.settings.events);
+    const needed = () => fields().filter(isNeeded);
+    const rare = () => fields().filter((f) => !isNeeded(f));
     const title = () =>
         editing()
             ? `Edit ${form().edit!.name}`
@@ -881,10 +883,18 @@ export function KindChooser() {
         const exact = searchConnectors(text, type())
             .map((k) => choices.find((c) => c.name === k.name))
             .filter((x): x is Choice => !!x);
+        // Keep locally installed alternatives reachable. A loose match for an official
+        // entry should never crowd out a task we recognised.
+        const candidates = exact.length
+            ? choices.filter((c) => {
+                  const own = officialKind(c.name);
+                  return !own || (c.kind?.origin && c.kind.origin !== '@sedge-hq/' + own.package);
+              })
+            : choices;
         return [
             ...new Set([
                 ...exact,
-                ...fuzzyFilter(choices, text, (k) => [k.title, k.name, k.summary]),
+                ...fuzzyFilter(candidates, text, (k) => [k.title, k.name, k.summary]),
             ]),
         ];
     };

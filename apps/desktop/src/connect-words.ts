@@ -6,9 +6,10 @@ import {
     CONNECTOR_NAME,
     NAME_HINT,
     settingRequired,
+    setupFields,
     alternateSetting,
 } from '../../../packages/protocol/src/connector-catalog';
-export { mainSetting } from '../../../packages/protocol/src/connector-catalog';
+export { mainSetting, setupFields } from '../../../packages/protocol/src/connector-catalog';
 import type { Account, ConnectionInfo, FieldInfo, KindInfo } from './store';
 
 /** The screen that shows a connection: one whose kind is missing is on both. */
@@ -95,6 +96,7 @@ export function testExample(kind: string): string {
         syslog: 'Storage is 90% full on the office printer',
         weather: 'Rain forecast for 6 pm today',
         bluesky: 'A new post about the spring book fair',
+        uptime: 'example.org is back online',
         statuspage: 'Video calls recovered after a short interruption',
         feed: 'New article about growing herbs indoors',
         'home-assistant': 'binary_sensor.front_door changed from off to on',
@@ -148,7 +150,7 @@ export function missing(kind: KindInfo, values: FormValues): string[] {
     if (kind.type === 'signal' && values.response === 'alert' && !values.alert.trim())
         out.push('Enter a message to send.');
     const has = (f: string) => !!values.settings[f]?.trim();
-    for (const field of kind.fields) {
+    for (const field of setupFields(kind, values.settings)) {
         if (has(field.name)) {
             try {
                 connectorValue(field, values.settings[field.name]!, kind.name);
@@ -184,7 +186,7 @@ export function setSetting(
 export function connectRequest(kind: KindInfo, values: FormValues) {
     const settings: Record<string, unknown> = {};
     const secrets: Record<string, string> = {};
-    for (const field of kind.fields) {
+    for (const field of setupFields(kind, values.settings)) {
         const value = values.settings[field.name]?.trim();
         if (!value) continue;
         if (field.secret) secrets[field.name] = value;

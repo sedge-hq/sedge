@@ -29,6 +29,24 @@ describe('connector discovery', () => {
         expect(searchConnectors('discord', 'channel').map((s) => s.name)).toEqual(['discord']);
         expect(connectorList('nothingshouldmatchthis')).toBe('');
     });
+    it('finds tasks in everyday language and keeps partial words at word boundaries', () => {
+        const names = (query: string) => searchConnectors(query).map((k) => k.name);
+        expect(names('notify me when my battery is low')).toEqual(['system']);
+        expect(names('when my website goes down')).toEqual(['uptime']);
+        expect(names('is my site offline')).toEqual(['uptime']);
+        expect(names('server down')[0]).toBe('uptime');
+        expect(names('Slack app mentions')).toEqual(['slack-activity']);
+        expect(names('mentions in slack')).toEqual(['slack-activity']);
+        expect(names('let me know if it rains')).toEqual(['weather']);
+        expect(names('watch a folder')[0]).toBe('files');
+        expect(names('new files')).not.toContain('bluesky');
+        expect(names('new files')[0]).toBe('files');
+        expect(names('any new posts')).toContain('feed');
+        expect(names('telegr')).toContain('telegram-posts');
+        expect(names('a meeting moves')[0]).toBe('calendar-changes');
+        expect(names('@sedge-hq/slack')).toContain('slack-activity');
+        expect(names('@sedge-hq/slack')).not.toContain('telegram');
+    });
     it('keeps searches local unless a community query is requested', async () => {
         const query = vi
             .spyOn(globalThis, 'fetch')

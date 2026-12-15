@@ -41,6 +41,48 @@ const telegram: KindInfo = {
 };
 
 describe('the add form', () => {
+    it('switches between computer alerts without requiring or saving unrelated settings', () => {
+        const kind: KindInfo = {
+            ...files,
+            name: 'system',
+            fields: [
+                {
+                    name: 'events',
+                    optional: true,
+                    choices: ['Low battery', 'App changes'],
+                    secret: false,
+                    description: 'Choose events',
+                },
+                {
+                    name: 'apps',
+                    optional: true,
+                    input: 'list',
+                    secret: false,
+                    description: 'Select apps',
+                },
+                {
+                    name: 'battery',
+                    optional: true,
+                    input: 'number',
+                    secret: false,
+                    description: 'Percent',
+                },
+            ],
+        };
+        const form = emptyForm(kind, []);
+        form.settings = { events: 'App changes', battery: 'bad number' };
+        expect(missing(kind, form)).toEqual(['apps: Select apps']);
+        form.settings.apps = 'Zoom';
+        expect(missing(kind, form)).toEqual([]);
+        expect(connectRequest(kind, form).settings).toEqual({
+            events: 'App changes',
+            apps: ['Zoom'],
+        });
+        form.settings.events = 'Low battery';
+        form.settings.battery = '15';
+        expect(connectRequest(kind, form).settings).toEqual({ events: 'Low battery', battery: 15 });
+    });
+
     it('asks for what a kind needs, and a usable name', () => {
         const form = emptyForm(files, ['files']);
         expect(form.name).toBe('files-2');

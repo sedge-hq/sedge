@@ -37,6 +37,34 @@ it('keeps edits, membership, pin changes and replies in their requested Slack ch
     expect(parse({ type: 'message', channel: 'C987', text: 'different' })).toBeUndefined();
 });
 
+it('watches app mentions only in the selected Slack channel and keeps pairing details private', () => {
+    const mention = {
+        type: 'app_mention',
+        channel: 'C123',
+        user: 'U2',
+        ts: '9.5',
+        thread_ts: '9.2',
+        text: '<@BOT> What changed?',
+    };
+    const filter = { channel: 'C123', events: 'App mentions' } as const;
+    const parse = (event: NonNullable<Envelope['payload']>['event']) =>
+        activity({ type: 'events_api', payload: { event_id: 'e1', event } }, filter);
+    expect(parse(mention)?.details).toEqual({
+        event: 'app_mention',
+        channel: 'C123',
+        user: 'U2',
+        ts: '9.5',
+        thread: '9.2',
+        text: mention.text,
+    });
+    expect(parse({ ...mention, type: 'message' })).toBeUndefined();
+    expect(parse({ ...mention, channel: 'C456' })).toBeUndefined();
+    expect(parse({ ...mention, channel_type: 'im' })).toBeUndefined();
+    expect(parse({ ...mention, bot_id: 'B1' })).toBeUndefined();
+    expect(parse({ ...mention, text: '<@BOT> pair invite' })).toBeUndefined();
+    expect(parse({ ...mention, text: 'pair invite <@BOT>' })).toBeUndefined();
+});
+
 it('uses one Slack socket, acknowledges once and keeps paired DMs separate from watched activity', async () => {
     let opened = 0;
     const acks: string[] = [];
@@ -131,6 +159,41 @@ it('uses one Slack socket, acknowledges once and keeps paired DMs separate from 
                 }),
             ]);
             expect(dm.messages).toEqual([expect.objectContaining({ text: 'for me' })]);
+            // Slack may deliver the same post through two subscriptions in either order.
+            const all = testHost(),
+                mentions = testHost();
+            const both = activitySignal(api).start({ appToken, channel: 'C1' }, all.host);
+            const only = activitySignal(api).start(
+                { appToken, channel: 'C1', events: 'App mentions' },
+                mentions.host,
+            );
+            try {
+                await all.until(() => all.statuses.some((s) => s.includes('Watching Slack')));
+                await mentions.until(() =>
+                    mentions.statuses.some((s) => s.includes('Watching Slack')),
+                );
+                const post = { channel: 'C1', user: 'U2', text: '<@BOT> Is it ready?', ts: '7.1' };
+                send('m1', { ...post, type: 'message' });
+                send('m2', { ...post, type: 'app_mention' });
+                send('m3', { ...post, type: 'app_mention', ts: '7.2' });
+                send('m4', { ...post, type: 'message', ts: '7.2' });
+                send('m5', { ...post, type: 'message', ts: '7.3', text: 'Another update' });
+                await all.until(
+                    () =>
+                        all.events.length >= 3 &&
+                        mentions.events.length >= 2 &&
+                        acks.includes('m5'),
+                );
+                const message = (ts: string) =>
+                    expect.objectContaining({ details: expect.objectContaining({ ts }) });
+                expect(all.events).toEqual(['7.1', '7.2', '7.3'].map(message));
+                expect(mentions.events).toEqual(['7.1', '7.2'].map(message));
+                expect(dm.messages).toHaveLength(1);
+                expect(watcher.events).toHaveLength(1);
+            } finally {
+                await both.stop();
+                await only.stop();
+            }
         } finally {
             await live.stop();
         }

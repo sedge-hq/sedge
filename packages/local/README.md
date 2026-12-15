@@ -70,6 +70,12 @@ and `lastSeen` when it left.
 
 ## system
 
+For a single alert, set `events` to `Low battery`, `Low disk space`, `Power changes`,
+`Wake from sleep`, `Screen lock`, `App changes`, `Drives` or `Network changes`.
+For example, `{"events":"Low battery","battery":15}` only alerts when the charge
+drops to 15% or below on battery power. For `App changes`, include `apps`. `Drives`
+shares the drive name and path. Leave `events` unset to combine the options below.
+
 Every `seconds` (default 60) it reads the battery and the disks, and reports changes only:
 
 - unplugged or plugged in (`power: false` to stop), and the battery at or below `battery`
