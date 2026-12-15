@@ -1,0 +1,63 @@
+apps/desktop/assets/docs/dash-inbox.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,27,32,38,43,48,53,58,70
+docs/screenshots/dash-memory.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12
+apps/desktop/assets/docs/tui-setup.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+docs/screenshots/tui.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+apps/desktop/assets/docs/dash-outbox.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,28,32,36,41,45,50
+docs/screenshots/tui-starters.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+apps/desktop/assets/docs/dash-memory.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12
+apps/desktop/assets/docs/tui-starters.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+docs/screenshots/dash-logs.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,29,33,37,42
+apps/desktop/assets/docs/tui.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+docs/screenshots/tui-sedge-inbox.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,37,42,47,52,57,62,67
+apps/desktop/assets/docs/tui-sedge-inbox.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,37,42,47,52,57,62,67
+docs/screenshots/dash-agents.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12
+docs/screenshots/dash-inbox.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,27,32,38,43,48,53,58,70
+apps/desktop/assets/docs/dash-logs.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,29,33,37,42
+docs/screenshots/tui-setup.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+docs/screenshots/dash-runs.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,28,34,40,46,52,60
+docs/screenshots/dash-outbox.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,28,32,36,41,45,50
+docs/screenshots/tui-connectors.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+apps/cli/CHANGELOG.md
+  s_67cd6580727af5::t_57de6d0fc447a6 5,7,9,11-15,17,19-22,24,26,28
+apps/desktop/assets/docs/tui-connectors.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9
+apps/desktop/assets/docs/dash-agents.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12
+apps/desktop/assets/docs/dash-runs.svg
+  s_67cd6580727af5::t_57de6d0fc447a6 9,12,28,34,40,46,52,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "73618a890d24e8b4e34575102910b4abd7dd4bd2",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
