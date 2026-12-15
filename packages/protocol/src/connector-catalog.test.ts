@@ -14,11 +14,33 @@ describe('connector discovery', () => {
         for (const k of OFFICIAL_KINDS) {
             expect(packageSpec(k.name)).toBe('@sedge-hq/' + k.package);
             expect(searchConnectors(k.name)[0]).toEqual(k);
+            expect(connectorList(k.name).split('\n')[1]?.trim().split(' ')[0]).toBe(k.name);
             if (k.type === 'signal') expect(k.example?.length).toBeGreaterThan(10);
         }
         expect(packageSpec('local')).toBe('@sedge-hq/local');
         expect(packageSpec('@company/team-chat')).toBe('@company/team-chat');
         expect(packageSpec('./telegram')).toBe('./telegram');
+    });
+    it('distinguishes following a conversation from chatting with sedge', () => {
+        const first = (query: string) => searchConnectors(query)[0]?.name;
+        expect(first('watch Slack')).toBe('slack-channel');
+        expect(first('chat on Slack')).toBe('slack');
+        expect(first('monitor Matrix')).toBe('matrix-room');
+        expect(first('listen to a room on Matrix')).toBe('matrix-room');
+        expect(first('follow Telegram posts')).toBe('telegram-posts');
+        expect(first('Telegram channel')).toBe('telegram-posts');
+        expect(first('new messages in Discord')).toBe('discord-channel');
+        expect(first('new posts on Discord')).toBe('discord-channel');
+        expect(first('send me a message on Discord')).toBe('discord');
+        expect(first('watch email')).toBe('mailbox');
+        expect(first('read my emails')).toBe('mailbox');
+        expect(first('talk via Telegram')).toBe('telegram');
+        expect(first('email')).toBe('email');
+        expect(first('follow Slack mentions')).toBe('slack-activity');
+        expect(searchConnectors('watch Slack', 'channel')[0]?.name).toBe('slack');
+        expect(connectorList('watch Slack')).toMatch(/^Signals\n  slack-channel\s/);
+        expect(connectorList('watch Slack')).toContain('\n\nChannels\n  slack ');
+        expect(connectorList()).toMatch(/^Channels\n  telegram\s/);
     });
     it('finds the right task even when someone does not know the package', () => {
         expect(connectorList('notify me when the price drops')).toContain('web-value');

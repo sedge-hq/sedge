@@ -19,6 +19,10 @@ when someone moves a meeting.
   the official list offline. Use `sedge install web-value` to get the package, then set up a
   watch from either interface.
 
+Search for `chat on Slack` to talk to sedge privately or `watch Slack` to follow a
+channel or thread. Search results put the closest match first, even when a service
+offers both.
+
 When you search for a specific event like `low battery` or `Slack mentions`, both forms
 preselect that event if your installed connector supports it. Check **Events** before
 starting. You can change the choice or go back to **Use default**. Searching leaves

@@ -182,8 +182,9 @@ export function sectionsFor(
                     own.filter((i) => officialKind(i.id)?.category === group),
                 );
         } else {
-            add('Channels', byKind('channel'));
-            add('Signals', byKind('signal'));
+            for (const kind of new Set(own.map((i) => i.kind))) {
+                add(kind === 'signal' ? 'Signals' : 'Channels', byKind(kind));
+            }
         }
         add('Installed', installed);
     }

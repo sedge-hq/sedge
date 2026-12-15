@@ -13,7 +13,7 @@ description: Commands for the terminal and the TUI, and the tools the agents use
 | `sedge start`                | Start the daemon, through its login service if it has one. `--service` sets that up.         |
 | `sedge stop`                 | Stop the daemon now, and remove the login service; a run cut short resumes at next start.    |
 | `sedge update`               | Update now. `--check` only says whether there's a new version. The desktop app's updates it. |
-| `sedge connectors [words]`   | Browse channels and signals offline. Try `sedge connectors price drop`.                      |
+| `sedge connectors [words]`   | Browse offline. Try `sedge connectors watch Slack` or `sedge connectors chat on Slack`.      |
 | `sedge install <package>`    | Install a connector by short name (`weather`), a package by name, or a local folder.         |
 | `sedge uninstall <package>`  | Remove a whole package. Disconnect every kind it provides first.                             |
 | `sedge doctor`               | Check the setup: config, daemon, channels and signals, models, sandbox. Changes nothing.     |
