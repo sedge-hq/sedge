@@ -143,7 +143,19 @@ export interface Seen {
     readonly volumes?: ReadonlyArray<string>;
 }
 
+const choices = [
+    'Low battery',
+    'Low disk space',
+    'Power changes',
+    'Wake from sleep',
+    'Screen lock',
+    'App changes',
+    'Drives',
+    'Network changes',
+] as const;
+
 interface Settings {
+    readonly events?: (typeof choices)[number] | undefined;
     readonly battery?: number | undefined;
     readonly disk?: number | undefined;
     readonly paths?: ReadonlyArray<string> | undefined;
@@ -154,6 +166,24 @@ interface Settings {
     readonly apps?: ReadonlyArray<string> | undefined;
     readonly network?: boolean | undefined;
     readonly volumes?: boolean | undefined;
+}
+
+/** An explicit choice watches just that change. Existing combined watches keep their settings. */
+function selected(s: Settings): Settings {
+    if (!s.events) return s;
+    return {
+        events: s.events,
+        seconds: s.seconds,
+        battery: s.events === 'Low battery' ? s.battery : 0,
+        disk: s.events === 'Low disk space' ? s.disk : 0,
+        paths: s.events === 'Low disk space' ? s.paths : undefined,
+        apps: s.events === 'App changes' ? s.apps : undefined,
+        power: s.events === 'Power changes',
+        lock: s.events === 'Screen lock',
+        sleep: s.events === 'Wake from sleep',
+        volumes: s.events === 'Drives',
+        network: s.events === 'Network changes',
+    };
 }
 
 const expand = (path: string) => resolve(path.replace(/^~(?=$|[/\\])/, homedir()));
@@ -238,7 +268,7 @@ export const look = async (
     const found: Array<Happening> = [];
     const notes: Array<string> = [];
     const threshold = s.battery ?? 20;
-    const p = await power(m);
+    const p = !s.events || s.power !== false || threshold > 0 ? await power(m) : undefined;
     let seen: Seen = {};
     if (p) {
         const low =
@@ -266,7 +296,8 @@ export const look = async (
     const limit = s.disk ?? 90;
     const full: Record<string, boolean> = {};
     // Measured at the full path, but named as the user wrote it (`~`, `/data`) on every system.
-    for (const path of s.paths?.length ? s.paths : ['~']) {
+    const paths = limit > 0 || !s.events ? (s.paths?.length ? s.paths : ['~']) : [];
+    for (const path of paths) {
         const disk = await m.space(expand(path)).catch(() => undefined);
         if (!disk || disk.total <= 0) {
             notes.push(`can't read ${path}`);
@@ -367,6 +398,7 @@ export const look = async (
             });
         }
     }
+    if (s.events === 'Wake from sleep') notes.push('Watching for this computer to wake');
     return { seen, found, status: notes.join(', ') };
 };
 
@@ -408,14 +440,20 @@ export const system = (m: Machine): Plugin =>
         name: 'system',
         summary: 'this computer’s battery, power, storage, sleep, lock, network and selected apps',
         settings: {
+            events: field.optional(
+                field.oneOf(
+                    [...choices],
+                    'Pick one event for a focused alert. The default watches battery, disk, power and wake together. Drive events include names and paths.',
+                ),
+            ),
             battery: field.optional(
                 field.number(
-                    'Say the battery is low at this percent, on battery. Default: 20; 0 never.',
+                    'Alert at or below this percentage while unplugged. Defaults to 20. For combined alerts, enter 0 to turn this off.',
                 ),
             ),
             disk: field.optional(
                 field.number(
-                    'Say a disk is nearly full at this percent used. Default: 90; 0 never.',
+                    'Alert when this percentage of a disk is in use. Defaults to 90. For combined alerts, enter 0 to turn this off.',
                 ),
             ),
             paths: field.optional(
@@ -447,7 +485,22 @@ export const system = (m: Machine): Plugin =>
             ),
             seconds: field.optional(field.number('How often to look, in seconds. Default: 60.')),
         },
-        watch: (s, kit) => watch(s, kit, m),
+        validate(s) {
+            if (s.events === 'App changes' && !s.apps?.some((app) => app.trim()))
+                throw new Error('Enter at least one app name to watch.');
+            const percent =
+                s.events === 'Low battery'
+                    ? s.battery
+                    : s.events === 'Low disk space'
+                      ? s.disk
+                      : undefined;
+            if (
+                percent !== undefined &&
+                (!Number.isFinite(percent) || percent <= 0 || percent > 100)
+            )
+                throw new Error('Enter a percentage above 0 and up to 100.');
+        },
+        watch: (s, kit) => watch(selected(s), kit, m),
     });
 
 /** This machine's battery, power, disks, sleep and screen lock. */

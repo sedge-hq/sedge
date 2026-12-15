@@ -179,7 +179,7 @@ export const check = async (s: Settings, kit: Kit): Promise<Array<Happening>> =>
 export default defineSignal({
     name: 'web-value',
     summary:
-        'a value on a web page or from a JSON API (a price, a stock count, a status) that changes, and the site going down',
+        'changes to a price, stock level, status or other value on a web page or in a JSON response',
     settings: {
         url: field.text('The page or API to read. {token} stands for the token.'),
         select: field.optional(

@@ -258,6 +258,25 @@ describe('starting with sedge', () => {
 });
 
 describe('discovering signals', () => {
+    test('a low battery alert only asks for the threshold, and switching to app changes asks for names', async () => {
+        const app = await open(entry, { platform: 'windows', width: 760, height: 650 });
+        await app.press('text:Find a signal');
+        await app.type('label:Find a connector', 'low battery');
+        await app.waitUntil(() => app.count('text:Set up') === 1);
+        await app.press('text:Set up');
+        await app.waitFor('label:Choose events: Low battery');
+        await app.waitFor('label:Battery');
+        expect(app.count('label:Apps')).toBe(0);
+        await app.type('label:Battery', '15');
+        expect(app.enabled('text:Connect')).toBe(true);
+        await app.press('label:Choose events: Low battery');
+        await app.press('text:App changes');
+        await app.waitFor('label:Apps');
+        expect(app.count('label:Battery')).toBe(0);
+        expect(app.enabled('text:Connect')).toBe(false);
+        await app.type('label:Apps', 'Zoom');
+        expect(app.enabled('text:Connect')).toBe(true);
+    });
     for (const platform of ['macos', 'windows', 'linux'] as const) {
         test(
             platform + ' can find an alert by task, open its setup and correct a setting',

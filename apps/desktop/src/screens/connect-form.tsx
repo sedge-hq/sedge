@@ -17,6 +17,7 @@ import {
     isLongHelp,
     isPathField,
     mainSetting,
+    setupFields,
     setSetting,
     simpleResponse,
     missing,
@@ -71,13 +72,14 @@ const saving = signal(false);
 /** Whether the settings few need show. */
 const more = signal(false);
 
-export function openAdd(kind: KindInfo) {
+export function openAdd(kind: KindInfo, search = '') {
     more.set(false);
     kindChooser.set(null);
     values.set(
         emptyForm(
             kind,
             connections().map((c) => c.name),
+            search,
         ),
     );
     error.set(null);
@@ -575,9 +577,10 @@ export function ConnectForm() {
     const kind = () => form().kind;
     const editing = () => !!form().edit;
     const signalKind = () => kind().type === 'signal';
-    const isNeeded = (f: FieldInfo) => mainSetting(kind().name, f);
-    const needed = () => kind().fields.filter(isNeeded);
-    const rare = () => kind().fields.filter((f) => !isNeeded(f));
+    const fields = () => setupFields(kind(), values()?.settings ?? {});
+    const isNeeded = (f: FieldInfo) => mainSetting(kind().name, f, values()?.settings.events);
+    const needed = () => fields().filter(isNeeded);
+    const rare = () => fields().filter((f) => !isNeeded(f));
     const title = () =>
         editing()
             ? `Edit ${form().edit!.name}`
@@ -785,11 +788,11 @@ const addError = signal('');
 
 type Choice = KindChoice<KindInfo>;
 /** Opens a kind's form. One that isn't here yet is installed first: you only said what you want. */
-export async function chooseKind(choice: Choice, type: 'channel' | 'signal') {
+export async function chooseKind(choice: Choice, type: 'channel' | 'signal', search = '') {
     if (adding()) return;
     if (choice.name === 'imessage' && !isMac && !choice.kind)
         return showToast('iMessage requires a Mac.');
-    if (choice.kind) return openAdd(choice.kind);
+    if (choice.kind) return openAdd(choice.kind, search);
     kindChooser.set(type);
     adding.set(choice.name);
     addError.set('');
@@ -805,7 +808,7 @@ export async function chooseKind(choice: Choice, type: 'channel' | 'signal') {
     if (problem || !kind)
         return addError.set(`${choice.title} couldn't be installed: ${problem ?? 'try again.'}`);
     // Closed meanwhile: it's installed, and you went on to something else.
-    if (kindChooser()) openAdd(kind);
+    if (kindChooser()) openAdd(kind, search);
 }
 
 function KindRow(props: {
@@ -881,10 +884,18 @@ export function KindChooser() {
         const exact = searchConnectors(text, type())
             .map((k) => choices.find((c) => c.name === k.name))
             .filter((x): x is Choice => !!x);
+        // Keep locally installed alternatives reachable. A loose match for an official
+        // entry should never crowd out a task we recognised.
+        const candidates = exact.length
+            ? choices.filter((c) => {
+                  const own = officialKind(c.name);
+                  return !own || (c.kind?.origin && c.kind.origin !== '@sedge-hq/' + own.package);
+              })
+            : choices;
         return [
             ...new Set([
                 ...exact,
-                ...fuzzyFilter(choices, text, (k) => [k.title, k.name, k.summary]),
+                ...fuzzyFilter(candidates, text, (k) => [k.title, k.name, k.summary]),
             ]),
         ];
     };
@@ -893,7 +904,8 @@ export function KindChooser() {
         kindChooser.set(null);
         startChat(text);
     };
-    const pick = () => (at() < found().length ? void chooseKind(found()[at()]!, type()) : custom());
+    const pick = () =>
+        at() < found().length ? void chooseKind(found()[at()]!, type(), query()) : custom();
     // Room for the title, the search and Custom, and the window's edge below.
     const listHeight = () => Math.max(ROW() * 2, windowSize().height - z(90) - z(230));
     const list = listScroller(listHeight);
@@ -968,7 +980,7 @@ export function KindChooser() {
                             title={k().title}
                             summary={k().summary}
                             index={i()}
-                            onPress={() => void chooseKind(k(), type())}
+                            onPress={() => void chooseKind(k(), type(), query())}
                         />
                     )}
                 </Each>

@@ -34,6 +34,7 @@ const NEUTRAL: Record<string, string> = {
         '<path d="m3 11 9-8 9 8M5 10v10h14V10M12 20v-6"/><circle cx="12" cy="12" r="2"/>',
     bluesky: '<path d="M3 5h18v11H9l-6 4zM7 9h10M7 12h6"/>',
     'npm-version': '<path d="M12 3 3 7v10l9 4 9-4V7ZM3 7l9 4 9-4M12 11v10M8 5l9 4"/>',
+    uptime: '<circle cx="12" cy="12" r="9"/><path d="M3 12h5l2-4 4 8 2-4h5"/>',
     statuspage: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     'web-value': '<path d="M4 4v16h16M8 14l4-4 3 3 5-7"/>',
     package:

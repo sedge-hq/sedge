@@ -7,6 +7,7 @@ import { listen } from './socket';
 const groups = [
     'All activity',
     'Messages and replies',
+    'App mentions',
     'Reactions',
     'Edits and deletions',
     'Pins',
@@ -104,9 +105,10 @@ export function activity(
             type === 'member_joined_channel'
                 ? 'Someone joined the channel.'
                 : 'Someone left the channel.';
-    } else if (type === 'message') {
+    } else if (type === 'message' || type === 'app_mention') {
         const edited = e.subtype === 'message_changed';
         const deleted = e.subtype === 'message_deleted';
+        if (type === 'app_mention' && (edited || deleted)) return;
         if (edited || deleted) {
             group = 'Edits and deletions';
             event = edited ? 'edited' : 'deleted';
@@ -120,9 +122,16 @@ export function activity(
                 !['bot_message', 'file_share', 'me_message', 'thread_broadcast'].includes(e.subtype)
             )
                 return;
-            if (!e.text?.trim() || /^\s*pair\s+\S+\s*$/i.test(e.text)) return;
-            group = 'Messages and replies';
-            event = e.thread_ts && e.thread_ts !== e.ts ? 'reply' : 'message';
+            // Mentioning a bot before or after a pairing command must not expose its code.
+            const content = e.text?.replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ').trim();
+            if (!e.text?.trim() || /^pair\s+\S+$/i.test(content ?? '')) return;
+            group = type === 'app_mention' ? 'App mentions' : 'Messages and replies';
+            event =
+                type === 'app_mention'
+                    ? type
+                    : e.thread_ts && e.thread_ts !== e.ts
+                      ? 'reply'
+                      : 'message';
             text = e.text.trim().slice(0, 4000);
         }
     } else return;
@@ -138,7 +147,7 @@ export function activity(
             ...(user ? { user } : {}),
             ...(e.reaction ? { reaction: e.reaction } : {}),
             ...(e.thread_ts ? { thread: e.thread_ts } : {}),
-            ...(group === 'Messages and replies' ? { text } : {}),
+            ...(group === 'Messages and replies' || group === 'App mentions' ? { text } : {}),
         },
     };
 }
@@ -146,7 +155,8 @@ export function activity(
 export const activitySignal = (api = DEFAULT_API) =>
     defineSignal({
         name: 'slack-activity',
-        summary: 'live Slack messages, replies, reactions, edits, pins and membership changes',
+        summary:
+            'live Slack messages, app mentions, replies, reactions, edits, pins and membership changes',
         settings: {
             channel: field.text(
                 'The ID at the bottom of About in Slack. Invite your bot to this channel.',
@@ -157,7 +167,7 @@ export const activitySignal = (api = DEFAULT_API) =>
             events: field.optional(
                 field.oneOf(
                     [...groups],
-                    'Which updates to receive. Subscribe to the matching bot events in Slack. Default is all available activity.',
+                    'For App mentions, subscribe to app_mention in Slack and grant app_mentions:read. Otherwise subscribe to the matching bot events. Default is all available activity.',
                 ),
             ),
             command: field.optional(
@@ -186,6 +196,9 @@ export const activitySignal = (api = DEFAULT_API) =>
             const controller = new AbortController();
             const signal = AbortSignal.any([kit.signal, controller.signal]);
             const queue = deliveries<Happening>(signal, 128);
+            // One post may arrive as both message and app_mention, with different event IDs.
+            // Coalesce them in this channel before dispatching even a fixed alert.
+            const recentPosts = new Set<string>();
             kit.status('Opening Slack for ' + settings.channel);
             const done = listen(
                 api,
@@ -196,10 +209,27 @@ export const activitySignal = (api = DEFAULT_API) =>
                     if (envelope.type === 'hello')
                         kit.status('Watching Slack channel ' + settings.channel);
                     const event = activity(envelope, settings);
-                    if (event && !(await queue.offer(event)) && !signal.aborted)
+                    if (!event) return;
+                    const e = envelope.payload?.event;
+                    const post =
+                        e?.type === 'app_mention' ||
+                        (e?.type === 'message' &&
+                            e.subtype !== 'message_changed' &&
+                            e.subtype !== 'message_deleted')
+                            ? e.ts
+                            : undefined;
+                    if (post) {
+                        if (recentPosts.has(post)) return;
+                        recentPosts.add(post);
+                        if (recentPosts.size > 512)
+                            recentPosts.delete(recentPosts.values().next().value!);
+                    }
+                    if (!(await queue.offer(event)) && !signal.aborted) {
+                        if (post) recentPosts.delete(post);
                         kit.status(
                             'Slack is sending updates too fast. Choose a narrower activity filter.',
                         );
+                    }
                 },
             ).catch((error: unknown) =>
                 queue.fail(error instanceof Error ? error : new Error('Slack disconnected')),

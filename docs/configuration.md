@@ -79,6 +79,17 @@ turn itself off ([Signals that end themselves](./channels-and-signals.md#signals
 and `thread: "own"` for a conversation of its own
 ([A signal's own conversation](./channels-and-signals.md#a-signals-own-conversation)).
 
+For a [website availability watch](./channels-and-signals.md#weather-and-service-outages),
+use `kind: "uptime"` with a public HTTPS `url` in `settings`. Optional settings include
+`minutes` between checks (1–1440, default 5), `failures` in a row (1–100, default 2)
+and `events` (`Outages and recoveries`, `Outages only` or `Recoveries only`).
+
+For [this computer](./channels-and-signals.md#your-network-and-this-machine), use
+`kind: "system"` and set `events` to one of `Low battery`, `Low disk space`, `Power changes`,
+`Wake from sleep`, `Screen lock`, `App changes`, `Drives` or `Network changes`. Leave it
+unset to combine alerts. For example, `{"events":"Low battery","battery":15}` watches
+just the battery threshold.
+
 ## Limits
 
 Every limit is off until you set it. `limits` is read again whenever config.json changes, so a new

@@ -16,6 +16,8 @@ export type OfficialKind = {
         | 'Devices';
     line: string;
     keywords: string;
+    /** Event labels and exact task phrases that can preselect them on a new draft. */
+    events?: Record<string, string[]>;
     example?: string;
 };
 
@@ -136,7 +138,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         type: 'signal',
         name: 'web-value',
         summary:
-            'a value on a web page or from a JSON API (a price, a stock count, a status) that changes, and the site going down',
+            'changes to a price, stock level, status or other value on a web page or in a JSON response',
         title: 'Price or value',
         category: 'Everyday',
         line: 'Follow a price, stock level or number on a website.',
@@ -152,7 +154,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         title: 'Calendar changes',
         category: 'Everyday',
         line: 'Know when plans move, appear or get cancelled.',
-        keywords: 'meeting rescheduled appointment events edits agenda ics ical',
+        keywords: 'meeting moves moved rescheduled appointment events edits agenda ics ical',
         example: 'Tell me if a meeting moves or gets cancelled.',
     },
     {
@@ -175,7 +177,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         category: 'Everyday',
         line: 'Get a heads-up about rain, snow, heat or cold.',
         keywords:
-            'outside frost umbrella temperature hot cold heat weather precipitation garden plants',
+            'outside frost umbrella temperature hot cold heat weather precipitation garden plants today tomorrow tonight raining starts',
         example: 'Remind me to take an umbrella if rain is likely.',
     },
     {
@@ -231,7 +233,7 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         title: 'Bluesky',
         category: 'Web',
         line: 'Follow a public profile or posts about a topic.',
-        keywords: 'social posts public handle news updates phrase',
+        keywords: 'social feed posts public handle news updates phrase bsky',
         example: 'Share the link and a short summary of each update.',
     },
     {
@@ -255,6 +257,18 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         line: 'Follow incidents and recoveries on a public Statuspage.',
         keywords: 'down recovery incident resolved downtime service status failure updates',
         example: 'Let me know when the service is working again.',
+    },
+    {
+        package: 'web',
+        type: 'signal',
+        name: 'uptime',
+        summary: 'website outages and recoveries as seen from this computer',
+        title: 'Website availability',
+        category: 'Web',
+        line: 'Get an alert when a site goes down or comes back online.',
+        keywords:
+            'website site offline down goes going server error unreachable unavailable uptime outage downtime online check fails working stops http https health recovery restored',
+        example: 'Tell me when the site goes down or comes back online.',
     },
     {
         package: 'web',
@@ -307,11 +321,20 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         type: 'signal',
         name: 'slack-activity',
         title: 'Slack activity',
-        summary: 'live Slack messages, replies, reactions, edits, pins and membership changes',
+        summary:
+            'live Slack messages, app mentions, replies, reactions, edits, pins and membership changes',
         category: 'Team chat',
-        line: 'Watch replies, reactions, pins and edits as they happen.',
+        line: 'Follow app mentions, replies, reactions, pins and edits.',
         keywords:
             'workspace threads emoji replies changes members join leave realtime socket mode activity slash command channel rename archive',
+        events: {
+            'App mentions': ['mentions', 'mention', 'app mention', 'bot mentions', 'bot mention'],
+            Reactions: ['reaction', 'emoji reactions'],
+            'Edits and deletions': ['edits', 'deletions'],
+            Pins: ['pin'],
+            'Channel changes': ['channel renamed'],
+            'Slash command': ['slash commands'],
+        },
         example: 'Tell me when someone pins a new announcement.',
     },
     {
@@ -436,7 +459,17 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         category: 'Computer',
         line: 'Watch battery, disk space, running apps or network changes.',
         keywords:
-            'pc macbook laptop sleep lock storage power open close start launch application network wifi drives volume mount usb disk connected unplugged',
+            'pc macbook laptop sleep wake up woke screen lock unlock storage power low charge charging empty full free space open close start launch application network wifi wi-fi disconnected drives volume mount usb disk connected unplugged',
+        events: {
+            'Low battery': ['battery low', 'battery'],
+            'Low disk space': ['disk space', 'low storage', 'disk full', 'storage low'],
+            'Power changes': ['power', 'charger unplugged'],
+            'Wake from sleep': ['wake', 'wakes up', 'laptop wakes up', 'computer wakes up'],
+            'Screen lock': ['screen locks', 'screen unlocks', 'screen unlock'],
+            'App changes': ['app starts', 'app opens', 'app closes', 'apps'],
+            Drives: ['drive connects', 'drive connected', 'usb drive', 'drive unplugged'],
+            'Network changes': ['network', 'wifi disconnects', 'wi-fi disconnects'],
+        },
         example: 'Tell me when I need to charge or free up space.',
     },
     {
@@ -571,6 +604,15 @@ const fillers = new Set([
     'send',
     'new',
     'track',
+    'it',
+    'let',
+    'know',
+    'any',
+    'from',
+    'show',
+    'please',
+    'listening',
+    'about',
 ]);
 const words = (text: string) =>
     text
@@ -578,37 +620,74 @@ const words = (text: string) =>
         .split(/[^\p{L}\p{N}]+/u)
         .filter(Boolean);
 
-/** Search by purpose as well as by product. A multiword query should work in any order. */
+const task = (tokens: string[]) => tokens.filter((t) => !fillers.has(t));
+const searchIndex = new Map<
+    OfficialKind,
+    { title: string[]; text: string[]; events: Map<string, string> }
+>();
+function indexed(k: OfficialKind) {
+    let entry = searchIndex.get(k);
+    if (!entry) {
+        const title = words(k.title + ' ' + k.name);
+        const events = new Map<string, string>();
+        for (const [label, aliases] of Object.entries(k.events ?? {})) {
+            for (const phrase of [label, ...aliases])
+                events.set(task(words(phrase)).join(' '), label);
+        }
+        const text = [
+            ...title,
+            ...words([...events.keys()].join(' ')),
+            ...words(
+                [k.package, k.type + 's', k.category, k.line, k.keywords, k.summary].join(' '),
+            ),
+        ];
+        entry = { title, text, events };
+        searchIndex.set(k, entry);
+    }
+    return entry;
+}
+
+function eventFor(k: OfficialKind, terms: string[]) {
+    if (!k.events) return;
+    const phrase = k.name === 'slack-activity' ? terms.filter((t) => t !== 'slack') : terms;
+    return indexed(k).events.get(phrase.join(' '));
+}
+
+/** Only preselect a listed option offered by the installed official connector.
+ * Partial searches, general browsing and existing watches keep their own settings. */
+export function suggestedSettings(
+    kind: { name: string; origin: string; fields: readonly FormField[] },
+    query: string,
+): Record<string, string> {
+    const own = officialKind(kind.name);
+    if (!query || !own?.events || kind.origin !== '@sedge-hq/' + own.package) return {};
+    const event = eventFor(own, task(words(query)));
+    const field = kind.fields.find((f) => f.name === 'events' && !f.secret);
+    return event && field?.choices?.includes(event) ? { events: event } : {};
+}
+
+/** Match prefixes so typing "telegr" works without finding "files" inside "profile". */
 export function searchConnectors(query: string, type?: OfficialKind['type']) {
     const all = OFFICIAL_KINDS.filter((k) => !type || k.type === type);
-    const tokens = words(query);
-    const terms = tokens.filter((t) => !fillers.has(t));
-    if (!terms.length && !tokens.length) return all;
     const exact = query.trim().toLowerCase();
+    if (exact.startsWith('@sedge-hq/'))
+        return all.filter((k) => ('@sedge-hq/' + k.package).startsWith(exact));
+    const tokens = words(exact);
+    if (!tokens.length) return all;
+    const terms = task(tokens);
+    const matches = (fields: string[]) =>
+        (terms.length ? terms : tokens).every((t) => {
+            const stem = t.length > 4 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t;
+            return fields.some((word) => word.startsWith(stem));
+        });
     return all
         .flatMap((k) => {
-            const title = (k.title + ' ' + k.name).toLowerCase();
-            const haystack = [
-                title,
-                k.package,
-                k.type + 's',
-                k.category,
-                k.line,
-                k.keywords,
-                k.summary,
-            ]
-                .join(' ')
-                .toLowerCase();
-            const match = (terms.length ? terms : tokens).every(
-                (t) =>
-                    haystack.includes(t) ||
-                    (t.length > 4 && t.endsWith('s') && haystack.includes(t.slice(0, -1))),
-            );
-            if (!match) return [];
+            const entry = indexed(k);
+            if (!matches(entry.text)) return [];
             const rank =
                 k.name === exact || k.title.toLowerCase() === exact
                     ? 0
-                    : title.includes(exact)
+                    : eventFor(k, terms) || matches(entry.title)
                       ? 1
                       : 2;
             return [{ k, rank }];
@@ -646,8 +725,39 @@ type FormField = {
     account?: readonly unknown[] | undefined;
     instead?: string | undefined;
 };
+/** A specific event uses only its own settings. Hidden fields stay in the
+ * draft in case the user goes back, but never block setup or reach the daemon. */
+export function setupFields<F extends FormField>(
+    kind: { name: string; origin: string; fields: readonly F[] },
+    settings: Record<string, unknown>,
+): readonly F[] {
+    if (
+        kind.name === 'slack-activity' &&
+        kind.origin === '@sedge-hq/slack' &&
+        settings.events &&
+        settings.events !== 'All activity'
+    ) {
+        return settings.events === 'Slash command'
+            ? kind.fields.map((f) => (f.name === 'command' ? { ...f, optional: false } : f))
+            : kind.fields.filter((f) => f.name !== 'command');
+    }
+    if (kind.name !== 'system' || kind.origin !== '@sedge-hq/local' || !settings.events)
+        return kind.fields;
+    const extra =
+        settings.events === 'Low battery'
+            ? ['battery']
+            : settings.events === 'Low disk space'
+              ? ['disk', 'paths']
+              : settings.events === 'App changes'
+                ? ['apps']
+                : [];
+    return kind.fields
+        .filter((f) => f.name === 'events' || f.name === 'seconds' || extra.includes(f.name))
+        .map((f) => (f.name === 'apps' ? { ...f, optional: false } : f));
+}
+
 /** Settings worth showing first. Everything else is still available under More settings. */
-export function mainSetting(kind: string, field: FormField) {
+export function mainSetting(kind: string, field: FormField, events?: unknown) {
     const main: Record<string, string[]> = {
         mcp: ['tool', 'arguments'],
         mailbox: ['folder'],
@@ -657,8 +767,11 @@ export function mainSetting(kind: string, field: FormField) {
         modbus: ['kind', 'format'],
         serial: ['baud'],
         onvif: ['topics'],
-        system: ['apps', 'network', 'volumes'],
+        system: events
+            ? ['events', 'battery', 'disk', 'paths', 'apps']
+            : ['events', 'apps', 'network', 'volumes'],
         stream: ['outages'],
+        uptime: ['events'],
         'slack-activity': ['events', 'command'],
         'telegram-posts': ['contains', 'edits'],
         weather: ['condition', 'threshold', 'hours'],

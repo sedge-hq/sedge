@@ -25,7 +25,7 @@
 <text x="24.4" y="387" fill="#3fb950" font-weight="700" textLength="151.20000000000002" lengthAdjust="spacingAndGlyphs">Choose a connector</text>
 <text x="24.4" y="423" fill="#3fb950" textLength="579.6" lengthAdjust="spacingAndGlyphs">→ Telegram posts  ·  Watch a Telegram group or channel for new posts.</text>
 <text x="16" y="441" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Slack channel  ·  Follow new top-level posts in a channel your bot can read.                                 </text>
-<text x="16" y="459" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Slack activity  ·  Watch replies, reactions, pins and edits as they happen.                                  </text>
+<text x="16" y="459" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Slack activity  ·  Follow app mentions, replies, reactions, pins and edits.                                  </text>
 <text x="16" y="477" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Discord channel  ·  Follow new messages in a server’s text channel.                                          </text>
 <text x="16" y="495" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Matrix room  ·  Watch new messages in an unencrypted room.                                                   </text>
 <text x="16" y="513" fill="#e6edf3" textLength="940.8000000000001" lengthAdjust="spacingAndGlyphs">   Zulip topic  ·  Follow a whole channel or just one topic.                                                    </text>

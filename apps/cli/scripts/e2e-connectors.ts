@@ -286,6 +286,8 @@ const daemon = Bun.spawn([exe, 'start', '--foreground'], {
 try {
     assert(await Effect.runPromise(waitUntil(paths, true)), 'daemon did not listen');
     assert.match(await run('connectors', 'rain'), /weather/i);
+    assert.match(await run('connectors', 'when my website goes down'), /uptime/);
+    assert.match(await run('connectors', 'Slack mentions'), /slack-activity/);
     await upgrade();
     const packages = new Set(OFFICIAL_KINDS.map((k) => k.package));
     for (const name of packages) {
@@ -358,12 +360,35 @@ try {
         'a fixed reaction woke the model',
     );
     await rpc(({ client }) => client.Disconnect({ name }));
+    // The same host returns a 404 for an ordinary page. No Statuspage API or model
+    // is needed to trigger a website alert, even on the very first check.
+    await rpc(({ client }) =>
+        client.Connect({
+            name: 'shop',
+            kind: 'uptime',
+            settings: { url: status.url.origin + '/shop', failures: 1, events: 'Outages only' },
+            secrets: {},
+            instruction: null,
+            reaction: { set: { shopOnline: false } },
+        }),
+    );
+    await poll(
+        async () =>
+            (await rpc(({ client }) => client.State())).some(
+                (item) => item.name === 'shopOnline' && item.value === false,
+            ),
+        'website alert was missed',
+    );
+    const shop = await rpc(({ client }) => client.SignalEvents({ name: 'shop' }));
+    assert.equal(shop.length, 1);
+    assert.match(shop[0]!.text, /HTTP 404/);
+    await rpc(({ client }) => client.Disconnect({ name: 'shop' }));
     await run('uninstall', 'weather');
     const left = await rpc(({ client }) => client.Kinds());
     assert(!left.some((k) => k.origin === '@sedge-hq/web'));
     assert(left.some((k) => k.name === 'calendar-changes'));
     console.log(
-        'Passed: no runtimes on PATH, one incident, no duplicate or model call, clean removal.',
+        'Passed: no runtimes on PATH, one incident, one website outage, no duplicate or model call, clean removal.',
     );
 } catch (error) {
     console.error(

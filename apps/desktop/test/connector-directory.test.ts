@@ -38,6 +38,17 @@ it('matches each signal and channel individually, even inside one shared package
     ).toEqual(['weather', 'feed', 'matrix-room']);
     expect(sectionsFor(items, 'Channels', '', 'All', 'Set up')).toHaveLength(0);
 });
+it('keeps partial matches in a word like profile out of file searches', () => {
+    const signals = (query: string) =>
+        sectionsFor(listed, 'Signals', query, 'All', 'All states').flatMap((s) =>
+            s.items.map((i) => i.id),
+        );
+    expect(signals('files')).not.toContain('bluesky');
+    expect(signals('a new file')[0]).toBe('files');
+    expect(signals('low battery')).toEqual(['system']);
+    expect(signals('slack mentions')).toEqual(['slack-activity']);
+    expect(signals('@sedge-hq/telegram')).toEqual(['telegram-posts']);
+});
 it('finds a task outside the preview and keeps every connector reachable from Browse all', () => {
     const home = sectionsFor(listed, 'All', '', 'All', 'All states');
     const names = home.flatMap((s) => s.items).map((i) => i.id);

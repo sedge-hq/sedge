@@ -127,9 +127,9 @@ export function sectionsFor(
             )
                 return false;
         }
+        if (i.section === 'By sedge') return matches.has(i.id);
         return (
             !query ||
-            matches.has(i.id) ||
             [i.name, i.line, i.pkg, i.detail].some((s) => s?.toLowerCase().includes(query))
         );
     });

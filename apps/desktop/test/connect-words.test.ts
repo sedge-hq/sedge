@@ -25,6 +25,33 @@ const files: KindInfo = {
         { name: 'glob', description: 'Only files matching this', secret: false, optional: true },
     ],
 };
+it('does not connect to all Slack activity after a mention search or send a hidden command', () => {
+    const slack: KindInfo = {
+        name: 'slack-activity',
+        origin: '@sedge-hq/slack',
+        type: 'signal',
+        summary: 'Slack activity',
+        fields: [
+            {
+                name: 'events',
+                description: 'Choose events',
+                secret: false,
+                optional: true,
+                choices: ['All activity', 'App mentions', 'Slash command'],
+            },
+            { name: 'command', description: 'Which command?', secret: false, optional: true },
+        ],
+    };
+    const form = emptyForm(slack, [], 'Slack slash command');
+    expect(missing(slack, form)).toEqual(['command: Which command?']);
+    form.settings.command = '/triage';
+    expect(missing(slack, form)).toEqual([]);
+    form.settings.events = 'App mentions';
+    expect(connectRequest(slack, form).settings).toEqual({ events: 'App mentions' });
+    expect(emptyForm(slack, [], 'Slack mentions').settings).toEqual({ events: 'App mentions' });
+    expect(emptyForm(slack).settings).toEqual({});
+});
+
 const telegram: KindInfo = {
     name: 'telegram',
     type: 'channel',
@@ -41,6 +68,48 @@ const telegram: KindInfo = {
 };
 
 describe('the add form', () => {
+    it('switches between computer alerts without requiring or saving unrelated settings', () => {
+        const kind: KindInfo = {
+            ...files,
+            name: 'system',
+            fields: [
+                {
+                    name: 'events',
+                    optional: true,
+                    choices: ['Low battery', 'App changes'],
+                    secret: false,
+                    description: 'Choose events',
+                },
+                {
+                    name: 'apps',
+                    optional: true,
+                    input: 'list',
+                    secret: false,
+                    description: 'Select apps',
+                },
+                {
+                    name: 'battery',
+                    optional: true,
+                    input: 'number',
+                    secret: false,
+                    description: 'Percent',
+                },
+            ],
+        };
+        const form = emptyForm(kind, []);
+        form.settings = { events: 'App changes', battery: 'bad number' };
+        expect(missing(kind, form)).toEqual(['apps: Select apps']);
+        form.settings.apps = 'Zoom';
+        expect(missing(kind, form)).toEqual([]);
+        expect(connectRequest(kind, form).settings).toEqual({
+            events: 'App changes',
+            apps: ['Zoom'],
+        });
+        form.settings.events = 'Low battery';
+        form.settings.battery = '15';
+        expect(connectRequest(kind, form).settings).toEqual({ events: 'Low battery', battery: 15 });
+    });
+
     it('asks for what a kind needs, and a usable name', () => {
         const form = emptyForm(files, ['files']);
         expect(form.name).toBe('files-2');

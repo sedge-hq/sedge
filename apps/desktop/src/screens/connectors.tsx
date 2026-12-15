@@ -365,6 +365,7 @@ const macOnly = (item: Item) => item.id === 'imessage' && !isMac;
 /** Installing the package never activates its other connectors. Only open the kind the user chose. */
 async function setup(item: Item) {
     if (busy() || macOnly(item)) return;
+    const search = query();
     let kind = installedKind(item);
     if (!kind && item.section === 'By sedge') {
         const previous = sheet();
@@ -382,7 +383,7 @@ async function setup(item: Item) {
                 '. Check for an update or a local connector with the same name.',
         );
     sheet.set(null);
-    openAdd(kind);
+    openAdd(kind, search);
 }
 
 function StateDot(props: { state?: Item['state'] }) {

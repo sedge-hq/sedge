@@ -13,6 +13,7 @@ import { AddServerSheet, McpCard } from './src/screens/mcp';
 import { ExtensionSetup, SetupOffer } from './src/screens/extension-setup';
 import { Extensions, searchFor } from './src/screens/extensions';
 import { screen, selectedThread } from './src/shell';
+import { ModelPicker } from './src/modelpicker';
 import { TabStrip } from './src/tab-strip';
 import { openChatTab, setOpener } from './src/tabs';
 import { Button } from './src/ui';
@@ -94,6 +95,46 @@ function Journey() {
                         label="Find a signal"
                         onPress={() => {
                             kinds.set([
+                                {
+                                    name: 'system',
+                                    type: 'signal',
+                                    origin: '@sedge-hq/local',
+                                    summary: 'This computer',
+                                    fields: [
+                                        {
+                                            name: 'events',
+                                            optional: true,
+                                            secret: false,
+                                            choices: [
+                                                'Low battery',
+                                                'App changes',
+                                                'Network changes',
+                                            ],
+                                            description: 'Watch one event or combine alerts.',
+                                        },
+                                        {
+                                            name: 'apps',
+                                            optional: true,
+                                            secret: false,
+                                            input: 'list',
+                                            description: 'Apps to watch',
+                                        },
+                                        {
+                                            name: 'battery',
+                                            optional: true,
+                                            secret: false,
+                                            input: 'number',
+                                            description: 'Battery percentage',
+                                        },
+                                        {
+                                            name: 'network',
+                                            optional: true,
+                                            secret: false,
+                                            input: 'flag',
+                                            description: 'Follow network changes',
+                                        },
+                                    ],
+                                },
                                 {
                                     name: 'weather',
                                     origin: '@sedge-hq/web',
@@ -429,5 +470,6 @@ function Journey() {
 mount(() => (
     <Window id="main" title="Sedge">
         <Journey />
+        <ModelPicker />
     </Window>
 ));
