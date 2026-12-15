@@ -6,12 +6,13 @@ import modbus, { readValue } from './modbus';
 
 const fakeMeter = async () => {
     const requests: Buffer[] = [];
+    const answers = new Map<number, Buffer>();
     let reply: Buffer;
     const server = createServer((socket) => {
         socket.on('error', () => socket.destroy());
         socket.once('data', (request: Buffer) => {
             requests.push(request);
-            const frame = reply;
+            const frame = answers.get(request.readUInt16BE(8)) ?? reply;
             socket.write(frame.subarray(0, 5));
             setTimeout(() => socket.end(frame.subarray(5)), 5);
         });
@@ -26,8 +27,10 @@ const fakeMeter = async () => {
             address: 261,
         },
         requests,
-        answer: (parts: number[]) => {
-            reply = Buffer.from([0, 1, 0, 0, 0, parts.length + 1, 6, ...parts]);
+        answer: (parts: number[], address?: number) => {
+            const frame = Buffer.from([0, 1, 0, 0, 0, parts.length + 1, 6, ...parts]);
+            if (address !== undefined) answers.set(address, frame);
+            else reply = frame;
         },
         close: () => server.close(),
     };
@@ -94,4 +97,54 @@ it('catches an invalid device and a reading that spans the last register before 
         'zero-based',
     );
     expect(modbus.check({ host: 'meter.local', address: 65535, format: 'uint16' })).toBeUndefined();
+});
+
+it('keeps each named reading independent across reordering and a failed reading', async () => {
+    const meter = await fakeMeter();
+    const h = testHost();
+    const sample = async (addresses: string[]) => {
+        h.statuses.length = 0;
+        const watch = modbus.start({ ...meter.point, addresses, change: 2 }, h.host);
+        try {
+            await h.until(() => h.statuses.some((text) => text.includes('Address 261')));
+        } finally {
+            await watch.stop();
+        }
+    };
+    const a = ['Kitchen=5', 'Patio=8'];
+    const b = ['Outside=8', 'Kitchen=5'];
+    try {
+        meter.answer([3, 2, 0, 10]);
+        meter.answer([3, 2, 0, 20], 5);
+        meter.answer([3, 2, 0, 30], 8);
+        await sample(a);
+        meter.answer([3, 2, 0, 11]);
+        meter.answer([131, 2], 5);
+        meter.answer([3, 2, 0, 33], 8);
+        await sample(b);
+        expect(h.statuses.at(-1)).toContain('Kitchen — The meter rejected');
+        meter.answer([3, 2, 0, 12]);
+        meter.answer([3, 2, 0, 18], 5);
+        await sample(b);
+        await sample(a);
+        expect(h.events.map((e) => e.details)).toEqual([
+            { kind: 'holding', label: 'Outside', address: 8, previous: 30, value: 33 },
+            { kind: 'holding', label: 'Address 261', address: 261, previous: 10, value: 12 },
+            { kind: 'holding', label: 'Kitchen', address: 5, previous: 20, value: 18 },
+        ]);
+        expect(meter.requests.map((r) => r.readUInt16BE(8))).toEqual([
+            261, 5, 8, 261, 8, 5, 261, 8, 5, 261, 5, 8,
+        ]);
+        expect(meter.requests.every((r) => r[7] === 3 && r.readUInt16BE(10) === 1)).toBe(true);
+    } finally {
+        meter.close();
+    }
+});
+
+it('validates all additional readings before making a connection', () => {
+    const point = { host: 'meter.local', address: 1, format: 'float32' };
+    expect(modbus.check({ ...point, addresses: ['Kitchen=65535'] })).toContain('zero-based');
+    expect(modbus.check({ ...point, addresses: ['A=001'] })).toContain('only once');
+    expect(modbus.check({ ...point, addresses: ['not a number'] })).toContain('zero-based');
+    expect(modbus.check({ ...point, addresses: Array(9).fill('4') })).toContain('at most');
 });

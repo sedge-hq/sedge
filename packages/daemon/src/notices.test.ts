@@ -396,7 +396,9 @@ describe('messages an agent sends', () => {
             {
                 thread: 'main',
                 text: 'Bring the plants in',
-                extra: { alert: { source: 'garden', local: true } },
+                extra: {
+                    alert: { source: 'garden', local: true, summary: 'Private event context' },
+                },
             },
             {
                 thread: 'main',
@@ -419,6 +421,7 @@ describe('messages an agent sends', () => {
             popup: 'system',
         });
         expect(alert?.delivered).toBeUndefined();
+        expect(JSON.stringify(alert)).not.toContain('Private event context');
         expect(popups.map((p) => p.title).sort()).toEqual([
             'Alert from garden',
             'Undelivered message from sedge',

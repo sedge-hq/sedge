@@ -426,7 +426,12 @@ const HandlersLive = SedgeRpcs.toLayer(
                                             ? 'local'
                                             : message.status,
                                     ...(message.extra?.alert
-                                        ? { alert: message.extra.alert.source }
+                                        ? {
+                                              alert: message.extra.alert.source,
+                                              ...(message.extra.alert.summary
+                                                  ? { alertSummary: message.extra.alert.summary }
+                                                  : {}),
+                                          }
                                         : {}),
                                     attempts: message.attempts,
                                     createdAt: message.createdAt,

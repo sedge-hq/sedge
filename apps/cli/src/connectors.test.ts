@@ -68,6 +68,59 @@ async function walk(name: string, fields: FieldInfo[], answers: string[], query 
     return { sent, log };
 }
 
+it('asks for the device before starting a Bonjour watch and accepts a MAC alone for other devices', async () => {
+    const fields = [
+        field('events', {
+            optional: true,
+            choices: ['Network device', 'AirPrint printer', 'AirPlay device'],
+        }),
+        field('device', { optional: true }),
+        field('mac', { optional: true }),
+    ];
+    const printer = await walk(
+        'presence',
+        fields,
+        ['Device  ·', 'Home office', 'Start watching'],
+        'printer',
+    );
+    expect(printer.log).toContain('Device type  ·  AirPrint printer');
+    expect(printer.log).toContain('Device  ·  Set up');
+    expect(printer.log.some((line) => line.startsWith('MAC address'))).toBe(false);
+    expect(printer.sent).toMatchObject([
+        { settings: { events: 'AirPrint printer', device: 'Home office' } },
+    ]);
+    const phone = await walk('presence', fields, [
+        'MAC address',
+        '00:01:02:03:04:05',
+        'Start watching',
+    ]);
+    expect(phone.sent).toMatchObject([{ settings: { mac: '00:01:02:03:04:05' } }]);
+});
+it('opens Discord filters by task and does not keep a hidden keyword filter', async () => {
+    const { sent, log } = await walk(
+        'discord-channel',
+        [
+            field('events', { optional: true, choices: ['All posts', 'Bot mentions', 'Keywords'] }),
+            field('keywords', { optional: true, input: 'list' }),
+            field('live', { optional: true, input: 'flag' }),
+        ],
+        [
+            'Keywords',
+            'news, announcements',
+            'Events',
+            'Bot mentions',
+            'Live updates',
+            'Yes',
+            'Start watching',
+        ],
+        'Discord keywords',
+    );
+    expect(log).toContain('Keywords  ·  Set up');
+    expect(log).toContain('Events  ·  Keywords');
+    expect(sent).toMatchObject([{ settings: { events: 'Bot mentions', live: true } }]);
+    expect(sent[0]).not.toHaveProperty('settings.keywords');
+});
+
 it('starts a mentions-only draft from a Slack search and leaves out unrelated commands', async () => {
     const { sent, log } = await walk(
         'slack-activity',

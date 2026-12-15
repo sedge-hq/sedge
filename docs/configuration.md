@@ -90,6 +90,23 @@ For [this computer](./channels-and-signals.md#your-network-and-this-machine), us
 unset to combine alerts. For example, `{"events":"Low battery","battery":15}` watches
 just the battery threshold.
 
+For [device presence](./channels-and-signals.md#your-network-and-this-machine), use
+`kind: "presence"` with a `device` name or address, or a `mac` address. For Bonjour, use
+an exact service name as `device` and set `events` to `AirPrint printer`, `Secure printer`,
+`AirPlay device` or `Google Cast device`. Set `seconds` between checks (default 60,
+minimum 5 for Bonjour) and `away` in minutes before reporting a departure (default 5).
+
+For [meter readings](./channels-and-signals.md#reading-a-device), `kind: "modbus"`
+supports an `addresses` list alongside `address`. For example,
+`{"host":"meter.local","address":0,"addresses":["Kitchen=5","Patio=8"]}` watches
+three readings with the same format and scale.
+
+For a [Discord channel](./channels-and-signals.md#discord), `kind: "discord-channel"`
+accepts `live: true` in its settings to use Gateway events. The default is to check every
+15 seconds. Choose `events` from `All posts`, `Bot mentions`, `Keywords` and
+`Mentions or keywords`. For either keyword option, supply a `keywords` list like
+`["opening hours","new event"]`.
+
 ## Limits
 
 Every limit is off until you set it. `limits` is read again whenever config.json changes, so a new

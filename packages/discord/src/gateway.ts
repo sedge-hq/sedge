@@ -27,6 +27,8 @@ export interface GatewayOptions {
     /** Each event, in order; the next waits for it. */
     readonly dispatch: (type: string, data: unknown) => Promise<void>;
     readonly intents?: number;
+    /** A live signal keeps polling while its notification socket reconnects. */
+    readonly disconnected?: () => void;
     /** Before reconnecting: how long after the n-th failure in a row. */
     readonly backoff?: (failures: number) => number;
 }
@@ -42,12 +44,34 @@ const delay = (failures: number) => Math.min(500 * 2 ** failures, 30_000);
 const pause = (ms: number, signal: AbortSignal) =>
     new Promise<void>((resolve) => {
         if (signal.aborted) return resolve();
-        const timer = setTimeout(resolve, ms);
-        signal.addEventListener('abort', () => {
+        const finish = () => {
             clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
             resolve();
-        });
+        };
+        const timer = setTimeout(finish, ms);
+        signal.addEventListener('abort', finish, { once: true });
     });
+
+// A bot can serve both a private chat and several public watches. Discord limits new
+// Identifies to one per five seconds per bucket. Resuming doesn't need a slot.
+const identified = new Map<string, number>();
+
+async function identifySlot(url: string, token: string, signal: AbortSignal) {
+    const key = new Bun.CryptoHasher('sha256').update(url).update(token).digest('hex');
+    while (!signal.aborted) {
+        const now = Date.now();
+        const remaining = (identified.get(key) ?? 0) - now;
+        if (remaining <= 0) {
+            identified.set(key, now + 5_100);
+            setTimeout(() => {
+                if ((identified.get(key) ?? 0) <= Date.now()) identified.delete(key);
+            }, 5_150).unref();
+            return;
+        }
+        await pause(remaining, signal);
+    }
+}
 
 /** Listens until `signal` aborts; throws when Discord won't take the bot, or can't be reached. */
 export const runGateway = async (options: GatewayOptions): Promise<void> => {
@@ -95,6 +119,7 @@ export const runGateway = async (options: GatewayOptions): Promise<void> => {
             };
             signal.addEventListener('abort', stop, { once: true });
             socket.addEventListener('message', (event) => {
+                if (done) return;
                 let payload: { op?: unknown; d?: unknown; s?: unknown; t?: unknown };
                 try {
                     payload = JSON.parse(String(event.data)) as typeof payload;
@@ -168,7 +193,10 @@ export const runGateway = async (options: GatewayOptions): Promise<void> => {
     while (!signal.aborted) {
         let url = session?.url;
         if (!url) url = address ??= await options.url();
+        if (!session) await identifySlot(url, token, signal);
+        if (signal.aborted) return;
         const { ready, code } = await connect(url);
+        options.disconnected?.();
         if (signal.aborted) return;
         if (code !== undefined && FATAL[code]) throw new Error(`${FATAL[code]} (${code})`);
         if (code !== undefined && FRESH.has(code)) {

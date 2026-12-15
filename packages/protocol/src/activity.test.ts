@@ -33,6 +33,24 @@ describe('the user inbox', () => {
         expect(events.map((e) => e.id)).toEqual(['task', 'older']);
         expect(inboxActivity(events, messages, 2)).toEqual(feed);
     });
+    it('distinguishes two events with the same fixed alert without changing its message', () => {
+        const updates = [
+            { ...alert, text: 'Check the shop', alertSummary: 'Site unavailable' },
+            {
+                ...alert,
+                text: 'Check the shop',
+                id: 's2',
+                createdAt: 8,
+                alertSummary: 'Back online',
+            },
+        ];
+        const activity = inboxActivity([], updates, 2);
+        expect(activity.map((row) => row.prompt)).toEqual([
+            'Check the shop\nEvent · Back online',
+            'Check the shop\nEvent · Site unavailable',
+        ]);
+        expect(updates.map((row) => row.text)).toEqual(['Check the shop', 'Check the shop']);
+    });
     it('keeps the newest message visible when the activity list fills up', () => {
         expect(
             inboxActivity([event], [alert, { ...alert, id: 's2', createdAt: 8 }], 1).map(

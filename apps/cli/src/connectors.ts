@@ -125,7 +125,7 @@ async function input(
 ) {
     if (field.account || field.anyProvider) return accountFor(ctx, field, kind, run, signIn);
     if (field.secret) return askSecret(ctx, field.name, field.description, field.optional);
-    const title = settingLabel(field.name) + ' · ' + field.description;
+    const title = settingLabel(field.name, kind) + ' · ' + field.description;
     if (field.input === 'flag' || field.choices) {
         const picks: [string, string][] = field.choices
             ? field.choices.map((v) => [v, v])
@@ -179,7 +179,7 @@ export async function configure(
             if (!advanced && !mainSetting(kind.name, f, settings.events) && !needed(f)) continue;
             const value = f.secret ? (given(f.name) ? '••••••' : undefined) : settings[f.name];
             rows.push([
-                settingLabel(f.name) +
+                settingLabel(f.name, kind.name) +
                     '  ·  ' +
                     (value !== undefined
                         ? (Array.isArray(value) ? value.join(', ') : String(value)).slice(0, 50)

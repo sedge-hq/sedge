@@ -27,6 +27,10 @@ information with the services you choose.
   use the local guide or skip setup.
 - **Room and device alerts.** A watched conversation can bring other people’s messages
   into your inbox or a model request. Only connect sources you have permission to share.
+  For fixed alerts, the local Inbox can show up to 200 characters of the event alongside
+  your message. The preview stays out of the notification and the message sent to a channel.
+  Live Discord watches receive server events for the bot and check the chosen channel.
+  A Bonjour watch sends the exact device name on your local network.
   The optional app and drive alerts may include an app name or mount path. FTP uploads
   and incoming device email use unencrypted connections on your local network.
   Home Assistant checks one entity and ignores extra attributes. Its access token

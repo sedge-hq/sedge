@@ -251,6 +251,10 @@ async function sharedBot() {
         const history = await rpc(({ client }) => client.SignalEvents({ name: 'updates' }));
         assert.equal(history.length, 1);
         assert.match(history[0]!.text, /First job/);
+        const copy = (await rpc(({ client }) => client.Outbox({ agent: 'main', limit: 10 }))).find(
+            (m) => m.alert === 'updates',
+        );
+        assert.match(copy?.alertSummary ?? '', /First job/);
         assert.deepEqual(sent.slice(1), [{ chat_id: 22, text: 'Check the jobs board.' }]);
         await rpc(({ client }) => client.Disconnect({ name: 'updates' }));
         await rpc(({ client }) => client.Disconnect({ name: 'phone' }));
@@ -390,6 +394,7 @@ try {
         async () => (await alerts()).some((m) => m.status === 'local'),
         'alert was never saved locally',
     );
+    assert.match((await alerts())[0]?.alertSummary ?? '', /HTTP 404/);
     assert.deepEqual(
         (await alerts()).map((m) => [m.text, m.attempts, m.error]),
         [['Check the garden shop', 0, null]],

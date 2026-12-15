@@ -25,6 +25,36 @@ const files: KindInfo = {
         { name: 'glob', description: 'Only files matching this', secret: false, optional: true },
     ],
 };
+it('shows the device field up front, and keeps the hardware address out of a named service watch', () => {
+    const device: KindInfo = {
+        ...files,
+        name: 'presence',
+        fields: [
+            {
+                name: 'events',
+                description: 'Choose',
+                secret: false,
+                optional: true,
+                choices: ['Network device', 'AirPlay device'],
+            },
+            { name: 'device', description: 'Address or name', secret: false, optional: true },
+            { name: 'mac', description: 'Hardware address', secret: false, optional: true },
+        ],
+    };
+    const form = emptyForm(device);
+    expect(device.fields.every((f) => mainSetting(device.name, f))).toBe(true);
+    expect(missing(device, form)[0]).toContain('address');
+    form.settings.mac = '00:11:22:33:44:55';
+    expect(missing(device, form)).toEqual([]);
+    form.settings.events = 'AirPlay device';
+    expect(missing(device, form)[0]).toContain('Bonjour');
+    form.settings.device = 'Kitchen';
+    expect(connectRequest(device, form).settings).toEqual({
+        events: 'AirPlay device',
+        device: 'Kitchen',
+    });
+    expect(emptyForm(device, [], 'AirPlay speaker').settings).toEqual({ events: 'AirPlay device' });
+});
 it('does not connect to all Slack activity after a mention search or send a hidden command', () => {
     const slack: KindInfo = {
         name: 'slack-activity',

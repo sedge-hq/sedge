@@ -682,11 +682,29 @@ export class Connections extends Context.Service<
                     done.push(`set ${Object.keys(reaction.set).join(', ')}`);
                 if (reaction.send) {
                     const local = await run(inboxOnly);
+                    // A fixed alert can fire for both an outage and its recovery. Give
+                    // the local Inbox a brief reason, separate from the text we deliver.
+                    // No structured data, files or terminal controls in the preview.
+                    const brief = happening.text
+                        .slice(0, 500)
+                        .replace(/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]+/gu, ' ')
+                        .trim();
+                    const characters = Array.from(brief);
+                    const summary =
+                        characters.length > 200
+                            ? characters.slice(0, 199).join('') + '…'
+                            : characters.join('');
                     await run(
                         outbox.enqueue({
                             thread,
                             text: reaction.send,
-                            extra: { alert: { source: name, local } },
+                            extra: {
+                                alert: {
+                                    source: name,
+                                    local,
+                                    ...(summary && summary !== reaction.send ? { summary } : {}),
+                                },
+                            },
                         }),
                     );
                     done.push('sent its message');

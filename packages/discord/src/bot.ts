@@ -332,7 +332,7 @@ export const makeBot = (token: string, api = DEFAULT_API, signal?: AbortSignal) 
                 throw new Error('Pick a text channel, announcement channel or thread in a server.');
             return str(value.name) ?? id;
         },
-        history: async (id: string, after?: string) => {
+        history: async (id: string, bot: string, after?: string) => {
             const page = await request(
                 'GET',
                 '/channels/' + id + '/messages?' + (after ? 'limit=100&after=' + after : 'limit=1'),
@@ -341,7 +341,11 @@ export const makeBot = (token: string, api = DEFAULT_API, signal?: AbortSignal) 
             return page
                 .flatMap((v) => {
                     const item = message(v);
-                    return item && item.channel_id === id && /^\d+$/.test(item.id) ? [item] : [];
+                    if (!item || item.channel_id !== id || !/^\d+$/.test(item.id)) return [];
+                    const mentioned = list(record(v)?.mentions).some(
+                        (entry) => record(entry)?.id === bot,
+                    );
+                    return [{ ...item, mentioned }];
                 })
                 .sort((a, b) =>
                     BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0,

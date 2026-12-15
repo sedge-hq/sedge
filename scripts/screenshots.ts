@@ -326,12 +326,14 @@ db.query(
     crypto.randomUUID(),
     'main',
     'message',
-    'Take an umbrella on the way out.',
+    'Take an umbrella.',
     'sent',
     alertAt,
     alertAt,
     alertAt,
-    JSON.stringify({ alert: { source: 'rain', local: true } }),
+    JSON.stringify({
+        alert: { source: 'rain', local: true, summary: 'Rain expected around 5 pm.' },
+    }),
 );
 const timer = db.prepare(
     'insert into timers (id, kind, thread, name, cron, prompt, cwd, status, next_run_at, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

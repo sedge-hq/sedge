@@ -51,6 +51,7 @@ export type InboxEntry = {
 };
 export type OutboxEntry = {
     alert?: string;
+    alertSummary?: string;
     attempts?: number;
     id: string;
     thread: string;

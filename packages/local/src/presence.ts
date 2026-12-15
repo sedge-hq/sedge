@@ -1,6 +1,8 @@
 import { defineSignal, field, type Happening, type Kit, type Plugin } from '@sedge-hq/kit';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { networkInterfaces } from 'node:os';
+import { advertised, instanceName, type Service, services } from './bonjour';
 import { type Run, run } from './run';
 
 /** A neighbour this machine knows the hardware address of, and whether it answered lately. */
@@ -46,6 +48,8 @@ export const neighbours = (printed: string): Array<Neighbour> =>
 
 export interface Machine {
     readonly run: Run;
+    readonly advertised?: typeof advertised;
+    readonly connected?: (ipv4: boolean) => boolean;
     readonly platform: NodeJS.Platform;
     /** A host name's address, or undefined. */
     readonly lookup: (host: string) => Promise<string | undefined>;
@@ -54,6 +58,10 @@ export interface Machine {
 const machine: Machine = {
     run,
     platform: process.platform,
+    connected: (ipv4) =>
+        Object.values(networkInterfaces()).some((addrs) =>
+            addrs?.some((a) => !a.internal && (!ipv4 || a.family === 'IPv4')),
+        ),
     lookup: (host) =>
         dnsLookup(host, { family: 4 }).then(
             (found) => found.address,
@@ -78,6 +86,7 @@ const table = async ({ run, platform }: Machine): Promise<Array<Neighbour>> => {
 };
 
 interface Settings {
+    readonly events?: 'Network device' | Service | undefined;
     readonly device?: string | undefined;
     readonly mac?: string | undefined;
     readonly name?: string | undefined;
@@ -117,19 +126,51 @@ export const look = async (
 const clock = (at: number) =>
     new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+function validate(s: Settings) {
+    if (s.events && s.events !== 'Network device') {
+        instanceName(s.device ?? '');
+        if (s.mac) throw new Error('For a Bonjour device use only its advertised name.');
+    } else {
+        if (!s.device?.trim() && !s.mac)
+            throw new Error('Give the device’s address or name, or its MAC.');
+        if (s.device && /^\s*-/.test(s.device)) throw new Error('Enter a device address or name.');
+        if (s.mac && MAC.exec(s.mac)?.[0] !== s.mac)
+            throw new Error('Enter all six parts of the MAC address.');
+    }
+}
+
 async function* watch(s: Settings, kit: Kit, m: Machine): AsyncGenerator<Happening> {
-    if (!s.device && !s.mac) throw new Error('Give the device’s address or name, or its MAC.');
+    const service = s.events && s.events !== 'Network device' ? s.events : undefined;
+    const identity = JSON.stringify([service, s.device, s.mac]);
+    const old = await kit.memo.get('device');
+    let changed = old !== identity;
+    let baseline = changed && (old !== undefined || !!service);
     const name = s.name ?? s.device ?? s.mac!;
-    const every = Math.max(s.seconds ?? 60, 0.01) * 1000;
+    const every = Math.max(s.seconds ?? 60, service ? 5 : 0.01) * 1000;
     const away = Math.max(s.away ?? 5, 0) * 60_000;
     while (!kit.signal.aborted) {
-        const found = await look(s, m);
+        // An offline computer cannot tell whether someone else left the network.
+        if (m.connected && !m.connected(!!service)) {
+            kit.status('Waiting for this computer to reconnect');
+            await kit.sleep(every);
+            continue;
+        }
+        const found: Awaited<ReturnType<typeof look>> = service
+            ? { here: await (m.advertised ?? advertised)(s.device!, service, kit.signal) }
+            : await look(s, m);
+        if (kit.signal.aborted) return;
+        if (!found.here && m.connected && !m.connected(!!service)) {
+            kit.status('Waiting for this computer to reconnect');
+            await kit.sleep(every);
+            continue;
+        }
         const at = Date.now();
-        const was = await kit.memo.get('here');
+        const was = baseline ? undefined : await kit.memo.get('here');
         const seen = Number((await kit.memo.get('seen')) ?? at);
         if (found.here) await kit.memo.set('seen', String(at));
         const details = {
             device: s.device ?? found.ip,
+            ...(service ? { service } : {}),
             name,
             ...(found.ip ? { ip: found.ip } : {}),
             ...(found.mac ? { mac: found.mac } : {}),
@@ -140,13 +181,17 @@ async function* watch(s: Settings, kit: Kit, m: Machine): AsyncGenerator<Happeni
         } else if (found.here && was === 'false') {
             await kit.memo.set('here', 'true');
             yield {
-                text: `${name} joined the network${found.ip ? ` (${found.ip})` : ''}.`,
+                text: service
+                    ? name + ' is available.'
+                    : `${name} joined the network${found.ip ? ` (${found.ip})` : ''}.`,
                 details: { event: 'joined', present: true, ...details },
             };
         } else if (!found.here && was === 'true' && at - seen >= away) {
             await kit.memo.set('here', 'false');
             yield {
-                text: `${name} left the network (last seen ${clock(seen)}).`,
+                text: service
+                    ? name + ' is no longer available.'
+                    : `${name} left the network (last seen ${clock(seen)}).`,
                 details: {
                     event: 'left',
                     present: false,
@@ -155,6 +200,11 @@ async function* watch(s: Settings, kit: Kit, m: Machine): AsyncGenerator<Happeni
                 },
             };
         }
+        if (changed) {
+            await kit.memo.set('device', identity);
+            changed = false;
+        }
+        baseline = false;
         const here = found.here || (was === 'true' && at - seen < away);
         kit.status(
             found.here
@@ -171,10 +221,18 @@ async function* watch(s: Settings, kit: Kit, m: Machine): AsyncGenerator<Happeni
 export const presence = (m: Machine): Plugin =>
     defineSignal({
         name: 'presence',
-        summary: 'a device (a phone, a laptop) joining or leaving the local network: who is home',
+        summary: 'a network device or a named Bonjour service becoming available or going away',
         settings: {
+            events: field.optional(
+                field.oneOf(
+                    ['Network device', ...(Object.keys(services) as Service[])],
+                    'Choose a network device by address, or a Bonjour device by its exact advertised name. The name is sent on this network.',
+                ),
+            ),
             device: field.optional(
-                field.text('The device’s address (192.168.1.20) or name (pixel.local).'),
+                field.text(
+                    'Enter a network address or host name, or the exact Bonjour name for a service.',
+                ),
             ),
             mac: field.optional(
                 field.text(
@@ -189,6 +247,7 @@ export const presence = (m: Machine): Plugin =>
                 ),
             ),
         },
+        validate,
         watch: (s, kit) => watch(s, kit, m),
     });
 

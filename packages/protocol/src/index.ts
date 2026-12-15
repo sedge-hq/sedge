@@ -434,6 +434,8 @@ export class OutboxEntry extends Schema.Class<OutboxEntry>('sedge/protocol/Outbo
     error: Schema.NullOr(Schema.String),
     /** The signal or workflow that sent this alert. Local delivery has status "local". */
     alert: Schema.optional(Schema.String),
+    /** Display-only event context. The delivered message is still exactly text. */
+    alertSummary: Schema.optional(Schema.String),
 }) {}
 
 /** A follow-up or schedule an agent set. */
