@@ -16,6 +16,7 @@ import { repositoryUrl, tagline } from '@/lib/shared';
 export const metadata: Metadata = {
     title: { absolute: 'sedge · An always-on assistant for your computer' },
     description: tagline.description,
+    alternates: { canonical: '/' },
 };
 
 function Install() {

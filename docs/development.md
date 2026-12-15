@@ -152,6 +152,11 @@ bun run preview   # the built site through the Worker
 
 Pushing to `main` deploys it: Cloudflare Workers Builds builds `apps/site` from the repository.
 
+The homepage and each manual page have a canonical URL. The build generates
+[the sitemap](https://sedge.sh/sitemap.xml) from those pages and advertises it in
+[robots.txt](https://sedge.sh/robots.txt). Add a manual page in `docs/` and it appears on the next
+deploy. Keep installer links, text exports, API endpoints and preview images out of the sitemap.
+
 ## Releases
 
 Every user-facing change has a changeset (`bun run changeset`). Merging to `main` opens or updates
