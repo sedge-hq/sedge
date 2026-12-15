@@ -1,0 +1,120 @@
+apps/desktop/src/builtin-providers.ts
+  s_67cd6580727af5::t_68fc5dd278c1e9 10,84,89
+  s_67cd6580727af5::t_08c4c979a78b11 85-88
+packages/core/src/account-words.ts
+  s_67cd6580727af5::t_68fc5dd278c1e9 47-50
+apps/cli/src/account-tools.test.ts
+  s_67cd6580727af5::t_11727d7823fb89 92,178-185
+  s_67cd6580727af5::t_08c4c979a78b11 97-116
+  s_67cd6580727af5::t_f8bfa17970e3f3 186
+apps/auth/src/worker.ts
+  s_67cd6580727af5::t_d4bd31ae5da8d0 24
+docs/accounts.md
+  s_67cd6580727af5::t_5fff9956d014de 60-65
+apps/auth/src/worker.test.ts
+  s_67cd6580727af5::t_d4bd31ae5da8d0 42,47,63-75,81-85,91-105,109-112
+  s_67cd6580727af5::t_08c4c979a78b11 76-80,86-90,107-108
+  s_67cd6580727af5::t_aa9192e827c34e 106
+  s_67cd6580727af5::t_0cf478c72691a6 113-114
+apps/desktop/test/builtin-providers.test.ts
+  s_67cd6580727af5::t_11727d7823fb89 94-97
+  s_67cd6580727af5::t_08c4c979a78b11 98-106
+packages/daemon/src/accounts.test.ts
+  s_67cd6580727af5::t_08c4c979a78b11 72-130,132-193
+apps/cli/src/account-tools.ts
+  s_67cd6580727af5::t_11727d7823fb89 307
+  s_67cd6580727af5::t_68fc5dd278c1e9 6-7,260,280-281
+  s_67cd6580727af5::t_08c4c979a78b11 261-263,320-322
+packages/daemon/src/connections.ts
+  s_67cd6580727af5::t_11727d7823fb89 379
+apps/desktop/src/accounts.tsx
+  s_67cd6580727af5::t_68fc5dd278c1e9 11-12,477,492
+  s_67cd6580727af5::t_08c4c979a78b11 494-495,798-803,808-810
+apps/desktop/src/connect-words.ts
+  s_67cd6580727af5::t_6003b4e976e2da 63-70,72,74
+apps/desktop/test/connect-words.test.ts
+  s_67cd6580727af5::t_6003b4e976e2da 8,53-61,63-67
+  s_67cd6580727af5::t_aada1413ccb4bb 62
+apps/desktop/scripts/screenshots.ts
+  s_67cd6580727af5::t_0a5a9cd7d49380 231,512-514,516
+  s_67cd6580727af5::t_769ae994bfd22c 515,517
+apps/desktop/src/store.ts
+  s_67cd6580727af5::t_68fc5dd278c1e9 128
+packages/daemon/src/accounts.ts
+  s_67cd6580727af5::t_68fc5dd278c1e9 28,62-68,152,205,241,255
+docs/configuration.md
+  s_67cd6580727af5::t_5fff9956d014de 221
+  s_67cd6580727af5::t_3ccf08e58fb703 209-220,222-227
+docs/privacy.md
+  s_67cd6580727af5::t_5fff9956d014de 42-48
+.changeset/ripe-badgers-sell.md
+  s_67cd6580727af5::t_6003b4e976e2da 17
+apps/desktop/src/oauth-words.ts
+  s_67cd6580727af5::t_68fc5dd278c1e9 6
+packages/oauth/src/flow.ts
+  s_67cd6580727af5::t_08c4c979a78b11 41-44,46-48,52-55,57,190-195
+  s_67cd6580727af5::t_68fc5dd278c1e9 29,33-36,38,40,45,56,59,77,202,426,428-429
+packages/protocol/src/index.ts
+  s_67cd6580727af5::t_68fc5dd278c1e9 127,178,1586
+apps/auth/src/google.ts
+  s_67cd6580727af5::t_08c4c979a78b11 162-166
+  s_67cd6580727af5::t_d4bd31ae5da8d0 6-7,13-15,20,76,113-114,139-155,167
+docs/development.md
+  s_67cd6580727af5::t_5fff9956d014de 202-210
+apps/site/docs-pages.test.ts
+  s_67cd6580727af5::t_c11fa1ee8d0745 11-15,19-23
+  s_67cd6580727af5::t_60ac219c65806d 16-18
+packages/core/src/config.ts
+  s_67cd6580727af5::t_08c4c979a78b11 218
+apps/desktop/src/screens/connect-form.tsx
+  s_67cd6580727af5::t_6003b4e976e2da 18,267-268,289-292,304,308,330-331,497
+docs/channels-and-signals.md
+  s_67cd6580727af5::t_2d04bd86151163 496-497
+  s_67cd6580727af5::t_6003b4e976e2da 487-490
+apps/desktop/assets/docs/dash-agents.svg
+  s_67cd6580727af5::t_15621bb53ca2fc 12
+apps/desktop/assets/docs/dash-inbox.svg
+  s_67cd6580727af5::t_237cf8e43fabb2 12,27,32,38,43,48,53,65
+apps/desktop/assets/docs/dash-logs.svg
+  s_67cd6580727af5::t_376e6955d91f92 12,29,33,37,42
+apps/desktop/assets/docs/dash-memory.svg
+  s_67cd6580727af5::t_9bbca1510fd4ec 12
+apps/desktop/assets/docs/dash-outbox.svg
+  s_67cd6580727af5::t_23b20f86cfd034 12,28,32,37,41,50
+apps/desktop/assets/docs/dash-runs.svg
+  s_67cd6580727af5::t_8176f752889412 12,28,34,40,46,52,60
+apps/desktop/assets/docs/tui-sedge-inbox.svg
+  s_67cd6580727af5::t_0345b1a92a3833 35,40,45,50,55,60
+apps/desktop/src/docs-images.gen.ts
+  s_67cd6580727af5::t_2a4969dc0ba893 35-49,86-100
+docs/screenshots/dash-agents.svg
+  s_67cd6580727af5::t_9ff7a62869e6d0 12
+docs/screenshots/dash-inbox.svg
+  s_67cd6580727af5::t_6c014215d26cd7 12,27,32,38,43,48,53,65
+docs/screenshots/dash-logs.svg
+  s_67cd6580727af5::t_3ea37b399ccb72 12,29,33,37,42
+docs/screenshots/dash-memory.svg
+  s_67cd6580727af5::t_c86c47cfafc2be 12
+docs/screenshots/dash-outbox.svg
+  s_67cd6580727af5::t_174ae2054bf04c 12,28,32,37,41,50
+docs/screenshots/dash-runs.svg
+  s_67cd6580727af5::t_21f89fabb63fe7 12,28,34,40,46,52,60
+docs/screenshots/tui-sedge-inbox.svg
+  s_67cd6580727af5::t_f229957333548b 35,40,45,50,55,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "edc216948a0e4a93f1b2bd0a232e780423f69244",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
