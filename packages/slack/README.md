@@ -45,7 +45,9 @@ Choose `slack-channel` and paste a channel link or ID in `channel` for new top-l
 For replies to one message, paste the Slack message link instead. Add your bot to that channel
 and use a bot token with `channels:history` or `groups:history`. It checks one page of
 history a minute, skips posts on the initial read and catches up after a restart.
-Choose `bots` to include other bots’ posts.
+Set `includeReplies` to `true` to watch replies to the 15 most recent posts too. Sedge
+checks only changed threads, a minute apart. Older posts fall out of this window as new
+ones arrive. A message link always watches just its thread. Choose `bots` to include other bots’ posts.
 
 To follow mentions of your bot, choose **App mentions** under `slack-activity`. Subscribe to
 [`app_mention`](https://docs.slack.dev/reference/events/app_mention/) with `app_mentions:read`.

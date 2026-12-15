@@ -309,12 +309,12 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
         package: 'slack',
         type: 'signal',
         name: 'slack-channel',
-        summary: 'new top-level posts in a Slack channel or replies to one message',
+        summary: 'new posts in a Slack channel, recent replies or one thread',
         title: 'Slack channel',
         category: 'Team chat',
-        line: 'Follow a channel or a single thread from its Slack link.',
+        line: 'Follow channel posts, recent replies or a single thread.',
         keywords:
-            'public private chat room messages announcements workspace link thread replies catch up',
+            'public private chat room messages announcements workspace link thread threads replies catch up missed responses',
         example: 'Tell me when a post asks for my input.',
     },
     {
@@ -790,6 +790,15 @@ export function setupFields<F extends FormField>(
     settings: Record<string, unknown>,
 ): readonly F[] {
     if (
+        kind.name === 'slack-channel' &&
+        kind.origin === '@sedge-hq/slack' &&
+        typeof settings.channel === 'string' &&
+        /\/archives\/[CG][A-Z0-9]+\/p\d{15,16}(?:[/?]|$)/.test(settings.channel.trim())
+    ) {
+        // A Slack message link already selects a single thread.
+        return kind.fields.filter((f) => f.name !== 'includeReplies');
+    }
+    if (
         kind.name === 'slack-activity' &&
         kind.origin === '@sedge-hq/slack' &&
         settings.events &&
@@ -853,6 +862,7 @@ export function mainSetting(kind: string, field: FormField, events?: unknown) {
             : ['events', 'apps', 'network', 'volumes'],
         stream: ['outages'],
         uptime: ['events'],
+        'slack-channel': ['includeReplies'],
         'slack-activity': ['events', 'command'],
         'telegram-posts': ['contains', 'edits'],
         weather: ['condition', 'threshold', 'hours'],

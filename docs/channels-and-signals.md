@@ -362,7 +362,7 @@ haven't installed yet.
 | Live stream          | `stream`             | Follow live events from a feed or home server.              | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
 | Webhook              | `webhook`            | Receive notifications sent to a local web address.          | [`local`](https://github.com/sedge-hq/sedge/blob/main/packages/local)       |
 | Telegram posts       | `telegram-posts`     | Watch a Telegram group or channel for new posts.            | [`telegram`](https://github.com/sedge-hq/sedge/blob/main/packages/telegram) |
-| Slack channel        | `slack-channel`      | Watch a Slack channel or follow one thread from its link.   | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
+| Slack channel        | `slack-channel`      | Follow channel posts, recent replies or a single thread.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
 | Slack activity       | `slack-activity`     | Follow app mentions, replies, reactions, pins and edits.    | [`slack`](https://github.com/sedge-hq/sedge/blob/main/packages/slack)       |
 | Discord channel      | `discord-channel`    | Follow new messages in a server’s text channel.             | [`discord`](https://github.com/sedge-hq/sedge/blob/main/packages/discord)   |
 | Matrix room          | `matrix-room`        | Watch new messages in an unencrypted room.                  | [`web`](https://github.com/sedge-hq/sedge/blob/main/packages/web)           |
@@ -808,12 +808,15 @@ bot (or you) are in.
 
 Invite your bot to the channel, then copy the channel link or its ID from **About** in Slack.
 
-- **Slack channel** follows new top-level posts. To follow just one conversation,
-  copy a link to a message or reply in Slack and paste it into **Channel or thread**.
-  sedge skips existing messages on the first check. After a restart it catches up on
-  replies in that thread, oldest first. It checks one page per minute with a bot token
-  and the channel history permission (`channels:history` or `groups:history`). The
-  bot needs access to the selected [channel](https://docs.slack.dev/reference/methods/conversations.history/)
+- **Slack channel** follows new posts. Turn on **Include replies** to also follow
+  replies to the 15 most recent posts. Older threads leave the watch as new posts arrive.
+  For a conversation you want to keep following, paste a message or reply link in
+  **Channel or thread**. That follows only that thread, even after it leaves the recent list.
+  On the first check, sedge skips existing posts and replies. After a restart it catches up
+  on changes in the threads it still follows. It checks changed threads one at a time,
+  a minute apart. Use a bot token with the channel history permission
+  (`channels:history` or `groups:history`). The bot needs access to the selected
+  [channel](https://docs.slack.dev/reference/methods/conversations.history/)
   or [thread](https://docs.slack.dev/reference/methods/conversations.replies/).
 - **Slack activity** uses Socket Mode and the app-level token. Select which events to
   receive, and enable their bot event subscriptions and permissions in Slack.

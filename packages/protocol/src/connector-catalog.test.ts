@@ -4,12 +4,29 @@ import {
     connectorList,
     connectorTopic,
     connectorValue,
+    mainSetting,
     searchConnectors,
+    setupFields,
     suggestedSettings,
 } from './connector-catalog';
 import { findPackages, packageSpec } from './setup-words';
 
 describe('connector discovery', () => {
+    it('offers recent replies on Slack channels and hides the option for a specific thread', () => {
+        const reply = { name: 'includeReplies', optional: true, secret: false };
+        const watch = { name: 'slack-channel', origin: '@sedge-hq/slack', fields: [reply] };
+        expect(connectorTopic('missed Slack replies')?.name).toBe(watch.name);
+        expect(mainSetting(watch.name, reply)).toBe(true);
+        const channel = 'https://example.slack.com/archives/C123';
+        expect(setupFields(watch, { channel })).toEqual([reply]);
+        expect(setupFields(watch, { channel: channel + '/p1746538383000004' })).toEqual([]);
+        expect(
+            setupFields(watch, {
+                channel: channel + '/p1746538383000004?thread_ts=1746538383.000002&cid=C123',
+            }),
+        ).toEqual([]);
+    });
+
     it('keeps general help searches out of the connector directory', () => {
         for (const q of [
             'apps',

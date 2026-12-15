@@ -2,16 +2,166 @@ import { expect, it } from 'vitest';
 import { testHost } from '../../kit/test-host';
 import { channelSignal } from './channel';
 
+const runOnce =
+    (h: ReturnType<typeof testHost>, api: string, includeReplies = false) =>
+    async () => {
+        const count = h.statuses.length;
+        const live = channelSignal(api).start(
+            { channel: 'C123', botToken: 'sample', includeReplies },
+            h.host,
+        );
+        try {
+            await h.until(
+                () => h.statuses.length > count && !!h.statuses.at(-1)?.startsWith('Watching'),
+            );
+        } finally {
+            await live.stop();
+        }
+    };
+
+it('catches up on changed threads without replaying old replies or reading every thread', async () => {
+    const h = testHost();
+    const first = { ts: '1.001', text: 'first', latest_reply: '1.002' };
+    const second = { ts: '2.001', text: 'second', latest_reply: '2.002' };
+    const posts = [second, first];
+    const reads: string[][] = [];
+    const server = Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch(req) {
+            const { pathname, searchParams: q } = new URL(req.url);
+            if (q.get('channel') !== 'C123' || q.get('limit') !== '15')
+                return new Response(null, { status: 400 });
+            if (pathname === '/conversations.history')
+                return Response.json({
+                    ok: true,
+                    messages: posts.filter((p) => Number(p.ts) > Number(q.get('oldest'))),
+                });
+            const id = q.get('ts')!;
+            const parent = posts.find((p) => p.ts === id)!;
+            reads.push([id, q.get('oldest')!]);
+            const reply = { ts: parent.latest_reply, thread_ts: id, user: 'U1', text: 'a reply' };
+            return Response.json({
+                ok: true,
+                messages: [
+                    parent,
+                    { ...reply, ts: id.slice(0, 1) + '.002', text: 'old' },
+                    { ...reply, ts: '3.002', thread_ts: 'other', text: 'unrelated' },
+                    { ...reply, ts: '3.003', text: 'pair join-once' },
+                    { ...reply, ts: '3.004', bot_id: 'B1' },
+                    reply,
+                    reply,
+                ],
+            });
+        },
+    });
+    const check = runOnce(h, server.url.origin, true);
+    try {
+        await check();
+        expect(h.events).toEqual([]);
+        expect(reads).toEqual([]);
+        // An old parent can get a reply without any new post.
+        first.latest_reply = '3.005';
+        await check();
+        second.latest_reply = '4.002';
+        posts.unshift({ ts: '4.001', text: 'new post', latest_reply: '' });
+        await check();
+        await check();
+        expect(reads).toEqual([
+            ['1.001', '1.002'],
+            ['2.001', '2.002'],
+        ]);
+        expect(h.events).toMatchObject([
+            { key: '3.005', details: { thread: first.ts, channel: 'C123', text: 'a reply' } },
+            { key: '4.001', details: { text: 'new post' } },
+            { key: '4.002', details: { thread: second.ts, channel: 'C123', text: 'a reply' } },
+        ]);
+        expect(h.claims).toEqual([]);
+        expect(h.messages).toEqual([]);
+    } finally {
+        await server.stop(true);
+    }
+});
+
+it('keeps a bounded window and follows replies to a new post even when both arrived offline', async () => {
+    const h = testHost();
+    const posts = Array.from({ length: 15 }, (_, i) => ({
+        ts: String(15 - i),
+        text: 'initial',
+        latest_reply: '',
+    }));
+    const server = Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch(req) {
+            const { pathname, searchParams: q } = new URL(req.url);
+            if (pathname === '/conversations.history')
+                return Response.json({ ok: true, messages: posts.slice(0, 15), has_more: true });
+            if (q.get('ts') !== '16' || q.get('oldest') !== '16')
+                return new Response(null, { status: 400 });
+            return Response.json({
+                ok: true,
+                messages: [{ ts: '17', thread_ts: '16', text: 'new reply' }],
+            });
+        },
+    });
+    const check = runOnce(h, server.url.origin, true);
+    try {
+        await check();
+        posts.unshift({ ts: '16', text: 'new post', latest_reply: '17' });
+        await check();
+        // Removing that post brings an older one into view. Its history stays quiet.
+        posts.shift();
+        posts.at(-1)!.latest_reply = '18';
+        await check();
+        expect(h.events).toMatchObject([
+            { key: '16', details: { text: 'new post' } },
+            { key: '17', details: { text: 'new reply', thread: '16' } },
+        ]);
+    } finally {
+        await server.stop(true);
+    }
+});
+
+it('delivers new channel posts even if an updated thread disappears during catch-up', async () => {
+    const h = testHost();
+    const parent = { ts: '1.001', text: 'first', latest_reply: '1.002' };
+    const posts = [parent];
+    const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch(req) {
+            if (new URL(req.url).pathname === '/conversations.history')
+                return Response.json({ ok: true, messages: posts });
+            return Response.json({ ok: false, error: 'thread_not_found' });
+        },
+    });
+    try {
+        const check = runOnce(h, server.url.origin, true);
+        await check();
+        parent.latest_reply = '1.003';
+        posts.unshift({ ts: '2.001', text: 'still here', latest_reply: '' });
+        await check();
+        posts.pop();
+        await check();
+        expect(h.events).toMatchObject([{ key: '2.001', details: { text: 'still here' } }]);
+    } finally {
+        await server.stop(true);
+    }
+});
+
 it('learns existing Slack history, then hands over only new posts, oldest first, including after a restart', async () => {
     const h = testHost();
-    const rows: { ts: string; text: string; bot_id?: string }[] = [
+    const rows: { ts: string; text: string; bot_id?: string; latest_reply?: string }[] = [
         { ts: '1.001', text: 'yesterday' },
     ];
     const server = Bun.serve({
         port: 0,
+        hostname: '127.0.0.1',
         fetch(req) {
             const url = new URL(req.url);
             if (
+                url.pathname !== '/conversations.history' ||
                 url.searchParams.get('channel') !== 'C123' ||
                 req.headers.get('authorization') !== 'Bearer sample'
             )
@@ -23,25 +173,12 @@ it('learns existing Slack history, then hands over only new posts, oldest first,
             });
         },
     });
-    const check = async () => {
-        const count = h.statuses.length;
-        const live = channelSignal(server.url.origin).start(
-            { channel: 'C123', botToken: 'sample' },
-            h.host,
-        );
-        try {
-            await h.until(
-                () => h.statuses.length > count && !!h.statuses.at(-1)?.startsWith('Watching'),
-            );
-        } finally {
-            await live.stop();
-        }
-    };
+    const check = runOnce(h, server.url.origin);
     try {
         await check();
         expect(h.events).toEqual([]);
         rows.unshift(
-            { ts: '3.002', text: 'evening' },
+            { ts: '3.002', text: 'evening', latest_reply: '4.000' },
             { ts: '3.001', text: 'bot', bot_id: 'b' },
             { ts: '3.000', text: 'pair join-once' },
             { ts: '2.500', text: 'morning' },
