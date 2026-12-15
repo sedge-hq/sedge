@@ -58,8 +58,9 @@ without a terminal, and it prints the lines to add instead. Installed with npm, 
 sedge
 ```
 
-This opens a chat in your terminal and starts the background service. On a fresh install, press
-**Enter** to start setup. You can also type `/sedge setup` at any time.
+This opens a chat in your terminal and starts the background service. If you see **Choose a model
+to start**, press **Enter** in the empty message box to begin setup. You can also type
+`/sedge setup` at any time.
 
 1. **Choose a model.** Sign in with an account, enter an API key privately or select a connected
    model. If sedge finds a suitable local option, you can download it here. Open `/local-models`

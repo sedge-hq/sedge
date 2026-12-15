@@ -2,7 +2,7 @@ import type { SedgePaths } from '@sedge-hq/core';
 import { startDaemon } from '@sedge-hq/daemon';
 import { Effect } from 'effect';
 import { isListening } from './client';
-import { sedgeExtension, sedgeHeader } from './extension';
+import { sedgeExtension, sedgeHeader, setupFooter } from './extension';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SetupActions } from './first-run';
@@ -48,7 +48,7 @@ export const runSedgeTui = async (paths: SedgePaths, args: Array<string>) => {
         }
     };
     const actions: SetupActions = {};
-    installEarlyHeader(InteractiveMode.prototype);
+    installStartupUI(InteractiveMode.prototype);
     connectSetup(InteractiveMode.prototype, actions);
     await main(args, { extensionFactories: [sedgeExtension(paths, actions)] });
     // pi returns once its session ends, but MCP connections, HTTP agents and the daemon client
@@ -68,13 +68,15 @@ const skipPiVersionCheck = () => {
     process.env.PI_SKIP_VERSION_CHECK = '1';
 };
 
-/**
- * Sets Sedge's header from inside pi's startup, right after pi's own header would have been built.
- * Both methods are pi internals, so this checks they exist; if a pi release renames them, the
- * extension still sets the header at session_start, just later.
- */
-const installEarlyHeader = (proto: object) => {
+/** pi draws before loading extensions. Use the setup footer from the first frame,
+ * and add our header once pi has built its own. If these hooks change, the
+ * extension still installs both at session_start. */
+const installStartupUI = (proto: object) => {
     const target = proto as {
+        init?: () => Promise<void>;
+        isInitialized?: boolean;
+        session?: { model?: { id: string } };
+        setExtensionFooter?: (factory: typeof setupFooter) => void;
         options?: {
             modelFallbackMessage?: string;
             startupDiagnostics?: Array<{ type: string; message?: string }>;
@@ -82,6 +84,16 @@ const installEarlyHeader = (proto: object) => {
         setupKeyHandlers?: (...args: Array<unknown>) => unknown;
         setExtensionHeader?: (factory: typeof sedgeHeader) => void;
     };
+    const init = target.init;
+    if (typeof init === 'function' && typeof target.setExtensionFooter === 'function') {
+        target.init = function (this: typeof target) {
+            const model = this.session?.model;
+            if (!this.isInitialized && (!model || model.id === 'unknown')) {
+                this.setExtensionFooter?.(setupFooter);
+            }
+            return init.call(this);
+        };
+    }
     const original = target.setupKeyHandlers;
     if (typeof original !== 'function' || typeof target.setExtensionHeader !== 'function') return;
     target.setupKeyHandlers = function (this: typeof target, ...args: Array<unknown>) {

@@ -95,6 +95,20 @@ const header = (setup?: Welcome, local?: string) => (_tui: unknown, theme: Theme
 });
 export const sedgeHeader = header();
 
+/** Both the first frame and the running extension use this until a model is available. */
+export const setupFooter: NonNullable<Parameters<ExtensionContext['ui']['setFooter']>[0]> = (
+    _tui,
+    theme,
+    data,
+) => ({
+    render(width) {
+        const statuses = [...data.getExtensionStatuses().values()];
+        const text = ['Choose a model to start', ...statuses].join('  ·  ');
+        return [truncateToWidth(theme.fg('muted', text), width)];
+    },
+    invalidate() {},
+});
+
 interface CompletionDetails {
     readonly source: string;
     readonly prompt: string;
@@ -264,26 +278,9 @@ export const sedgeExtension = (
             local = undefined;
             const setup = !ctx.model || ctx.model.id === 'unknown';
             pending = setup ? (actions.open ? 'start' : 'command') : undefined;
+            if (setup) ctx.ui.setFooter(setupFooter);
             ctx.ui.setHeader(header(pending));
-            if (setup) {
-                // pi's usual footer would say "0.0%/0" and "unknown" before sign-in.
-                ctx.ui.setFooter((_tui, theme, data) => ({
-                    render(width) {
-                        const statuses = [...data.getExtensionStatuses().values()];
-                        return [
-                            truncateToWidth(
-                                theme.fg(
-                                    'muted',
-                                    ['Choose a model to start', ...statuses].join('  ·  '),
-                                ),
-                                width,
-                            ),
-                        ];
-                    },
-                    invalidate() {},
-                }));
-                void firstModel(ctx, revision);
-            }
+            if (setup) void firstModel(ctx, revision);
             actions.submit = (text) => {
                 if (!pending || !ctx.isIdle() || /^[!/]/.test(text.trimStart())) return false;
                 if (text.trim()) {
