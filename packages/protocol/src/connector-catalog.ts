@@ -590,7 +590,9 @@ export const OFFICIAL_KINDS: OfficialKind[] = [
 
 export const officialKind = (name: string) => OFFICIAL_KINDS.find((k) => k.name === name);
 
+const watchWords = new Set(['watch', 'monitor', 'track', 'listen', 'listening', 'follow', 'read']);
 const fillers = new Set([
+    ...watchWords,
     'a',
     'to',
     'an',
@@ -607,8 +609,6 @@ const fillers = new Set([
     'and',
     'for',
     'when',
-    'watch',
-    'monitor',
     'notify',
     'alert',
     'tell',
@@ -616,7 +616,6 @@ const fillers = new Set([
     'with',
     'send',
     'new',
-    'track',
     'it',
     'let',
     'know',
@@ -624,8 +623,8 @@ const fillers = new Set([
     'from',
     'show',
     'please',
-    'listening',
     'about',
+    'via',
 ]);
 const words = (text: string) =>
     text
@@ -649,6 +648,8 @@ function indexed(k: OfficialKind) {
         }
         const text = [
             ...title,
+            ...(k.type === 'channel' ? ['chat', 'talk'] : []),
+            ...(k.category === 'Team chat' ? ['messages', 'posts'] : []),
             ...words([...events.keys()].join(' ')),
             ...words(
                 [k.package, k.type + 's', k.category, k.line, k.keywords, k.summary].join(' '),
@@ -691,6 +692,12 @@ export function searchConnectors(query: string, type?: OfficialKind['type']) {
     const tokens = words(exact);
     if (!tokens.length) return all;
     const terms = task(tokens);
+    // A service can offer both a private chat and a watch. Keep both discoverable,
+    // but put the watch first for "monitor Slack" or "new messages in Discord".
+    const watching =
+        tokens.some((t) => watchWords.has(t)) ||
+        (terms.length > 1 && terms.some((t) => t === 'channel' || t === 'channels')) ||
+        (tokens.includes('new') && terms.some((t) => t === 'message' || t === 'messages'));
     const matches = (fields: string[]) =>
         (terms.length ? terms : tokens).every((t) => {
             const stem = t.length > 4 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t;
@@ -700,13 +707,9 @@ export function searchConnectors(query: string, type?: OfficialKind['type']) {
         .flatMap((k) => {
             const entry = indexed(k);
             if (!matches(entry.text)) return [];
-            const rank =
-                k.name === exact || k.title.toLowerCase() === exact
-                    ? 0
-                    : eventFor(k, terms) || matches(entry.title)
-                      ? 1
-                      : 2;
-            return [{ k, rank }];
+            if (k.name === exact || k.title.toLowerCase() === exact) return [{ k, rank: 0 }];
+            if (watching && k.type === 'channel') return [{ k, rank: 3 }];
+            return [{ k, rank: eventFor(k, terms) || matches(entry.title) ? 1 : 2 }];
         })
         .sort((a, b) => a.rank - b.rank)
         .map((row) => row.k);
@@ -715,15 +718,13 @@ export function searchConnectors(query: string, type?: OfficialKind['type']) {
 /** Keep the terminal useful offline, including the short name that installs each result. */
 export function connectorList(query = '', type?: OfficialKind['type']) {
     const list = searchConnectors(query, type);
-    return (['channel', 'signal'] as const)
-        .flatMap((group) => {
+    return [...new Set(list.map((k) => k.type))]
+        .map((group) => {
             const entries = list.filter((k) => k.type === group);
-            if (!entries.length) return [];
-            return [
-                (group === 'channel' ? 'Channels' : 'Signals') +
-                    '\n' +
-                    entries.map((k) => '  ' + k.name.padEnd(20) + ' ' + k.line).join('\n'),
-            ];
+            const heading = group === 'channel' ? 'Channels' : 'Signals';
+            return [heading, ...entries.map((k) => '  ' + k.name.padEnd(20) + ' ' + k.line)].join(
+                '\n',
+            );
         })
         .join('\n\n');
 }

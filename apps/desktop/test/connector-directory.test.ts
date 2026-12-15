@@ -38,6 +38,18 @@ it('matches each signal and channel individually, even inside one shared package
     ).toEqual(['weather', 'feed', 'matrix-room']);
     expect(sectionsFor(items, 'Channels', '', 'All', 'Set up')).toHaveLength(0);
 });
+it('puts the best matching connector first across channels and signals', () => {
+    const results = (query: string) =>
+        sectionsFor(listed, 'All', query, 'All', 'All states').flatMap((s) =>
+            s.items.map((item) => item.id),
+        );
+    for (const kind of OFFICIAL_KINDS) expect(results(kind.name)[0]).toBe(kind.name);
+    expect(results('watch a Discord channel')[0]).toBe('discord-channel');
+    expect(results('Discord')[0]).toBe('discord');
+    expect(results('Discord')).toContain('discord-channel');
+    expect(results('watch Slack')[0]).toBe('slack-channel');
+    expect(results('chat on Slack')[0]).toBe('slack');
+});
 it('keeps partial matches in a word like profile out of file searches', () => {
     const signals = (query: string) =>
         sectionsFor(listed, 'Signals', query, 'All', 'All states').flatMap((s) =>
