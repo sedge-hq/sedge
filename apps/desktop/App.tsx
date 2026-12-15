@@ -130,7 +130,7 @@ import { devClickIn, devProbe, watchPages } from './src/app-view';
 import {
     loadWorkflows,
     openWorkflow,
-    pane as workflowPane,
+    showWorkflowPane,
     workflowNames,
     workflowOf,
     Workflows,
@@ -1117,7 +1117,7 @@ async function devCommand() {
     }
     if (cmd.workflow)
         (screen.set('workflows'), openWorkflow(cmd.workflow, undefined, cmd.workflowNode));
-    if (cmd.workflowPane) workflowPane.set(cmd.workflowPane);
+    if (cmd.workflowPane) showWorkflowPane(cmd.workflowPane);
     if (cmd.skillSearch !== undefined)
         (connectorsTab.set('Skills'), screen.set('connectors'), searchSkills(cmd.skillSearch));
     if (cmd.skillPreview !== undefined)

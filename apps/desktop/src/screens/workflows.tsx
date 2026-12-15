@@ -124,6 +124,12 @@ const pan = signal<Point>({ x: 0, y: 0 });
 const scale = signal(1);
 /** The canvas's size on screen, for zooming to fit. */
 const view = signal({ width: 800, height: 600 });
+// A fitted graph tracks the available space until the user positions it by hand.
+let followSize = true;
+const moveView = (to: Point) => {
+    followSize = false;
+    pan.set(to);
+};
 const ZOOM = { min: MIN_ZOOM, max: 1.8 };
 const clampZoom = (k: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, k));
 
@@ -133,13 +139,14 @@ const zoomTo = (k: number, at: Point = { x: view().width / 2, y: view().height /
     const p = pan();
     const point = { x: at.x / scale() - p.x, y: at.y / scale() - p.y };
     scale.set(next);
-    pan.set({ x: at.x / next - point.x, y: at.y / next - point.y });
+    moveView({ x: at.x / next - point.x, y: at.y / next - point.y });
 };
 
 /** Zooms and pans so every step shows, at most as is. */
 const fit = () => {
     const w = draft();
     if (!w) return;
+    followSize = true;
     const fitted = fittedView(w, view(), z);
     scale.set(fitted.scale);
     pan.set(fitted.pan);
@@ -155,7 +162,19 @@ const drawingIn = signal<{ to: string; from: Point } | null>(null);
 const runs = signal<Run[]>([]);
 const litRun = signal<string | null>(null);
 /** What the right shows: the selected step, the runs, or the chat with sedge. */
-export const pane = signal<'step' | 'runs' | 'chat'>('runs');
+type Pane = 'step' | 'runs' | 'chat';
+const pane = signal<Pane>('runs');
+// Small windows use the same editor, one view at a time. Keep selection separate
+// from navigation so dragging a step never takes the canvas away mid-drag.
+const showingPanel = signal(false);
+export function showWorkflowPane(tab: Pane | 'canvas') {
+    showingPanel.set(tab !== 'canvas');
+    if (tab !== 'canvas') pane.set(tab);
+}
+function editStep(id: string) {
+    selected.set(id);
+    showWorkflowPane('step');
+}
 /** sedge saved the open workflow while you had changes of your own: yours stay until you take its. */
 const theirs = signal<Workflow | null>(null);
 /** What sharing last did: where a file went, or what was opened. */
@@ -196,6 +215,8 @@ export function openWorkflow(name: string, workflow?: Workflow, node?: string) {
     draft.set(workflow ?? saved ?? null);
     dirty.set(!!workflow);
     selected.set(node ?? null);
+    showingPanel.set(!!node);
+    followSize = true;
     litRun.set(null);
     problem.set('');
     setTimeout(fit, 50);
@@ -324,7 +345,7 @@ async function testRun() {
             details,
         });
         testing.set(null);
-        pane.set('runs');
+        showWorkflowPane('runs');
         selected.set(null);
         setTimeout(() => void loadRuns(), 800);
     } catch (e) {
@@ -412,6 +433,7 @@ async function runNow() {
             name,
             text: `Run by hand from the app, ${new Date().toLocaleTimeString()}`,
         });
+        showWorkflowPane('runs');
         selected.set(null);
         setTimeout(() => void loadRuns(), 800);
     } catch (e) {
@@ -567,12 +589,14 @@ function NodeCard(props: { id: string }) {
             from = at();
             selected.set(props.id);
         },
-        move: (dx, dy) =>
+        move: (dx, dy) => {
+            followSize = false;
             changeNode(props.id, {
                 ...node(),
                 x: Math.round(from.x + dx / scale()),
                 y: Math.round(from.y + dy / scale()),
-            }),
+            });
+        },
     });
     const lit = () => litSteps().get(props.id);
     const isSelected = () => selected() === props.id;
@@ -610,7 +634,7 @@ function NodeCard(props: { id: string }) {
             testID={`step:${props.id}`}
             // Anywhere on it but an output moves it (an output's drag is its own).
             {...move.panHandlers}
-            onPress={() => selected.set(props.id)}
+            onPress={() => editStep(props.id)}
         >
             {/* Its input: where wires come in (a Start has none). Filled while a wire is over it. */}
             <If when={node().type !== 'start'}>
@@ -815,19 +839,26 @@ export function Board() {
     let from: Point = { x: 0, y: 0 };
     const ground = holding({
         grant: () => (from = pan()),
-        move: (dx, dy) => pan.set({ x: from.x + dx / scale(), y: from.y + dy / scale() }),
+        move: (dx, dy) => moveView({ x: from.x + dx / scale(), y: from.y + dy / scale() }),
         // A click on empty space, not a drag: nothing selected.
         release: (dx, dy) => Math.hypot(dx, dy) < 4 && selected.set(null),
     });
     return (
         <View
             {...ground.panHandlers}
-            onLayout={(e) => view.set({ width: e.bounds.size.width, height: e.bounds.size.height })}
+            testID="workflow-board"
+            onLayout={(e) => {
+                const { width, height } = e.bounds.size;
+                if (!width || !height || (width === view().width && height === view().height))
+                    return;
+                view.set({ width, height });
+                if (followSize) fit();
+            }}
             onWheel={(e) =>
                 // ⌘ or Ctrl with the wheel zooms (some systems send a touchpad pinch so); else it pans.
                 e.modifiers.platform || e.modifiers.control
                     ? zoomTo(scale() * (1 - e.delta.y / 300), e.position)
-                    : pan.set({
+                    : moveView({
                           x: pan().x - e.delta.x / scale(),
                           y: pan().y - e.delta.y / scale(),
                       })
@@ -889,8 +920,8 @@ const addStep = (type: NodeType, at: Point) => {
     const id = newId(w, type);
     const node = freshNode(type, at);
     change({ ...w, nodes: { ...w.nodes, [id]: node } });
-    pan.set(revealStep(boxOf(node, at, z), view(), pan(), scale(), z));
-    selected.set(id);
+    moveView(revealStep(boxOf(node, at, z), view(), pan(), scale(), z));
+    editStep(id);
     return id;
 };
 
@@ -927,7 +958,7 @@ const nodeMenu = (id: string): MenuItem[] => {
     const node = w.nodes[id]!;
     const at = placesOf(w, z)[id]!;
     return [
-        { label: 'Edit', onSelect: () => selected.set(id) },
+        { label: 'Edit', onSelect: () => editStep(id) },
         {
             label: 'Duplicate',
             onSelect: () => {
@@ -936,7 +967,7 @@ const nodeMenu = (id: string): MenuItem[] => {
                     ...w,
                     nodes: { ...w.nodes, [copy]: { ...node, x: at.x + 30, y: at.y + 30 } },
                 });
-                selected.set(copy);
+                editStep(copy);
             },
         },
         {
@@ -2168,8 +2199,6 @@ export function Workflows() {
         const waiting = open() && !draft() ? list()?.find((w) => w.name === open()) : undefined;
         if (waiting) (draft.set(waiting.workflow), void loadRuns());
     });
-    const info = () => list()?.find((w) => w.name === open());
-    const enabled = () => draft()?.enabled !== false;
     return (
         <View
             style={{ flex: 1 }}
@@ -2262,25 +2291,170 @@ export function Workflows() {
                         </View>
                     }
                 >
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                        <View
-                            style={{
-                                flexDirection: 'row',
-                                flexWrap: 'wrap',
-                                alignItems: 'center',
-                                gap: S.sm,
-                                paddingHorizontal: S.md,
-                                paddingVertical: S.sm,
-                                borderBottomWidth: 1,
-                                borderColor: C().border,
-                            }}
-                        >
-                            <If when={dirty()}>
-                                <Text style={{ fontSize: T.meta, color: '#d29922' }}>
-                                    not saved
-                                </Text>
-                            </If>
+                    <WorkflowEditor />
+                </If>
+            </View>
+            <If when={creating()}>
+                <NewWorkflow />
+            </If>
+            <If when={testing()}>
+                <TestRunSheet />
+            </If>
+        </View>
+    );
+}
+
+function SaveWorkflowButtons() {
+    return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+            <If when={dirty() && workflowOf(open()!)}>
+                <Button label="Revert" onPress={() => openWorkflow(open()!)} />
+            </If>
+            <Button
+                label={saving() ? 'Saving…' : 'Save'}
+                tone="primary"
+                disabled={!dirty() || saving()}
+                onPress={() => void save()}
+            />
+        </View>
+    );
+}
+
+/** At smaller sizes, give both the graph and its settings the available width.
+ * Keep both mounted so switching back preserves pan, zoom and unsent chat text. */
+export function WorkflowEditor() {
+    const width = signal(0);
+    const compact = () => width() > 0 && width() < z(800);
+    const info = () => list()?.find((w) => w.name === open());
+    const enabled = () => draft()?.enabled !== false;
+
+    return (
+        <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => width.set(e.bounds.size.width)}>
+            <If when={compact()}>
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: S.sm,
+                        padding: S.sm,
+                        borderBottomWidth: 1,
+                        borderColor: C().border,
+                    }}
+                >
+                    <Segmented
+                        options={[
+                            ['canvas', 'Canvas'],
+                            ['step', 'Step'],
+                            ['runs', 'Runs'],
+                            ['chat', 'Ask sedge'],
+                        ]}
+                        value={() => (showingPanel() ? pane() : 'canvas')}
+                        onChange={showWorkflowPane}
+                    />
+
+                    <View style={{ flex: 1 }} />
+                    <If when={dirty() && width() >= z(500)}>
+                        <Text style={{ fontSize: T.meta, color: '#d29922' }}>Not saved</Text>
+                    </If>
+                    <SaveWorkflowButtons />
+                </View>
+            </If>
+            <If when={problem() || info()?.problems.length}>
+                <View
+                    style={{
+                        paddingHorizontal: S.md,
+                        paddingVertical: z(6),
+                        backgroundColor: DANGER_DIM,
+                    }}
+                >
+                    <Text
+                        style={{
+                            fontSize: T.meta,
+                            color: DANGER,
+                            userSelect: 'text',
+                        }}
+                    >
+                        {problem() || info()!.problems.join(' ')}
+                    </Text>
+                </View>
+            </If>
+            <If when={shared()}>
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: S.sm,
+                        paddingHorizontal: S.md,
+                        paddingVertical: z(6),
+                        backgroundColor: C().raised,
+                    }}
+                >
+                    <Text
+                        style={{
+                            flex: 1,
+                            fontSize: T.meta,
+                            color: C().fg,
+                            userSelect: 'text',
+                        }}
+                    >
+                        {shared()}
+                    </Text>
+                    <Button label="OK" onPress={() => shared.set('')} />
+                </View>
+            </If>
+            <If when={theirs()}>
+                <View
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: S.sm,
+                        paddingHorizontal: S.md,
+                        paddingVertical: z(6),
+                        backgroundColor: 'rgba(210,153,34,0.14)',
+                    }}
+                >
+                    <Text style={{ flex: 1, fontSize: T.meta, color: C().fg }}>
+                        sedge saved its version of this workflow; your changes aren't in it.
+                    </Text>
+                    <Button
+                        label="Take sedge's"
+                        onPress={() => (draft.set(theirs()), dirty.set(false), theirs.set(null))}
+                    />
+                    <Button label="Keep mine" onPress={() => theirs.set(null)} />
+                </View>
+            </If>
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+                <View
+                    style={{
+                        flex: 1,
+                        minWidth: 0,
+                        flexDirection: 'column',
+                        display: compact() && showingPanel() ? 'none' : 'flex',
+                    }}
+                >
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            gap: S.sm,
+                            paddingHorizontal: S.md,
+                            paddingVertical: S.sm,
+                            borderBottomWidth: 1,
+                            borderColor: C().border,
+                        }}
+                    >
+                        <If when={dirty() && !compact()}>
+                            <Text style={{ fontSize: T.meta, color: '#d29922' }}>Not saved</Text>
+                        </If>
+                        <If when={!compact()}>
                             <View style={{ flex: 1 }} />
+                        </If>
+                        <View
+                            testID="workflow-automatic"
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}
+                        >
                             <Text
                                 style={{ fontSize: T.meta, color: C().fg2 }}
                                 tooltip="A model answers every Ask me for you; when it isn't sure, the run asks you after all."
@@ -2293,6 +2467,11 @@ export function Workflows() {
                                     change({ ...draft()!, automatic: on ? true : undefined })
                                 }
                             />
+                        </View>
+                        <View
+                            testID="workflow-on"
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}
+                        >
                             <Text style={{ fontSize: T.meta, color: C().fg2 }}>On</Text>
                             <Switch
                                 on={enabled}
@@ -2300,101 +2479,37 @@ export function Workflows() {
                                     change({ ...draft()!, enabled: on ? undefined : false })
                                 }
                             />
-                            <Button label="Add step" icon="plus" onPress={() => chooseStep()} />
-                            <Button
-                                label="Test run"
-                                disabled={dirty() || !info()}
-                                tooltip={dirty() ? 'Save it first' : undefined}
-                                onPress={startTest}
-                            />
-                            <Button
-                                label="Run now"
-                                disabled={dirty() || !info()}
-                                onPress={() => void runNow()}
-                            />
-                            <If when={dirty() && info()}>
-                                <Button label="Revert" onPress={() => openWorkflow(open()!)} />
-                            </If>
-                            <Button
-                                label={saving() ? 'Saving…' : 'Save'}
-                                tone="primary"
-                                disabled={!dirty() || saving()}
-                                onPress={() => void save()}
-                            />
                         </View>
-                        <If when={problem() || info()?.problems.length}>
-                            <View
-                                style={{
-                                    paddingHorizontal: S.md,
-                                    paddingVertical: z(6),
-                                    backgroundColor: DANGER_DIM,
-                                }}
-                            >
-                                <Text
-                                    style={{
-                                        fontSize: T.meta,
-                                        color: DANGER,
-                                        userSelect: 'text',
-                                    }}
-                                >
-                                    {problem() || info()!.problems.join(' ')}
-                                </Text>
-                            </View>
+                        <If when={compact()}>
+                            <View style={{ flex: 1 }} />
                         </If>
-                        <If when={shared()}>
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: S.sm,
-                                    paddingHorizontal: S.md,
-                                    paddingVertical: z(6),
-                                    backgroundColor: C().raised,
-                                }}
-                            >
-                                <Text
-                                    style={{
-                                        flex: 1,
-                                        fontSize: T.meta,
-                                        color: C().fg,
-                                        userSelect: 'text',
-                                    }}
-                                >
-                                    {shared()}
-                                </Text>
-                                <Button label="OK" onPress={() => shared.set('')} />
-                            </View>
+                        <Button label="Add step" icon="plus" onPress={() => chooseStep()} />
+                        <Button
+                            label="Test run"
+                            disabled={dirty() || !info()}
+                            tooltip={dirty() ? 'Save it first' : undefined}
+                            onPress={startTest}
+                        />
+                        <Button
+                            label="Run now"
+                            disabled={dirty() || !info()}
+                            onPress={() => void runNow()}
+                        />
+                        <If when={!compact()}>
+                            <SaveWorkflowButtons />
                         </If>
-                        <If when={theirs()}>
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: S.sm,
-                                    paddingHorizontal: S.md,
-                                    paddingVertical: z(6),
-                                    backgroundColor: 'rgba(210,153,34,0.14)',
-                                }}
-                            >
-                                <Text style={{ flex: 1, fontSize: T.meta, color: C().fg }}>
-                                    sedge saved its version of this workflow; your changes aren't in
-                                    it.
-                                </Text>
-                                <Button
-                                    label="Take sedge's"
-                                    onPress={() => (
-                                        draft.set(theirs()),
-                                        dirty.set(false),
-                                        theirs.set(null)
-                                    )}
-                                />
-                                <Button label="Keep mine" onPress={() => theirs.set(null)} />
-                            </View>
-                        </If>
-                        <Board />
                     </View>
-                    {/* The selected step, the runs, or sedge to ask. */}
-                    <SidePanel id="workflows" width={320}>
+                    <Board />
+                </View>
+                {/* The selected step, the runs, or sedge to ask. */}
+                <SidePanel
+                    id="workflows"
+                    width={320}
+                    full={compact()}
+                    hidden={compact() && !showingPanel()}
+                    maxWidth={Math.max(z(320), width() - z(480))}
+                >
+                    <If when={!compact()}>
                         <View
                             style={{ padding: S.sm, borderBottomWidth: 1, borderColor: C().border }}
                         >
@@ -2405,43 +2520,37 @@ export function Workflows() {
                                     ['chat', 'Ask sedge'],
                                 ]}
                                 value={pane}
-                                onChange={(v) => pane.set(v)}
+                                onChange={showWorkflowPane}
                             />
                         </View>
-                        <If when={pane() === 'chat'}>
-                            <WorkflowChat
-                                name={open}
-                                workflow={draft}
-                                dirty={dirty}
-                                onSettled={() => void takeSedgesVersion()}
-                            />
-                        </If>
-                        <If when={pane() !== 'chat'}>
-                            <Scrolling>
-                                <If
-                                    when={pane() === 'step' && selected()}
-                                    else={
-                                        <If
-                                            when={pane() === 'runs'}
-                                            else={<Muted>Select a step to change it.</Muted>}
-                                        >
-                                            <Runs />
-                                        </If>
-                                    }
-                                >
-                                    <Inspector id={selected()!} />
-                                </If>
-                            </Scrolling>
-                        </If>
-                    </SidePanel>
-                </If>
+                    </If>
+                    <If when={pane() === 'chat'}>
+                        <WorkflowChat
+                            name={open}
+                            workflow={draft}
+                            dirty={dirty}
+                            onSettled={() => void takeSedgesVersion()}
+                        />
+                    </If>
+                    <If when={pane() !== 'chat'}>
+                        <Scrolling>
+                            <If
+                                when={pane() === 'step' && selected()}
+                                else={
+                                    <If
+                                        when={pane() === 'runs'}
+                                        else={<Muted>Select a step to change it.</Muted>}
+                                    >
+                                        <Runs />
+                                    </If>
+                                }
+                            >
+                                <Inspector id={selected()!} />
+                            </If>
+                        </Scrolling>
+                    </If>
+                </SidePanel>
             </View>
-            <If when={creating()}>
-                <NewWorkflow />
-            </If>
-            <If when={testing()}>
-                <TestRunSheet />
-            </If>
         </View>
     );
 }

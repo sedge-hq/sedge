@@ -3,7 +3,7 @@
 // drawing wires and dropping them, with the mouse as the user does.
 import { mount, View } from 'nsh';
 import { Window } from 'nsh/desktop';
-import { Board, draft, Inspector, openWorkflow, selected } from './src/screens/workflows';
+import { openWorkflow, WorkflowEditor } from './src/screens/workflows';
 import { ModelPicker } from './src/modelpicker';
 
 openWorkflow('sample', {
@@ -17,17 +17,8 @@ openWorkflow('sample', {
 
 mount(() => (
     <Window id="main" title="Canvas" width={1200} height={800}>
-        <View style={{ flex: 1, flexDirection: 'row' }}>
-            <View style={{ flex: 1 }}>
-                <If when={draft()}>
-                    <Board />
-                </If>
-            </View>
-            <View testID="inspector" style={{ width: 300 }}>
-                <If when={selected()}>
-                    <Inspector id={selected()!} />
-                </If>
-            </View>
+        <View style={{ flex: 1 }}>
+            <WorkflowEditor />
             <ModelPicker />
         </View>
     </Window>

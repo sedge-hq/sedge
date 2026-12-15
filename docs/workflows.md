@@ -30,6 +30,10 @@ all of them, and its title and icon at the top change it there.
 When you're new to workflows, choose an example on the Workflows page or use
 `/sedge starters` in the terminal. The example opens as an editable message.
 
+In a narrow window, the canvas gets the full width. Select a step to edit it, then choose
+**Canvas** to return to the same spot. **Runs** and **Ask sedge** open beside **Step**.
+In a wider window you can see the canvas and the settings side by side.
+
 - **New workflow** asks for a name and what starts it: a signal, or a schedule.
 - **Add step**, or right-click empty space › Add step here, adds a step. Drag a step by its
   header to move it; drag the dot of one of its outputs onto another step to wire them, or let go
