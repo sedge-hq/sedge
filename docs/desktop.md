@@ -104,6 +104,11 @@ terminal or at login, it uses that one. Quitting the app leaves sedge running un
 off in Settings, which can also start sedge at login. The sedge inside the app is
 updated with the app: `sedge update` says so instead of updating it.
 
+Check **Settings › sedge in the background** after an update. **Starting…** means the app is
+waiting for the service. If you see **No response yet**, the app keeps trying to connect and
+switches to **Running** as soon as it gets a reply. If startup fails, check the message there
+and `~/.sedge/logs/daemon.log`, then click **Start** after fixing the problem.
+
 In **Settings › Appearance**, choose **Light**, **Dark** or **System**. Pick an accent for
 buttons, focus rings and your messages. The app remembers both choices when you reopen it.
 The default green matches the website and manual. It gets darker in light mode to keep labels

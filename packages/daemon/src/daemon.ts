@@ -132,16 +132,19 @@ export const runDaemon = (
             pendingUpdate: yield* Ref.make<string | null>(null),
         });
 
+        // A first desktop chat needs its working directory even if the daemon is still
+        // reading config when the launcher times out. Projects may change it later.
+        yield* Effect.promise(() => mkdir(paths.workspace, { recursive: true }));
         // Dashboards and app sizes from before 48 columns: on today's grid, once.
         yield* Effect.promise(() => convertGrid(paths));
         const config = yield* Effect.promise(() => loadConfig(paths));
         // Logs, run records and metrics, kept locally for `sedge dash`.
         const telemetry = yield* Effect.promise(() => openTelemetry(paths));
         yield* Effect.promise(() => ensureMemory(paths.memory));
-        // Runs that don't come from a terminal work here; tools refuse a directory that's missing.
-        yield* Effect.promise(() =>
-            mkdir(config.workspace ?? paths.workspace, { recursive: true }),
-        );
+        // Background runs may use a different directory from desktop chats.
+        const workspace = config.workspace ?? paths.workspace;
+        if (workspace !== paths.workspace)
+            yield* Effect.promise(() => mkdir(workspace, { recursive: true }));
 
         // Stores and the worker wake-up first; channels, signals and the dispatcher on top of them;
         // the agent gets a host made of all of those; the runtime drives the agent.
@@ -170,7 +173,6 @@ export const runDaemon = (
             Layer.provideMerge(State.layer),
             Layer.provideMerge(noticed),
         );
-        const workspace = config.workspace ?? paths.workspace;
         const readConfig = configReader(paths, config);
         const agent = Layer.unwrap(
             makeHost.pipe(

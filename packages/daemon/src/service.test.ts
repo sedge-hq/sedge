@@ -44,6 +44,13 @@ describe('start at login on Windows', () => {
 describe("a login service's home", () => {
     const paths = { ...sedgePaths(), home: '/Users/ada/R&D/.sedge' };
 
+    it('requests interactive response times only for a Mac service started by the app', () => {
+        const app = launchdPlist(paths, true);
+        expect(app).toContain('<key>ProcessType</key><string>Interactive</string>');
+        expect(servesHome(app, paths.home)).toBe(true);
+        expect(launchdPlist(paths)).not.toContain('ProcessType');
+    });
+
     it.each([
         ['launchd', launchdPlist(paths)],
         ['systemd', systemdUnit(paths)],
