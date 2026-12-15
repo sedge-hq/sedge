@@ -1,5 +1,4 @@
 import { defineSignal, field, type Happening, type Kit } from '@sedge-hq/kit';
-import { createHash } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -171,10 +170,6 @@ async function* watch(s: Settings, kit: Kit): AsyncGenerator<Happening> {
                     ...list('~', changed),
                     ...list('-', removed),
                 ].join('\n'),
-                key: createHash('sha256')
-                    .update(JSON.stringify([saved, ready]))
-                    .digest('hex')
-                    .slice(0, 16),
             };
         }
         // A file waiting to settle is looked at again once it could have.

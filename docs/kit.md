@@ -57,7 +57,12 @@ export default defineSignal({
 | `key`     | Optional. An id for this happening; one with a key sedge has seen is dropped.             |
 | `details` | Optional. The data, as JSON: shown to the agent below the text, and what conditions read. |
 
-Give every happening a `key`, and `check` can simply return everything that matches.
+When events have stable IDs, use each ID as the `key`. Then `check` can return everything
+that matches. sedge skips a delivery it already handled on that connection, including
+after a restart. This happens before filtering, running a fixed action or starting a workflow.
+
+When you poll a value, compare it to the last reading in `kit.memo` and omit `key` on a
+change. Using the value as the ID would hide a second outage after a recovery.
 
 Put the data in `details` as fields, with numbers as numbers: `{ room: 'kitchen', temperature:
 31.5 }`, not a sentence. The user can then quiet your signal with a condition on them

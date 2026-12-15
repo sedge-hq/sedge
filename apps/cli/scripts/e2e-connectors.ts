@@ -430,6 +430,37 @@ try {
     );
     console.log('One local alert in Inbox. No channel retries or model call.');
     await rpc(({ client }) => client.Disconnect({ name: 'shop' }));
+    // Identical wording can describe two separate outages. A change detector
+    // compares consecutive values, even when a filter hides the recovery.
+    let checks = 0;
+    const page = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch: () => new Response([0, 2].includes(checks++) ? 'Online' : 'Offline'),
+    });
+    try {
+        await rpc(({ client }) =>
+            client.Connect({
+                name: 'stock',
+                kind: 'web-page',
+                settings: { url: page.url.href, minutes: 0.001, contains: 'Offline' },
+                secrets: {},
+                instruction: null,
+                reaction: { send: 'Store offline' },
+            }),
+        );
+        await poll(async () => checks >= 6, 'page watch stopped checking');
+        const posted = await rpc(({ client }) => client.Outbox({ agent: 'main', limit: 10 }));
+        assert.deepEqual(
+            posted.filter((m) => m.alert === 'stock').map((m) => m.text),
+            ['Store offline', 'Store offline'],
+            'missing or repeated alert when the same condition returned',
+        );
+        console.log('Two outages with identical text generated two alerts.');
+        await rpc(({ client }) => client.Disconnect({ name: 'stock' }));
+    } finally {
+        await page.stop(true);
+    }
     await run('uninstall', 'weather');
     const left = await rpc(({ client }) => client.Kinds());
     assert(!left.some((k) => k.origin === '@sedge-hq/web'));

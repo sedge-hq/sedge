@@ -1,5 +1,4 @@
 import { defineSignal, field, type Happening, type Kit } from '@sedge-hq/kit';
-import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { clip, queue } from './queue';
@@ -40,11 +39,10 @@ async function* changes(
         const before = await kit.memo.get('output');
         await kit.memo.set('output', output);
         kit.status(`ran ${command}: exit ${code}`);
-        // The first run only learns what it prints.
+        // Only compare consecutive results. The same failure may return after a recovery.
         if (before !== undefined && before !== output) {
             yield {
                 text: `\`${command}\` printed something new (exit ${code}):\n${output}`,
-                key: createHash('sha256').update(output).digest('hex').slice(0, 16),
             };
         }
         await kit.sleep(minutes * 60_000);
