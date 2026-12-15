@@ -132,7 +132,8 @@ On macOS, run `bun apps/desktop/scripts/screenshots.ts` from the repository root
 desktop pictures in the manual and on the website. This uses a demo home and a stand-in model,
 checks a narrow app’s button labels, switches away from an unsaved form and returns to it, then
 checks that a saved change to the app reaches the existing tab. Review the new pictures before
-committing them.
+committing them. To replace just the workflow and dashboard pictures, run
+`bun apps/desktop/scripts/screenshots.ts workflows dashboard`.
 
 For the terminal, `bun scripts/screenshots.ts` runs the
 real `sedge dash` and TUI from source, with sample data in a throwaway home, in a terminal nobody
@@ -149,6 +150,11 @@ cd apps/site
 bun run dev       # the site with hot reload
 bun run preview   # the built site through the Worker
 ```
+
+The home page uses the original captures from `docs/screenshots/`. To add a tour stop or an
+app example, list it in `apps/site/lib/previews.ts`. During `bun run dev` and `bun run build`,
+the assets step generates small inline previews and several WebP sizes. Open any picture to
+see its full-size PNG. Rerun `bun run assets` after replacing a screenshot during development.
 
 Pushing to `main` deploys it: Cloudflare Workers Builds builds `apps/site` from the repository.
 

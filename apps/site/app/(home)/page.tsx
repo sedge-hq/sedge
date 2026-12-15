@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Metadata } from 'next';
+import type { Previews } from '@/lib/previews';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CopyCommand, CopyInline } from '@/components/copy-command';
@@ -46,6 +49,9 @@ function Section({ title, text, children }: { title: string; text: string; child
 }
 
 export default function HomePage() {
+    const previews = JSON.parse(
+        readFileSync(join(process.cwd(), 'content/previews.json'), 'utf8'),
+    ) as Previews;
     return (
         <main className="relative flex flex-1 justify-center px-4 pt-12 pb-16 sm:px-6 sm:pt-16">
             <div
@@ -63,7 +69,7 @@ export default function HomePage() {
                     <DesktopDownload />
                     <Install />
                 </header>
-                <DesktopTour />
+                <DesktopTour previews={previews} />
 
                 <Section
                     title="Keep an eye on things while you’re away"
@@ -74,9 +80,9 @@ export default function HomePage() {
 
                 <Section
                     title="Make an app in a chat"
-                    text="Describe what you want to do and sedge builds an app you can open again tomorrow. Each example below started with a single request."
+                    text="Pick an example and copy its request into a chat. Once sedge builds your app, open it any time and ask for changes."
                 >
-                    <AppsShowcase />
+                    <AppsShowcase previews={previews} />
                 </Section>
 
                 <Section

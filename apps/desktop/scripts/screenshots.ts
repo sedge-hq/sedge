@@ -26,6 +26,7 @@ import {
 import { join, resolve } from 'node:path';
 import optimise, { init } from '@jsquash/oxipng/optimise.js';
 import { startFakes } from './screenshots/fakes';
+import { chores, garden } from './screenshots/garden';
 
 if (process.platform !== 'darwin') throw new Error('The desktop screenshots are taken on macOS.');
 const here = resolve(import.meta.dirname, '..');
@@ -316,13 +317,17 @@ log('saved the ci-triage workflow');
 
 // Capture the gallery before the demo has made anything.
 async function addDemoApps() {
-    // Apps: the Kanban board from sedge's own skill, with a few cards; a tile of ci's latest events;
-    // and a dashboard of the two.
+    // The Kanban board from sedge's own skill and a garden dashboard.
     const skill = await Bun.file(join(repo, 'skills/sedge-apps/SKILL.md')).text();
     const board = /```html\n([\s\S]*?)```/.exec(skill)![1]!;
     await sedge.saveApp(
         'releases',
-        { title: 'Release 0.20', signal: {}, size: { w: 32, h: 20 } },
+        {
+            title: 'Garden 0.9',
+            description: 'Release checklist for the garden app',
+            signal: {},
+            size: { w: 32, h: 12 },
+        },
         board,
     );
     for (const [title, status] of [
@@ -330,44 +335,64 @@ async function addDemoApps() {
         ['Check the Windows installer', 'todo'],
         ['Record the demo', 'todo'],
         ['Fix the flaky sandbox test', 'done'],
-        ['Bump pi to 1.8', 'done'],
+        ['Add frost alerts', 'done'],
+        ['Update the field guide', 'doing'],
+        ['Test offline mode', 'todo'],
+        ['Check the rain sensor', 'done'],
+        ['Schedule the announcement', 'todo'],
+        ['Verify harvest totals', 'done'],
     ] as const)
         await sedge.writeApp('releases', { title, status });
-    await sedge.saveApp(
-        'ci-failures',
-        {
-            title: 'CI failures',
-            sidebar: false,
-            size: { w: 16, h: 12 },
-            sources: [{ id: 'ci', kind: 'signal', signal: 'ci', keep: 6 }],
-        },
-        `<style>
-  ul { list-style: none; margin: 0; padding: var(--sedge-space-3); display: grid; gap: var(--sedge-space-2); }
-  li { display: grid; gap: 2px; padding: var(--sedge-space-2) var(--sedge-space-3); border: 1px solid var(--sedge-border); border-radius: var(--sedge-radius-sm); background: var(--sedge-raised); }
-  .t { font-size: var(--sedge-text-ui); } .m { font-size: var(--sedge-text-meta); color: var(--sedge-fg3); }
-  .empty { padding: var(--sedge-space-3); color: var(--sedge-fg3); }
-</style>
-<ul id="list"></ul>
-<script type="module">
-  const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-  const render = ({ sources }) => {
-    const events = sources.ci?.value ?? [];
-    document.getElementById('list').innerHTML = events.length
-      ? events.map((e) => \`<li><span class="t">\${esc(e.text.split('\\n')[0])}</span><span class="m">\${new Date(e.at).toLocaleTimeString()} · \${esc(e.outcome)}</span></li>\`).join('')
-      : '<li class="empty">No failures. Good.</li>';
-  };
-  sedge.on('change', render); render(await sedge.ready);
-</script>`,
-    );
-    await sedge.saveDashboard('ops', {
-        title: 'Ops',
-        tiles: [
-            { app: 'releases', x: 0, y: 0, w: 30, h: 20 },
-            { app: 'ci-failures', x: 30, y: 0, w: 18, h: 12 },
-        ],
-        background: { fill: 'aurora', pattern: 'dots' },
+    for (const { app, title, html, w, h } of garden)
+        await sedge.saveApp(app, { title, sidebar: false, size: { w, h } }, html);
+    for (const task of chores) await sedge.writeApp('chores', task);
+    await sedge.saveDashboard('garden', {
+        title: 'Kitchen garden',
+        description: 'Greenhouse readings, harvest and daily care',
+        icon: '🌱',
+        color: '#307553',
+        tiles: garden.map(({ app, x, y, w, h }) => ({ app, x, y, w, h })),
+        background: { fill: '#000000' },
     });
-    log('saved the releases app and the ops dashboard');
+    await sedge.saveWorkflow('garden-notebook', {
+        title: 'Garden notebook',
+        icon: '🌱',
+        color: '#307553',
+        description: 'Sort new garden notes into tasks and harvest records.',
+        nodes: {
+            start: { type: 'start', signal: 'garden-notes', title: 'New garden note' },
+            sort: {
+                type: 'decide',
+                title: 'Sort the note',
+                question: 'What kind of note is this?',
+                answers: ['task', 'harvest'],
+            },
+            list: {
+                type: 'app',
+                title: 'Add to today’s list',
+                app: 'chores',
+                action: 'add',
+                record: '{"title":"{{event.text}}"}',
+            },
+            log: {
+                type: 'agent',
+                title: 'Record the harvest',
+                instruction: 'Add the crop and weight to my harvest log.',
+            },
+            check: {
+                type: 'notify',
+                title: 'Ask me to review',
+                text: 'A new garden note needs your attention.',
+            },
+        },
+        edges: [
+            { from: 'start', to: 'sort' },
+            { from: 'sort', out: 'task', to: 'list' },
+            { from: 'sort', out: 'harvest', to: 'log' },
+            { from: 'sort', out: 'unsure', to: 'check' },
+        ],
+    });
+    log('saved the release board, garden dashboard and notebook workflow');
 }
 Bun.spawnSync(
     [
@@ -436,6 +461,8 @@ await init(
         readFileSync(join(here, 'node_modules/@jsquash/oxipng/codec/pkg/squoosh_oxipng_bg.wasm')),
     ),
 );
+// Targeted retakes still walk the same path. Keep the other manual pictures intact.
+const only = new Set(Bun.argv.slice(2));
 const taken: string[] = [];
 let previous: Buffer | undefined;
 // A native window can be ready before its web views. Wait for content in every tile.
@@ -455,6 +482,7 @@ const waitForPage = async (app: string) => {
 const shot = async (name: string, cmd: Record<string, unknown>, wait = 4, pages: string[] = []) => {
     await command(cmd, wait);
     await command({ tidyTabs: true }, pages.length ? 0.5 : 1.5);
+    if (only.size && !only.has(name)) return;
     if (pages.length) {
         await Promise.all(
             pages.map(async (page) => {
@@ -529,13 +557,19 @@ if (process.env.SHOTS_CHECK) {
     }
 }
 // The canvas gets the window's width: the sidebar folds away for this one.
-await shot('workflows', { sidebar: false, workflow: 'ci-triage', workflowPane: 'runs' }, 4);
+await shot(
+    'workflows',
+    { sidebar: false, workflow: 'garden-notebook', workflowNode: 'sort', workflowPane: 'step' },
+    4,
+);
 await command({ sidebar: true }, 1);
 await shot('app', { screen: 'app:releases' }, 0.9, ['releases']);
-await shot('dashboard', { sidebar: false, screen: 'dashboard:ops' }, 0.9, [
-    'releases',
-    'ci-failures',
-]);
+await shot(
+    'dashboard',
+    { sidebar: false, screen: 'dashboard:garden' },
+    2,
+    garden.map(({ app }) => app),
+);
 await command({ sidebar: true }, 1);
 await shot('skills', { skillSearch: 'pdf' }, 6);
 await shot('agents', { screen: 'agents' });
@@ -637,8 +671,16 @@ void fakes.stop(true);
 Bun.spawnSync(['bun', 'scripts/configure.ts', 'dev'], { cwd: here, stdout: 'ignore' });
 // The old captures this replaces (the disk image's window stays: package.ts's DMG makes it).
 for (const file of readdirSync(docs))
-    if (/^desktop-.*\.png$/.test(file) && !taken.includes(file) && file !== 'desktop-dmg.png')
+    if (
+        !only.size &&
+        /^desktop-.*\.png$/.test(file) &&
+        !taken.includes(file) &&
+        file !== 'desktop-dmg.png'
+    )
         rmSync(join(docs, file));
 Bun.spawnSync(['bun', 'scripts/docs-images.ts'], { cwd: here, stdout: 'inherit' });
+for (const name of only) {
+    if (!taken.includes(`desktop-${name}.png`)) throw new Error(`Unknown screenshot: ${name}`);
+}
 log(`${taken.length} screenshots in docs/screenshots`);
 process.exit(0);

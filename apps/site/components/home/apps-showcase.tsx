@@ -1,97 +1,121 @@
+'use client';
 import Link from 'next/link';
+import { examples, type Previews } from '@/lib/previews';
+import { useCopy } from '../copy-command';
+import { Glyph } from './glyph';
+import { Screenshot } from './screenshot';
+import { useTabs } from './use-tabs';
 
-/**
- * Apps sedge made, each with the sentence it was asked. The pictures are the docs' screenshots
- * (docs/screenshots/app-*.png, copied to public/apps by the site's assets step), taken in the
- * desktop app; the first is shown large.
- */
-const APPS = [
-    {
-        file: 'app-phase-console',
-        title: 'A DJ console',
-        ask: 'Build me a DJ console app: two decks with spinning jog wheels, EQ knobs, channel faders and a crossfader. It should feel like real hardware and actually make sound.',
-    },
-    {
-        file: 'app-synth',
-        title: 'A synthesizer',
-        ask: 'Build me a synthesizer I can play with my computer keyboard, with an oscilloscope that draws the live waveform.',
-    },
-    {
-        file: 'app-board',
-        title: 'A board that works itself',
-        ask: 'Every issue my bug tracker posts becomes a card. When I drag one to Doing, investigate it, write the fix plan on it and move it to Done.',
-    },
-    {
-        file: 'app-jazz',
-        title: 'A jazz practice room',
-        ask: "I'm learning jazz piano: ear training for chord qualities, a ii-V-I trainer through all 12 keys, and my scores over time.",
-    },
-    {
-        file: 'app-chess',
-        title: 'Chess practice',
-        ask: 'Tactics puzzles with hints and a streak, and an openings trainer that explains the idea behind each move.',
-    },
-    {
-        file: 'app-maths',
-        title: 'A maths notebook',
-        ask: 'Graph a function with its derivative live, and drag a 2x2 matrix to see how it transforms the plane.',
-    },
-    {
-        file: 'app-habits',
-        title: 'A habit tracker',
-        ask: 'Make a habit tracker with a GitHub-style heatmap for each habit and a streak flame that grows.',
-    },
-];
-
-export function AppsShowcase() {
-    const [lead, ...rest] = APPS;
+function Prompt({ text }: { text: string }) {
+    const { state, copy } = useCopy(text);
     return (
-        <div className="flex flex-col gap-6">
-            <figure className="overflow-hidden rounded-xl border bg-fd-card">
-                <img
-                    src={`/apps/${lead!.file}.png`}
-                    alt={`${lead!.title}, made by sedge`}
-                    className="block w-full"
-                    loading="lazy"
+        <figcaption className="mt-5 flex flex-col items-start gap-3 text-sm leading-relaxed sm:flex-row sm:gap-6">
+            <p className="flex-1 text-pretty text-fd-muted-foreground select-text">{text}</p>
+            <button
+                type="button"
+                onClick={() => void copy()}
+                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border bg-fd-card px-3 font-medium hover:border-fd-muted-foreground focus-visible:outline-2 focus-visible:outline-fd-ring"
+                aria-live="polite"
+            >
+                <Glyph
+                    name={state === 'copied' ? 'check' : 'copy'}
+                    className={state === 'copied' ? 'text-fd-primary' : ''}
                 />
-                <figcaption className="border-t px-4 py-3 text-sm text-fd-muted-foreground">
-                    <span className="font-medium text-fd-foreground">{lead!.title}.</span> “
-                    {lead!.ask}”
-                </figcaption>
-            </figure>
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {rest.map((app) => (
-                    <figure key={app.file} className="overflow-hidden rounded-xl border bg-fd-card">
-                        <img
-                            src={`/apps/${app.file}.png`}
-                            alt={`${app.title}, made by sedge`}
-                            className="block aspect-[16/10] w-full object-cover object-top"
-                            loading="lazy"
-                        />
-                        <figcaption className="border-t px-4 py-3 text-sm text-fd-muted-foreground">
-                            <span className="font-medium text-fd-foreground">{app.title}.</span> “
-                            {app.ask}”
-                        </figcaption>
-                    </figure>
+                {state === 'copied'
+                    ? 'Copied'
+                    : state === 'failed'
+                      ? 'Select the text to copy'
+                      : 'Copy prompt'}
+            </button>
+        </figcaption>
+    );
+}
+
+export function AppsShowcase({ previews }: { previews: Previews }) {
+    const { selected, select, tab, panel, onKeyDown } = useTabs(examples.length);
+    return (
+        <div className="grid items-start gap-4 md:grid-cols-[13.5rem_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-6">
+            <div className="hidden md:block">
+                <div
+                    role="tablist"
+                    aria-label="App examples"
+                    aria-orientation="vertical"
+                    onKeyDown={onKeyDown}
+                    className="grid gap-1"
+                >
+                    {examples.map((app, i) => (
+                        <button
+                            key={app.id}
+                            {...tab(i)}
+                            className="flex cursor-pointer items-center gap-3 rounded-xl p-2 text-left text-sm font-medium text-fd-muted-foreground hover:bg-fd-muted hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-fd-ring aria-selected:bg-fd-accent aria-selected:text-fd-primary lg:py-2.5"
+                        >
+                            <img
+                                src={previews[app.id].thumbnail}
+                                loading="lazy"
+                                decoding="async"
+                                alt=""
+                                width={128}
+                                height={78}
+                                className="h-auto w-14 shrink-0 rounded-md bg-fd-muted outline-1 -outline-offset-1 outline-black/10 lg:w-16 dark:outline-white/10"
+                            />
+                            {app.title}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 md:hidden">
+                <label className="relative flex min-w-0 items-center">
+                    <select
+                        value={selected}
+                        onChange={(e) => select(Number(e.target.value))}
+                        aria-label="Choose an app example"
+                        className="h-11 w-full cursor-pointer appearance-none rounded-lg border bg-fd-card pr-9 pl-3 font-medium focus-visible:outline-2 focus-visible:outline-fd-ring"
+                    >
+                        {examples.map((app, i) => (
+                            <option key={app.id} value={i}>
+                                {app.title}
+                            </option>
+                        ))}
+                    </select>
+                    <Glyph name="chevronDown" className="pointer-events-none absolute right-3" />
+                </label>
+                <div className="flex shrink-0 items-center gap-1 text-sm">
+                    <span className="mr-1 text-fd-muted-foreground tabular-nums" aria-live="polite">
+                        {selected + 1} / {examples.length}
+                    </span>
+                    {[-1, 1].map((step) => (
+                        <button
+                            type="button"
+                            key={step}
+                            onClick={() =>
+                                select((selected + step + examples.length) % examples.length)
+                            }
+                            aria-label={step < 0 ? 'Previous app' : 'Next app'}
+                            className="grid size-10 cursor-pointer place-items-center rounded-lg border hover:bg-fd-muted focus-visible:outline-2 focus-visible:outline-fd-ring"
+                        >
+                            <Glyph name="chevronRight" className={step < 0 ? 'rotate-180' : ''} />
+                        </button>
+                    ))}
+                </div>
+            </div>
+            <div className="min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
+                {examples.map((app, i) => (
+                    <div key={app.id} {...panel(i)} hidden={i !== selected}>
+                        {i === selected && (
+                            <figure>
+                                <Screenshot image={previews[app.id]} alt={app.alt} />
+                                <Prompt text={app.ask} />
+                            </figure>
+                        )}
+                    </div>
                 ))}
             </div>
-            <p className="text-sm text-fd-muted-foreground">
-                Each is one page, built with{' '}
-                <a
-                    href="https://ui-sdk.dev"
-                    className="text-fd-foreground underline underline-offset-4"
-                >
-                    ui-sdk
-                </a>
-                , live from sedge: its records, your signals and MCP tools. Change one by asking
-                again.{' '}
-                <Link
-                    href="/docs/app-gallery"
-                    className="whitespace-nowrap text-fd-foreground underline underline-offset-4"
-                >
-                    The gallery
-                </Link>
-            </p>
+            <Link
+                href="/docs/app-gallery"
+                className="inline-flex items-center gap-1.5 justify-self-start text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-fd-ring md:col-start-1 md:ml-2"
+            >
+                See all examples <Glyph name="arrowRight" className="text-fd-primary" />
+            </Link>
         </div>
     );
 }

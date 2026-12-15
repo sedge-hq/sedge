@@ -6,7 +6,7 @@ import { type AskPlace, placeKey } from './ask-places';
 import { askAboutApp } from './screens/app-screen';
 import { askAboutDashboard } from './screens/dashboard';
 import { adoptAsk } from './screens/workflow-chat';
-import { openWorkflow, pane } from './screens/workflows';
+import { openWorkflow, showWorkflowPane } from './screens/workflows';
 import { screen } from './shell';
 
 export async function openAsk(place: AskPlace, file: string) {
@@ -15,7 +15,7 @@ export async function openAsk(place: AskPlace, file: string) {
     else {
         screen.set('workflows');
         if (place.name) openWorkflow(place.name);
-        pane.set('chat');
+        showWorkflowPane('chat');
     }
     await adoptAsk(placeKey(place), file);
 }

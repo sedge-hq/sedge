@@ -9,7 +9,14 @@ import { tip } from './ui';
  * A panel on the right of a screen (Ask sedge beside an app, a dashboard or a workflow) that you
  * resize by dragging its left edge. Each kind (`id`) keeps its width, in the app's preferences.
  */
-export function SidePanel(props: { id: string; width: number; full?: boolean; children: any }) {
+export function SidePanel(props: {
+    id: string;
+    width: number;
+    full?: boolean;
+    hidden?: boolean;
+    maxWidth?: number;
+    children: any;
+}) {
     const dragging = signal<number | null>(null);
     const hovered = signal(false);
     const saved = () => prefs().panelWidths?.[props.id] ?? props.width;
@@ -32,10 +39,10 @@ export function SidePanel(props: { id: string; width: number; full?: boolean; ch
             testID={props.full ? undefined : `panel:${props.id}`}
             style={
                 props.full
-                    ? { flex: 1 }
+                    ? { flex: 1, flexDirection: 'column', display: props.hidden ? 'none' : 'flex' }
                     : {
                           width: z(width()),
-                          maxWidth: '100%',
+                          maxWidth: props.maxWidth ?? '100%',
                           height: '100%',
                           flexShrink: 0,
                           borderLeftWidth: 1,

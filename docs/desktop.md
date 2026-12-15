@@ -187,7 +187,7 @@ particular agent. **Agents** lists what each one does, with **Chat** and **Manag
 
 ![An agent's page: its purpose, today's use against its budget, its model, workspace and permissions](./screenshots/desktop-agent.png)
 
-![Workflows: a CI workflow on the canvas, with its runs](./screenshots/desktop-workflows.png)
+![A garden workflow with its decision step open for editing](./screenshots/desktop-workflows.png)
 
 ![Connectors: the official channels and signals, with their marks, and the Google and Microsoft accounts](./screenshots/desktop-connectors.png)
 

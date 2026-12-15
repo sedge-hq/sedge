@@ -5,6 +5,12 @@ import {
     type Workflow,
 } from '../../../packages/core/src/workflow-graph';
 import {
+    boxOf,
+    cardSummary,
+    revealStep,
+    fittedView,
+    nodeHeight,
+    wireCurve,
     freshNode,
     inPort,
     newId,
@@ -42,6 +48,84 @@ describe('the workflow canvas', () => {
         // A node you moved stays where you put it.
         const moved = withNode(flow, 'page', { ...flow.nodes.page!, x: 900, y: 10 });
         expect(placesOf(moved).page).toEqual({ x: 900, y: 10 });
+    });
+
+    it('centers the whole workflow above the zoom controls, even with a tall decision and negative positions', () => {
+        const size = (n: number) => n * 1.5;
+        const w = withNode(flow, 'how', {
+            type: 'decide',
+            question: 'When?',
+            answers: ['today', 'tomorrow', 'this week', 'next week', 'later', 'never'],
+            x: -420,
+            y: 400,
+        });
+        const viewport = { width: 750, height: 520 };
+        const placed = placesOf(w, size);
+        const boxes = Object.entries(w.nodes).map(([key, node]) => boxOf(node, placed[key]!, size));
+        const { scale, pan } = fittedView(w, viewport, size);
+        const left = Math.min(...boxes.map((b) => (b.x + pan.x) * scale));
+        const right = Math.max(...boxes.map((b) => (b.x + b.w + pan.x) * scale));
+        const top = Math.min(...boxes.map((b) => (b.y + pan.y) * scale));
+        const bottom = Math.max(...boxes.map((b) => (b.y + b.h + pan.y) * scale));
+        expect(left).toBeCloseTo(viewport.width - right);
+        expect(top).toBeCloseTo(viewport.height - size(40) - bottom);
+        expect(Math.min(top, left)).toBeCloseTo(30);
+        expect(scale).toBeLessThan(1);
+        expect(placed.how).toEqual({ x: -420, y: 400 });
+    });
+
+    it('leaves space for all answers and balances the branches when tidying', () => {
+        const w = withNode(flow, 'page', {
+            type: 'decide',
+            question: 'Who?',
+            answers: ['Alex', 'Charlie', 'Dee', 'Jules', 'Leo', 'Sam', 'Taylor'],
+        });
+        const places = placesOf(w);
+        expect(places.page!.y + nodeHeight(w.nodes.page!)).toBeLessThan(places.note!.y);
+        const middle = places.start!.y + nodeHeight(w.nodes.start!) / 2;
+        expect(middle).toBeCloseTo(
+            (places.page!.y + places.note!.y + nodeHeight(w.nodes.note!)) / 2,
+        );
+        const moved = withNode(w, 'page', { ...w.nodes.page!, x: 5, y: 70 });
+        expect(placesOf(moved).note).toEqual(places.note);
+    });
+
+    it('keeps a short wire between the cards and its enlarged port usable', () => {
+        const size = (n: number) => n * 1.6;
+        const places = placesOf(flow, size);
+        const start = outPort(flow.nodes.how!, places.how!, 'unsure', size);
+        const end = inPort({ x: start.x + 30, y: start.y - 100 }, size);
+        const { c1, c2 } = wireCurve(start, end);
+        expect(c1.x).toBeLessThanOrEqual(c2.x);
+        expect(c1.x).toBeGreaterThan(start.x);
+        expect(c2.x).toBeLessThan(end.x);
+        expect(sourceAt(flow, places, start, 'page', size)).toEqual({ id: 'how', out: 'unsure' });
+        expect(nodeAt(flow, places, { x: start.x - 20, y: start.y }, size)).toBe('how');
+    });
+
+    it('pans only as far as needed for the new step when a wire ends near the inspector', () => {
+        const view = { width: 880, height: 560 };
+        const box = boxOf(flow.nodes.page!, { x: 1040, y: 620 });
+        const pan = revealStep(box, view, { x: 30, y: 20 }, 0.75);
+        expect((box.x + box.w + pan.x) * 0.75).toBeCloseTo(864);
+        expect((box.y + box.h + pan.y) * 0.75).toBeCloseTo(504);
+        expect(revealStep({ ...box, x: 520, y: 325 }, view, pan, 0.75)).toEqual(pan);
+    });
+
+    it('shows readable signal and app names without exposing raw record templates on the card', () => {
+        const title = (id: string) => (id === 'notes' ? 'My notes' : undefined);
+        expect(cardSummary({ type: 'start', signal: 'alerts', every: '2h' }, title)).toBe(
+            'Events from alerts and every 2h',
+        );
+        expect(
+            cardSummary(
+                { type: 'app', app: 'notes', action: 'add', record: '{"title":"{{event.text}}"}' },
+                title,
+            ),
+        ).toBe('Add to My notes');
+        expect(
+            cardSummary({ type: 'app', app: 'queue', action: 'wait', record: '{}' }, title),
+        ).toContain('queue and wait');
     });
 
     it('finds the node under the pointer, so a wire dropped on it connects', () => {

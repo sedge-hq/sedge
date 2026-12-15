@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Glyph } from './home/glyph';
 
 /** Copies `text`; `state` says how it went, for a moment. */
-function useCopy(text: string) {
+export function useCopy(text: string) {
     const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
     const copy = async () => {
         try {

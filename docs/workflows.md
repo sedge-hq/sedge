@@ -18,7 +18,7 @@ new-issues' events
 
 ## Draw one
 
-![A workflow on the canvas: ci's events, a decision (outage or later), Ask me before paging on-call, and its runs beside it](./screenshots/desktop-workflows.png)
+![A workflow sorts garden notes into tasks and harvest records, and asks for help when unsure](./screenshots/desktop-workflows.png)
 
 In the desktop app, **Workflows** in the sidebar shows them all as tiles, each with its emoji,
 colour and title, and how its last run went (or that it's off, needs fixing, or has questions
@@ -30,17 +30,24 @@ all of them, and its title and icon at the top change it there.
 When you're new to workflows, choose an example on the Workflows page or use
 `/sedge starters` in the terminal. The example opens as an editable message.
 
+In a narrow window, the canvas gets the full width. Select a step to edit it, then choose
+**Canvas** to return to the same spot. **Runs** and **Ask sedge** open beside **Step**.
+In a wider window you can see the canvas and the settings side by side.
+
 - **New workflow** asks for a name and what starts it: a signal, or a schedule.
 - **Add step**, or right-click empty space › Add step here, adds a step. Drag a step by its
   header to move it; drag the dot of one of its outputs onto another step to wire them, or let go
-  on empty space to choose a step to add there, already wired. The dot on a step's left edge is
+  on empty space to choose a step to add there, already wired. If you drop near the edge, the
+  canvas moves just enough to show the new step. The dot on a step's left edge is
   its input: it fills in once a wire leads to it, and dragging from it onto another step wires that
   step into it (from the output dot you drop on, or the step's first unwired output), which is the
   easy way to loop a Repeat's `again` back. Drag empty
-  space, or scroll, to move around; pinch, or ⌘/Ctrl and scroll, to zoom, and Fit shows it all.
-  Right-click empty space for **Tidy up** (lays every step out again), or a step to edit,
-  duplicate, unwire or remove it.
-- Select a step to change it on the right (**Step**): what it's set to, its name, its model where
+  space or scroll to move around. Pinch or hold ⌘/Ctrl and scroll to zoom.
+  **Fit** centers the workflow in the available space and keeps the steps where you put them.
+  Right-click empty space and choose **Tidy up** to arrange the steps in columns with room for
+  every answer. Right-click a step to edit, duplicate, unwire or remove it.
+- Hover over the summary on a step to see the full details, including the record an app step adds.
+  Select a step to change it on the right (**Step**): what it's set to, its name, its model where
   it has one, and the wires it has. A step's pickers list what you have and end with a way to
   get more: a Start's signals end with **Connect a signal**, a Tool's MCP servers with **Add an MCP
   server** (Connectors, where you also sign in to one), a Tell me's channels with **Connect a
