@@ -1,0 +1,29 @@
+apps/cli/src/extension.ts
+  s_67cd6580727af5::t_109b723e7ad59f 98-111,281
+  s_67cd6580727af5::t_b13e9eb183015c 283
+apps/cli/src/pi.ts
+  s_67cd6580727af5::t_109b723e7ad59f 5,51,71-74,76-79,87-96
+.changeset/fine-plums-switch.md
+  s_67cd6580727af5::t_760fbf8ebe6e52 1,3-4
+  s_67cd6580727af5::t_1c9f2fcb64e320 2,5
+apps/cli/src/first-run.test.ts
+  s_67cd6580727af5::t_5867873150df26 123-125,129-136,154-155
+docs/getting-started.md
+  s_67cd6580727af5::t_f174bdeb51c21e 61-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff9d4448b38faa8b206e789cc1396e187a960fa6",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
