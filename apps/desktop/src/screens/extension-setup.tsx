@@ -11,7 +11,7 @@ import { openExternal, sedgeRun } from '../run';
 import { userPackageFolder } from '../pi-packages';
 import type { Item } from '../pi';
 import { front } from '../sessions';
-import { C, S, R, T, z, SEDGE, DANGER } from '../theme';
+import { actionColor, C, S, R, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 import { Working } from '../sprout';
 import {
@@ -340,7 +340,7 @@ export function ExtensionSetup(props: {
             <Scroll style={{ flex: 1 }}>
                 <View style={{ gap: S.lg, paddingBottom: S.xl, maxWidth: z(780) }}>
                     <View style={{ gap: S.xs }}>
-                        <Text style={{ fontSize: T.meta, fontWeight: '600', color: SEDGE }}>
+                        <Text style={{ fontSize: T.meta, fontWeight: '600', color: C().accent }}>
                             {entry.version ? 'Installed · v' + entry.version : 'Installed'}
                         </Text>
                         <Text
@@ -649,7 +649,7 @@ export function ExtensionSetup(props: {
                                                                 borderRadius: R.round(z(24)),
                                                                 backgroundColor:
                                                                     next() === i()
-                                                                        ? SEDGE
+                                                                        ? actionColor()
                                                                         : C().sunken,
                                                                 alignItems: 'center',
                                                                 justifyContent: 'center',

@@ -6,7 +6,7 @@ import { Input } from 'nsh/base';
 import { endedAs, shownOutput } from './command-output';
 import type { ShellWaiting } from '../../../packages/core/src/shell-input';
 import { bindKeys } from './keys';
-import { C, R, S, SEDGE, T, z, DANGER, SEDGE_EDGE } from './theme';
+import { C, R, S, T, z, DANGER, SEDGE_EDGE } from './theme';
 import { IconButton, tip } from './ui';
 
 const RED = DANGER;
@@ -101,7 +101,7 @@ function InputLine(props: {
                     fontFamily: 'monospace',
                     fontSize: T.ui,
                     fontWeight: '700',
-                    color: asking() ? SEDGE : C().fg3,
+                    color: asking() ? C().accent : C().fg3,
                 }}
             >
                 ›
@@ -188,7 +188,7 @@ export function CommandBlock(props: {
                     paddingVertical: S.xs,
                 }}
             >
-                <Text style={{ ...mono(), color: SEDGE, fontWeight: '700', marginTop: z(3) }}>
+                <Text style={{ ...mono(), color: C().accent, fontWeight: '700', marginTop: z(3) }}>
                     $
                 </Text>
                 <Text
@@ -213,7 +213,7 @@ export function CommandBlock(props: {
                         style={{
                             fontSize: T.meta,
                             fontWeight: '600',
-                            color: running() ? SEDGE : ended() === 'stopped' ? C().fg2 : RED,
+                            color: running() ? C().accent : ended() === 'stopped' ? C().fg2 : RED,
                             marginTop: z(6),
                         }}
                     >
@@ -258,7 +258,7 @@ export function CommandBlock(props: {
                         <Text
                             role="button"
                             onPress={() => whole.set({ ...whole(), [props.id]: true })}
-                            style={{ fontSize: T.meta, color: SEDGE }}
+                            style={{ fontSize: T.meta, color: C().accent }}
                         >
                             {`Show ${shown().hidden} earlier line${shown().hidden === 1 ? '' : 's'}`}
                         </Text>

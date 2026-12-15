@@ -8,7 +8,7 @@ import { Working } from '../sprout';
 import { Icon } from '../glyphs';
 import { Popup } from '../popup';
 import { daemon, failure } from '../store';
-import { C, R, S, SEDGE, T, z, DANGER } from '../theme';
+import { C, R, S, T, z, DANGER } from '../theme';
 import { Button, Muted } from '../ui';
 
 type Installed = { name: string; description: string; source?: string; installedAt?: number };
@@ -312,7 +312,7 @@ export function Skills() {
                     </View>
                 </If>
                 <If when={note()}>
-                    <Text style={{ fontSize: T.meta, color: SEDGE }}>{note()}</Text>
+                    <Text style={{ fontSize: T.meta, color: C().accent }}>{note()}</Text>
                 </If>
             </View>
             <View style={{ gap: S.sm }}>

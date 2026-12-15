@@ -84,7 +84,7 @@ import { pointedLabels, withoutContext } from '../ask-places';
 import { chipLabel, pointedContext, type PointedPart } from '../point';
 import { activate, besideFor, chatMoved, openChatTab, sessionOf, tabs } from '../tabs';
 import { switcherOpen } from '../sidebar';
-import { C, R, S, SEDGE, T, z, DANGER, DANGER_EDGE } from '../theme';
+import { actionColor, C, R, S, SEDGE, T, z, DANGER, DANGER_EDGE } from '../theme';
 import { SecretField, TextField } from '../secret-field';
 import { Button, Chip, Composer, focusRing, Header, IconButton, Tag, tip } from '../ui';
 
@@ -413,7 +413,7 @@ function ToolLine(props: { item: () => Item }) {
             label={() => toolLine(String(it().name), String(it().args))}
 
             tone={() =>
-                it().state === 'error' ? DANGER : it().state === 'running' ? SEDGE : C().fg3
+                it().state === 'error' ? DANGER : it().state === 'running' ? C().accent : C().fg3
             }
         >
             <If
@@ -512,7 +512,7 @@ function MadeCard(props: { made: () => Made; about?: boolean }) {
                 paddingLeft: S.md,
                 paddingRight: S.sm,
                 borderWidth: 1,
-                borderColor: beside() ? SEDGE : C().border,
+                borderColor: beside() ? actionColor() : C().border,
                 borderRadius: R.md,
                 backgroundColor: C().raised,
             }}
@@ -772,7 +772,7 @@ export function ChatItem(props: { item: () => Item }) {
                         <View
                             style={{
                                 maxWidth: '82%',
-                                backgroundColor: SEDGE,
+                                backgroundColor: actionColor(),
                                 borderRadius: R.lg,
                                 paddingHorizontal: S.lg,
                                 paddingVertical: S.sm + 2,
@@ -1117,7 +1117,7 @@ function ToolStatus(props: { id: string; since: number }) {
                             tool()?.state === 'error'
                                 ? DANGER
                                 : tool()?.state === 'ok'
-                                  ? SEDGE
+                                  ? C().accent
                                   : C().fg2,
                     }}
                 >
@@ -1863,7 +1863,7 @@ export function Chat() {
                                             backgroundColor: C().raised,
                                         }}
                                     >
-                                        <Text style={{ fontSize: T.meta, color: SEDGE }}>
+                                        <Text style={{ fontSize: T.meta, color: C().accent }}>
                                             {q().label}
                                         </Text>
                                         <Text
@@ -2089,7 +2089,9 @@ export function Chat() {
                                                         name={m().icon}
                                                         size={14}
                                                         color={
-                                                            m().icon === 'folder' ? SEDGE : C().fg2
+                                                            m().icon === 'folder'
+                                                                ? actionColor()
+                                                                : C().fg2
                                                         }
                                                     />
                                                     <Text

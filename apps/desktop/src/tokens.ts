@@ -43,6 +43,8 @@ export const DARK = {
     border: 'rgba(255,255,255,0.08)',
     hover: 'rgba(255,255,255,0.05)',
     selected: 'rgba(255,255,255,0.09)',
+    accent: SEDGE,
+    tint: '#1d3021',
     onAccent: '#0b1f0f',
     tooltip: '#2a2a2e',
 };
@@ -59,6 +61,9 @@ export const LIGHT: typeof DARK = {
     border: 'rgba(0,0,0,0.09)',
     hover: 'rgba(0,0,0,0.04)',
     selected: 'rgba(0,0,0,0.07)',
+    // Darken the action color on white. Keep the logo itself the same in both appearances.
+    accent: '#1a7f37',
+    tint: '#eaf7ec',
     onAccent: '#ffffff',
     tooltip: '#fbfbfd',
 };

@@ -117,7 +117,7 @@ import {
     threads,
 } from './store';
 import { Popup } from './popup';
-import { C, R, S, SEDGE, T, z, DANGER } from './theme';
+import { actionColor, C, R, S, SEDGE, T, z, DANGER } from './theme';
 import { DevBadge, IconButton, tip } from './ui';
 
 export const switcherOpen = signal(false);
@@ -349,7 +349,7 @@ function SideRow(props: {
                         paddingHorizontal: z(4),
                         height: z(20),
                         borderWidth: 1,
-                        borderColor: SEDGE,
+                        borderColor: actionColor(),
                         borderRadius: R.xs,
                         backgroundColor: C().bg,
                         color: C().fg,
@@ -383,7 +383,7 @@ function SideRow(props: {
                             paddingHorizontal: z(4),
                             alignItems: 'center',
                             justifyContent: 'center',
-                            backgroundColor: SEDGE,
+                            backgroundColor: actionColor(),
                         }}
                     >
                         <Text style={{ fontSize: z(10), fontWeight: '600', color: C().onAccent }}>
@@ -1404,7 +1404,7 @@ function FilterRow() {
                     icon="sliders"
                     size={12}
                     label="Which chats to show"
-                    color={sidebarFilter().only === 'all' ? undefined : SEDGE}
+                    color={sidebarFilter().only === 'all' ? undefined : actionColor()}
                     onPress={() =>
                         void Menu.popup([
                             ...options.map(([value, label]) => ({
@@ -2085,7 +2085,7 @@ function ArchivedRow(props: {
             <If when={props.detail}>
                 <Text style={{ fontSize: T.meta, color: C().fg3 }}>{props.detail!}</Text>
             </If>
-            {link('Unarchive', SEDGE, props.onUnarchive)}
+            {link('Unarchive', actionColor(), props.onUnarchive)}
             <If when={props.onDelete}>{() => link('Delete', DANGER, props.onDelete!)}</If>
         </View>
     );

@@ -825,7 +825,7 @@ export function Browser() {
                                             width: z(18),
                                             fontSize: T.meta,
                                             fontWeight: '600',
-                                            color: SEDGE,
+                                            color: C().accent,
                                         }}
                                     >
                                         {String(i() + 1)}

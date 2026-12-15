@@ -18,7 +18,7 @@ import { front } from '../sessions';
 import { config } from '../config';
 import { run } from '../run';
 import { listedPackages, packageName, pastedSource, settingsPackages } from '../pi-packages';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER } from '../theme';
+import { C, R, S, T, z, DANGER } from '../theme';
 import { Button, focusRing, Muted } from '../ui';
 import { AGENT_DIR, sedge } from './connectors';
 
@@ -797,13 +797,13 @@ function Directory() {
                                 alignItems: 'center',
                                 padding: S.md,
                                 borderRadius: R.md,
-                                backgroundColor: note()?.error ? C().raised : SEDGE_DIM,
+                                backgroundColor: note()?.error ? C().raised : C().tint,
                             }}
                         >
                             <Icon
                                 name={note()?.error ? 'info' : 'check'}
                                 size={15}
-                                color={note()?.error ? DANGER : SEDGE}
+                                color={note()?.error ? DANGER : C().accent}
                             />
                             <Text
                                 style={{

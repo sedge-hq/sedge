@@ -89,7 +89,7 @@ function Block(props: { title: string; more?: Array<[string, () => void]>; child
                         <Text
                             role="button"
                             onPress={() => link()[1]()}
-                            style={{ fontSize: T.meta, color: SEDGE }}
+                            style={{ fontSize: T.meta, color: C().accent }}
                         >
                             {link()[0]}
                         </Text>

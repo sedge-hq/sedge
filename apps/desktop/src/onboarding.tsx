@@ -41,7 +41,7 @@ import { showToast } from './chatmeta';
 import { loadConfig, savingApproval } from './user-config';
 import { ApprovalRows } from './approval-choice';
 import { daemon, kinds, models, refreshSettings, status } from './store';
-import { C, R, S, SEDGE, T, z } from './theme';
+import { actionColor, C, R, S, T, z } from './theme';
 import { Button, focusRing, Muted } from './ui';
 
 export const onboardingOpen = signal(false);
@@ -85,7 +85,8 @@ function Steps() {
                                     borderRadius: R.round(z(23)),
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    backgroundColor: i <= onboardingStep() ? SEDGE : C().selected,
+                                    backgroundColor:
+                                        i <= onboardingStep() ? actionColor() : C().selected,
                                 }}
                             >
                                 <If
@@ -242,7 +243,7 @@ function Toggle(props: {
                     height: z(20),
                     borderRadius: R.round(z(20)),
                     padding: z(2),
-                    backgroundColor: props.on() ? SEDGE : C().selected,
+                    backgroundColor: props.on() ? actionColor() : C().selected,
                     alignItems: props.on() ? 'flex-end' : 'flex-start',
                 }}
             >
@@ -274,7 +275,7 @@ function Choice(props: { title: string; detail: string; on: () => boolean; pick:
                 padding: S.md,
                 borderRadius: R.md,
                 borderWidth: 1,
-                borderColor: props.on() ? SEDGE : C().border,
+                borderColor: props.on() ? actionColor() : C().border,
                 backgroundColor: C().raised,
             }}
         >
@@ -285,7 +286,7 @@ function Choice(props: { title: string; detail: string; on: () => boolean; pick:
                     borderRadius: R.round(z(16)),
                     marginTop: z(1),
                     borderWidth: props.on() ? z(5) : 1,
-                    borderColor: props.on() ? SEDGE : C().fg3,
+                    borderColor: props.on() ? actionColor() : C().fg3,
                 }}
             />
             <View style={{ flex: 1, gap: z(2) }}>

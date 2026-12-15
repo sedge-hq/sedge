@@ -74,7 +74,11 @@ describe('the look', { timeout: READING }, () => {
         for (const { file, text } of await sources()) {
             if (WEB.test(file) || /(theme|tokens)\.ts$/.test(file)) continue;
             text.split('\n').forEach((line, i) => {
-                if (/#3fb950|#e5534b|rgba\(63,\s*185,\s*80|rgba\(229,\s*83,\s*75/i.test(line))
+                if (
+                    /#3fb950|#1a7f37|#e5534b|rgba\(63,\s*185,\s*80|rgba\(229,\s*83,\s*75/i.test(
+                        line,
+                    )
+                )
                     found.push(`${file}:${i + 1}: ${line.trim()}`);
             });
         }

@@ -33,7 +33,8 @@ import {
     stats,
     status,
 } from '../store';
-import { C, R, S, SEDGE, T, z, zoom, ZOOMS } from '../theme';
+import { accent, actionColor, C, R, S, T, z, zoom, ZOOMS } from '../theme';
+import { ACCENTS, readAppearance, type Accent, type Appearance } from '../appearance';
 import { Header, Muted, RowAction } from '../ui';
 import { showToast } from '../chatmeta';
 import { messageOf } from '../daemon';
@@ -68,24 +69,31 @@ import { checkFailedWords, type UpdateAnswer, updatesItself, updateWords } from 
 import { config as app } from '../config';
 import { openAgent } from './agent';
 
-export const scheme = signal<'system' | 'light' | 'dark'>('system');
-export const accent = signal('sedge');
+export const scheme = signal<Appearance['scheme']>('system');
 /** The section shown; the dev command file sets it for screenshots. */
 export const settingsSection = signal('Chat');
 export const settingsQuery = signal('');
 const query = settingsQuery;
 
-const ACCENTS: Record<string, { light: string; dark: string }> = {
-    sedge: { light: '#2f9a3f', dark: SEDGE },
-    green: { light: '#16a34a', dark: '#22c55e' },
-    blue: { light: '#2563eb', dark: '#3b82f6' },
-    violet: { light: '#7c3aed', dark: '#8b5cf6' },
-    orange: { light: '#ea580c', dark: '#f97316' },
-};
+const accentNames = Object.keys(ACCENTS) as Accent[];
+
+export function restoreAppearance() {
+    const saved = readAppearance(prefs().appearance);
+    scheme.set(saved.scheme);
+    accent.set(saved.accent);
+    applyAppearance();
+}
+
+function chooseAppearance(change: Partial<Appearance>) {
+    if (change.scheme) scheme.set(change.scheme);
+    if (change.accent) accent.set(change.accent);
+    applyAppearance();
+    setPref('appearance', { scheme: scheme(), accent: accent() });
+}
 
 export function applyAppearance() {
     setColorScheme(scheme());
-    const a = ACCENTS[accent()]!;
+    const a = ACCENTS[accent()];
     setTheme({
         cssVars: {
             light: { primary: a.light, ring: a.light },
@@ -123,7 +131,7 @@ export function Switch(props: {
                 height: z(20),
                 borderRadius: R.round(z(20)),
                 padding: z(2),
-                backgroundColor: props.on() ? SEDGE : C().selected,
+                backgroundColor: props.on() ? actionColor() : C().selected,
                 alignItems: props.on() ? 'flex-end' : 'flex-start',
                 opacity: props.disabled ? 0.45 : 1,
             }}
@@ -207,7 +215,7 @@ function Radio<V extends string>(props: {
                             borderRadius: R.round(z(16)),
                             marginTop: z(1),
                             borderWidth: props.value() === v ? z(5) : 1,
-                            borderColor: props.value() === v ? SEDGE : C().fg3,
+                            borderColor: props.value() === v ? actionColor() : C().fg3,
                         }}
                     />
                     <View style={{ flex: 1, gap: z(1) }}>
@@ -592,7 +600,7 @@ function settings(): Setting[] {
                         ['dark', 'Dark'],
                     ]}
                     value={scheme}
-                    onChange={(s) => (scheme.set(s), applyAppearance())}
+                    onChange={(value) => chooseAppearance({ scheme: value })}
                 />
             ),
         },
@@ -617,16 +625,16 @@ function settings(): Setting[] {
             detail: 'Buttons, focus rings and your messages.',
             control: () => (
                 <View style={{ flexDirection: 'row', gap: S.sm }}>
-                    {Object.keys(ACCENTS).map((a) => (
+                    {accentNames.map((a) => (
                         <View
                             role="button"
                             accessibilityLabel={a}
-                            onPress={() => (accent.set(a), applyAppearance())}
+                            onPress={() => chooseAppearance({ accent: a })}
                             style={{
                                 width: z(20),
                                 height: z(20),
                                 borderRadius: R.round(z(20)),
-                                backgroundColor: ACCENTS[a]!.dark,
+                                backgroundColor: actionColor(a),
                                 borderWidth: accent() === a ? z(2) : 0,
                                 borderColor: C().fg,
                             }}

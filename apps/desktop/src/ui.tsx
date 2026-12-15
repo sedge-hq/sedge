@@ -1,10 +1,10 @@
 // Small pieces every screen uses, on one palette (theme.ts): 8 px grid, 13/14/16 type, quiet
-// neutrals, sedge's green only for primary actions and focus.
+// neutrals, the chosen accent for primary actions and focus.
 import { Clipboard, type InputRef, signal, Text, View } from 'nsh';
 import { Button as Press, Input } from 'nsh/base';
 import { titleBar } from 'nsh/desktop';
 import { Icon, type IconName } from './glyphs';
-import { C, R, S, SEDGE, SEDGE_DIM, T, z, DANGER, SEDGE_EDGE } from './theme';
+import { actionColor, actionTint, C, R, S, SEDGE, T, z, DANGER } from './theme';
 import { key, words } from './prefs';
 import { config } from './config';
 import { BAR, hasTabStrip, sidebarOpen } from './shell';
@@ -12,7 +12,7 @@ import { BAR, hasTabStrip, sidebarOpen } from './shell';
 export { SEDGE } from './theme';
 
 /** Where the keyboard is, on a button reached with Tab. */
-export const focusRing = () => ({ outlineWidth: 2, outlineColor: SEDGE, outlineOffset: 1 });
+export const focusRing = () => ({ outlineWidth: 2, outlineColor: actionColor(), outlineOffset: 1 });
 
 export function Button(props: {
     label: string;
@@ -49,7 +49,7 @@ export function Button(props: {
                 borderRadius: R.sm,
                 borderWidth: primary() ? 0 : 1,
                 borderColor: C().border,
-                backgroundColor: primary() ? SEDGE : 'transparent',
+                backgroundColor: primary() ? actionColor() : 'transparent',
             }}
         >
             <If when={props.icon}>
@@ -143,7 +143,7 @@ export function IconButton(props: {
             <Icon
                 name={props.name}
                 size={props.size ?? 14}
-                color={props.active ? SEDGE : hover() ? C().fg : C().fg2}
+                color={props.active ? actionColor() : hover() ? C().fg : C().fg2}
             />
         </Press>
     );
@@ -255,7 +255,7 @@ export function EditableTitle(props: {
                     ...sameBox(props.line),
                     minWidth: z(160),
                     flexShrink: 1,
-                    borderColor: SEDGE,
+                    borderColor: actionColor(),
                     backgroundColor: C().bg,
                 }}
             />
@@ -604,7 +604,7 @@ export function Composer(props: {
                     maxWidth: props.maxWidth ?? 9999,
                     backgroundColor: C().raised,
                     borderWidth: 1,
-                    borderColor: dragging() || focused() ? SEDGE_EDGE : C().border,
+                    borderColor: dragging() || focused() ? actionTint(0.6) : C().border,
                     borderStyle: dragging() ? 'dashed' : 'solid',
                     borderRadius: R.lg,
                     paddingHorizontal: S.md + 2,
@@ -612,12 +612,14 @@ export function Composer(props: {
                     paddingBottom: S.sm + 2,
                     gap: S.sm,
                     boxShadow: focused()
-                        ? `0 0 0 3px ${SEDGE_DIM}, 0 4px 16px rgba(0,0,0,0.16)`
+                        ? `0 0 0 3px ${actionTint(0.16)}, 0 4px 16px rgba(0,0,0,0.16)`
                         : '0 4px 16px rgba(0,0,0,0.12)',
                 }}
             >
                 <If when={props.banner?.()}>
-                    <Text style={{ fontSize: T.meta, color: SEDGE }}>{props.banner?.() ?? ''}</Text>
+                    <Text style={{ fontSize: T.meta, color: actionColor() }}>
+                        {props.banner?.() ?? ''}
+                    </Text>
                 </If>
                 {props.above}
                 <Input
@@ -670,7 +672,7 @@ export function Composer(props: {
                         backgroundColor: 'transparent',
                         color: C().fg,
                         placeholderColor: C().fg3,
-                        caretColor: SEDGE,
+                        caretColor: actionColor(),
                     }}
                 />
                 <View
@@ -720,7 +722,7 @@ export function Composer(props: {
                                     flexShrink: 0,
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    backgroundColor: empty() ? C().selected : SEDGE,
+                                    backgroundColor: empty() ? C().selected : actionColor(),
                                 }}
                             >
                                 <Text
@@ -840,16 +842,24 @@ export function Chip(props: {
                 ...(props.round
                     ? { width: z(props.quiet ? 28 : 24), paddingHorizontal: 0 }
                     : { paddingHorizontal: S.sm + 1 }),
-                backgroundColor: props.active ? SEDGE_DIM : hover() ? C().hover : 'transparent',
+                backgroundColor: props.active
+                    ? actionTint(0.16)
+                    : hover()
+                      ? C().hover
+                      : 'transparent',
                 borderWidth: 1,
-                borderColor: props.active ? SEDGE_EDGE : props.quiet ? 'transparent' : C().border,
+                borderColor: props.active
+                    ? actionTint(0.6)
+                    : props.quiet
+                      ? 'transparent'
+                      : C().border,
             }}
         >
             <If when={props.icon}>
                 <Icon
                     name={props.icon!}
                     size={props.quiet && props.round ? 17 : 12}
-                    color={props.active ? SEDGE : C().fg2}
+                    color={props.active ? actionColor() : C().fg2}
                 />
             </If>
             <If when={props.label}>
@@ -860,7 +870,7 @@ export function Chip(props: {
                         flexShrink: 1,
                         numberOfLines: 1,
                         textOverflow: 'ellipsis',
-                        color: props.active ? SEDGE : C().fg2,
+                        color: props.active ? C().fg : C().fg2,
                     }}
                 >
                     {props.label}

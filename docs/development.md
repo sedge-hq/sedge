@@ -159,7 +159,7 @@ bun run preview   # the built site through the Worker
 ```
 
 The website, manual, download page and sign-in service use the desktop palette in
-`apps/desktop/src/tokens.ts`. The web colors in `apps/web-theme.ts` keep links dark green on white.
+`apps/desktop/src/tokens.ts`. The web colors in `apps/web-theme.ts` reuse its accent and label colors.
 When you change the palette, update the Fumadocs variables in `apps/site/app/global.css`,
 run `bun scripts/architecture.ts` from the repository root and check both appearances.
 The site tests check the palette and text contrast.

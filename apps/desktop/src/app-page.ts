@@ -2,7 +2,7 @@
 // ui-sdk, sedge's look (light and dark), a content policy that lets it load anything from the web
 // but not navigate away, and the `sedge` bridge, its only way to reach sedge. No imports from nsh: it's plain text, tested as such.
 import { PAGE_KIT_CSS, PAGE_KIT_JS } from './page-kit.gen';
-import { DANGER, DARK, LIGHT, RADIUS, SEDGE, SEDGE_DIM, SPACE, TYPE } from './tokens';
+import { DANGER, DARK, LIGHT, RADIUS, SEDGE_DIM, SPACE, TYPE } from './tokens';
 
 /**
  * Sedge's colours for each appearance, from tokens.ts (what the app itself uses), plus what only
@@ -19,7 +19,7 @@ const TOKENS = {
         border: DARK.border,
         hover: DARK.hover,
         selected: DARK.selected,
-        accent: SEDGE,
+        accent: DARK.accent,
         'accent-dim': SEDGE_DIM,
         'on-accent': DARK.onAccent,
         danger: DANGER,
@@ -37,7 +37,7 @@ const TOKENS = {
         border: LIGHT.border,
         hover: LIGHT.hover,
         selected: LIGHT.selected,
-        accent: '#1a7f37',
+        accent: LIGHT.accent,
         'accent-dim': 'rgba(26,127,55,0.12)',
         'on-accent': LIGHT.onAccent,
         danger: '#cf222e',
