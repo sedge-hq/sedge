@@ -1,0 +1,31 @@
+apps/auth/src/google.ts
+  s_67cd6580727af5::t_6f0004dca43134 7-8
+apps/auth/wrangler.jsonc
+  s_67cd6580727af5::t_6f0004dca43134 9-10
+.changeset/shared-google-mail.md
+  s_67cd6580727af5::t_6f0004dca43134 1-5
+docs/accounts.md
+  s_67cd6580727af5::t_6f0004dca43134 81-83
+apps/auth/test/runtime.test.ts
+  s_67cd6580727af5::t_a8eb611a32346e 7,14,38
+docs/development.md
+  s_67cd6580727af5::t_6f0004dca43134 227-231
+apps/auth/test/test.mjs
+  s_67cd6580727af5::t_a8eb611a32346e 3,13-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c376c25f4169d97fbd53a2ce71c2b226343aa621",
+  "prompts": {},
+  "sessions": {
+    "s_67cd6580727af5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27573-5e37-77d2-b638-baa0b181a5c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheBinaryGuy <hello@thebinary.dev>"
+    }
+  }
+}
