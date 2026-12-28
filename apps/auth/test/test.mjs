@@ -1,17 +1,34 @@
 import worker from './worker.js';
 
-const env = {
+const registrations = {
     LIMIT: { limit: async () => ({ success: true }) },
     GOOGLE_CLIENT_ID: 'example.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: 'example-client-secret',
     GOOGLE_TESTER: 'example@example.invalid',
-    GOOGLE_MAIL_PROJECT: 'testing',
     GOOGLE_REVIEW_CLIENT_ID: 'production.apps.googleusercontent.com',
     GOOGLE_REVIEW_CLIENT_SECRET: 'production-client-secret',
 };
 
 export default {
-    async test() {
+    async test(_controller, bindings) {
+        const env = { ...registrations, GOOGLE_MAIL_PROJECT: bindings.GOOGLE_MAIL_PROJECT };
+        for (const access of ['identity', 'mail']) {
+            const request = new Request('https://auth.sedge.sh/v1/google/client', {
+                headers: {
+                    'cf-connecting-ip': '192.0.2.1',
+                    'x-sedge-exchange': '1',
+                    'x-sedge-google-access': access,
+                },
+            });
+            const response = await worker.fetch(request, env);
+            const { client_id, scopes } = await response.json();
+            if (
+                client_id !== env.GOOGLE_REVIEW_CLIENT_ID ||
+                scopes.includes('https://mail.google.com/') !== (access === 'mail')
+            )
+                throw new Error(`Unexpected Sedge registration or permissions for ${access}`);
+        }
+        // A Mail grant issued by the test project must still renew on its original client.
         for (const [token, expected, access] of [
             ['expired', 400],
             ['redirect', 503],
