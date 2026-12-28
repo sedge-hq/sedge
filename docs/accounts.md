@@ -78,8 +78,9 @@ See [Privacy](./privacy.md#google-and-gmail).
 3. Return to sedge and choose **Set up Mail**. Choose a mailbox signal for new messages
    or an email channel for conversations. Select your saved account in the connection.
 
-Google controls availability during the Mail review. If Google declines Mail access,
-you can still use basic sign-in or connect with your own registration.
+Basic sign-in and new Mail connections use the same Sedge registration. Google may
+show a warning or limit Mail access while it reviews the Gmail permission. You can
+still use basic sign-in or connect with your own registration.
 
 ### Use your own Google registration
 

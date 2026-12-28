@@ -224,13 +224,11 @@ with fixed upstream URLs. Keep registration secrets in the Worker's encrypted bi
   names `identity` or `mail` for both discovery and exchange. Only explicit Mail access
   includes the [Gmail permission](https://developers.google.com/workspace/gmail/api/auth/scopes).
   Personal registrations always connect directly.
-- Basic sign-in uses the production Google Desktop registration. Its runtime secrets retain their
-  original names, `GOOGLE_REVIEW_CLIENT_ID` and `GOOGLE_REVIEW_CLIENT_SECRET`. During
-  [verification](https://developers.google.com/identity/protocols/oauth2/policies),
-  `GOOGLE_MAIL_PROJECT` in `apps/auth/wrangler.jsonc` is `testing`. Google manages the test
-  audience for Mail on a separate project with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-  After approval, set the variable to `production` and deploy. Existing test grants renew
-  against their original registration until they expire.
+- With `GOOGLE_MAIL_PROJECT` set to `production` in `apps/auth/wrangler.jsonc`, basic sign-in
+  and new Mail connections share the production Google Desktop registration. Its runtime secrets
+  retain their original names, `GOOGLE_REVIEW_CLIENT_ID` and `GOOGLE_REVIEW_CLIENT_SECRET`.
+  Keep `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for existing test grants. Those grants
+  renew against their original registration until they expire.
 - Older clients with `SEDGE_GOOGLE_EXCHANGE=testing` still require the original
   `GOOGLE_TESTER`. The legacy demonstration route (`review`) requires a separate
   `GOOGLE_REVIEWER` secret. Leave it unset outside a review demonstration.

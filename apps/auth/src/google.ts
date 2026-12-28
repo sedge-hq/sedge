@@ -4,8 +4,8 @@ import { reject, reply } from './http';
  * Google issues a Desktop client secret even for PKCE. Only this Worker holds it.
  * There are no cookies, redirects, token storage, request logs or configurable upstreams.
  * Requests from older builds keep their isolated tester and demonstration routes.
- * Shared sign-in uses the production registration for basic access. During review
- * Google manages the audience for the internal Mail test through its test project.
+ * Shared sign-in uses the production registration for basic access and new Mail
+ * grants. Existing Mail grants renew with the registration that issued them.
  */
 export interface GoogleRegistration {
     readonly GOOGLE_CLIENT_ID: string;
