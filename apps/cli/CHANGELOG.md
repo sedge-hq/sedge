@@ -1,5 +1,11 @@
 # sedge
 
+## 0.28.2
+
+### Patch Changes
+
+- [#140](https://github.com/sedge-hq/sedge/pull/140) [`abec989`](https://github.com/sedge-hq/sedge/commit/abec98942c71c394c29fbe3e3f6f3482b1dbf3f9) Thanks [@TheBinaryGuy](https://github.com/TheBinaryGuy)! - New Gmail connections use the same Sedge sign-in as basic Google accounts. Mail access remains optional.
+
 ## 0.28.1
 
 ### Patch Changes
